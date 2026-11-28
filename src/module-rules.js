@@ -37,7 +37,11 @@ export function recommendedFor(industry) {
 export function effectiveModules(stored, industry) {
   const s = parse(stored);
   if (!s) return Object.fromEntries(KEYS.map((k) => [k, true]));
-  if (s.auto) return recommendedFor(industry);
+  if (s.auto) {
+    const recommendations = recommendedFor(industry);
+    if (Array.isArray(s.activation_enabled) && s.activation_enabled.includes('stock') && s.modules?.stock !== false) recommendations.stock = true;
+    return recommendations;
+  }
   return Object.fromEntries(KEYS.map((k) => [k, s.modules?.[k] !== false]));
 }
 

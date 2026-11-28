@@ -158,7 +158,9 @@
   function render(nav,role){
     if(!nav)return;lastRender=[nav,role];
     nav.innerHTML=DOMAINS.map(d=>{
-      const items=d.items.filter(i=>allowed(i,role));
+      const preferred = new Set(window.GDS_SESSION?.workspace_activation_views || []);
+      const items = d.items.filter(i => allowed(i, role))
+        .sort((a, b) => Number(preferred.has(b.view)) - Number(preferred.has(a.view)));
       if(!items.length)return'';
       return `<section class="nav-domain" data-domain="${d.id}" data-open="false">`
         +`<button class="nav-domain-toggle" type="button" aria-expanded="false" aria-haspopup="true" aria-controls="nav-domain-${d.id}"><span class="nav-step">${icon(d.icon)}</span><span>${esc(d.label)}</span>${icon('i-chevron')}</button>`

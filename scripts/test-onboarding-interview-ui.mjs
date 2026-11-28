@@ -161,6 +161,40 @@ try {
       } finally { await ctx.close(); }
     });
   }
+  for (const [language, width, rtl] of [['en', 1280, false], ['hi', 768, false], ['ur', 390, true], ['ar', 1280, true]]) {
+    await check(`PRG-05B: operational activation controls at ${width}px in ${language}`, async () => {
+      const updated = await s.call('PUT', '/api/saas/preferences/language', { cookie: owner.cookie, body: { locale: language } });
+      assert.equal(updated.status, 200);
+      const { ctx, page, errors } = await open(width);
+      try {
+        await page.waitForFunction(lang => window.OprunLocale?.locale.startsWith(lang), language);
+        const strings = await page.evaluate(lang => window.OprunInterviewCopy[lang], language);
+        const section = page.locator('#ob-interview');
+        await section.getByText(strings.panel, { exact: true }).click();
+        await section.getByText(strings.activation, { exact: true }).click();
+        await section.getByRole('button', { name: strings.previewActivation, exact: true }).click();
+        await section.getByText(strings.provider_verification, { exact: false }).first().waitFor();
+        if (language === 'en') {
+          await section.getByRole('button', { name: strings.applyActivation, exact: true }).click();
+          await section.getByText(strings.activationConsent, { exact: true }).waitFor();
+          await section.getByLabel(strings.confirmActivation, { exact: true }).check();
+          await section.getByRole('button', { name: strings.applyActivation, exact: true }).click();
+          await section.getByRole('button', { name: strings.previewRollback, exact: true }).waitFor();
+          const me = await s.call('GET', '/api/saas/me', { cookie: owner.cookie });
+          assert.deepEqual(me.json.workspace_activation_views, ['stock']);
+        }
+        if (language === 'ar') {
+          await section.getByRole('button', { name: strings.previewRollback, exact: true }).click();
+          await section.getByLabel(strings.confirmActivation, { exact: true }).check();
+          await section.getByRole('button', { name: strings.applyActivation, exact: true }).click();
+          await section.getByText(/تمت الاستعادة من 1/).first().waitFor();
+        }
+        assert.equal(await section.evaluate(node => getComputedStyle(node).direction), rtl ? 'rtl' : 'ltr');
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+        assert.deepEqual(errors, []);
+      } finally { await ctx.close(); }
+    });
+  }
   console.log(`ONBOARDING INTERVIEW UI PASSED: ${results.length}`);
 } catch (e) { console.error('FAIL', e); process.exitCode = 1; }
 finally { await browser.close(); await s.stop(); }

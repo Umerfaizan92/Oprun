@@ -3710,3 +3710,7 @@ CP-260 described the review of executable `2c206a39fff174d59c8db74280201cf2f9794
 - Recovery snapshot: not requested
 - Known errors: none
 - Next exact action: Coordinator records PRG-05A technical acceptance and allocates next programme
+
+## Checkpoint 042 clarification to CP-261
+
+Final PRG-05A technical acceptance was published on `claude/prg05a-reacceptance-20261128` at `89a369b250c8cbcd334ac2edeef6f338657dcc78`, following checkpoint `025d35e8112c5d632f4dcc2885875b9ec1c32bc6` and executable `fe065b76465fae8fe5d2399ad3039d89bad40b7e`. The actual independent commands, outcomes and limitations are in `docs/programme/CLAUDE-PRG05A-REACCEPTANCE.md` and qualify the generated “none” fields. Checkpoint 042 allocates PRG-05B only. S1 credential assignment usability stays separate, N1 manual attribution behavior is preserved, and N2 RTL alignment remains PRG-09. Shared SQLite and provider billing observations remain infrastructure boundaries. T-274 remains design-only.

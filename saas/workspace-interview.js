@@ -266,8 +266,107 @@
           make('ul', {}, approved_navigation.map(item => make('li', {}, make('a', { href: '#' + item.route, text: moduleLabel(item) }))))) : document.createDocumentFragment(),
         make('div', { class: 'ob-actions' }, ai, make('label', { class: 'ob-check' }, consent, copy('consent')), approve,
           trigger(copy('reload'), () => loadAdaptive(host))), history);
+      if (current.revision) {
+        const live = make('div');
+        const panel = make('details', { class: 'ob-template' }, make('summary', { text: copy('activation') }), live);
+        panel.addEventListener('toggle', () => {
+          if (panel.open && !live.hasChildNodes()) loadActivation(live, current, moduleLabel);
+        });
+        host.append(panel);
+      }
       await loadHistory();
     } catch (error) { status.textContent = adaptiveError(error); }
+  }
+
+  async function loadActivation(host, approved, moduleLabel) {
+    const path = '/api/saas/workspace-activation';
+    const status = make('p', { role: 'status', 'aria-live': 'polite', text: copy('loading') });
+    host.replaceChildren(status);
+    const showError = error => {
+      const key = { manual_changes: 'manual_changes', activation_failed: 'activationFailed' }[error.data?.code];
+      status.textContent = key ? copy(key) : adaptiveError(error);
+    };
+    const button = (key, run) => make('button', { type: 'button', class: 'secondary-button', text: copy(key), onclick: async event => {
+      const control = event.currentTarget;
+      control.disabled = true;
+      try { await run(); } catch (error) { showError(error); }
+      finally { control.disabled = false; }
+    } });
+    const textList = (key, values) => make('p', {}, make('strong', { text: copy(key) + ' · ' }), values.join(', ') || copy('none'));
+    const modules = keys => keys.map(key => moduleLabel({ key, label: key }));
+    const stages = keys => keys.map(key => t('wg.s.' + key + '.name'));
+    const settings = (title, snapshot) => make('div', { class: 'ob-template' },
+      make('h4', { text: copy(title) }),
+      textList('moduleMode', [copy(snapshot.module_mode)]),
+      textList('activeModules', modules(snapshot.enabled)),
+      textList('pipelineMode', [copy(snapshot.pipeline_custom ? 'custom' : 'all'), ...stages(snapshot.pipeline)]));
+    try {
+      const state = await api(path);
+      status.textContent = '';
+      const history = make('div', { class: 'ob-template' }, make('h4', { text: copy('activationHistory') }));
+      const workflow = make('select', { 'aria-label': copy('chooseWorkflow') },
+        make('option', { value: '', text: copy('defaultWorkflow') }),
+        (approved.metadata.composition?.workflows || []).map(item => make('option', { value: item.model, text: copy(item.model) })));
+      const output = make('div');
+      workflow.onchange = () => output.replaceChildren();
+      async function preview(rollback_revision = null) {
+        const request = { plan_revision: state.plan_revision, expected_revision: state.expected_revision,
+          workflow: rollback_revision ? null : workflow.value || null, rollback_revision };
+        const answer = await api(path + '/preview', { method: 'POST', body: JSON.stringify(request) });
+        const result = answer.result;
+        const confirm = make('input', { type: 'checkbox' });
+        output.replaceChildren(
+          settings('proposedConfiguration', result.after),
+          textList('enable', modules(result.enable)), textList('disable', modules(result.disable)),
+          textList('retain', modules(result.retain)), textList('stagesAdded', stages(result.stages_added)),
+          textList('navigationChange', modules(result.navigation)),
+          textList('chooseWorkflow', result.workflow ? [copy(result.workflow)] : []),
+          textList('workflows', result.workflows.map(item => [copy(item.model), ...stages(item.stages)].join(' · '))),
+          textList('separateAction', [...modules(result.separate_modules), ...result.restrictions.map(key => copy(key))]),
+          make('ul', {}, result.issues.map(key => make('li', { text: copy(key) }))));
+        if (answer.state !== 'preview') {
+          output.append(make('p', { role: 'status', text: copy('activationBlocked') }));
+          return;
+        }
+        output.append(make('div', { class: 'ob-actions' },
+          make('label', { class: 'ob-check' }, confirm, copy('confirmActivation')),
+          button('applyActivation', async () => {
+            if (!confirm.checked) { status.textContent = copy('activationConsent'); return; }
+            const applied = await api(path + '/approve', { method: 'POST', body: JSON.stringify({ ...request, token: answer.token, consent: true }) });
+            await loadActivation(host, approved, moduleLabel);
+            host.querySelector('[role="status"]').textContent = copy('activationApplied') + ' · ' + copy('revision', { n: applied.activation.revision });
+          })));
+      }
+      function showHistory(page) {
+        for (const item of page.history) {
+          const line = make('p', { text: [
+            copy('revision', { n: item.revision }), copy(item.state === 'applied' ? 'activationApplied' : 'activationSuperseded'),
+            new Date(item.applied_at).toLocaleString(locale()),
+            item.rollback_of ? copy('restored', { n: item.rollback_of }) : null,
+          ].filter(Boolean).join(' · ') });
+          const details = make('details', {}, make('summary', { text: copy('view', { n: item.revision }) }),
+            settings('activeConfiguration', item.result.after), textList('enable', modules(item.result.enable)),
+            textList('disable', modules(item.result.disable)), textList('stagesAdded', stages(item.result.stages_added)));
+          history.append(line, details);
+          if (item.state === 'applied' && !item.rollback_of) history.append(button('previewRollback', () => preview(item.revision)));
+        }
+        if (page.next_before) {
+          const more = button('older', async () => {
+            showHistory(await api(path + '?before=' + encodeURIComponent(page.next_before)));
+            more.remove();
+          });
+          history.append(more);
+        }
+      }
+      showHistory(state);
+      if (!state.history.length) history.append(make('p', { text: copy('emptyHistory') }));
+      host.replaceChildren(status, make('p', { class: 'muted', text: copy('activationIntro') }),
+        settings('activeConfiguration', state.current),
+        make('div', { class: 'ob-actions' },
+          make('label', { class: 'ob-check' }, copy('chooseWorkflow'), workflow),
+          button('previewActivation', () => preview())),
+        output, history);
+    } catch (error) { showError(error); }
   }
 
   function summary() {
