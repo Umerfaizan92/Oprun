@@ -38,7 +38,13 @@ test('registry agrees with module switches, existing roles and navigation permis
   assert.ok(!unavailable.navigation.includes('quotes'));
   assert.ok(!unavailable.navigation.includes('bookings'));
   assert.ok(unavailable.navigation.includes('customers'));
-  assert.ok(unavailable.prerequisites.some(item => item.path === 'setup/connections'));
+  assert.ok(unavailable.prerequisites.some(item => item.path === 'growth/media'));
+  const alreadyEnabled = planActivationCapabilities({
+    composition, broader: true, before: { enabled: ['media'] }, settings: { auto: true }, full: true,
+    eligibility: { stock_items: true, media: true, localRenderer: false },
+  });
+  assert.ok(!alreadyEnabled.navigation.includes('video'));
+  assert.ok(alreadyEnabled.capabilities.some(item => item.id === 'media' && item.state === 'unavailable'));
   assert.deepEqual(new Set([...automatic.map(item => item.module), ...unavailable.separate_modules]),
     new Set(MODULES.map(item => item.key)));
   assert.ok(unavailable.separate_modules.every(id => unavailable.prerequisites.some(item => item.id === id)));

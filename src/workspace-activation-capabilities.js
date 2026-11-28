@@ -50,15 +50,15 @@ export function planActivationCapabilities({ composition, broader, before, setti
     if (entry.module ? !recommendations.has(entry.module) : !entry.models.some(model => models.has(model))) continue;
     const enabled = !entry.module || before.enabled.includes(entry.module);
     let reason = full ? null : 'subscription_restricted';
+    if (!reason && entry.dependency && !eligibility.localRenderer) reason = 'local_renderer_required';
     if (!reason && !enabled) {
       if (settings?.auto !== true || settings.modules?.[entry.module] === false) reason = legacy ? 'manual_stock_setting' : 'manual_media_setting';
-      else if (entry.dependency && !eligibility.localRenderer) reason = 'local_renderer_required';
       else if (!eligibility[entry.capacity]) reason = legacy ? 'stock_capacity' : 'media_capacity';
       else if (ACTIVATION_SWITCHES.includes(entry.module)) enable.push(entry.module);
     }
     if (reason && reason !== 'subscription_restricted') issues.push(reason);
-    if (full && (enabled || enable.includes(entry.module))) navigation.push(entry.view);
-    if (broader) capabilities.push({ id: entry.id, state: enabled ? 'active' : reason === 'local_renderer_required' ? 'unavailable' : reason ? 'restricted' : 'recommended', reason });
+    if (!reason && (enabled || enable.includes(entry.module))) navigation.push(entry.view);
+    if (broader) capabilities.push({ id: entry.id, state: reason === 'local_renderer_required' ? 'unavailable' : reason ? 'restricted' : enabled ? 'active' : 'recommended', reason });
   }
   const separate = MODULES.filter(item => recommendations.has(item.key) && item.key !== 'stock' && (!broader || item.key !== 'media'));
   if (broader) {
@@ -66,7 +66,7 @@ export function planActivationCapabilities({ composition, broader, before, setti
       const [path, reason] = configuration[item.key];
       prerequisites.push({ id: item.key, path, reason });
     }
-    if (recommendations.has('media')) prerequisites.push({ id: 'media', path: 'setup/connections', reason: 'media_provider_separate' });
+    if (recommendations.has('media')) prerequisites.push({ id: 'media', path: 'growth/media', reason: 'media_provider_separate' });
     if (issues.some(key => ['manual_stock_setting', 'manual_media_setting'].includes(key))) {
       prerequisites.push({ id: 'settings', path: 'setup/settings', reason: 'manual_module_configuration' });
     }

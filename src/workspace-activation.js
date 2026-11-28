@@ -118,10 +118,9 @@ export function installWorkspaceActivation(app, { db, requireSaasUser, staffAcce
     const before = summary(current), next = { ...current };
     const entitlement = entitlements.planOf(org);
     const full = subscriptionState(org) === 'full' && !entitlement.locked;
-    const eligibility = { stock_items: full && entitlements.check(org, 'stock_items').ok };
+    const eligibility = { stock_items: full && entitlements.check(org, 'stock_items').ok, localRenderer: full && localRenderer() };
     if (broader && full) {
       eligibility.media = entitlements.check(org, 'media', { bytes: 1 }).ok;
-      eligibility.localRenderer = localRenderer();
     }
     const settings = parse(current.modules_json);
     const planned = planActivationCapabilities({ composition, broader, before, settings, full, eligibility });
@@ -129,7 +128,9 @@ export function installWorkspaceActivation(app, { db, requireSaasUser, staffAcce
     const separate = ['regulated_capabilities', 'staff_permissions', 'provider_verification', 'workflow_automations'];
     const issues = [], enable = [], disable = [], stagesAdded = [];
     const previousNavigation = latest ? publicRecord(latest).result.navigation : [];
-    const navigationBefore = previousNavigation.filter(view => full && canPrioritise(view, before.enabled) && latest.account_after === JSON.stringify(current));
+    const priorityAvailable = (view, enabled) => full && canPrioritise(view, enabled) &&
+      (view !== 'video' || eligibility.localRenderer);
+    const navigationBefore = previousNavigation.filter(view => priorityAvailable(view, before.enabled) && latest.account_after === JSON.stringify(current));
     let navigation = [], selectedWorkflow = null;
     const rollback = rollback_revision !== null;
 
@@ -149,7 +150,7 @@ export function installWorkspaceActivation(app, { db, requireSaasUser, staffAcce
         }
       }
       if (old.enable.includes('media')) issues.push('media_rollback_separate');
-      navigation = old.navigation_before.filter(view => full && canPrioritise(view, summary(next).enabled));
+      navigation = old.navigation_before.filter(view => priorityAvailable(view, summary(next).enabled));
       if (old.stages_added.length) issues.push('pipeline_rollback_separate');
     } else {
       if (!composition) issues.push('no_adaptive_composition');
@@ -272,7 +273,8 @@ export function installWorkspaceActivation(app, { db, requireSaasUser, staffAcce
       const current = account.get(org);
       if (latest.account_after !== JSON.stringify(current)) return [];
       const enabled = summary(current).enabled;
-      return publicRecord(latest).result.navigation.filter(view => canSeeActivationView(view, req, staffAccess, enabled));
+      return publicRecord(latest).result.navigation.filter(view =>
+        canSeeActivationView(view, req, staffAccess, enabled) && (view !== 'video' || localRenderer()));
     },
   };
 }
