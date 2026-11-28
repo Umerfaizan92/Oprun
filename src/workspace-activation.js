@@ -101,7 +101,7 @@ export function installWorkspaceActivation(app, { db, requireSaasUser, staffAcce
     return {
       enabled: Object.entries(effectiveModules(row.modules_json, row.industry_code)).filter(([, on]) => on).map(([key]) => key),
       module_mode: row.modules_json == null ? 'all' : settings?.auto === true ? 'recommended' : 'custom',
-      pipeline: Array.isArray(stages) ? stages.filter(stage => STAGES.includes(stage)) : [...STAGES],
+      pipeline: Array.isArray(stages) && stages.length ? STAGES.filter(stage => stages.includes(stage)) : [...STAGES],
       pipeline_custom: row.pipeline_stages_json != null,
     };
   }
@@ -158,8 +158,9 @@ export function installWorkspaceActivation(app, { db, requireSaasUser, staffAcce
       if (workflow && !chosen) return conflict('workflow_changed');
       if (workflows.length > 1 && !chosen) issues.push('mixed_workflow_review');
       const stages = parse(current.pipeline_stages_json);
-      if (chosen && full && current.pipeline_stages_json != null) {
-        if (!Array.isArray(stages) || !stages.length || JSON.stringify(STAGES.filter(stage => stages.includes(stage))) !== JSON.stringify(stages)) {
+      // Null and legacy empty lists already show every stage in Workflow Guidance.
+      if (chosen && full && current.pipeline_stages_json != null && !(Array.isArray(stages) && stages.length === 0)) {
+        if (!Array.isArray(stages) || JSON.stringify(STAGES.filter(stage => stages.includes(stage))) !== JSON.stringify(stages)) {
           issues.push('custom_pipeline_review');
         } else {
           stagesAdded.push(...STAGES.filter(stage => chosen.stages.includes(stage) && !stages.includes(stage)));

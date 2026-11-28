@@ -178,6 +178,12 @@ test('subscription, manual settings, changed plans and safe operational rollback
   const { call, owner, db, approvePlan, preview, selection, commit, original, account } = await fixture(t);
   await approvePlan();
   db.prepare("UPDATE organisations SET modules_json='{\"modules\":{\"stock\":false}}' WHERE id=?").run(owner.org);
+  db.prepare("UPDATE onboarding_profiles SET pipeline_stages_json='[]' WHERE organisation_id=?").run(owner.org);
+  const legacy = await preview(selection(0, 'services'));
+  assert.ok(legacy.result.before.pipeline.includes('allocation'));
+  assert.deepEqual(legacy.result.stages_added, []);
+  db.prepare("UPDATE onboarding_profiles SET pipeline_stages_json=? WHERE organisation_id=?")
+    .run('["enquiry","allocation","payment"]', owner.org);
   const manual = await preview(selection(0));
   assert.ok(manual.result.issues.includes('manual_stock_setting'));
   assert.deepEqual(manual.result.enable, []);
