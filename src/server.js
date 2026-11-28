@@ -3103,7 +3103,17 @@ const staffPresence=installStaffPresence(app,{db,requireSaasUser});
 const moduleRules=installModuleRules(app,{db,requireSaasUser,saasAudit});
 const onboardingInterview=installOnboardingInterview(app,{db,requireSaasUser,requireSaasRole,saasAudit});
 const onboardingProposal=installOnboardingProposal(app,{db,requireSaasUser,requireSaasRole,saasAudit,interview:onboardingInterview});
-installWorkspaceConfiguration(app,{db,requireSaasUser,getProviderCapabilities:integrationCapabilities});
+installWorkspaceConfiguration(app, {
+  db, requireSaasUser, getProviderCapabilities: integrationCapabilities, interview: onboardingInterview,
+  rankWorkspace: env.OPRUN_ADAPTIVE_WORKSPACE_AI === '1' && env.NODE_ENV === 'production' && resolveAiProviderConfig()
+    ? input => generateAiText({
+      remember_conversation: false,
+      max_output_tokens: 500,
+      system: 'Rank the supplied optional module codes for the supplied business models. Return JSON with only priorities, an array of supplied module codes. You cannot authorise or change anything.',
+      messages: [{ role: 'user', content: JSON.stringify(input) }],
+    })
+    : undefined,
+});
 app.get('/api/saas/staff-availability',requireSaasUser,(req,res)=>{
   const manager=seniorRole(req.saas.role);
   const includeInactive=manager&&req.query.include_inactive==='1';

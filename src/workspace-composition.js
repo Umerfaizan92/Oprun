@@ -1,0 +1,134 @@
+import { z } from 'zod';
+import { MODULES, effectiveModules, recommendedFor } from './module-rules.js';
+import { guessIndustry } from './onboarding-questions.js';
+import { STAGES } from './onboarding-proposal.js';
+
+const models = ['services', 'products', 'hybrid'];
+const navigation = {
+  stock: 'work/stock', hiring: 'people/hiring', offshore: 'people/offshore', receptionist: 'communications/receptionist',
+  meetings: 'communications/meetings', media: 'growth/media', growth: 'growth/campaigns', website: 'website/home',
+};
+const pipeline = {
+  services: ['enquiry', 'quotation', 'booking', 'execution', 'completion', 'invoice', 'payment'],
+  products: ['enquiry', 'execution', 'completion', 'invoice', 'payment'],
+};
+const optional = [
+  ['website', 'contact_forms', 'Website enquiry capture'],
+  ['email_sms', 'business_email_transport', 'Email and SMS'],
+];
+const needs = [
+  ['business', 'Business identity'], ['service_area', 'Operating locations'], ['operating_jurisdictions', 'Operating jurisdictions'],
+  ['business_activities', 'Primary and additional activities'], ['customers', 'Customer categories'],
+  ['payments', 'Payment arrangements'], ['funding', 'Funding arrangements'], ['team', 'Staff and contractors'],
+  ['business_structure', 'Organisational structure'], ['tools', 'Existing software'], ['help_wanted', 'Business objectives and difficulties'],
+  ['job_flow', 'Required workflows'], ['reporting_needs', 'Reporting requirements'], ['sensitive_requirements', 'Sensitive or regulated activities'],
+  ['preferred_communication', 'Language and communication preferences'],
+];
+const stage = z.enum(STAGES);
+const status = z.enum(['unknown', 'skipped', 'conflicting', 'missing', 'needs_review']);
+const model = z.enum(models);
+export const compositionSchema = z.object({
+  models: z.array(z.object({ pack_key: z.string(), activity_key: z.string(), model }).strict()).max(12),
+  jurisdictions: z.array(z.object({ country: z.string().nullable(), region: z.string().nullable(), status: z.enum(['reference_available', 'unsupported', 'unknown']) }).strict()).max(13),
+  modules: z.array(z.object({ key: z.string(), label: z.string(), recommended_for: z.array(z.string()), mixed: z.boolean() }).strict()),
+  workflows: z.array(z.object({ model, stages: z.array(stage) }).strict()),
+  roles: z.array(z.string()),
+  unresolved: z.array(z.object({ key: z.string(), label: z.string(), state: status }).strict()),
+  integrations: z.array(z.object({ provider: z.string(), capability: z.string(), label: z.string(), support: z.enum(['catalogued', 'unsupported', 'unknown']), eligibility: z.literal('requires_verification') }).strict()),
+  regulated_capabilities: z.literal('restricted'),
+}).strict();
+
+const answer = (answers, name) => answers[name]?.state && answers[name].state !== 'answered' ? '' : answers[name]?.value || '';
+
+function readActivities(value) {
+  const seen = new Set();
+  const lines = value.split('\n').map(line => line.trim()).filter(Boolean);
+  let invalid = lines.length > 12;
+  const entries = [];
+  for (const line of lines.slice(0, 12)) {
+    const match = /^(services|products|hybrid):\s*(.{2,120})$/iu.exec(line);
+    if (!match || /[@<>]|\d{6,}/u.test(match[2])) { invalid = true; continue; }
+    const label = match[2].trim(), identity = label.normalize('NFKC').toLowerCase();
+    if (label.length < 2 || seen.has(identity)) { invalid = true; continue; }
+    seen.add(identity);
+    entries.push({ label, model: match[1].toLowerCase() });
+  }
+  return { entries, invalid };
+}
+
+export function buildWorkspaceComposition({ answers, current, previous, jurisdiction, getProviderCapabilities }) {
+  const activityInput = answer(answers, 'business_activities');
+  const { entries, invalid } = readActivities(activityInput);
+  const configuration = structuredClone(previous ?? { packs: [], activities: [] });
+  const meanings = [], industries = new Map();
+  for (const entry of entries) {
+    // Stable keys preserve the same approved activity on subsequent interviews.
+    const identity = entry.label.normalize('NFKC').toLowerCase();
+    const known = configuration.activities.find(item => item.label.normalize('NFKC').toLowerCase() === identity);
+    const packKey = known?.pack_key || Array.from({ length: 97 }, (_, n) => 'activity-' + n)
+      .find(key => !configuration.packs.some(item => item.key === key) && !configuration.activities.some(item => item.key === key));
+    if (!known) {
+      if (configuration.packs.length >= 24 || configuration.activities.length >= 48) continue;
+      configuration.packs.push({ key: packKey, label: entry.label, industry: guessIndustry(entry.label) || 'custom', provider_references: [] });
+      configuration.activities.push({ key: packKey, label: entry.label, pack_key: packKey });
+    }
+    meanings.push({ pack_key: packKey, activity_key: known?.key ?? packKey, model: entry.model });
+    industries.set(packKey, configuration.packs.find(item => item.key === packKey).industry);
+  }
+  const unresolved = needs.flatMap(([key, label]) => {
+    const state = answers[key]?.state || (answer(answers, key) ? 'answered' : 'missing');
+    return state === 'answered' ? [] : [{ key, label, state }];
+  });
+  if (invalid || meanings.length !== entries.length) unresolved.push({ key: 'business_activities', label: 'Review duplicate, invalid or excess activity entries', state: 'needs_review' });
+  const jurisdictions = [{ country: current.location.country, region: current.location.region, status: current.location.metadata_status }];
+  const reported = answer(answers, 'operating_jurisdictions').toUpperCase().split(/[\n,]+/u).map(s => s.trim()).filter(Boolean);
+  for (const entry of reported.slice(0, 12)) {
+    const match = /^([A-Z]{2})(?:-([A-Z0-9]{1,8}))?$/.exec(entry);
+    if (!match) {
+      if (!jurisdictions.some(item => item.status === 'unknown')) jurisdictions.push({ country: null, region: null, status: 'unknown' });
+      continue;
+    }
+    const location = jurisdiction(match[1], match[2]);
+    const status = match[2] && location.metadata_status === 'reference_available' ? location.subdivision_status : location.metadata_status;
+    if (!jurisdictions.some(item => item.country === location.country && item.region === location.region)) {
+      jurisdictions.push({ country: location.country, region: location.region, status });
+    }
+  }
+  const recommendations = MODULES.flatMap(module => {
+    const recommended = [...industries].filter(([, industry]) => recommendedFor(industry)[module.key]).map(([key]) => key);
+    return recommended.length ? [{ key: module.key, label: module.label, recommended_for: recommended, mixed: recommended.length < industries.size }] : [];
+  });
+  const workflows = [...new Set(meanings.map(item => item.model))].map(model => ({
+    model, stages: model === 'hybrid' ? STAGES.filter(key => pipeline.services.includes(key) || pipeline.products.includes(key)) : pipeline[model],
+  }));
+  if (workflows.length > 1) unresolved.push({ key: 'workflow_composition', label: 'Review separate workflow templates before changing the active pipeline', state: 'needs_review' });
+  const integrations = optional.map(([provider, capability, label]) => {
+    const capabilities = getProviderCapabilities(provider);
+    return { provider, capability, label, support: !capabilities?.length ? 'unknown' : capabilities.includes(capability) ? 'catalogued' : 'unsupported',
+      eligibility: 'requires_verification' };
+  });
+  const composition = compositionSchema.parse({
+    models: meanings, jurisdictions, modules: recommendations, workflows,
+    roles: ['Owner approves and reviews changes', 'Review existing staff and contractor access before assigning work'],
+    unresolved, integrations, regulated_capabilities: 'restricted',
+  });
+  return { configuration, composition };
+}
+
+export function compositionNavigation(composition, moduleSettings, industry) {
+  const enabled = effectiveModules(moduleSettings, industry);
+  return (composition?.modules || []).flatMap(({ key, label }) => enabled[key] && navigation[key] ? [{ key, label, route: navigation[key] }] : []);
+}
+
+const ranking = z.object({ priorities: z.array(z.enum(MODULES.map(module => module.key))).max(MODULES.length) }).strict();
+
+export function readWorkspaceRanking(result, allowed) {
+  try {
+    const parsed = ranking.safeParse(JSON.parse(String(result?.text || '').slice(0, 4096)));
+    if (!parsed.success || new Set(parsed.data.priorities).size !== parsed.data.priorities.length ||
+        parsed.data.priorities.some(key => !allowed.includes(key))) return null;
+    return parsed.data.priorities;
+  } catch {
+    return null;
+  }
+}

@@ -79,7 +79,14 @@ export function buildQuestions({ country = 'AU', industry = 'custom', state = ''
     Q('tools', 'integrations', { text: au ? 'tools_au' : 'tools' }),
     // Industry rule: the compliance question fits the kind of business; Australian businesses see their regulators.
     Q('compliance', 'compliance', { text: `compliance_${family}`, vars: { ...vars, regulators: regulators.join(', ') }, hint: regulators.length ? `compliance_${family}_au` : null }),
-    Q('help_wanted', 'goals')
+    Q('help_wanted', 'goals'),
+    Q('operating_jurisdictions', 'about', { max: 300 }),
+    Q('business_activities', 'services', { max: 1500 }),
+    Q('business_structure', 'staff', { max: 500 }),
+    Q('funding', 'finance', { max: 500 }),
+    Q('reporting_needs', 'operations', { max: 500 }),
+    Q('sensitive_requirements', 'compliance', { max: 300 }),
+    Q('preferred_communication', 'communications', { max: 300 })
   ];
   if (au && row.code === 'ndis') list.splice(list.findIndex((q) => q.key === 'compliance') + 1, 0, Q('ndis_registration', 'compliance', { max: 500 }));
   return { country: { code: cp.code, name: cp.name, tax: cp.tax.label }, industry: { code: row.code, label: row.label }, family, guessed, regulators, questions: list };

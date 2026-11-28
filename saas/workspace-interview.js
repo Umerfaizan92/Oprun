@@ -12,8 +12,9 @@
   const locale = () => window.OprunLocale?.locale || document.documentElement.lang || 'en-AU';
   const canAnswer = () => ['owner', 'admin', 'manager', 'super_admin', 'director'].includes(window.GDS_SESSION?.user?.role);
 
-  let data = null, step = 0, listening = false;
+  let data = null, step = 0, listening = false, navigationSave = Promise.resolve();
   // TR-51: a question may use country or industry wording (q.text, q.hint) and placeholders (q.vars).
+  const answerStates = { unknown: 'Unknown', skipped: 'Skipped', conflicting: 'Conflicting information' };
   const qText = (q) => t('ob.q.' + (q.text || q.key), q.vars || {});
   const hText = (q) => t('ob.h.' + (q.hint || q.text || q.key), q.vars || {});
   const accept = (d) => { data = { ...data, questions: d.questions || data.questions, context: d.context || data.context, session: d.session }; };
@@ -33,7 +34,7 @@
     // replaceChildren() would print a null as the word "null", so empty parts are left out first.
     host.replaceChildren(...[head, progress,
       session.answered && step === session.first_unanswered && step < total && !host.dataset.greeted ? make('p', { class: 'ob-resume', role: 'status', text: t('ob.welcomeBack', { n: step + 1 }) }) : null,
-      body, summary()].filter(Boolean));
+      body, summary(), window.GDS_SESSION?.user?.role === 'owner' ? adaptivePanel() : null].filter(Boolean));
     host.dataset.greeted = '1';
   }
 
@@ -60,26 +61,33 @@
       make('p', { class: 'ob-step', text: `${t('ob.t.' + q.topic)} · ${i + 1} / ${total}${q.required ? '' : ' · ' + t('ob.optional')}` }),
       make('label', { for: id, class: 'ob-label', text: qText(q) }),
       make('p', { class: 'muted ob-hint', id: id + '-hint', text: hText(q) }),
+      a?.state && a.state !== 'answered' ? make('p', { class: 'muted', text: answerStates[a.state] }) : null,
       area,
       voice ? null : make('p', { class: 'muted', text: t('ob.voiceUnavailable') }),
       make('div', { class: 'ob-actions' },
         i > 0 ? make('button', { type: 'button', class: 'secondary-button', text: t('ob.back'), onclick: () => go(i - 1) }) : null,
         mic,
-        !q.required ? make('button', { type: 'button', class: 'secondary-button', text: t('ob.skip'), onclick: () => go(i + 1) }) : null,
+        !q.required ? make('button', { type: 'button', class: 'secondary-button', text: t('ob.skip'), onclick: () => save('skipped') }) : null,
+        make('button', { type: 'button', class: 'secondary-button', text: 'Mark unknown', onclick: () => save('unknown'), disabled: !canAnswer() }),
+        make('button', { type: 'button', class: 'secondary-button', text: 'Mark conflicting', onclick: () => save('conflicting'), disabled: !canAnswer() }),
         make('button', { type: 'submit', class: 'primary-button', text: t('ob.save'), disabled: !canAnswer() })),
       status);
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      const value = area.value.trim();
-      if (!value && !q.required) return go(i + 1);
+    let saving = false;
+    async function save(state) {
+      if (saving) return;
+      saving = true;
+      const value = state === 'answered' ? area.value.trim() : '';
       const button = form.querySelector('[type=submit]'); button.disabled = true;
       try {
-        const d = await api('/api/saas/onboarding/interview/answers/' + encodeURIComponent(q.key), { method: 'PUT', body: JSON.stringify({ value, source, language: heardLanguage || locale(), revision: data.session.revision }) });
+        await navigationSave;
+        const d = await api('/api/saas/onboarding/interview/answers/' + encodeURIComponent(q.key), { method: 'PUT', body: JSON.stringify({ value, state, source, language: heardLanguage || locale(), revision: data.session.revision }) });
         accept(d); status.textContent = t('ob.saved');
         step = d.session.step; render($('#ob-interview'));
         $('#ob-interview textarea')?.focus();
       } catch (x) { status.textContent = x.message; if (x.data?.session) data.session = x.data.session; button.disabled = false; }
-    };
+      finally { saving = false; }
+    }
+    form.onsubmit = e => { e.preventDefault(); save(area.value.trim() || q.required ? 'answered' : 'skipped'); };
     return form;
   }
 
@@ -90,7 +98,7 @@
     finish.onclick = async () => { finish.disabled = true; try { const d = await api('/api/saas/onboarding/interview/finish', { method: 'POST', body: '{}' }); accept(d); render($('#ob-interview')); } catch (x) { status.textContent = x.message; finish.disabled = false; } };
     const proposalHost = make('div', { class: 'ob-proposal', id: 'ob-proposal' });
     if (done) setTimeout(() => loadProposal(proposalHost), 0);
-    return make('div', { class: 'ob-done' }, make('h3', { text: t('ob.allAnswered') }), done ? null : finish, status, proposalHost);
+    return make('div', { class: 'ob-done' }, make('h3', { text: s.missing_required.length ? 'Review required answers' : t('ob.allAnswered') }), done ? null : finish, status, proposalHost);
   }
 
   // ---------- TR-52: proposed workspace, applied only after the owner approves ----------
@@ -146,12 +154,105 @@
     return out;
   }
 
+  const configPath = '/api/saas/workspace-configuration';
+
+  function adaptivePanel() {
+    const detail = make('details', { class: 'ob-answers' }, make('summary', { text: 'Adaptive workspace proposal and history' }));
+    const content = make('div', { class: 'ob-body' });
+    detail.append(content);
+    detail.addEventListener('toggle', () => { if (detail.open && !content.hasChildNodes()) loadAdaptive(content); });
+    return detail;
+  }
+
+  async function loadAdaptive(host) {
+    const status = make('p', { role: 'status', 'aria-live': 'polite', text: 'Loading workspace proposal…' });
+    host.replaceChildren(status);
+    const trigger = (text, callback) => {
+      const button = make('button', { type: 'button', class: 'secondary-button', text });
+      button.onclick = async () => {
+        button.disabled = true;
+        try { await callback(); } catch (error) { status.textContent = error.message; }
+        finally { button.disabled = false; }
+      };
+      return button;
+    };
+    const list = (title, rows) => make('section', {}, make('h4', { text: title }),
+      rows.length ? make('ul', {}, rows.map(text => make('li', { text }))) : make('p', { class: 'muted', text: 'None recorded.' }));
+    try {
+      const { proposal, current, approved_navigation, ai_available } = await api(configPath + '/adaptive-proposal');
+      const c = proposal.composition;
+      const expect = { expected_revision: current.revision, expected_context: current.context };
+      const packs = Object.fromEntries(proposal.configuration.packs.map(pack => [pack.key, pack.label]));
+      const activities = Object.fromEntries(proposal.configuration.activities.map(item => [item.key, item.label]));
+      const consent = make('input', { type: 'checkbox' });
+      const approve = trigger('Approve workspace revision', async () => {
+        if (!consent.checked) { status.textContent = 'Confirm that you reviewed the proposal first.'; return; }
+        await api(configPath + '/adaptive-proposal/approve', { method: 'POST',
+          body: JSON.stringify({ ...expect, consent: true, proposal_token: proposal.proposal_token }) });
+        await loadAdaptive(host);
+      });
+      approve.disabled = !c.models.length || c.unresolved.some(item => item.key === 'business_activities');
+      const ai = ai_available ? trigger('Ask AI to rank module recommendations', async () => {
+        const d = await api(configPath + '/adaptive-proposal/rank', { method: 'POST',
+          body: JSON.stringify({ consent: true, proposal_token: proposal.proposal_token }) });
+        status.textContent = (d.source === 'ai_review' ? 'AI priority: ' : 'Workspace rules: ') +
+          d.priorities.map(key => c.modules.find(item => item.key === key)?.label).filter(Boolean).join(', ');
+      }) : null;
+      const history = make('section', {}, make('h4', { text: 'Revision history' }));
+      const loadHistory = async before => {
+        const info = await api(configPath + '/revisions' + (before ? '?before=' + encodeURIComponent(before) : ''));
+        for (const row of info.revisions) {
+          const controls = make('div', { class: 'ob-actions' });
+          const note = make('p', { class: 'muted' });
+          controls.append(trigger('View revision ' + row.revision, async () => {
+            const version = await api(configPath + '/revisions/' + row.revision);
+            const labels = version.configuration.activities.map(item => item.label);
+            const modules = version.metadata.composition?.modules.map(item => item.label) || [];
+            note.textContent = `Activities: ${labels.join(', ') || 'None'}. Recommended modules: ${modules.join(', ') || 'None'}.`;
+          }));
+          if (row.revision < current.revision) {
+            const confirm = make('input', { type: 'checkbox' });
+            controls.append(make('label', { class: 'ob-check' }, confirm, 'Confirm rollback to revision ' + row.revision),
+              trigger('Create rollback revision', async () => {
+                if (!confirm.checked) { status.textContent = 'Confirm the revision to restore first.'; return; }
+                await api(configPath + '/rollback', { method: 'POST', body: JSON.stringify({ ...expect, target_revision: row.revision }) });
+                await loadAdaptive(host);
+              }));
+          }
+          history.append(make('div', { class: 'ob-template' }, make('p', { text: 'Revision ' + row.revision +
+            ' · ' + new Date(row.approved_at).toLocaleString(locale()) + (row.restored_from ? ' · Restored from ' + row.restored_from : '') }), controls, note));
+        }
+        if (info.next_before) {
+          const more = trigger('Older revisions', async () => { await loadHistory(info.next_before); more.remove(); });
+          history.append(more);
+        }
+        if (!current.revision) history.append(make('p', { class: 'muted', text: 'No approved revisions yet.' }));
+      };
+      status.textContent = current.revision ? 'Current revision ' + current.revision : 'No approved adaptive revision';
+      host.replaceChildren(status,
+        list('Activities', c.models.map((item, index) => (index ? '' : 'Primary · ') + activities[item.activity_key] + ' · ' + item.model)),
+        list('Operating jurisdictions', c.jurisdictions.map(item => [item.country, item.region].filter(Boolean).join('-') + ' · ' + item.status.replaceAll('_', ' '))),
+        list('Recommended modules', c.modules.map(item => item.label + ' · ' + item.recommended_for.map(key => packs[key]).join(', ') +
+          (item.mixed ? ' · Review different activity needs' : ''))),
+        list('Proposed workflows', c.workflows.map(item => item.model + ' · ' + item.stages.map(stage => STAGE_EN[stage]).join(' → '))),
+        list('Role recommendations', c.roles),
+        list('Missing or unresolved information', c.unresolved.map(item => item.label + ' · ' + item.state.replaceAll('_', ' '))),
+        list('Optional integrations', c.integrations.map(item => item.label + ' · ' + item.support + ' · requires verification')),
+        make('p', { text: 'Regulated capabilities are restricted. Module and role recommendations leave existing settings and grants in place.' }),
+        approved_navigation.length ? make('div', {}, make('h4', { text: 'Approved workspace shortcuts' }),
+          make('ul', {}, approved_navigation.map(item => make('li', {}, make('a', { href: '#' + item.route, text: item.label }))))) : document.createDocumentFragment(),
+        make('div', { class: 'ob-actions' }, ai, make('label', { class: 'ob-check' }, consent, 'I reviewed this workspace revision'), approve,
+          trigger('Reload proposal', () => loadAdaptive(host))), history);
+      await loadHistory();
+    } catch (error) { status.textContent = error.message; }
+  }
+
   function summary() {
     const list = make('ol', { class: 'ob-summary' });
     data.questions.forEach((q, i) => {
       const a = data.session.answers[q.key];
       list.append(make('li', { class: i === step ? 'is-current' : '' },
-        make('div', {}, make('b', { text: qText(q) }), make('p', { class: a?.value ? '' : 'muted', text: a?.value ? (a.value.length > 160 ? a.value.slice(0, 160) + '…' : a.value) : t('ob.notAnswered') })),
+        make('div', {}, make('b', { text: qText(q) }), make('p', { class: a?.value ? '' : 'muted', text: a?.value ? (a.value.length > 160 ? a.value.slice(0, 160) + '…' : a.value) : answerStates[a?.state] || t('ob.notAnswered') })),
         make('button', { type: 'button', class: 'secondary-button', text: t('ob.edit'), 'aria-label': `${t('ob.edit')}: ${qText(q)}`, onclick: () => go(i) })));
     });
     return make('details', { class: 'ob-answers', open: data.session.answered > 0 }, make('summary', { text: `${t('ob.yourAnswers')} (${data.session.answered})` }), list);
@@ -162,7 +263,16 @@
     step = Math.max(0, Math.min(i, data.questions.length));
     render($('#ob-interview'));
     $('#ob-interview textarea')?.focus();
-    try { const d = await api('/api/saas/onboarding/interview/step', { method: 'PUT', body: JSON.stringify({ step, revision: data.session.revision }) }); accept(d); } catch (x) { if (x.data?.session) data.session = x.data.session; }
+    const target = step;
+    navigationSave = navigationSave.then(async () => {
+      try {
+        const d = await api('/api/saas/onboarding/interview/step', { method: 'PUT', body: JSON.stringify({ step: target, revision: data.session.revision }) });
+        accept(d);
+      } catch (error) {
+        if (error.data?.session) data.session = error.data.session;
+      }
+    });
+    await navigationSave;
   }
 
   async function show(force = false) {

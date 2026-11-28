@@ -34,7 +34,7 @@ try {
     await page.locator('#ob-interview textarea').fill('Blocked drains, hot water systems, leak repairs');
     await page.locator('#ob-interview').getByRole('button', { name: 'Save answer' }).click();
     await page.locator('#ob-interview [data-question="pricing"]').waitFor();
-    assert.match(await page.locator('.ob-progress').innerText(), /2 of 16 answered/);
+    assert.match(await page.locator('.ob-progress').innerText(), /2 of 23 answered/);
     assert.match(await page.locator('.ob-context').innerText(), /Australia/, 'questions are for the business country');
     assert.match(await page.locator('.ob-step').innerText(), /Services and pricing/, 'each question shows its topic');
     assert.deepEqual(errors, []);
@@ -107,6 +107,39 @@ try {
     assert.ok(!(await page.evaluate(() => window.GDS_SESSION.organisation.pipeline_stages)).includes('allocation'));
     assert.deepEqual(errors, []);
     await ctx.close();
+  });
+  await check('PRG-05: phone proposal, consent, approval, revision history and rollback', async () => {
+    const locale = await s.call('PUT', '/api/saas/preferences/language', { cookie: owner.cookie, body: { locale: 'en' } });
+    assert.ok(locale.status < 300);
+    const { ctx, page, errors } = await open(390);
+    try {
+      const section = page.locator('#ob-interview');
+      await section.getByRole('button', { name: /Edit: What are your primary/ }).click();
+      await section.locator('[data-question="business_activities"] textarea').fill('services: Plumbing installs\nproducts: Retail supplies');
+      await section.getByRole('button', { name: 'Save answer' }).click();
+      await section.locator('[data-question="business_structure"]').waitFor();
+      await section.getByText('Adaptive workspace proposal and history', { exact: true }).click();
+      await section.getByText('Primary · Plumbing installs · services', { exact: true }).waitFor();
+      await section.getByText('Retail supplies · products', { exact: true }).waitFor();
+      await section.getByRole('button', { name: 'Approve workspace revision' }).click();
+      await section.getByText('Confirm that you reviewed the proposal first.', { exact: true }).waitFor();
+      await section.getByLabel('I reviewed this workspace revision').check();
+      await section.getByRole('button', { name: 'Approve workspace revision' }).click();
+      await section.getByText('Current revision 1', { exact: true }).waitFor();
+      await section.getByRole('button', { name: 'View revision 1' }).click();
+      await section.getByText(/^Activities: Plumbing installs, Retail supplies/).waitFor();
+      await section.getByLabel('I reviewed this workspace revision').check();
+      await section.getByRole('button', { name: 'Approve workspace revision' }).click();
+      await section.getByText('Current revision 2', { exact: true }).waitFor();
+      await section.getByLabel('Confirm rollback to revision 1').check();
+      await section.getByRole('button', { name: 'Create rollback revision' }).click();
+      await section.getByText('Current revision 3', { exact: true }).waitFor();
+      await section.getByText(/Revision 3 .* Restored from 1/).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+      assert.deepEqual(errors, []);
+    } finally {
+      await ctx.close();
+    }
   });
   console.log(`ONBOARDING INTERVIEW UI PASSED: ${results.length}`);
 } catch (e) { console.error('FAIL', e); process.exitCode = 1; }

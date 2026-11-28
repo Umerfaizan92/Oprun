@@ -10,6 +10,7 @@ import { buildQuestions } from './onboarding-questions.js';
 // four are always asked and required.
 export const CORE_QUESTIONS = buildQuestions().questions.filter((q) => q.required);
 
+const answerState = (answer) => answer?.state || (answer?.value ? 'answered' : null);
 const iso = () => new Date().toISOString();
 const safe = (s, f) => { try { const v = JSON.parse(s); return v && typeof v === 'object' ? v : f; } catch { return f; } };
 
@@ -35,12 +36,12 @@ export function installOnboardingInterview(app, { db, requireSaasUser, requireSa
   }
   function view(row, list) {
     const answers = safe(row.answers_json, {});
-    const firstOpen = list.findIndex((q) => !answers[q.key]?.value);
-    const missing = list.filter((q) => q.required && !answers[q.key]?.value).map((q) => q.key);
+    const firstOpen = list.findIndex((q) => !answerState(answers[q.key]));
+    const missing = list.filter((q) => q.required && answerState(answers[q.key]) !== 'answered').map((q) => q.key);
     return {
       status: row.status, step: Math.min(row.step, list.length), revision: row.revision, language: row.language,
-      answers: Object.fromEntries(Object.entries(answers).map(([k, a]) => [k, { value: a.value, source: a.source, language: a.language, updated_at: a.updated_at, corrections: (a.history || []).length }])),
-      answered: list.filter((q) => answers[q.key]?.value).length, total: list.length, first_unanswered: firstOpen === -1 ? list.length : firstOpen,
+      answers: Object.fromEntries(Object.entries(answers).map(([k, a]) => [k, { value: a.value, state: answerState(a), source: a.source, language: a.language, updated_at: a.updated_at, corrections: (a.history || []).length }])),
+      answered: list.filter((q) => answerState(answers[q.key]) === 'answered').length, reviewed: list.filter((q) => answerState(answers[q.key])).length, total: list.length, first_unanswered: firstOpen === -1 ? list.length : firstOpen,
       missing_required: missing, started_at: row.started_at, updated_at: row.updated_at
     };
   }
@@ -51,26 +52,37 @@ export function installOnboardingInterview(app, { db, requireSaasUser, requireSa
     res.json({ ok: true, ...payload(req) });
   });
 
-  const answerSchema = z.object({ value: z.string().max(4000), source: z.enum(['text', 'voice']).default('text'), language: z.string().trim().max(35).nullable().default(null), revision: z.number().int().positive() }).strict();
+  const answerSchema = z.object({ value: z.string().max(4000), state: z.enum(['answered', 'unknown', 'skipped', 'conflicting']).optional(), source: z.enum(['text', 'voice']).default('text'), language: z.string().trim().max(35).nullable().default(null), revision: z.number().int().positive() }).strict();
   app.put('/api/saas/onboarding/interview/answers/:key', ...manage, (req, res) => {
     const list = qs(req), idx = list.findIndex((q) => q.key === req.params.key);
     if (idx === -1) return res.status(404).json({ ok: false, error: 'Unknown question.' });
     const p = answerSchema.safeParse(req.body ?? {});
     if (!p.success) return res.status(400).json({ ok: false, error: 'Check your answer and try again.' });
     const q = list[idx], value = p.data.value.trim();
+    const state = p.data.state ?? (value ? 'answered' : 'skipped');
+    if ((state === 'answered') !== Boolean(value) || (state === 'skipped' && q.required)) {
+      return res.status(400).json({ ok: false, error: 'Choose an answer state and enter text only for an answered question.' });
+    }
+    if (/(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk_(?:live|test)_|rk_(?:live|test)_|whsec_|AKIA)[A-Za-z0-9_-]{8,})/i.test(value)) {
+      return res.status(400).json({ ok: false, error: 'Remove credentials before saving this answer.' });
+    }
+    if (q.key === 'sensitive_requirements' && value &&
+        !/^(none|personal-data|health-data|financial-data|minors|regulated-work|other)(?:\s*,\s*(personal-data|health-data|financial-data|minors|regulated-work|other))*$/i.test(value)) {
+      return res.status(400).json({ ok: false, error: 'Use category codes only. Leave out personal records or case details.' });
+    }
     if (value.length > q.max) return res.status(400).json({ ok: false, error: `Keep this answer under ${q.max} characters.` });
-    if (q.required && value.length < 2) return res.status(400).json({ ok: false, error: 'This question needs an answer.' });
+    if (q.required && state === 'answered' && value.length < 2) return res.status(400).json({ ok: false, error: 'This question needs an answer.' });
     const row = ensure(req), answers = safe(row.answers_json, {}), prev = answers[q.key];
-    const history = prev?.value && prev.value !== value ? [...(prev.history || []), { value: prev.value, updated_at: prev.updated_at, source: prev.source }].slice(-5) : prev?.history || [];
-    answers[q.key] = { value, source: p.data.source, language: p.data.language, updated_at: iso(), updated_by: req.saas.user_id, history };
+    const history = prev && (prev.value !== value || answerState(prev) !== state) ? [...(prev.history || []), { value: prev.value, state: answerState(prev), updated_at: prev.updated_at, source: prev.source }].slice(-5) : prev?.history || [];
+    answers[q.key] = { value, state, source: p.data.source, language: p.data.language, updated_at: iso(), updated_by: req.saas.user_id, history };
     // Move on to the next unanswered question after this one (a correction keeps the owner where they were).
     const correcting = idx < row.step;
     let next = correcting ? row.step : idx + 1;
-    while (!correcting && next < list.length && answers[list[next].key]?.value) next++;
-    const r = db.prepare('UPDATE onboarding_sessions SET answers_json=?,step=?,language=COALESCE(?,language),status=CASE WHEN status=\'answered\' THEN \'answered\' ELSE \'in_progress\' END,revision=revision+1,updated_by=?,updated_at=? WHERE organisation_id=? AND revision=?')
-      .run(JSON.stringify(answers), next, p.data.language, req.saas.user_id, iso(), req.saas.organisation_id, p.data.revision);
+    while (!correcting && next < list.length && answerState(answers[list[next].key])) next++;
+    const r = db.prepare('UPDATE onboarding_sessions SET answers_json=?,step=?,language=COALESCE(?,language),status=CASE WHEN ? THEN \'in_progress\' ELSE status END,revision=revision+1,updated_by=?,updated_at=? WHERE organisation_id=? AND revision=?')
+      .run(JSON.stringify(answers), next, p.data.language, q.required && state !== 'answered' ? 1 : 0, req.saas.user_id, iso(), req.saas.organisation_id, p.data.revision);
     if (!r.changes) return res.status(409).json({ ok: false, error: 'Someone else saved an answer at the same time. Reload to see the latest.', session: view(load(req.saas.organisation_id), list) });
-    saasAudit(req, prev?.value ? 'onboarding.answer_corrected' : 'onboarding.answer_saved', 'onboarding_session', req.saas.organisation_id, { question: q.key, source: p.data.source, language: p.data.language });
+    saasAudit(req, prev ? 'onboarding.answer_corrected' : 'onboarding.answer_saved', 'onboarding_session', req.saas.organisation_id, { question: q.key, state, source: p.data.source, language: p.data.language });
     res.json({ ok: true, ...payload(req) });
   });
 
@@ -92,5 +104,5 @@ export function installOnboardingInterview(app, { db, requireSaasUser, requireSa
     res.json({ ok: true, ...payload(req) });
   });
 
-  return { answers: (org) => safe(load(org)?.answers_json, {}), status: (org) => load(org)?.status || null };
+  return { revision: (org) => load(org)?.revision ?? 0, answers: (org) => safe(load(org)?.answers_json, {}), status: (org) => load(org)?.status || null };
 }

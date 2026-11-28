@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { appendAuditLog } from './db.js';
 import { initialiseWorkspaceConfigurationSchema } from './workspace-configuration-schema.js';
 import { currencyFor, RULES_REVIEWED_AT } from './country-rules.js';
+import { buildWorkspaceComposition, compositionNavigation, compositionSchema, readWorkspaceRanking } from './workspace-composition.js';
 import { INDUSTRY_REGISTRY, industrySources } from './industry-registry.js';
 
 const path = '/api/saas/workspace-configuration';
@@ -80,6 +81,7 @@ const exportMetadata = z.object({
     country: metadataText, region: metadataText, metadata_status: z.string(),
     subdivision_status: z.string(), currency: metadataText, country_rules_reviewed_at: metadataText,
   }),
+  composition: compositionSchema.optional(),
   packs: z.array(z.object({
     key, industry_status: z.string(), regulated_capability: z.literal('unsupported'),
     sources: z.array(z.object({ id: z.string(), authority: z.string(), jurisdiction: z.string(), url: z.string() })),
@@ -96,7 +98,7 @@ export function exportWorkspaceConfiguration(db, organisationId) {
     }));
 }
 
-export function installWorkspaceConfiguration(app, { db, requireSaasUser, getProviderCapabilities }) {
+export function installWorkspaceConfiguration(app, { db, requireSaasUser, getProviderCapabilities, interview, rankWorkspace }) {
   initialiseWorkspaceConfigurationSchema(db);
   const owner = db.prepare(`SELECT 1 FROM memberships WHERE organisation_id=? AND user_id=?
     AND status='active' AND role='owner'`);
@@ -105,6 +107,8 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
     FROM organisations o LEFT JOIN onboarding_profiles p ON p.organisation_id=o.id WHERE o.id=?`);
   const find = db.prepare('SELECT * FROM workspace_configuration_revisions WHERE organisation_id=? AND revision=?');
   const latest = db.prepare('SELECT * FROM workspace_configuration_revisions WHERE organisation_id=? ORDER BY revision DESC LIMIT 1');
+  const listRevisions = db.prepare(`SELECT revision,approved_at,approved_by,restored_from FROM workspace_configuration_revisions
+    WHERE organisation_id=? AND revision<? ORDER BY revision DESC LIMIT 26`);
   const insert = db.prepare(`INSERT INTO workspace_configuration_revisions
     (organisation_id, revision, schema_version, configuration_json, metadata_json, context_hash, approved_by, approved_at, restored_from)
     VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?)`);
@@ -115,7 +119,7 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
     return {
       location: jurisdiction(profile.country, profile.address_state || profile.state),
       hash: createHash('sha256').update(JSON.stringify(profile)).digest('hex'),
-      industry: profile.industry_code,
+      industry: profile.industry_code, moduleSettings: profile.modules_json,
     };
   }
 
@@ -160,6 +164,20 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
     next();
   }
 
+  function draft(org, head, current) {
+    const plan = buildWorkspaceComposition({
+      answers: interview.answers(org), current, jurisdiction, getProviderCapabilities,
+      previous: head ? JSON.parse(head.configuration_json) : null,
+    });
+    const proposal_token = createHash('sha256').update(JSON.stringify([
+      org, head?.revision ?? 0, current.hash, interview.revision(org), plan,
+    ])).digest('hex');
+    return {
+      ...plan, proposal_token,
+      navigation: compositionNavigation(plan.composition, current.moduleSettings, current.industry),
+    };
+  }
+
   const apply = db.transaction((req, input) => {
     // Lock before checking the owner and head so two connections cannot approve the same base.
     if (!isOwner(req)) return { status: 403, error: 'Workspace owner authority changed.' };
@@ -175,15 +193,25 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
     if (from !== null && !target) return { status: 404, error: 'Approved revision not found.' };
     if (target && target.revision >= head.revision) return { status: 409, error: 'Choose an earlier approved revision.' };
     // Rollback copies only descriptive configuration. Live permission and provider stores are outside this contract.
-    const desired = target ? JSON.parse(target.configuration_json) : input.configuration;
+    const proposal = input.proposal_token ? draft(org, head, current) : null;
+    if (proposal && proposal.proposal_token !== input.proposal_token) {
+      return { status: 409, error: 'Interview answers or the proposal changed. Reload before approving.' };
+    }
+    if (proposal && (!proposal.composition.models.length ||
+        proposal.composition.unresolved.some(item => item.key === 'business_activities'))) {
+      return { status: 400, error: 'Review the business activity entries before approving.' };
+    }
+    const desired = target ? JSON.parse(target.configuration_json) : proposal?.configuration ?? input.configuration;
     const next = (head?.revision ?? 0) + 1;
     const metadata = describe(desired, current.location);
+    const composition = target ? JSON.parse(target.metadata_json).composition : proposal?.composition;
+    if (composition) metadata.composition = composition;
     insert.run(org, next, JSON.stringify(desired), JSON.stringify(metadata), current.hash, user, new Date().toISOString(), from);
     appendAuditLog(db, {
       organisation_id: org, user_id: user, user_name: name, user_role: 'owner',
       action: target ? 'workspace.configuration_rolled_back' : 'workspace.configuration_approved',
       entity_type: 'workspace_configuration', entity_id: String(next),
-      metadata: { revision: next, previous_revision: next - 1, restored_from: from, context_hash: current.hash },
+      metadata: { revision: next, previous_revision: next - 1, restored_from: from, context_hash: current.hash, ...(proposal ? { source: 'adaptive_interview' } : {}) },
     });
     return { configuration: view(org, find.get(org, next), current) };
   });
@@ -211,6 +239,40 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
     if (!row) return res.status(404).json({ ok: false, error: 'Approved revision not found.' });
     return res.json({ ok: true, ...view(org, row, context(org)) });
   });
+  if (interview) {
+    app.get(path + '/adaptive-proposal', requireSaasUser, ownerOnly, (req, res) => {
+      const org = req.saas.organisation_id, head = latest.get(org), current = context(org);
+      const config = view(org, head, current);
+      res.json({ ok: true, current: config, proposal: draft(org, head, current), ai_available: Boolean(rankWorkspace),
+        approved_navigation: compositionNavigation(config.metadata.composition, current.moduleSettings, current.industry) });
+    });
+    app.get(path + '/revisions', requireSaasUser, ownerOnly, (req, res) => {
+      const before = req.query.before === undefined ? Number.MAX_SAFE_INTEGER : Number(req.query.before);
+      if (!Number.isSafeInteger(before) || before < 1) return res.status(400).json({ ok: false, error: 'Choose a valid revision.' });
+      const rows = listRevisions.all(req.saas.organisation_id, before);
+      res.json({ ok: true, revisions: rows.slice(0, 25), next_before: rows.length > 25 ? rows[24].revision : null });
+    });
+    app.post(path + '/adaptive-proposal/approve', requireSaasUser, ownerOnly, approve(z.object({
+      ...expectation, proposal_token: expectation.expected_context, consent: z.literal(true),
+    }).strict()));
+    app.post(path + '/adaptive-proposal/rank', requireSaasUser, ownerOnly, async (req, res) => {
+      const parsed = z.object({ consent: z.literal(true), proposal_token: expectation.expected_context }).strict().safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ ok: false, error: 'Confirm AI review for this proposal.' });
+      if (!rankWorkspace) return res.status(409).json({ ok: false, error: 'AI recommendations are unavailable.' });
+      const org = req.saas.organisation_id, getDraft = () => draft(org, latest.get(org), context(org));
+      const before = getDraft();
+      if (before.proposal_token !== parsed.data.proposal_token) return res.status(409).json({ ok: false, error: 'Reload the updated proposal.' });
+      const allowed = before.composition.modules.map(item => item.key);
+      let priorities = null;
+      try {
+        const result = await rankWorkspace({ models: [...new Set(before.composition.models.map(item => item.model))], modules: allowed });
+        priorities = readWorkspaceRanking(result, allowed);
+      } catch { /* Keep deterministic recommendations when the model is unavailable. */ }
+      if (!isOwner(req)) return res.status(403).json({ ok: false, error: 'Workspace owner authority changed.' });
+      if (before.proposal_token !== getDraft().proposal_token) return res.status(409).json({ ok: false, error: 'Reload the updated proposal.' });
+      res.json({ ok: true, priorities: priorities ?? allowed, source: priorities ? 'ai_review' : 'workspace_rules' });
+    });
+  }
   app.post(path + '/approve', requireSaasUser, ownerOnly, approve(approval));
   app.post(path + '/rollback', requireSaasUser, ownerOnly, approve(rollback));
 }
