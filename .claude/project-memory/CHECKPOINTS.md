@@ -3696,3 +3696,17 @@ The generated CP-257 metadata recorded the earlier checkout SHA `40fbc4e`, marke
 ## Checkpoint 040 clarification to CP-260
 
 CP-260 described the review of executable `2c206a39fff174d59c8db74280201cf2f9794aa4` and publication `dcb74f54057916d86a1a4aec048f42a863c0f66d`. The independent review published as `bb201014e36014a60881fb2f30412f803da09812` on `claude/prg05a-acceptance-20261128`. Its report records the actual test commands and results in place of the generated “none” fields. D1-A, D1-B and L2 retain their original identifiers. Coordinator AI-01 maps to Claude O1, AI-02 to O2, SEC-01 to L1, and LOC-01 to L3. Checkpoint 040 covers these corrections and hands them back for independent acceptance. PRG-05B activation and PRG-05C industry capabilities remain separately allocated.
+
+## CP-261 2026-11-28T16:28:50+00:00 T-271 TESTING
+- Phase: Checkpoint 040 PRG-05A bounded corrections
+- Task: T-271 (TESTING)
+- Completed steps: PRG-05A final reacceptance of 025d35e/fe065b7: provenance, corrections verified, matrix on both runtimes, builds, browser, characterisations, audit, manifest, secrets, memory. ACCEPTED
+- Incomplete steps: Optional: S1 narrow credential assignment heuristic; N2 RTL list alignment (PRG-09). PRG-05B/05C, PRG-07, PRG-08, PRG-09+ separately allocated
+- Files modified (uncommitted at checkpoint): .claude/project-memory/PROGRESS.md; docs/programme/CLAUDE-PRG05A-REACCEPTANCE.md; qa/programme/prg05a-reacceptance-browser.mjs; qa/programme/prg05a-reacceptance-characterisation.test.mjs; qa/programme/prg05a-reacceptance-independent.test.mjs
+- Tests executed: none
+- Test results: none
+- Git branch: claude/prg05a-reacceptance-20261128
+- Commit: 025d35e ([skip render] Record checkpoint 040 PRG-05A correction verification); branch not on remote
+- Recovery snapshot: not requested
+- Known errors: none
+- Next exact action: Coordinator records PRG-05A technical acceptance and allocates next programme
