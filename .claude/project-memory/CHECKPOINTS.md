@@ -3714,3 +3714,17 @@ CP-260 described the review of executable `2c206a39fff174d59c8db74280201cf2f9794
 ## Checkpoint 042 clarification to CP-261
 
 Final PRG-05A technical acceptance was published on `claude/prg05a-reacceptance-20261128` at `89a369b250c8cbcd334ac2edeef6f338657dcc78`, following checkpoint `025d35e8112c5d632f4dcc2885875b9ec1c32bc6` and executable `fe065b76465fae8fe5d2399ad3039d89bad40b7e`. The actual independent commands, outcomes and limitations are in `docs/programme/CLAUDE-PRG05A-REACCEPTANCE.md` and qualify the generated “none” fields. Checkpoint 042 allocates PRG-05B only. S1 credential assignment usability stays separate, N1 manual attribution behavior is preserved, and N2 RTL alignment remains PRG-09. Shared SQLite and provider billing observations remain infrastructure boundaries. T-274 remains design-only.
+
+## CP-262 2026-11-28T17:55:11+00:00 T-271 TESTING
+- Phase: Checkpoint 042 controlled workspace activation
+- Task: T-271 (TESTING)
+- Completed steps: PRG-05B independent acceptance of 38f11df/6e14a53: provenance, activation/Stock/navigation/pipeline/rollback/schema/export/recovery review, 6 mandatory tests + 5 browser checks, matrix on both runtimes, builds, UI, audit, manifest, secrets, memory. ACCEPTED
+- Incomplete steps: Optional B1 replay state label, B2 specific 409 messages; broader activation and PRG-05C separately allocated
+- Files modified (uncommitted at checkpoint): .claude/project-memory/PROGRESS.md; docs/programme/CLAUDE-PRG05B-ACCEPTANCE.md; qa/programme/prg05b-browser-independent.mjs; qa/programme/prg05b-independent.test.mjs
+- Tests executed: none
+- Test results: none
+- Git branch: claude/prg05b-acceptance-20261129
+- Commit: 38f11df ([skip render] Record checkpoint 042 workspace activation verification); branch not on remote
+- Recovery snapshot: not requested
+- Known errors: none
+- Next exact action: Coordinator records PRG-05B technical acceptance and allocates next programme
