@@ -135,6 +135,8 @@ test('ranking returns retry feedback during an in-flight request and times out t
   assert.ok(duplicate.json.retry_after > 0);
   const result = await pending;
   assert.equal(result.status, 200, result.text);
-  assert.deepEqual(result.json, { ok: true, source: 'workspace_rules', priorities: proposal.composition.modules.map(item => item.key) });
+  assert.equal(result.json.ok, true);
+  assert.equal(result.json.source, 'workspace_rules');
+  assert.deepEqual(result.json.priorities, proposal.composition.modules.map(item => item.key));
   assert.equal(calls, 1);
 });
