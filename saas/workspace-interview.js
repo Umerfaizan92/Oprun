@@ -283,8 +283,14 @@
     const status = make('p', { role: 'status', 'aria-live': 'polite', text: copy('loading') });
     host.replaceChildren(status);
     const showError = error => {
-      const key = { manual_changes: 'manual_changes', activation_failed: 'activationFailed' }[error.data?.code];
-      status.textContent = key ? copy(key) : adaptiveError(error);
+      const key = {
+        manual_changes: 'manual_changes', activation_failed: 'activationFailed',
+        plan_changed: 'activationPlanChanged', activation_changed: 'activationRevisionChanged',
+        rollback_target_changed: 'activationRollbackChanged', workflow_changed: 'activationWorkflowChanged',
+        activation_blocked: 'activationBlocked', preview_changed: 'activationPreviewChanged',
+      }[error.data?.code];
+      const notices = error.data?.issues ?? [];
+      status.textContent = [key ? copy(key) : adaptiveError(error), ...notices.map(code => copy(code))].join(' ');
     };
     const button = (key, run) => make('button', { type: 'button', class: 'secondary-button', text: copy(key), onclick: async event => {
       const control = event.currentTarget;
@@ -294,6 +300,11 @@
     } });
     const textList = (key, values) => make('p', {}, make('strong', { text: copy(key) + ' · ' }), values.join(', ') || copy('none'));
     const modules = keys => keys.map(key => moduleLabel({ key, label: key }));
+    const capabilityLabel = key => {
+      const view = key === 'media' ? 'video' : key === 'settings' ? 'onboarding' : key;
+      const label = t('nav.page.' + view);
+      return label === 'nav.page.' + view ? moduleLabel({ key, label: key }) : label;
+    };
     const stages = keys => keys.map(key => t('wg.s.' + key + '.name'));
     const settings = (title, snapshot) => make('div', { class: 'ob-template' },
       make('h4', { text: copy(title) }),
@@ -308,10 +319,12 @@
         make('option', { value: '', text: copy('defaultWorkflow') }),
         (approved.metadata.composition?.workflows || []).map(item => make('option', { value: item.model, text: copy(item.model) })));
       const output = make('div');
-      workflow.onchange = () => output.replaceChildren();
+      const broader = make('input', { type: 'checkbox' });
+      workflow.onchange = broader.onchange = () => output.replaceChildren();
       async function preview(rollback_revision = null) {
         const request = { plan_revision: state.plan_revision, expected_revision: state.expected_revision,
-          workflow: rollback_revision ? null : workflow.value || null, rollback_revision };
+          workflow: rollback_revision ? null : workflow.value || null, rollback_revision,
+          ...(!rollback_revision && broader.checked ? { broader: true } : {}) };
         const answer = await api(path + '/preview', { method: 'POST', body: JSON.stringify(request) });
         const result = answer.result;
         const confirm = make('input', { type: 'checkbox' });
@@ -319,11 +332,17 @@
           settings('proposedConfiguration', result.after),
           textList('enable', modules(result.enable)), textList('disable', modules(result.disable)),
           textList('retain', modules(result.retain)), textList('stagesAdded', stages(result.stages_added)),
-          textList('navigationChange', modules(result.navigation)),
+          textList('currentNavigation', result.navigation_before.map(capabilityLabel)),
+          textList('navigationChange', result.navigation.map(capabilityLabel)),
           textList('chooseWorkflow', result.workflow ? [copy(result.workflow)] : []),
           textList('workflows', result.workflows.map(item => [copy(item.model), ...stages(item.stages)].join(' · '))),
           textList('separateAction', [...modules(result.separate_modules), ...result.restrictions.map(key => copy(key))]),
           make('ul', {}, result.issues.map(key => make('li', { text: copy(key) }))));
+        if (result.capabilities?.length) output.append(
+          textList('approvedCapabilities', result.capabilities.map(item => capabilityLabel(item.id) + ' · ' +
+            copy('cap_' + item.state) + (item.reason ? ' · ' + copy(item.reason) : ''))));
+        if (result.prerequisites?.length) output.append(make('ul', {}, result.prerequisites.map(item =>
+          make('li', {}, make('a', { href: '#' + item.path, text: capabilityLabel(item.id) }), ' · ' + copy(item.reason)))));
         if (answer.state !== 'preview') {
           output.append(make('p', { role: 'status', text: copy('activationBlocked') }));
           return;
@@ -334,7 +353,7 @@
             if (!confirm.checked) { status.textContent = copy('activationConsent'); return; }
             const applied = await api(path + '/approve', { method: 'POST', body: JSON.stringify({ ...request, token: answer.token, consent: true }) });
             await loadActivation(host, approved, moduleLabel);
-            host.querySelector('[role="status"]').textContent = copy('activationApplied') + ' · ' + copy('revision', { n: applied.activation.revision });
+            host.querySelector('[role="status"]').textContent = copy(applied.state === 'superseded' ? 'activationSuperseded' : 'activationApplied') + ' · ' + copy('revision', { n: applied.activation.revision });
           })));
       }
       function showHistory(page) {
@@ -364,6 +383,7 @@
         settings('activeConfiguration', state.current),
         make('div', { class: 'ob-actions' },
           make('label', { class: 'ob-check' }, copy('chooseWorkflow'), workflow),
+          make('label', { class: 'ob-check' }, broader, copy('broaderActivation')),
           button('previewActivation', () => preview())),
         output, history);
     } catch (error) { showError(error); }

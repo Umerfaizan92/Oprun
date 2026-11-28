@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { appendAuditLog } from './db.js';
-import { MODULES, effectiveModules } from './module-rules.js';
+import { ACTIVATION_SWITCHES, effectiveModules } from './module-rules.js';
+import { canPrioritise, canSeeActivationView, planActivationCapabilities } from './workspace-activation-capabilities.js';
 import { STAGES } from './onboarding-proposal.js';
 
 const route = '/api/saas/workspace-activation';
@@ -11,6 +12,7 @@ const selection = {
   expected_revision: revision,
   workflow: z.enum(['services', 'products', 'hybrid']).nullable().default(null),
   rollback_revision: revision.min(1).nullable().default(null),
+  broader: z.literal(true).optional(),
 };
 const previewInput = z.object(selection).strict();
 const approvalInput = previewInput.extend({ consent: z.literal(true), token: z.string().regex(/^[a-f0-9]{64}$/) });
@@ -66,7 +68,7 @@ export function exportWorkspaceActivation(db, org) {
   return db.prepare('SELECT * FROM workspace_activation_revisions WHERE organisation_id=? ORDER BY revision').all(org).map(publicRecord);
 }
 
-export function installWorkspaceActivation(app, { db, requireSaasUser, staffAccess, entitlements, subscriptionState }) {
+export function installWorkspaceActivation(app, { db, requireSaasUser, staffAccess, entitlements, subscriptionState, localRenderer }) {
   initialise(db);
   const account = db.prepare(`SELECT o.modules_json, p.industry_code, p.pipeline_stages_json FROM organisations o
     LEFT JOIN onboarding_profiles p ON p.organisation_id=o.id WHERE o.id=?`);
@@ -107,7 +109,7 @@ export function installWorkspaceActivation(app, { db, requireSaasUser, staffAcce
   }
 
   function makePreview(org, input) {
-    const { plan_revision, expected_revision, workflow, rollback_revision } = input;
+    const { plan_revision, expected_revision, workflow, rollback_revision, broader } = input;
     const approved = plan.get(org), latest = head.get(org), current = account.get(org);
     const conflict = code => ({ error: code, status: 409 });
     if (!approved || approved.revision !== plan_revision) return conflict('plan_changed');
@@ -116,13 +118,18 @@ export function installWorkspaceActivation(app, { db, requireSaasUser, staffAcce
     const before = summary(current), next = { ...current };
     const entitlement = entitlements.planOf(org);
     const full = subscriptionState(org) === 'full' && !entitlement.locked;
-    const stockCapacity = full && entitlements.check(org, 'stock_items').ok;
-    const recommended = new Set(composition?.modules.map(item => item.key));
+    const eligibility = { stock_items: full && entitlements.check(org, 'stock_items').ok };
+    if (broader && full) {
+      eligibility.media = entitlements.check(org, 'media', { bytes: 1 }).ok;
+      eligibility.localRenderer = localRenderer();
+    }
+    const settings = parse(current.modules_json);
+    const planned = planActivationCapabilities({ composition, broader, before, settings, full, eligibility });
     const workflows = composition?.workflows ?? [];
     const separate = ['regulated_capabilities', 'staff_permissions', 'provider_verification', 'workflow_automations'];
     const issues = [], enable = [], disable = [], stagesAdded = [];
     const previousNavigation = latest ? publicRecord(latest).result.navigation : [];
-    const navigationBefore = previousNavigation.filter(view => full && before.enabled.includes(view) && latest.account_after === JSON.stringify(current));
+    const navigationBefore = previousNavigation.filter(view => full && canPrioritise(view, before.enabled) && latest.account_after === JSON.stringify(current));
     let navigation = [], selectedWorkflow = null;
     const rollback = rollback_revision !== null;
 
@@ -134,24 +141,25 @@ export function installWorkspaceActivation(app, { db, requireSaasUser, staffAcce
       const old = publicRecord(latest).result;
       if (old.enable.includes('stock')) {
         if (stockRecords.get(org, org).present) issues.push('stock_records_preserved');
-        else if (full) { next.modules_json = lastBefore.modules_json; disable.push('stock'); }
+        else if (full) {
+          if (old.enable.includes('media')) {
+            next.modules_json = JSON.stringify({ ...settings, activation_enabled: settings.activation_enabled.filter(key => key !== 'stock') });
+          } else next.modules_json = lastBefore.modules_json;
+          disable.push('stock');
+        }
       }
-      navigation = old.navigation_before.filter(view => full && summary(next).enabled.includes(view));
+      if (old.enable.includes('media')) issues.push('media_rollback_separate');
+      navigation = old.navigation_before.filter(view => full && canPrioritise(view, summary(next).enabled));
       if (old.stages_added.length) issues.push('pipeline_rollback_separate');
     } else {
       if (!composition) issues.push('no_adaptive_composition');
-      const settings = parse(current.modules_json);
-      navigation = [];
-      if (recommended.has('stock') && full) {
-        if (!before.enabled.includes('stock')) {
-          if (settings?.auto !== true || settings.modules?.stock === false) issues.push('manual_stock_setting');
-          else if (!stockCapacity) issues.push('stock_capacity');
-          else {
-            next.modules_json = JSON.stringify({ ...settings, activation_enabled: ['stock'] });
-            enable.push('stock');
-          }
-        }
-        if (before.enabled.includes('stock') || enable.includes('stock')) navigation.push('stock');
+      enable.push(...planned.enable);
+      issues.push(...planned.issues);
+      navigation = planned.navigation;
+      if (enable.length) {
+        const previous = Array.isArray(settings.activation_enabled) ? settings.activation_enabled : [];
+        next.modules_json = JSON.stringify({ ...settings,
+          activation_enabled: ACTIVATION_SWITCHES.filter(key => previous.includes(key) || enable.includes(key)) });
       }
       const chosen = workflow ? workflows.find(item => item.model === workflow) : workflows.length === 1 ? workflows[0] : null;
       selectedWorkflow = chosen?.model ?? null;
@@ -172,13 +180,17 @@ export function installWorkspaceActivation(app, { db, requireSaasUser, staffAcce
     const result = {
       before, after: summary(next), enable, disable, stages_added: stagesAdded, navigation, navigation_before: navigationBefore, workflow: selectedWorkflow,
       retain: before.enabled.filter(key => !disable.includes(key)),
-      separate_modules: MODULES.filter(item => recommended.has(item.key) && item.key !== 'stock').map(item => item.key),
+      separate_modules: planned.separate_modules,
+      ...(broader ? { capabilities: planned.capabilities, prerequisites: planned.prerequisites } : {}),
+      ...(issues.includes('media_rollback_separate') ? {
+        prerequisites: [{ id: 'settings', path: 'setup/settings', reason: 'media_rollback_separate' }],
+      } : {}),
       workflows: workflows.map(({ model, stages }) => ({ model, stages })),
       restrictions: separate, issues,
     };
     const changed = JSON.stringify(current) !== JSON.stringify(next) ||
       JSON.stringify(navigation) !== JSON.stringify(navigationBefore);
-    const token = createHash('sha256').update(JSON.stringify([org, input, current, result, full, stockCapacity, entitlement.plan_id, entitlement.trial_ends_at, entitlement.complimentary])).digest('hex');
+    const token = createHash('sha256').update(JSON.stringify([org, input, current, result, full, eligibility, entitlement.plan_id, entitlement.trial_ends_at, entitlement.complimentary])).digest('hex');
     return {
       state: full && changed && (rollback || composition) ? 'preview' : 'blocked', plan_revision, expected_revision, rollback_revision,
       token, result, current, next,
@@ -189,18 +201,21 @@ export function installWorkspaceActivation(app, { db, requireSaasUser, staffAcce
     return preview;
   }
 
+  const recordState = (row, latest, current) =>
+    row.revision === latest.revision && row.account_after === JSON.stringify(current) ? 'applied' : 'superseded';
+
   const apply = db.transaction((req, data) => {
     if (!isOwner(req)) return { error: 'owner_required', status: 403 };
     const org = req.saas.organisation_id;
     const { token, consent, ...input } = data;
     const existing = replay.get(org, token);
     if (existing && existing.approval_json === JSON.stringify(input)) return {
-      state: 'applied', replayed: true, activation: publicRecord(existing),
+      state: recordState(existing, head.get(org), account.get(org)), replayed: true, activation: publicRecord(existing),
     };
     const preview = makePreview(org, input);
     if (preview.error) return preview;
-    if (preview.token !== token) return { error: 'preview_changed', status: 409 };
-    if (preview.state !== 'preview') return { error: 'activation_blocked', status: 409 };
+    if (preview.token !== token) return { error: 'preview_changed', status: 409, issues: preview.result.issues };
+    if (preview.state !== 'preview') return { error: 'activation_blocked', status: 409, issues: preview.result.issues };
     const at = new Date().toISOString(), number = input.expected_revision + 1;
     if (preview.next.modules_json !== preview.current.modules_json) writeModules.run(preview.next.modules_json, at, org);
     if (preview.next.pipeline_stages_json !== preview.current.pipeline_stages_json) {
@@ -218,16 +233,17 @@ export function installWorkspaceActivation(app, { db, requireSaasUser, staffAcce
     return { state: 'applied', replayed: false, activation: publicRecord(head.get(org)) };
   });
 
-  const reject = (res, status, code) => res.status(status).json({ ok: false, state: status === 500 ? 'failed' : 'blocked', code });
+  const reject = (res, status, code, issues) => res.status(status).json({
+    ok: false, state: status === 500 ? 'failed' : 'blocked', code, ...(issues?.length ? { issues } : {}),
+  });
   app.get(route, requireSaasUser, ownerOnly, (req, res) => {
     const org = req.saas.organisation_id, latest = head.get(org), approved = plan.get(org), current = account.get(org);
     const before = req.query.before === undefined ? Number.MAX_SAFE_INTEGER : Number(req.query.before);
     if (!Number.isSafeInteger(before) || before < 1) return reject(res, 400, 'invalid_request');
     const rows = receipts.all(org, before);
-    const matches = latest?.account_after === JSON.stringify(current);
     res.json({ ok: true, plan_revision: approved?.revision ?? 0, expected_revision: latest?.revision ?? 0,
       current: summary(current), history: rows.slice(0, 25).map(row => ({
-        ...publicRecord(row), state: row.revision === latest.revision && matches ? 'applied' : 'superseded',
+        ...publicRecord(row), state: recordState(row, latest, current),
       })), next_before: rows.length > 25 ? rows[24].revision : null });
   });
 
@@ -245,17 +261,18 @@ export function installWorkspaceActivation(app, { db, requireSaasUser, staffAcce
     let result;
     try { result = apply.immediate(req, parsed.data); }
     catch { return reject(res, 500, 'activation_failed'); }
-    if (result.error) return reject(res, result.status, result.error);
+    if (result.error) return reject(res, result.status, result.error, result.issues);
     return res.status(result.replayed ? 200 : 201).json({ ok: true, ...result });
   });
 
   return {
     navigation(req) {
       const org = req.saas.organisation_id, latest = head.get(org);
-      if (!latest || subscriptionState(org) !== 'full' || !staffAccess.can(req, 'stock', 'read')) return [];
+      if (!latest || subscriptionState(org) !== 'full') return [];
       const current = account.get(org);
-      if (latest.account_after !== JSON.stringify(current) || !summary(current).enabled.includes('stock')) return [];
-      return publicRecord(latest).result.navigation;
+      if (latest.account_after !== JSON.stringify(current)) return [];
+      const enabled = summary(current).enabled;
+      return publicRecord(latest).result.navigation.filter(view => canSeeActivationView(view, req, staffAccess, enabled));
     },
   };
 }

@@ -195,6 +195,28 @@ try {
       } finally { await ctx.close(); }
     });
   }
+  await check('broader plan shows the review, existing setup links and eligible navigation at phone width', async () => {
+    const { ctx, page, errors } = await open(390);
+    try {
+      await page.waitForFunction(() => window.OprunLocale?.locale.startsWith('ar'));
+      const strings = await page.evaluate(() => window.OprunInterviewCopy.ar);
+      const section = page.locator('#ob-interview');
+      await section.getByText(strings.panel, { exact: true }).click();
+      await section.getByText(strings.activation, { exact: true }).click();
+      await section.getByLabel(strings.broaderActivation).check();
+      await section.getByRole('button', { name: strings.previewActivation, exact: true }).click();
+      await section.getByText(strings.approvedCapabilities, { exact: false }).first().waitFor();
+      await section.locator('a[href="#money/settings"]').first().waitFor();
+      await section.getByLabel(strings.confirmActivation).check();
+      await section.getByRole('button', { name: strings.applyActivation, exact: true }).click();
+      await section.getByText(strings.activationApplied + ' · ' + strings.revision.replace('{n}', '3'), { exact: true }).waitFor();
+      const views = (await s.call('GET', '/api/saas/me', { cookie: owner.cookie })).json.workspace_activation_views;
+      assert.ok(views.includes('customers') && views.includes('finreports'));
+      assert.equal(await section.evaluate(node => getComputedStyle(node).direction), 'rtl');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+      assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+  });
   console.log(`ONBOARDING INTERVIEW UI PASSED: ${results.length}`);
 } catch (e) { console.error('FAIL', e); process.exitCode = 1; }
 finally { await browser.close(); await s.stop(); }

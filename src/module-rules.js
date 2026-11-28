@@ -22,6 +22,8 @@ export const MODULES = [
   { key: 'website', label: 'Website & search', views: ['websitehub', 'seocentre', 'seobuilder', 'seoaudit', 'seoclusters', 'seogoogle', 'seostudio', 'seolocal', 'seoanalytics', 'seoreports', 'visibility', 'searchconsole', 'backlinks', 'website'], api: [/^\/api\/saas\/(website|seo)(\/|$)/], recommended: () => true }
 ];
 
+export const ACTIVATION_SWITCHES = Object.freeze(['stock', 'media']);
+
 const KEYS = MODULES.map((m) => m.key);
 const parse = (v) => { try { return v ? JSON.parse(v) : null; } catch { return null; } };
 
@@ -39,7 +41,9 @@ export function effectiveModules(stored, industry) {
   if (!s) return Object.fromEntries(KEYS.map((k) => [k, true]));
   if (s.auto) {
     const recommendations = recommendedFor(industry);
-    if (Array.isArray(s.activation_enabled) && s.activation_enabled.includes('stock') && s.modules?.stock !== false) recommendations.stock = true;
+    for (const key of ACTIVATION_SWITCHES) {
+      if (Array.isArray(s.activation_enabled) && s.activation_enabled.includes(key) && s.modules?.[key] !== false) recommendations[key] = true;
+    }
     return recommendations;
   }
   return Object.fromEntries(KEYS.map((k) => [k, s.modules?.[k] !== false]));

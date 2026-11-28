@@ -3728,3 +3728,7 @@ Final PRG-05A technical acceptance was published on `claude/prg05a-reacceptance-
 - Recovery snapshot: not requested
 - Known errors: none
 - Next exact action: Coordinator records PRG-05B technical acceptance and allocates next programme
+
+## Checkpoint 044 clarification to CP-262
+
+The PRG-05B activation foundation executable `6e14a531094edd1a28f797eec3eed53ff04be574` was published at `38f11df02b929c5129cb218b100435075304b545`. The independent acceptance was published at `f6ae09fbf9eb4893ba0e5f12e6346fa0594b0bb5` on `claude/prg05b-acceptance-20261129`. Its report records the 189 mandatory tests on both runtimes, browser and build results, and qualifies the generated verification and publication fields. T-271 in this record belongs to the PRG-05B activation foundation review context. Checkpoint 044 allocates broader PRG-05B activation and B1/B2 only. B3, B4 and B5 controls remain in force. Provider, production recovery, account deletion, webhook resilience and release approvals remain separate. PRG-05C, PRG-06, PRG-07, PRG-08, PRG-09 and PRG-10–PRG-32 remain separately allocated. T-274 remains design-only.

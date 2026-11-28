@@ -1,3 +1,4 @@
+import { ffmpegPath } from './media-tools.js';
 import { BRAND } from './brand.js';
 import { assertIsolatedPreview } from './preview-preflight.js';
 import {seedIsolatedPreview} from './preview-seed.js';
@@ -3116,7 +3117,7 @@ installWorkspaceConfiguration(app, {
     : undefined,
 });
 const workspaceActivation = installWorkspaceActivation(app, {
-  db, requireSaasUser, staffAccess, entitlements,
+  db, requireSaasUser, staffAccess, entitlements, localRenderer: () => Boolean(ffmpegPath(env)),
   subscriptionState: org => subscriptionPolicy.active(org) ? 'full' : subscriptionLifecycle(
     db.prepare('SELECT * FROM organisation_subscriptions WHERE organisation_id=?').get(org)).access,
 });
