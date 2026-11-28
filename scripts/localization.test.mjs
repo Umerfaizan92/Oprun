@@ -16,7 +16,17 @@ test('every listed locale round-trips; script variants have the right default di
 test('translation coverage is explicit and missing text falls back to English', () => {
   assert.equal(message('ja', 'save'), 'Save');
   assert.equal(message('ur', 'save'), 'محفوظ کریں');
-  for (const messages of Object.values(MESSAGES)) assert.deepEqual(Object.keys(messages).sort(), Object.keys(MESSAGES.en).sort());
+  const translatedAdaptiveLocales = new Set(['en', 'hi', 'ur', 'ar']);
+  const adaptiveQuestions = ['operating_jurisdictions', 'business_activities', 'business_structure', 'funding',
+    'reporting_needs', 'sensitive_requirements', 'preferred_communication'];
+  const adaptiveKeys = new Set(adaptiveQuestions.flatMap(key => ['ob.q.' + key, 'ob.h.' + key]));
+  for (const [lang, messages] of Object.entries(MESSAGES)) {
+    const expected = Object.keys(MESSAGES.en).filter(key => translatedAdaptiveLocales.has(lang) || !adaptiveKeys.has(key));
+    assert.deepEqual(Object.keys(messages).sort(), expected.sort(), lang);
+    if (!translatedAdaptiveLocales.has(lang)) {
+      for (const key of adaptiveKeys) assert.equal(message(lang, key), MESSAGES.en[key], `${lang} ${key}`);
+    }
+  }
   for (const row of localeCatalogue('ur')) { assert.equal(row.workspace_translation_certified, false); assert.ok(row.name && row.native_name); }
 });
 test('language preferences enforce session identity, active membership, schema and tenant isolation', async t => {
