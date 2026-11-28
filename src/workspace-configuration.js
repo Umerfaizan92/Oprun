@@ -4,6 +4,7 @@ import { appendAuditLog } from './db.js';
 import { initialiseWorkspaceConfigurationSchema } from './workspace-configuration-schema.js';
 import { currencyFor, RULES_REVIEWED_AT } from './country-rules.js';
 import { buildWorkspaceComposition, compositionNavigation, compositionSchema, readWorkspaceRanking } from './workspace-composition.js';
+import { createWorkspaceRankingLimit, WORKSPACE_RANKING_TIMEOUT_MS } from './workspace-ranking-limit.js';
 import { INDUSTRY_REGISTRY, industrySources } from './industry-registry.js';
 
 const path = '/api/saas/workspace-configuration';
@@ -100,6 +101,7 @@ export function exportWorkspaceConfiguration(db, organisationId) {
 
 export function installWorkspaceConfiguration(app, { db, requireSaasUser, getProviderCapabilities, interview, rankWorkspace }) {
   initialiseWorkspaceConfigurationSchema(db);
+  const acquireRanking = rankWorkspace && createWorkspaceRankingLimit(db);
   const owner = db.prepare(`SELECT 1 FROM memberships WHERE organisation_id=? AND user_id=?
     AND status='active' AND role='owner'`);
   const existing = db.prepare(`SELECT o.country, o.address_state, o.state, o.modules_json,
@@ -164,9 +166,40 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
     next();
   }
 
+  const lineage = db.prepare(`SELECT revision, configuration_json, metadata_json, restored_from
+    FROM workspace_configuration_revisions WHERE organisation_id=? AND revision<=? ORDER BY revision`);
+
+  function managedActivities(org, head, composition) {
+    if (!composition) return [];
+    if (composition.managed_activities) return composition.managed_activities;
+    // Earlier adaptive revisions had no provenance marker. Replay only tenant-local snapshots,
+    // attributing to the interview only keys first introduced in an adaptive revision.
+    const prior = new Map();
+    let previous = new Set();
+    for (const row of lineage.iterate(org, head.revision)) {
+      const keys = new Set(JSON.parse(row.configuration_json).activities.map(item => item.key));
+      const saved = JSON.parse(row.metadata_json).composition;
+      let owned = saved?.managed_activities;
+      if (!owned) {
+        if (row.restored_from) owned = prior.get(row.restored_from) ?? [];
+        else if (!saved) owned = [];
+        else {
+          const inherited = prior.get(row.revision - 1) ?? [];
+          owned = [...new Set([...inherited, ...saved.models.map(item => item.activity_key).filter(key => !previous.has(key))])]
+            .filter(key => keys.has(key));
+        }
+      }
+      prior.set(row.revision, owned);
+      previous = keys;
+    }
+    return prior.get(head.revision) ?? [];
+  }
+
   function draft(org, head, current) {
+    const composition = head ? JSON.parse(head.metadata_json).composition : null;
     const plan = buildWorkspaceComposition({
       answers: interview.answers(org), current, jurisdiction, getProviderCapabilities,
+      managed: managedActivities(org, head, composition), previousModels: composition?.models,
       previous: head ? JSON.parse(head.configuration_json) : null,
     });
     const proposal_token = createHash('sha256').update(JSON.stringify([
@@ -197,8 +230,7 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
     if (proposal && proposal.proposal_token !== input.proposal_token) {
       return { status: 409, error: 'Interview answers or the proposal changed. Reload before approving.' };
     }
-    if (proposal && (!proposal.composition.models.length ||
-        proposal.composition.unresolved.some(item => item.key === 'business_activities'))) {
+    if (proposal && !proposal.can_approve) {
       return { status: 400, error: 'Review the business activity entries before approving.' };
     }
     const desired = target ? JSON.parse(target.configuration_json) : proposal?.configuration ?? input.configuration;
@@ -255,7 +287,8 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
     app.post(path + '/adaptive-proposal/approve', requireSaasUser, ownerOnly, approve(z.object({
       ...expectation, proposal_token: expectation.expected_context, consent: z.literal(true),
     }).strict()));
-    app.post(path + '/adaptive-proposal/rank', requireSaasUser, ownerOnly, async (req, res) => {
+    app.post(path + '/adaptive-proposal/rank', requireSaasUser, ownerOnly, (req, res, next) => rank(req, res).catch(next));
+    async function rank(req, res) {
       const parsed = z.object({ consent: z.literal(true), proposal_token: expectation.expected_context }).strict().safeParse(req.body);
       if (!parsed.success) return res.status(400).json({ ok: false, error: 'Confirm AI review for this proposal.' });
       if (!rankWorkspace) return res.status(409).json({ ok: false, error: 'AI recommendations are unavailable.' });
@@ -263,15 +296,23 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
       const before = getDraft();
       if (before.proposal_token !== parsed.data.proposal_token) return res.status(409).json({ ok: false, error: 'Reload the updated proposal.' });
       const allowed = before.composition.modules.map(item => item.key);
+      if (!allowed.length) return res.json({ ok: true, priorities: [], source: 'workspace_rules' });
+      const guard = acquireRanking(org, req.saas.user_id);
+      if (guard.retry) return res.set('Retry-After', String(guard.retry)).status(429).json({
+        ok: false, code: guard.code, retry_after: guard.retry,
+        error: 'AI ranking is temporarily limited. Try again after the indicated wait.',
+      });
       let priorities = null;
+      const signal = AbortSignal.timeout(WORKSPACE_RANKING_TIMEOUT_MS);
       try {
-        const result = await rankWorkspace({ models: [...new Set(before.composition.models.map(item => item.model))], modules: allowed });
+        const result = await rankWorkspace({ models: [...new Set(before.composition.models.map(item => item.model))], modules: allowed }, signal);
         priorities = readWorkspaceRanking(result, allowed);
       } catch { /* Keep deterministic recommendations when the model is unavailable. */ }
+      finally { guard.release(); }
       if (!isOwner(req)) return res.status(403).json({ ok: false, error: 'Workspace owner authority changed.' });
       if (before.proposal_token !== getDraft().proposal_token) return res.status(409).json({ ok: false, error: 'Reload the updated proposal.' });
       res.json({ ok: true, priorities: priorities ?? allowed, source: priorities ? 'ai_review' : 'workspace_rules' });
-    });
+    }
   }
   app.post(path + '/approve', requireSaasUser, ownerOnly, approve(approval));
   app.post(path + '/rollback', requireSaasUser, ownerOnly, approve(rollback));

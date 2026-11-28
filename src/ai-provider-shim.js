@@ -195,7 +195,7 @@ async function callOpenAI(base,key,model,messages,id,options={}) {
     method:'POST',
     headers:{ Authorization:`Bearer ${key}`, 'Content-Type':'application/json' },
     body:JSON.stringify({ model, instructions, input, max_output_tokens:Number(options.max_output_tokens||900), store:false }),
-    signal:providerSignal()
+    signal:options.signal ?? providerSignal()
   });
   const data = await response.json().catch(()=>({}));
   const text = outputTextFromOpenAI(data);
@@ -224,7 +224,7 @@ async function callGemini(base,key,model,messages,id,options={}) {
           ...(withThinking?{thinkingConfig:{thinkingLevel}}:{})
         }
       }),
-      signal:providerSignal()
+      signal:options.signal ?? providerSignal()
     });
     const data = await response.json().catch(()=>({}));
     return { response, data, text:outputTextFromGemini(data) };
@@ -253,7 +253,7 @@ async function callGeneric(base,key,model,messages,id,options={}) {
     ]
   };
   const url = `${String(base).replace(/\/$/,'')}/chat/completions`;
-  const response = await nativeFetch(url, { method:'POST', headers:{ Authorization:`Bearer ${key}`, 'Content-Type':'application/json' }, body:JSON.stringify(body), signal:providerSignal() });
+  const response = await nativeFetch(url, { method:'POST', headers:{ Authorization:`Bearer ${key}`, 'Content-Type':'application/json' }, body:JSON.stringify(body), signal:options.signal ?? providerSignal() });
   if (!response.ok) throw new Error(`Compatible provider failed: http_${response.status}`);
   const data = await response.json().catch(()=>({}));
   const text = String(data?.choices?.[0]?.message?.content || '').trim();
@@ -299,7 +299,7 @@ export async function generateAiText(args = {}) {
   try { const r = await generateAiTextInner(args); for (const h of aiOutcomeHooks) { try { h({ ok: true, ms: Date.now() - t0, provider: r?.provider }); } catch { /* ignore */ } } return r; }
   catch (e) { for (const h of aiOutcomeHooks) { try { h({ ok: false, ms: Date.now() - t0, error: String(e?.message || e).slice(0, 120) }); } catch { /* ignore */ } } throw e; }
 }
-async function generateAiTextInner({ messages=[], system='', conversation_id=null, remember_conversation=true, thinking_level='medium', max_output_tokens=900, ensure_complete=false }={}) {
+async function generateAiTextInner({ messages=[], system='', conversation_id=null, remember_conversation=true, thinking_level='medium', max_output_tokens=900, ensure_complete=false, signal, allowFallback=true }={}) {
   const primary = resolveAiProviderConfig();
   if (!primary) throw new Error('AI provider is not configured. Add a Gemini API key for free-first mode, or configure another AI provider.');
   const prepared = system ? [{role:'system',content:String(system)}, ...messages] : messages;
@@ -308,7 +308,7 @@ async function generateAiTextInner({ messages=[], system='', conversation_id=nul
   // another business's or visitor's remembered turns into the AI's context.
   const id = conversation_id ? String(conversation_id) : null;
   const currentUser = [...prepared].reverse().find(m=>m?.role==='user')?.content || '';
-  const options={thinking_level,max_output_tokens};
+  const options={thinking_level,max_output_tokens,signal};
 
   const finish=async(provider,providerName,source)=>{
     let text=await callProvider(provider.base,provider.key,provider.model,prepared,id,options);
@@ -318,7 +318,7 @@ async function generateAiTextInner({ messages=[], system='', conversation_id=nul
         {role:'assistant',content:text},
         {role:'user',content:'Your previous answer was cut off. Rewrite the complete answer from the beginning in the same requested language and format. Keep it concise, finish every sentence, do not mention truncation, and do not add unrelated information.'}
       ];
-      text=await callProvider(provider.base,provider.key,provider.model,repair,id,{thinking_level:'minimal',max_output_tokens:Math.max(2048,Number(max_output_tokens||0))});
+      text=await callProvider(provider.base,provider.key,provider.model,repair,id,{signal,thinking_level:'minimal',max_output_tokens:Math.max(2048,Number(max_output_tokens||0))});
       if(!answerLooksComplete(text))throw new Error('AI provider returned an incomplete answer twice.');
     }
     if(remember_conversation)remember(id,String(currentUser),text);
@@ -328,7 +328,7 @@ async function generateAiTextInner({ messages=[], system='', conversation_id=nul
   try {
     return await finish(primary,aiProviderStatus().provider,primary.source);
   } catch (primaryError) {
-    const secondary=secondaryConfig(primary);
+    const secondary=allowFallback && !signal?.aborted && secondaryConfig(primary);
     if(!secondary)throw primaryError;
     return await finish(secondary,'secondary','secondary-fallback');
   }

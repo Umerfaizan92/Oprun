@@ -141,6 +141,26 @@ try {
       await ctx.close();
     }
   });
+  for (const [language, width, rtl] of [['hi', 1280, false], ['ur', 1280, true], ['ur', 390, true], ['ar', 1280, true], ['ar', 390, true]]) {
+    await check(`PRG-05A: ${language} proposal and history fit at ${width}px`, async () => {
+      const response = await s.call('PUT', '/api/saas/preferences/language', { cookie: owner.cookie, body: { locale: language } });
+      assert.equal(response.status, 200);
+      const { ctx, page, errors } = await open(width);
+      try {
+        await page.waitForFunction(lang => window.OprunLocale?.locale.startsWith(lang), language);
+        const copy = await page.evaluate(lang => window.OprunInterviewCopy[lang], language);
+        const section = page.locator('#ob-interview');
+        await section.getByRole('button', { name: copy.markUnknown, exact: true }).waitFor();
+        await section.getByText(copy.panel, { exact: true }).click();
+        await section.getByLabel(copy.consent, { exact: true }).waitFor();
+        await section.getByRole('button', { name: copy.rollback, exact: true }).first().waitFor();
+        await section.getByText(copy.restricted, { exact: true }).waitFor();
+        assert.equal(await section.evaluate(node => getComputedStyle(node).direction), rtl ? 'rtl' : 'ltr');
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+        assert.deepEqual(errors, []);
+      } finally { await ctx.close(); }
+    });
+  }
   console.log(`ONBOARDING INTERVIEW UI PASSED: ${results.length}`);
 } catch (e) { console.error('FAIL', e); process.exitCode = 1; }
 finally { await browser.close(); await s.stop(); }

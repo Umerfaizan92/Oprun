@@ -28,6 +28,7 @@ const stage = z.enum(STAGES);
 const status = z.enum(['unknown', 'skipped', 'conflicting', 'missing', 'needs_review']);
 const model = z.enum(models);
 export const compositionSchema = z.object({
+  managed_activities: z.array(z.string()).max(48).optional(),
   models: z.array(z.object({ pack_key: z.string(), activity_key: z.string(), model }).strict()).max(12),
   jurisdictions: z.array(z.object({ country: z.string().nullable(), region: z.string().nullable(), status: z.enum(['reference_available', 'unsupported', 'unknown']) }).strict()).max(13),
   modules: z.array(z.object({ key: z.string(), label: z.string(), recommended_for: z.array(z.string()), mixed: z.boolean() }).strict()),
@@ -42,46 +43,71 @@ const answer = (answers, name) => answers[name]?.state && answers[name].state !=
 
 function readActivities(value) {
   const seen = new Set();
-  const lines = value.split('\n').map(line => line.trim()).filter(Boolean);
+  const lines = value.split(/[\r\n\u2028\u2029]+/u).map(line => line.trim()).filter(Boolean);
   let invalid = lines.length > 12;
   const entries = [];
   for (const line of lines.slice(0, 12)) {
-    const match = /^(services|products|hybrid):\s*(.{2,120})$/iu.exec(line);
+    const match = /^(services|products|hybrid)\s*:\s*[,،\s]*(.{2,120})$/iu.exec(line);
     if (!match || /[@<>]|\d{6,}/u.test(match[2])) { invalid = true; continue; }
     const label = match[2].trim(), identity = label.normalize('NFKC').toLowerCase();
-    if (label.length < 2 || seen.has(identity)) { invalid = true; continue; }
+    if (label.length < 2 || /^[,،]/u.test(label) || seen.has(identity)) { invalid = true; continue; }
     seen.add(identity);
     entries.push({ label, model: match[1].toLowerCase() });
   }
   return { entries, invalid };
 }
 
-export function buildWorkspaceComposition({ answers, current, previous, jurisdiction, getProviderCapabilities }) {
-  const activityInput = answer(answers, 'business_activities');
-  const { entries, invalid } = readActivities(activityInput);
-  const configuration = structuredClone(previous ?? { packs: [], activities: [] });
+const identity = label => label.normalize('NFKC').toLowerCase();
+
+export function buildWorkspaceComposition({ answers, current, previous, managed = [], previousModels = [], jurisdiction, getProviderCapabilities }) {
+  const { entries, invalid } = readActivities(answer(answers, 'business_activities'));
+  const prior = previous ?? { packs: [], activities: [] };
+  const owned = new Set(managed);
+  const labels = new Set(entries.map(entry => identity(entry.label)));
+  const cleared = answers.business_activities?.state === 'skipped' && owned.size > 0;
+  const removed = prior.activities.filter(item => (cleared || entries.length > 0) &&
+    owned.has(item.key) && !labels.has(identity(item.label)));
+  const activities = prior.activities.filter(item => !removed.includes(item));
+  const removedPacks = new Set(removed.map(item => item.pack_key));
+  const configuration = {
+    activities: structuredClone(activities),
+    packs: structuredClone(prior.packs.filter(pack => !removedPacks.has(pack.key) || activities.some(item => item.pack_key === pack.key))),
+  };
   const meanings = [], industries = new Map();
+  const changes = removed.map(({ key, label }) => ({ key, label, status: 'removed' }));
+  const priorModels = new Map(previousModels.map(item => [item.activity_key, item.model]));
   for (const entry of entries) {
-    // Stable keys preserve the same approved activity on subsequent interviews.
-    const identity = entry.label.normalize('NFKC').toLowerCase();
-    const known = configuration.activities.find(item => item.label.normalize('NFKC').toLowerCase() === identity);
+    const known = configuration.activities.find(item => identity(item.label) === identity(entry.label));
     const packKey = known?.pack_key || Array.from({ length: 97 }, (_, n) => 'activity-' + n)
-      .find(key => !configuration.packs.some(item => item.key === key) && !configuration.activities.some(item => item.key === key));
+      .find(key => !prior.packs.some(item => item.key === key) && !prior.activities.some(item => item.key === key) &&
+        !configuration.packs.some(item => item.key === key) && !configuration.activities.some(item => item.key === key));
     if (!known) {
-      if (configuration.packs.length >= 24 || configuration.activities.length >= 48) continue;
+      if (configuration.packs.length >= 24 || configuration.activities.length >= 48 || !packKey) continue;
       configuration.packs.push({ key: packKey, label: entry.label, industry: guessIndustry(entry.label) || 'custom', provider_references: [] });
       configuration.activities.push({ key: packKey, label: entry.label, pack_key: packKey });
+      owned.add(packKey);
     }
-    meanings.push({ pack_key: packKey, activity_key: known?.key ?? packKey, model: entry.model });
+    const activity_key = known?.key ?? packKey;
+    const changed = known && (priorModels.get(activity_key) !== entry.model || (owned.has(activity_key) && known.label !== entry.label));
+    if (known && owned.has(activity_key)) {
+      const pack = configuration.packs.find(item => item.key === packKey);
+      if (pack.label === known.label && !configuration.activities.some(item => item.key !== known.key && item.pack_key === packKey)) pack.label = entry.label;
+      known.label = entry.label;
+    }
+    changes.push({ key: activity_key, label: known?.label ?? entry.label, status: known ? (changed ? 'changed' : 'retained') : 'added' });
+    meanings.push({ pack_key: packKey, activity_key, model: entry.model });
     industries.set(packKey, configuration.packs.find(item => item.key === packKey).industry);
+  }
+  for (const { key, label } of configuration.activities) {
+    if (!changes.some(item => item.key === key)) changes.push({ key, label, status: 'retained' });
   }
   const unresolved = needs.flatMap(([key, label]) => {
     const state = answers[key]?.state || (answer(answers, key) ? 'answered' : 'missing');
-    return state === 'answered' ? [] : [{ key, label, state }];
+    return state === 'answered' || (cleared && key === 'business_activities') ? [] : [{ key, label, state }];
   });
   if (invalid || meanings.length !== entries.length) unresolved.push({ key: 'business_activities', label: 'Review duplicate, invalid or excess activity entries', state: 'needs_review' });
   const jurisdictions = [{ country: current.location.country, region: current.location.region, status: current.location.metadata_status }];
-  const reported = answer(answers, 'operating_jurisdictions').toUpperCase().split(/[\n,]+/u).map(s => s.trim()).filter(Boolean);
+  const reported = answer(answers, 'operating_jurisdictions').toUpperCase().split(/[\r\n,،\u2028\u2029]+/u).map(s => s.trim()).filter(Boolean);
   for (const entry of reported.slice(0, 12)) {
     const match = /^([A-Z]{2})(?:-([A-Z0-9]{1,8}))?$/.exec(entry);
     if (!match) {
@@ -108,11 +134,12 @@ export function buildWorkspaceComposition({ answers, current, previous, jurisdic
       eligibility: 'requires_verification' };
   });
   const composition = compositionSchema.parse({
+    managed_activities: configuration.activities.filter(item => owned.has(item.key)).map(item => item.key),
     models: meanings, jurisdictions, modules: recommendations, workflows,
     roles: ['Owner approves and reviews changes', 'Review existing staff and contractor access before assigning work'],
     unresolved, integrations, regulated_capabilities: 'restricted',
   });
-  return { configuration, composition };
+  return { configuration, composition, changes, can_approve: (meanings.length > 0 || cleared) && !unresolved.some(item => item.key === 'business_activities') };
 }
 
 export function compositionNavigation(composition, moduleSettings, industry) {
@@ -120,7 +147,7 @@ export function compositionNavigation(composition, moduleSettings, industry) {
   return (composition?.modules || []).flatMap(({ key, label }) => enabled[key] && navigation[key] ? [{ key, label, route: navigation[key] }] : []);
 }
 
-const ranking = z.object({ priorities: z.array(z.enum(MODULES.map(module => module.key))).max(MODULES.length) }).strict();
+const ranking = z.object({ priorities: z.array(z.enum(MODULES.map(module => module.key))).min(1).max(MODULES.length) }).strict();
 
 export function readWorkspaceRanking(result, allowed) {
   try {

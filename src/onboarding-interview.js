@@ -14,6 +14,18 @@ const answerState = (answer) => answer?.state || (answer?.value ? 'answered' : n
 const iso = () => new Date().toISOString();
 const safe = (s, f) => { try { const v = JSON.parse(s); return v && typeof v === 'object' ? v : f; } catch { return f; } };
 
+const sensitiveCategories = new Set(['personal-data', 'health-data', 'financial-data', 'minors', 'regulated-work', 'other']);
+
+function validSensitiveCategories(value) {
+  const codes = value.toLowerCase().split(/[,،]/u).map(code => code.trim());
+  return (codes.length === 1 && codes[0] === 'none') || codes.every(code => sensitiveCategories.has(code));
+}
+
+function hasCredential(value) {
+  return /-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:sk|rk)_(?:live|test)_[\w-]{6,}|whsec_[\w-]{8,}|AKIA[A-Z0-9]{16}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[\w]{20,}|AIza[A-Za-z0-9_-]{30,}|ya29\.[A-Za-z0-9_-]{15,}|xox[baprs]-[A-Za-z0-9-]{16,}/.test(value) ||
+    /\b(?:password|passphrase|client[ _-]secret|api[ _-]key|access[ _-]token|secret)\s*(?:[:=]\s*(?:["'][^"'\r\n]{4,}["']|[^\s,،.;]{6,})|is\s+(?=[^\s,،.;]*[0-9])[^\s,،.;]{6,})/iu.test(value);
+}
+
 export function installOnboardingInterview(app, { db, requireSaasUser, requireSaasRole, saasAudit = () => {}, build = buildQuestions }) {
   db.exec(`CREATE TABLE IF NOT EXISTS onboarding_sessions(organisation_id TEXT PRIMARY KEY REFERENCES organisations(id),answers_json TEXT NOT NULL DEFAULT '{}',step INTEGER NOT NULL DEFAULT 0,status TEXT NOT NULL DEFAULT 'in_progress' CHECK(status IN ('in_progress','answered')),language TEXT,revision INTEGER NOT NULL DEFAULT 1,started_by TEXT,updated_by TEXT,started_at TEXT NOT NULL,updated_at TEXT NOT NULL);`);
   const manage = [requireSaasUser, requireSaasRole('owner', 'admin', 'manager', 'super_admin', 'director')];
@@ -63,12 +75,11 @@ export function installOnboardingInterview(app, { db, requireSaasUser, requireSa
     if ((state === 'answered') !== Boolean(value) || (state === 'skipped' && q.required)) {
       return res.status(400).json({ ok: false, error: 'Choose an answer state and enter text only for an answered question.' });
     }
-    if (/(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk_(?:live|test)_|rk_(?:live|test)_|whsec_|AKIA)[A-Za-z0-9_-]{8,})/i.test(value)) {
-      return res.status(400).json({ ok: false, error: 'Remove credentials before saving this answer.' });
+    if (hasCredential(value)) {
+      return res.status(400).json({ ok: false, code: 'interview_credential', error: 'Remove credentials before saving this answer.' });
     }
-    if (q.key === 'sensitive_requirements' && value &&
-        !/^(none|personal-data|health-data|financial-data|minors|regulated-work|other)(?:\s*,\s*(personal-data|health-data|financial-data|minors|regulated-work|other))*$/i.test(value)) {
-      return res.status(400).json({ ok: false, error: 'Use category codes only. Leave out personal records or case details.' });
+    if (q.key === 'sensitive_requirements' && value && !validSensitiveCategories(value)) {
+      return res.status(400).json({ ok: false, code: 'interview_categories', error: 'Use category codes only. Leave out personal records or case details.' });
     }
     if (value.length > q.max) return res.status(400).json({ ok: false, error: `Keep this answer under ${q.max} characters.` });
     if (q.required && state === 'answered' && value.length < 2) return res.status(400).json({ ok: false, error: 'This question needs an answer.' });
