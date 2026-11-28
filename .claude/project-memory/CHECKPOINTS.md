@@ -3678,3 +3678,17 @@ The generated CP-257 metadata recorded the earlier checkout SHA `40fbc4e`, marke
 - CP-259 describes the review of combined candidate `5afff00f6d9f1f3173f855ceb39af1e9c283a12e` and checkpoint `e648524ca6a62d6114049610ab77d5168054a900`. The reviewer published `de807801ee1781a6db9fba0f57a099a5a4dd5154` on `claude/combined-backend-acceptance-20261128`. The review report in `docs/programme/CLAUDE-COMBINED-BACKEND-ACCEPTANCE.md` records the test results in place of the generated “none” fields.
 - The coordinator allocated PRG-05 development from that review ref. PRG-08::X1 tracks export completeness, including finance, payment and queue records and refund-reconciliation evidence. D1 must specify secure recovery of the source integration-encryption key and fail-closed verification during restore. These remain separate release gates.
 - M1 qualifies the two historical D-095 entries as PRG-03/T-272 money precision and PRG-02 queue scoping. M2 maps PRG-02 branch-local T-271 on `claude/prg02-queue-isolation-20261128` at `44fb79c30e5a36fc998cb4401f5bd39a6a3f81cf` to shared T-280 and acceptance `a88d777605480fba58aeff2e07f8981773b6a7bc`. The financial T-271 remains distinct.
+
+## CP-260 2026-11-28T15:07:11+00:00 T-271 TESTING
+- Phase: Checkpoint 038 adaptive business workspaces
+- Task: T-271 (TESTING)
+- Completed steps: PRG-05A independent acceptance of dcb74f5/2c206a3: provenance, interview/composition/AI/approval review, 2 mandatory + 5 characterisation + 6 browser checks, suites on both runtimes, builds, browser, audit, manifest, secrets, memory. CONDITIONALLY ACCEPTED
+- Incomplete steps: Codex: fix D1-A (plan from current activities or explicit retained-activity review) and L2 (U+060C separator, strip leading punctuation); optional D1-B/O1/O2; L3 localisation of proposal and state controls
+- Files modified (uncommitted at checkpoint): .claude/project-memory/PROGRESS.md; docs/programme/CLAUDE-PRG05A-ACCEPTANCE.md; qa/programme/prg05a-browser-independent.mjs; qa/programme/prg05a-characterisation.test.mjs; qa/programme/prg05a-independent.test.mjs
+- Tests executed: none
+- Test results: none
+- Git branch: claude/prg05a-acceptance-20261128
+- Commit: dcb74f5 ([skip render] Record checkpoint 038 adaptive workspace verification); branch not on remote
+- Recovery snapshot: not requested
+- Known errors: none
+- Next exact action: Coordinator allocates D1-A and L2; Claude re-runs mandatory suites and characterisation on next head
