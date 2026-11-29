@@ -50,7 +50,7 @@ export function mutateC02ProductLine(db, context, kind, { lineId, expectedRevisi
     throw new Error('C02 product mutation requires a guarded command transaction');
   }
   const { organisationId: org, actorId, commandKey } = context;
-  const line = db.prepare(`SELECT l.*,o.state,o.revision,o.billing_job_id,COALESCE(r.held_atoms,0) held,
+  const line = db.prepare(`SELECT l.*,o.state,o.revision,o.billing_job_id,o.billing_anchor_kind,COALESCE(r.held_atoms,0) held,
       COALESCE((SELECT SUM(f.qty_atoms) FROM c02_fulfilments f WHERE f.organisation_id=l.organisation_id AND f.line_id=l.id),0) done
     FROM c02_lines l JOIN c02_orders o ON o.organisation_id=l.organisation_id AND o.id=l.order_id
     LEFT JOIN c02_reservations r ON r.organisation_id=l.organisation_id AND r.line_id=l.id
@@ -82,7 +82,11 @@ export function mutateC02ProductLine(db, context, kind, { lineId, expectedRevisi
     } else {
       if (atoms > held) refuse('C02_HOLD_INSUFFICIENT');
       // Billing-anchor and existing local job costing integration are gated separately.
-      if (line.billing_job_id !== null) refuse('C02_BILLING_ANCHOR_REVIEW');
+      if (line.billing_job_id !== null && (line.billing_anchor_kind !== 'product_fulfilment' ||
+          !db.prepare(`SELECT 1 FROM work_orders j JOIN c02_orders o
+            ON o.organisation_id=j.organisation_id AND o.id=j.product_order_id AND o.billing_job_id=j.id
+            WHERE j.organisation_id=? AND j.id=? AND o.id=? AND j.customer_id=o.customer_id`)
+            .get(org, line.billing_job_id, line.order_id))) refuse('C02_BILLING_ANCHOR_REVIEW');
       movementId = randomUUID();
       db.prepare(`INSERT INTO stock_moves
         (id,organisation_id,item_id,kind,qty,unit_cost_cents,created_by_user_id,created_at)

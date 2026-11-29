@@ -147,6 +147,10 @@ export function installSaasPlatform(app, deps) {
   const hookLimiter = rateLimit({ windowMs: 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false, message: { ok: false, error: 'Too many requests.' } });
 
   // ===== Data portability (owner only) =====
+  const c02Export = (table, columns) => org => {
+    if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(table)) return [];
+    return db.prepare(`SELECT ${columns} FROM ${table} WHERE organisation_id=? ORDER BY id`).all(org);
+  };
   const EXPORTS = {
     portal_mail:o=>db.prepare('SELECT id,direction,recipient,subject,body,category,status,revision,scheduled_at,created_at,updated_at FROM portal_mail WHERE scope=\'business\' AND owner_id=?').all(o),
     mail_activity:o=>db.prepare('SELECT mail_id,actor,action,revision,created_at FROM portal_mail_events WHERE scope=\'business\' AND owner_id=? ORDER BY id').all(o),
@@ -157,6 +161,11 @@ export function installSaasPlatform(app, deps) {
     members: (o) => db.prepare(`SELECT u.id user_id,u.email,u.phone,u.full_name,m.role,m.status,m.created_at FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.organisation_id=?`).all(o),
     workspace_activation_revisions: o => exportWorkspaceActivation(db, o),
     workspace_configuration_revisions: (o) => exportWorkspaceConfiguration(db, o),
+    c02_orders: c02Export('c02_orders', 'id,quote_id,booking_id,billing_job_id,billing_anchor_kind,state,revision,confirmed_at,updated_at'),
+    c02_lines: c02Export('c02_lines', 'id,order_id,position,kind,stock_item_id,qty_atoms,unit,cancelled_atoms,approved_revision,frozen_at'),
+    c02_fulfilments: c02Export('c02_fulfilments', 'id,line_id,kind,qty_atoms,movement_id,work_order_id,recorded_at'),
+    c02_remedy_cases: c02Export('c02_remedy_cases', 'id,order_id,line_id,state,safety_concern,escalated_at,revision'),
+
     onboarding_profile: (o) => db.prepare(`SELECT * FROM onboarding_profiles WHERE organisation_id=?`).all(o),
     workers: (o) => db.prepare(`SELECT * FROM workers WHERE organisation_id=?`).all(o),
     worker_skills: (o) => db.prepare(`SELECT s.* FROM worker_skills s JOIN workers w ON w.id=s.worker_id WHERE w.organisation_id=?`).all(o),
@@ -395,6 +404,7 @@ export function installSaasPlatform(app, deps) {
     const org = req.saas.organisation_id, p = z.object({ customer_id: z.string().uuid().nullable() }).safeParse(req.body);
     if (!p.success) return fail(res, 400, 'Choose a customer.');
     if (!db.prepare(`SELECT 1 FROM work_orders WHERE id=? AND organisation_id=?`).get(req.params.id, org)) return fail(res, 404, 'Job not found.');
+    if (resolveC02BillingAnchor(db, org, req.params.id)) return fail(res, 409, 'The commercial order fixes this job’s customer.');
     if (p.data.customer_id && !db.prepare(`SELECT 1 FROM tenant_customers WHERE id=? AND organisation_id=?`).get(p.data.customer_id, org)) return fail(res, 400, 'That customer does not belong to this workspace.');
     db.prepare(`UPDATE work_orders SET customer_id=?,updated_at=? WHERE id=? AND organisation_id=?`).run(p.data.customer_id, isoNow(), req.params.id, org);
     saasAudit(req, 'work_order.customer_linked', 'work_order', req.params.id, { customer_id: p.data.customer_id });
@@ -455,6 +465,7 @@ export function installSaasPlatform(app, deps) {
     const org = req.saas.organisation_id;
     const j = db.prepare(`SELECT * FROM work_orders WHERE id=? AND organisation_id=?`).get(req.params.id, org);
     if (!j) return fail(res, 404, 'Job not found.');
+    if (resolveC02BillingAnchor(db, org, j.id)) return fail(res, 409, 'This order requires consolidated billing.');
     const money = z.coerce.number().min(0).max(100000000);
     const p = z.object({ price: money.optional(), paid: money.optional(), materials: money.optional(), labour_hours: z.coerce.number().min(0).max(100000).optional(), labour_rate: money.optional(), completed: z.boolean().optional(), gst_applies: z.boolean().optional() }).safeParse(req.body);
     if (!p.success) return fail(res, 400, 'Check the amounts. They must be numbers of zero or more.');
@@ -895,6 +906,10 @@ export function installSaasPlatform(app, deps) {
       const mapped = {};
       for (const field of def.fields) { const src = mapping[field]; mapped[field] = src ? raw[src] : undefined; }
       const n = def.normalise(mapped);
+      if (entity === 'work_orders' && (Object.hasOwn(mapping, 'product_order_id') || Object.hasOwn(raw, 'product_order_id'))) {
+        n.errors.push('Product billing anchors cannot be imported as work orders.');
+      }
+
       let status = 'new';
       if (n.errors.length) status = 'invalid';
       else if (existing.has(n.key) || (entity === 'workers' && [n.value.email, phoneKey(n.value.phone), n.value.full_name.toLowerCase()].some((k) => k && existing.has(k)))) status = 'duplicate_existing';

@@ -7,7 +7,7 @@
 //
 // Rules: issued documents never change. Corrections are made with an adjustment note. Refunds, credit notes and other
 // financial adjustments run through the automation engine as Level 3 actions, so a named person approves each one.
-import { resolveC02BillingAnchor } from '../c02-billing-anchor.js';
+import { isC02ManagedDocument, resolveC02BillingAnchor } from '../c02-billing-anchor.js';
 import crypto from 'node:crypto';
 import { stripeRefundLedger } from './stripe-refunds.js';
 import { requireStripeUnits, ledgerFromStripeUnits } from '../payment-precision.js';
@@ -206,6 +206,7 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
     if (customer_id && !buyer(org, customer_id).id) return E(400, 'That customer is not in this business.');
     if (['invoice', 'deposit'].includes(kind)) {
       const j = job(org, work_order_id); if (!j) return E(400, 'Invoices are raised against a job so payments can be tracked. Choose the job.');
+      if (resolveC02BillingAnchor(db, org, j.id)) return E(409, 'This order requires consolidated billing.');
       if (kind === 'invoice' && db.prepare("SELECT 1 FROM tenant_documents WHERE organisation_id=? AND kind='invoice' AND work_order_id=? AND status<>'cancelled'").get(org, j.id)) return E(409, 'This job already has an invoice. Change it with an adjustment note, or cancel the draft first.');
       customer_id ||= j.customer_id || null;
     }
@@ -239,6 +240,7 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
   }
   function update(org, id, actor, { title, lines, customer_id, body, valid_until, prices_include_gst }) {
     const d = doc(org, id); if (!d || !FIN_KINDS.includes(d.kind)) return E(404, 'Document not found.');
+    if (isC02ManagedDocument(db, org, d)) return E(409, 'This order requires consolidated billing.');
     if (!['draft', 'approved'].includes(d.status)) return E(409, d.kind === 'invoice' || d.kind === 'deposit' ? 'An issued invoice cannot be changed. Issue an adjustment note instead.' : 'Only drafts can be changed.');
     if (customer_id && !buyer(org, customer_id).id) return E(400, 'That customer is not in this business.');
     db.transaction(() => {
@@ -260,6 +262,7 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
   // Issuing locks the document, gives an invoice its number and records the ruleset and the checks it passed.
   function issue(org, id, actor) {
     const d = doc(org, id); if (!d || !['invoice', 'deposit', 'quote', 'estimate'].includes(d.kind)) return E(404, 'Document not found.');
+    if (isC02ManagedDocument(db, org, d)) return E(409, 'This order requires consolidated billing.');
     if (d.status !== 'approved') return E(409, 'Approve the document before issuing it.');
     const s = seller(org);
     if (['invoice', 'deposit'].includes(d.kind) && !s.gst_status_set) return E(409, `Say whether your business is registered for ${s.tax_label || 'GST'} (Money > Finance settings) before issuing invoices.`);
@@ -289,6 +292,7 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
   // Estimate → quotation; quotation → booked job's invoice (or deposit invoice).
   function convert(org, id, actor, to) {
     const d = doc(org, id); if (!d) return E(404, 'Document not found.');
+    if (isC02ManagedDocument(db, org, d)) return E(409, 'This order requires consolidated billing.');
     const lines = linesOf(d).map(({ description, quantity, unit_cents, discount_cents, tax_code }) => ({ description, quantity, unit_cents, discount_cents, tax_code }));
     if (d.kind === 'estimate' && to === 'quote') { const r = create(org, actor, { kind: 'quote', customer_id: d.customer_id, title: d.title, lines, body: d.body, prices_include_gst: d.prices_include_gst }); if (r.ok) { db.prepare('UPDATE tenant_documents SET parent_id=? WHERE id=?').run(d.id, r.document.id); db.prepare("UPDATE tenant_documents SET status='converted',updated_at=? WHERE id=?").run(now(), d.id); audit(org, actor, 'finance.estimate_converted', 'estimate', d.id, { quote: r.document.id }); } return r.ok ? { ok: true, document: get(org, r.document.id) } : r; }
     if (d.kind === 'quote' && ['invoice', 'deposit'].includes(to)) {

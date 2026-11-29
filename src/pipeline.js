@@ -2,7 +2,7 @@
 // It connects the tenant business documents (tenant_documents: enquiry, quote, booking, invoice) to the existing jobs
 // (work_orders: worker offers and allocation, completion, job price, invoice dates, payments). Every query is scoped to
 // the signed-in organisation; nothing here trusts an organisation id from the client.
-import { resolveC02BillingAnchor } from './c02-billing-anchor.js';
+import { isC02ManagedDocument, resolveC02BillingAnchor } from './c02-billing-anchor.js';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 
@@ -280,6 +280,7 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
   app.post('/api/saas/pipeline/invoices/:id/issue', requireSaasUser, can('finance', 'edit'), (req, res) => {
     const org = req.saas.organisation_id, inv = doc(org, req.params.id, 'invoice');
     if (!inv) return fail(res, 404, 'Invoice not found.');
+    if (isC02ManagedDocument(db, org, inv)) return fail(res, 409, 'This order requires consolidated billing.');
     if (inv.status !== 'approved') return fail(res, 409, 'Approve the invoice before issuing it.');
     const j = job(org, inv.work_order_id);
     if (!j) return fail(res, 409, 'This invoice is not linked to a job, so payments cannot be tracked. Create invoices from a completed job.');

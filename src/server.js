@@ -4144,6 +4144,7 @@ app.get('/api/saas/work-orders',requireSaasUser,(req,res)=>{
 });
 
 app.post('/api/saas/work-orders',requireSaasUser,requireSaasRole('owner', 'admin', 'manager', 'super_admin'),(req,res)=>{
+  if (Object.hasOwn(req.body ?? {}, 'product_order_id')) return res.status(400).json({ ok:false,error:'Check work order details.' });
   const parsed=z.object({
     title:z.string().trim().min(2).max(200),address:z.string().max(500).optional(),start_at:z.string().min(10).max(50),
     estimated_hours:z.coerce.number().positive().max(100).optional(),required_workers:z.coerce.number().int().min(1).max(100),

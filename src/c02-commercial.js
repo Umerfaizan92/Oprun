@@ -6,6 +6,26 @@ import { c02OrderProgress, mutateC02ProductLine } from './c02-stock.js';
 
 const refuse = code => { throw new C02BusinessConflict(code); };
 
+// Create an operational draft for an already accepted Finance quote. The
+// quote remains authoritative and is never rewritten by this operation.
+export function createC02Draft(db, context, { quoteId, quoteRevision }) {
+  if (!db.inTransaction) throw new Error('C02 draft requires a guarded transaction');
+  const org = context.organisationId;
+  const quote = db.prepare(`SELECT q.customer_id FROM tenant_documents q JOIN tenant_customers c
+    ON c.organisation_id=q.organisation_id AND c.id=q.customer_id
+    WHERE q.organisation_id=? AND q.id=? AND q.kind='quote' AND q.status='accepted'
+      AND q.revision=? AND q.issued_at IS NOT NULL AND q.ruleset_id IS NOT NULL`).get(org, quoteId, quoteRevision);
+  if (!quote) refuse('C02_QUOTE_REVIEW_REQUIRED');
+  if (db.prepare('SELECT 1 FROM c02_orders WHERE organisation_id=? AND quote_id=?').get(org, quoteId)) {
+    refuse('C02_QUOTE_ORDER_EXISTS');
+  }
+  const id = randomUUID(), now = new Date().toISOString();
+  db.prepare(`INSERT INTO c02_orders (organisation_id,id,quote_id,customer_id,state,created_at,updated_at)
+    VALUES (?,?,?,?,'draft',?,?)`).run(org, id, quoteId, quote.customer_id, now, now);
+  const body = { order_id: id, state: 'draft', revision: 1, quote_revision: quoteRevision };
+  return { status: 201, body, audit: { entityType: 'c02_order', entityId: id, details: body } };
+}
+
 // Confirmation is invoked inside executeC02Command. Financial snapshots are
 // copied from the issued quote; callers supply only line-to-activity/stock bindings.
 export function confirmC02Order(db, context, { orderId, expectedRevision, quoteRevision, bindings }) {

@@ -1,0 +1,6 @@
+CREATE TABLE work_orders (
+      id TEXT PRIMARY KEY, organisation_id TEXT NOT NULL, booking_id TEXT, title TEXT NOT NULL, address TEXT, start_at TEXT NOT NULL,
+      estimated_hours REAL, required_workers INTEGER NOT NULL DEFAULT 1, required_level INTEGER NOT NULL DEFAULT 1, required_skills TEXT NOT NULL DEFAULT '[]',
+      status TEXT NOT NULL DEFAULT 'awaiting_allocation', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, customer_id TEXT, invoice_issued_at TEXT, due_at TEXT, late_fee_cents INTEGER NOT NULL DEFAULT 0, late_fee_applied_at TEXT, price_cents INTEGER NOT NULL DEFAULT 0, paid_cents INTEGER NOT NULL DEFAULT 0, paid_at TEXT, completed_at TEXT, materials_cents INTEGER NOT NULL DEFAULT 0, labour_hours REAL NOT NULL DEFAULT 0, labour_rate_cents INTEGER NOT NULL DEFAULT 0, gst_applies INTEGER NOT NULL DEFAULT 1, award_reference TEXT, award_classification TEXT, employment_basis TEXT, site_state TEXT, licence_required TEXT, whs_induction_required INTEGER NOT NULL DEFAULT 0, min_engagement_hours REAL, created_by_user_id TEXT,
+      FOREIGN KEY(organisation_id) REFERENCES organisations(id) ON DELETE CASCADE, FOREIGN KEY(booking_id) REFERENCES bookings(id) ON DELETE SET NULL
+    )

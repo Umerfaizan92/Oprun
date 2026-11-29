@@ -1,20 +1,30 @@
 import { readFileSync } from 'node:fs';
 
-const schemaSql = readFileSync(new URL('./c02-schema.sql', import.meta.url), 'utf8').trim();
-const definitions = new Map(schemaSql.split(/\n(?=CREATE )/).map(statement => {
-  const [, declaration, name] = /^CREATE (TABLE|TRIGGER|(?:UNIQUE )?INDEX) (c02_\w+)\b/.exec(statement);
-  return [name, { type: declaration.endsWith('INDEX') ? 'index' : declaration.toLowerCase(), sql: statement.trim().replace(/;$/, '') }];
-}));
+// Version 2 fixture is kept byte-for-byte. Version 3 is its composition with
+// the separately approved work-order rebuild and new C02 objects.
+const v2Sql = readFileSync(new URL('./c02-schema.sql', import.meta.url), 'utf8').trim();
+const v3Sql = readFileSync(new URL('./c02-work-orders-v3.sql', import.meta.url), 'utf8').trim();
+function definitionsFor(sql) {
+  return new Map(sql.split(/\n(?=CREATE )/).map(sql => {
+    const definition = sql.trim().replace(/;$/, '');
+    const [, declaration, name] = /^CREATE (TABLE|TRIGGER|(?:UNIQUE )?INDEX) (\w+)\b/.exec(definition);
+    return [name, { type: declaration.endsWith('INDEX') ? 'index' : declaration.toLowerCase(), sql: definition }];
+  }));
+}
+const v2 = definitionsFor(v2Sql), overlay = definitionsFor(v3Sql);
+const v3 = new Map([...v2, ...[...overlay].filter(([name]) => name.startsWith('c02_'))]);
+const workIndexes = ['idx_work_orders_org', 'idx_work_orders_organisation_id_customer_id', 'idx_work_orders_organisation_id_status'];
+const legacyColumns = 'id organisation_id booking_id title address start_at estimated_hours required_workers required_level required_skills status created_at updated_at customer_id invoice_issued_at due_at late_fee_cents late_fee_applied_at price_cents paid_cents paid_at completed_at materials_cents labour_hours labour_rate_cents gst_applies award_reference award_classification employment_basis site_state licence_required whs_induction_required min_engagement_hours created_by_user_id'.split(' ');
+const copyColumns = legacyColumns.join(',');
+const legacyWorkOrderSql = readFileSync(new URL('./c02-work-orders-v2.sql', import.meta.url), 'utf8').trim();
+const dependents = ['organisation_finance_entries', 'job_offers', 'job_photos', 'job_media_reasons', 'job_payments', 'c02_orders', 'c02_fulfilments'];
 const prerequisites = {
-  organisations: ['id'],
-  tenant_documents: ['organisation_id', 'id', 'revision', 'work_order_id'],
-  tenant_customers: ['organisation_id', 'id'],
-  work_orders: ['organisation_id', 'id', 'customer_id'],
-  stock_items: ['organisation_id', 'id', 'unit'],
-  stock_moves: ['organisation_id', 'id', 'item_id', 'qty'],
-  fin_lines: ['organisation_id', 'id', 'document_id'],
-  workspace_configuration_revisions: ['organisation_id', 'revision'],
+  organisations: ['id'], tenant_documents: ['organisation_id', 'id', 'revision', 'work_order_id'],
+  tenant_customers: ['organisation_id', 'id'], work_orders: ['organisation_id', 'id', 'customer_id'],
+  stock_items: ['organisation_id', 'id', 'unit'], stock_moves: ['organisation_id', 'id', 'qty'],
+  fin_lines: ['organisation_id', 'id', 'document_id'], workspace_configuration_revisions: ['organisation_id', 'revision'],
 };
+const object = (db, name) => db.prepare('SELECT type,sql FROM sqlite_schema WHERE name=?').get(name);
 
 function requireConnection(db) {
   for (const pragma of ['foreign_keys', 'recursive_triggers']) {
@@ -22,9 +32,8 @@ function requireConnection(db) {
   }
 }
 
-export function verifyC02Schema(db) {
+function verifyDefinitions(db, definitions, version) {
   const actual = db.prepare("SELECT name,type,sql FROM sqlite_schema WHERE name GLOB 'c02_*'").all();
-  if (actual.length === 0) return;
   const existing = new Map(actual.map(({ name, ...definition }) => [name, definition]));
   for (const [name, expected] of definitions) {
     const found = existing.get(name);
@@ -32,42 +41,140 @@ export function verifyC02Schema(db) {
     existing.delete(name);
   }
   if (existing.size) throw new Error('Unexpected C02 schema object');
-  const marker = db.prepare('SELECT component,version FROM c02_schema').all();
-  if (marker.length !== 1 || marker[0].component !== 'c02' || marker[0].version !== 2) {
+  const marker = db.prepare('SELECT component,version,installed_at FROM c02_schema').all();
+  if (marker.length !== 1 || marker[0].component !== 'c02' || marker[0].version !== version) {
     throw new Error('C02 schema version marker missing or incompatible');
   }
-  requireConnection(db);
-  for (const [name, { type }] of definitions) {
-    if (type === 'table' && db.pragma('foreign_key_check(' + name + ')').length) {
-      throw new Error('C02 foreign-key integrity failure: ' + name);
-    }
-  }
-  return 2;
+  return marker[0];
 }
 
-// Explicit installer for a quiesced, disposable database. A server startup does
-// not implicitly opt a database into C02 or migrate it.
-export function installC02Schema(db) {
+function verifyAnchors(db) {
+  if (db.prepare(`SELECT 1 FROM c02_orders o LEFT JOIN work_orders j
+    ON j.organisation_id=o.organisation_id AND j.id=o.billing_job_id
+    WHERE o.billing_job_id IS NOT NULL AND (j.id IS NULL OR j.customer_id IS NOT o.customer_id
+      OR (o.billing_anchor_kind='product_fulfilment' AND j.product_order_id IS NOT o.id)
+      OR (o.billing_anchor_kind='service' AND j.product_order_id IS NOT NULL)) LIMIT 1`).get()) {
+    throw new Error('C02 reciprocal billing association is invalid');
+  }
+}
+
+function verifyWorkRelated(db, additions) {
+  const related = db.prepare(`SELECT name FROM sqlite_schema WHERE sql IS NOT NULL AND
+    ((type='index' AND tbl_name='work_orders') OR (type IN ('trigger','view') AND lower(sql) LIKE '%work_orders%')) ORDER BY name`).pluck().all();
+  if (related.join(',') !== ['c02_anchor_validate_assignment','c02_job_tenant_key',...workIndexes,...additions].sort().join(',')) {
+    throw new Error('C02 unexpected work-order dependency');
+  }
+}
+
+function verifyVersion3(db) {
+  verifyDefinitions(db, v3, 3);
+  verifyWorkRelated(db, ['c02_product_work_order_identity', 'c02_product_work_order_binding']);
+  const table = overlay.get('work_orders_new').sql.replace('CREATE TABLE work_orders_new', 'CREATE TABLE "work_orders"');
+  if (object(db, 'work_orders')?.sql !== table) throw new Error('C02 schema drift: work_orders');
+  for (const name of workIndexes) {
+    if (object(db, name)?.sql !== overlay.get(name).sql) throw new Error('C02 schema drift: ' + name);
+  }
+  for (const [name, { type }] of v3) {
+    if (type === 'table' && db.pragma('foreign_key_check(' + name + ')').length) throw new Error('C02 foreign-key integrity failure: ' + name);
+  }
+  if (db.pragma('foreign_key_check(work_orders)').length) throw new Error('C02 foreign-key integrity failure: work_orders');
+  verifyAnchors(db);
+  return 3;
+}
+
+export function verifyC02Schema(db) {
+  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name GLOB 'c02_*' LIMIT 1").get()) return;
+  requireConnection(db);
+  return verifyVersion3(db);
+}
+
+function verifyLegacyWorkOrders(db) {
+  const fields = db.pragma('table_xinfo(work_orders)');
+  if (fields.map(row => row.name).join(',') !== copyColumns || object(db, 'work_orders')?.sql !== legacyWorkOrderSql) {
+    throw new Error('C02 schema drift: legacy work_orders');
+  }
+  for (const name of workIndexes) {
+    if (object(db, name)?.sql !== overlay.get(name).sql) throw new Error('C02 schema drift: ' + name);
+  }
+  verifyWorkRelated(db, []);
+  if (db.prepare(`SELECT 1 FROM work_orders WHERE id IS NULL
+    UNION ALL SELECT 1 FROM c02_orders o JOIN work_orders j ON j.organisation_id=o.organisation_id AND j.id=o.billing_job_id
+      WHERE o.billing_anchor_kind='product_fulfilment' OR j.customer_id IS NOT o.customer_id LIMIT 1`).get()) {
+    throw new Error('C02 legacy work-order association requires explicit review');
+  }
+}
+
+function checkDatabase(db) {
+  if (db.pragma('foreign_key_check').length) throw new Error('C02 database has foreign-key violations');
+  if (db.pragma('integrity_check', { simple: true }) !== 'ok') throw new Error('C02 database integrity check failed');
+}
+
+// Explicit installer for a private, quiesced connection. Never invoked by
+// application startup. The optional stage observer permits failure injection.
+export function installC02Schema(db, observe = () => {}) {
   requireConnection(db);
   if (db.inTransaction) throw new Error('C02 installation requires its own immediate transaction');
-  return db.transaction(() => {
-    if (verifyC02Schema(db)) return 2;
-    for (const [table, required] of Object.entries(prerequisites)) {
-      const fields = new Set(db.pragma('table_info(' + table + ')').map(field => field.name));
-      if (required.some(field => !fields.has(field))) throw new Error('C02 prerequisite schema missing: ' + table);
-    }
-    db.exec(schemaSql);
-    db.prepare("INSERT INTO c02_schema(component,version,installed_at) VALUES ('c02',2,?)").run(new Date().toISOString());
-    return verifyC02Schema(db);
-  }).immediate();
+  db.pragma('foreign_keys = OFF');
+  try {
+    return db.transaction(() => {
+      const marker = object(db, 'c02_schema') && db.prepare('SELECT version FROM c02_schema').get()?.version;
+      if (marker === 3) return verifyVersion3(db);
+      const existing = db.prepare("SELECT 1 FROM sqlite_schema WHERE name GLOB 'c02_*' LIMIT 1").get();
+      if (!existing) {
+        for (const [table, required] of Object.entries(prerequisites)) {
+          const fields = new Set(db.pragma('table_info(' + table + ')').map(field => field.name));
+          if (required.some(field => !fields.has(field))) throw new Error('C02 prerequisite schema missing: ' + table);
+        }
+        db.exec(v2Sql);
+        db.prepare("INSERT INTO c02_schema VALUES ('c02',2,?)").run(new Date().toISOString());
+      }
+      const { installed_at: installedAt } = verifyDefinitions(db, v2, 2);
+      checkDatabase(db);
+      verifyLegacyWorkOrders(db);
+      const referencers = db.prepare(`SELECT name FROM sqlite_schema s WHERE type='table'
+        AND EXISTS(SELECT 1 FROM pragma_foreign_key_list(s.name) f WHERE f.[table]='work_orders') ORDER BY name`).pluck().all();
+      if (referencers.join(',') !== [...dependents].sort().join(',')) throw new Error('C02 unexpected work-order foreign keys');
+      const identities = dependents.map(name => {
+        const fields = db.pragma('table_info(' + name + ')').filter(field => field.pk);
+        if (!fields.length) throw new Error('C02 dependent identity is missing: ' + name);
+        const keys = fields.map(field => '"' + field.name.replaceAll('"', '""') + '"').join(',');
+        return db.prepare(`SELECT ${keys} FROM ${name} ORDER BY ${keys}`);
+      });
+      const readIds = () => identities.map(statement => statement.all());
+      const before = JSON.stringify(readIds());
+      db.exec(`CREATE TEMP TABLE c02_original_work_orders AS SELECT ${copyColumns} FROM work_orders;
+        DROP TRIGGER c02_anchor_validate_assignment;`);
+      db.exec(overlay.get('c02_order_anchor_reference').sql);
+      db.exec(overlay.get('work_orders_new').sql);
+      db.exec(`INSERT INTO work_orders_new (${copyColumns}) SELECT ${copyColumns} FROM work_orders`);
+      observe('copied');
+      db.exec('DROP TABLE work_orders; ALTER TABLE work_orders_new RENAME TO work_orders');
+      observe('replaced');
+      for (const name of [...workIndexes, 'c02_job_tenant_key', 'c02_product_work_order_identity', 'c02_product_work_order_binding']) db.exec(overlay.get(name).sql);
+      db.exec(v2.get('c02_anchor_validate_assignment').sql);
+      db.exec('DROP TABLE c02_schema');
+      db.exec(overlay.get('c02_schema').sql);
+      db.prepare("INSERT INTO c02_schema VALUES ('c02',3,?)").run(installedAt);
+      observe('objects');
+      const compare = (first, second) => db.prepare(`SELECT ${copyColumns} FROM ${first} EXCEPT SELECT ${copyColumns} FROM ${second}`).get();
+      if (compare('work_orders','c02_original_work_orders') || compare('c02_original_work_orders','work_orders') ||
+          before !== JSON.stringify(readIds())) throw new Error('C02 work-order rebuild changed legacy records');
+      db.exec('DROP TABLE c02_original_work_orders');
+      checkDatabase(db);
+      observe('verified');
+      return verifyVersion3(db);
+    }).immediate();
+  } finally {
+    db.pragma('foreign_keys = ON');
+    db.pragma('recursive_triggers = ON');
+  }
 }
 
 export function validateC02Startup(db) {
   if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name GLOB 'c02_*' LIMIT 1").get()) return;
   db.pragma('recursive_triggers = ON');
   verifyC02Schema(db);
-  // Legacy stock and Finance writers are still live in Stage A.
-  for (const [name, { type }] of definitions) {
+  for (const [name, { type }] of v3) {
     if (type === 'table' && name !== 'c02_schema' && db.prepare('SELECT 1 FROM ' + name + ' LIMIT 1').get()) {
       throw new Error('C02 operational data requires completed writer cutover');
     }

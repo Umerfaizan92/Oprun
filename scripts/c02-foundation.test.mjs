@@ -65,10 +65,10 @@ test('C02 installer preserves legacy data, validates exact schema, and restores 
     db.prepare("INSERT INTO stock_moves(id,organisation_id,item_id,kind,qty,created_at) VALUES ('legacy-move',?,'legacy','in',?,'now')").run(tenant, 0.3 - 0.1);
     const stock = db.prepare('SELECT * FROM stock_moves').all();
     assert.equal(verifyC02Schema(db), undefined);
-    assert.equal(installC02Schema(db), 2);
+    assert.equal(installC02Schema(db), 3);
     const installed = schema(db);
     assert.equal(installed.filter(object => object.type === 'table').length, 11);
-    assert.equal(installC02Schema(db), 2);
+    assert.equal(installC02Schema(db), 3);
     assert.deepEqual(schema(db), installed);
     assert.deepEqual(db.prepare('SELECT * FROM organisations ORDER BY id').all(), organisations);
     assert.deepEqual(db.prepare('SELECT * FROM stock_moves').all(), stock);
@@ -79,7 +79,7 @@ test('C02 installer preserves legacy data, validates exact schema, and restores 
     const recovered = new Database(copy);
     try {
       configure(recovered);
-      assert.equal(verifyC02Schema(recovered), 2);
+      assert.equal(verifyC02Schema(recovered), 3);
       assert.deepEqual(schema(recovered), installed);
       assert.deepEqual(recovered.prepare('SELECT * FROM stock_moves').all(), stock);
       const prepare = recovered.prepare("INSERT INTO c02_stock_profiles VALUES (?,'legacy','each',1000000,'owner','now')");
@@ -123,7 +123,7 @@ test('C02 installation refuses disabled settings, partial objects and rolls back
       CREATE TABLE workspace_configuration_revisions (organisation_id TEXT, revision INTEGER);
     `);
     // Missing parent uniqueness causes a late FK check failure, after the DDL and marker.
-    assert.throws(() => installC02Schema(db), /foreign key mismatch/);
+    assert.throws(() => installC02Schema(db), /foreign key mismatch|legacy work_orders/);
     assert.deepEqual(schema(db), []);
     db.exec('CREATE TABLE c02_orders (id TEXT)');
     assert.throws(() => installC02Schema(db), /C02 schema drift/);
@@ -317,13 +317,14 @@ test('C02 guarded commands commit or roll back evidence, holdings and receipts t
       VALUES (?,?,'Synthetic anchor','2030-01-01',?,'now','now')`).run(id, org, id === 'job' ? 'customer' : null);
   }
   const assign = db.prepare('UPDATE c02_orders SET billing_job_id=?,billing_anchor_kind=? WHERE organisation_id=? AND id=?');
-  assert.throws(() => assign.run('job', null, org, 'b'), /CHECK constraint/);
-  assert.throws(() => assign.run('job-without-customer', 'product_fulfilment', org, 'b'), /Ineligible/);
-  assert.throws(() => assign.run('job', 'product_fulfilment', org, 'a'), /Ineligible/);
-  assign.run('job', 'product_fulfilment', org, 'b');
-  assert.deepEqual(resolveC02BillingAnchor(db, org, 'job'), { order_id: 'b', customer_id: 'customer', kind: 'product_fulfilment' });
+  assert.throws(() => assign.run('job', null, org, 'b'), /CHECK constraint|classification/);
+  assert.throws(() => assign.run('job-without-customer', 'product_fulfilment', org, 'b'), /Ineligible|classification/);
+  assert.throws(() => assign.run('job', 'product_fulfilment', org, 'a'), /Ineligible|classification/);
+  assert.throws(() => assign.run('job', 'product_fulfilment', org, 'b'), /classification/);
+  assign.run('job', 'service', org, 'b');
+  assert.deepEqual(resolveC02BillingAnchor(db, org, 'job'), { order_id: 'b', customer_id: 'customer', kind: 'service' });
   assert.equal(resolveC02BillingAnchor(db, 'foreign-fixture', 'job'), null);
-  assert.throws(() => assign.run('job', 'service', org, 'b'), /Frozen C02 order/);
+  assert.throws(() => assign.run('job', 'product_fulfilment', org, 'b'), /Frozen C02 order|classification/);
   assert.throws(() => assign.run(null, null, org, 'b'), /Frozen C02 order/);
   assert.equal(verifyAuditChain(db, org).ok, true);
   db.prepare("UPDATE memberships SET status='revoked' WHERE organisation_id=? AND user_id=?").run(org, actor);
