@@ -245,10 +245,12 @@
       host.replaceChildren(status,
         list(copy('activities'), proposal.changes.map(item => {
           const model = models.get(item.key);
-          const label = (model?.primary ? copy('primary') + ' · ' : '') + item.label + (model ? ' · ' + copy(model.model) : '');
+          const declaration = proposal.configuration.activities.find(activity => activity.key === item.key)?.operating_context?.declaration;
+          const priority = declaration ? copy(declaration.role) + ' · ' : model?.primary ? copy('primary') + ' · ' : '';
+          const label = priority + item.label + (model ? ' · ' + copy(model.model) : '');
           return make('span', {}, make('span', { dir: 'auto', text: label }), make('small', { class: 'muted', text: ' · ' + copy(item.status) }));
         })),
-        list(copy('jurisdictions'), c.jurisdictions.map(item => [item.country, item.region].filter(Boolean).join('-') + ' · ' + copy(item.status))),
+        list(copy('jurisdictions'), c.jurisdictions.slice(1).map(item => [item.country, item.region].filter(Boolean).join('-') + ' · ' + copy(item.status))),
         list(copy('modules'), c.modules.map(item => moduleLabel(item) + ' · ' + item.recommended_for.map(key => packs[key]).join(', ') +
           (item.mixed ? ' · ' + copy('mixed') : ''))),
         list(copy('workflows'), c.workflows.map(item => copy(item.model) + ' · ' + item.stages.map(stage => t('wg.s.' + stage + '.name')).join(' → '))),
@@ -266,6 +268,9 @@
           make('ul', {}, approved_navigation.map(item => make('li', {}, make('a', { href: '#' + item.route, text: moduleLabel(item) }))))) : document.createDocumentFragment(),
         make('div', { class: 'ob-actions' }, ai, make('label', { class: 'ob-check' }, consent, copy('consent')), approve,
           trigger(copy('reload'), () => loadAdaptive(host))), history);
+      if (current.configuration.activities.length) {
+        host.append(operatingContextPanel(current, trigger, status, () => loadAdaptive(host)));
+      }
       if (current.revision) {
         const live = make('div');
         const panel = make('details', { class: 'ob-template' }, make('summary', { text: copy('activation') }), live);
@@ -276,6 +281,112 @@
       }
       await loadHistory();
     } catch (error) { status.textContent = adaptiveError(error); }
+  }
+
+  function operatingContextPanel(current, trigger, status, refresh) {
+    const labels = (key, control) => make('label', { class: 'ob-context-field' }, copy(key), control);
+    const select = (choices, value) => {
+      const input = make('select', {}, choices.map(key => make('option', { value: key, text: copy(key) })));
+      input.value = value;
+      return input;
+    };
+    const body = [];
+    const expect = { expected_revision: current.revision, expected_context: current.context };
+    const confirmed = make('input', { type: 'checkbox' });
+    const review = make('div', { role: 'status', 'aria-live': 'polite' });
+    const records = make('div');
+    let preview;
+    const invalidate = () => {
+      preview = null;
+      confirmed.checked = false;
+      apply.disabled = true;
+      review.replaceChildren();
+    };
+    records.addEventListener('input', invalidate);
+    for (const activity of current.configuration.activities) {
+      const saved = activity.operating_context?.declaration;
+      const fields = {
+        role: select(['unknown', 'primary', 'secondary'], saved?.role || 'unknown'),
+        model: select(['unknown', 'conflicting', 'services', 'products', 'hybrid'], saved?.model || 'unknown'),
+        payer: select(['unknown', 'conflicting', 'customer', 'insurer', 'public_funding', 'mixed'], saved?.payer || 'unknown'),
+        scope: select(['research', 'ordinary', 'evidence', 'regulated', 'provider', 'unsupported'], saved?.scope || 'research'),
+      };
+      const locations = make('div');
+      const locationRows = new Map();
+      const addLocation = (site = {}) => {
+        const fields = {
+          code: make('input', { type: 'text', maxlength: 48, value: site.code || '', dir: 'auto' }),
+          mode: select(['unknown', 'premises', 'mobile', 'online'], site.mode || 'unknown'),
+          state: select(['unknown', 'conflicting', 'reported'], site.state || 'unknown'),
+          country: make('input', { type: 'text', maxlength: 2, dir: 'ltr', value: site.country || '' }),
+          region: make('input', { type: 'text', maxlength: 8, dir: 'ltr', value: site.region || '' }),
+        };
+        const row = make('div', { class: 'ob-template' }, ...Object.entries(fields).map(([key, field]) => labels('site_' + key, field)));
+        const update = () => { fields.country.disabled = fields.region.disabled = fields.state.value !== 'reported'; };
+        fields.state.addEventListener('change', update);
+        update();
+        row.append(trigger(copy('removeSite'), () => {
+          locationRows.delete(row);
+          row.remove();
+          add.disabled = false;
+          invalidate();
+        }));
+        locationRows.set(row, fields);
+        locations.append(row);
+        if (locationRows.size >= 8) add.disabled = true;
+      };
+      const add = trigger(copy('addSite'), () => { if (locationRows.size < 8) addLocation(); invalidate(); });
+      (saved?.locations || []).forEach(addLocation);
+      const name = make('legend', { dir: 'auto', text: activity.label });
+      records.append(make('fieldset', { class: 'ob-template' }, name,
+        make('p', {}, copy('activityIdentifier'), ' ', make('code', { dir: 'ltr', text: activity.key })),
+        ...Object.entries(fields).map(([key, field]) => labels('context_' + key, field)), locations, add));
+      body.push(() => {
+        const read = controls => Object.fromEntries(Object.entries(controls).map(([key, field]) => [key, field.value]));
+        const sites = [...locationRows.values()].map(controls => ({
+          ...read(controls), country: controls.country.disabled ? null : controls.country.value.trim() || null,
+          region: controls.region.disabled ? null : controls.region.value.trim() || null,
+        }));
+        const declaration = { ...read(fields), locations: sites };
+        return saved || declaration.role !== 'unknown' || declaration.model !== 'unknown' || declaration.payer !== 'unknown' ||
+          declaration.scope !== 'research' || sites.length ? { key: activity.key, declaration } : null;
+      });
+    }
+    const registered = current.metadata.jurisdiction;
+    const previewButton = trigger(copy('previewContext'), async () => {
+      invalidate();
+      const activities = body.map(read => read()).filter(Boolean);
+      if (!activities.length) { status.textContent = copy('invalid'); return; }
+      const snapshot = JSON.stringify(activities);
+      const result = await api(configPath + '/operating-context/preview', {
+        method: 'POST', body: JSON.stringify({ ...expect, activities }),
+      });
+      if (snapshot !== JSON.stringify(body.map(read => read()).filter(Boolean))) return;
+      preview = { activities, operating_token: result.operating_token };
+      review.replaceChildren(make('h4', { text: copy('previewContext') }), make('ul', {}, result.configuration.activities.map(item => {
+        const context = item.operating_context;
+        if (!context) return make('li', {}, item.label + ' · ' + copy('unknown'));
+        const { declaration: d } = context;
+        return make('li', { dir: 'auto' }, [item.label, copy(d.role), copy(d.model), copy(d.payer), copy(d.scope),
+          copy(context.readiness), copy(context.review), copy('authorisationUnverified')].join(' · '),
+        make('ul', {}, d.locations.map(site => make('li', { dir: 'auto' },
+          [site.code, copy(site.mode), copy(site.state), [site.country, site.region].filter(Boolean).join('-')].filter(Boolean).join(' · ')))));
+      })));
+      apply.disabled = false;
+    });
+    const apply = trigger(copy('approveContext'), async () => {
+      if (!preview || !confirmed.checked) { status.textContent = copy('confirm'); return; }
+      await api(configPath + '/operating-context/approve', {
+        method: 'POST', body: JSON.stringify({ ...expect, ...preview, consent: true }),
+      });
+      await refresh();
+    });
+    apply.disabled = true;
+    return make('details', { class: 'ob-template ob-body ob-operating-context' }, make('summary', { text: copy('operatingContext') }),
+      make('p', { text: copy('operatingContextHelp') }), make('p', {}, copy('registeredLocation'), ' ',
+        [registered.country, registered.region].filter(Boolean).join('-') || copy('unknown')),
+      records, previewButton, review,
+      make('label', { class: 'ob-check' }, confirmed, copy('contextConsent')), apply);
   }
 
   async function loadActivation(host, approved, moduleLabel) {

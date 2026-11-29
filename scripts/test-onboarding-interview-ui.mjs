@@ -217,6 +217,47 @@ try {
       assert.deepEqual(errors, []);
     } finally { await ctx.close(); }
   });
+  for (const [language, width, rtl] of [['en', 1280, false], ['hi', 768, false], ['ur', 390, true], ['ar', 390, true]]) {
+    await check(`C01: operating context controls in ${language} at ${width}px`, async () => {
+      assert.equal((await s.call('PUT', '/api/saas/preferences/language', { cookie: owner.cookie, body: { locale: language } })).status, 200);
+      const { ctx, page, errors } = await open(width);
+      try {
+        await page.waitForFunction(lang => window.OprunLocale?.locale.startsWith(lang), language);
+        const strings = await page.evaluate(lang => window.OprunInterviewCopy[lang], language);
+        const section = page.locator('#ob-interview');
+        await section.getByText(strings.panel, { exact: true }).click();
+        await section.getByText(strings.operatingContext, { exact: true }).click();
+        const editor = section.locator('.ob-operating-context');
+        const activity = editor.locator('fieldset').first();
+        await activity.getByLabel(strings.context_role).selectOption('primary');
+        await activity.getByLabel(strings.context_model).selectOption('hybrid');
+        await activity.getByLabel(strings.context_scope).selectOption('regulated');
+        await activity.getByRole('button', { name: strings.addSite }).click();
+        await activity.getByLabel(strings.site_code).last().fill('Shop');
+        await activity.getByLabel(strings.site_mode).last().selectOption('premises');
+        await activity.getByLabel(strings.site_state).last().selectOption('reported');
+        await activity.getByLabel(strings.site_country).last().fill('AU');
+        await activity.getByLabel(strings.site_region).last().fill('NSW');
+        await editor.getByRole('button', { name: strings.previewContext }).click();
+        const apply = editor.getByRole('button', { name: strings.approveContext });
+        await apply.waitFor();
+        await editor.getByText(/AU-NSW/).waitFor();
+        await editor.getByText(new RegExp(strings.authorisationUnverified)).waitFor();
+        assert.equal(await editor.evaluate(node => getComputedStyle(node).direction), rtl ? 'rtl' : 'ltr');
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+        if (language === 'ar') {
+          await editor.getByLabel(strings.contextConsent).check();
+          const saved = page.waitForResponse(res => res.url().endsWith('/operating-context/approve'));
+          await apply.click();
+          assert.equal((await saved).status(), 201);
+        } else {
+          await activity.getByLabel(strings.site_region).last().fill('VIC');
+          assert.equal(await apply.isDisabled(), true);
+        }
+        assert.deepEqual(errors, []);
+      } finally { await ctx.close(); }
+    });
+  }
   console.log(`ONBOARDING INTERVIEW UI PASSED: ${results.length}`);
 } catch (e) { console.error('FAIL', e); process.exitCode = 1; }
 finally { await browser.close(); await s.stop(); }

@@ -208,6 +208,10 @@ html[data-theme="light"] .ob-summary li.is-current b{color:var(--sp-gold-700,#7a
 .ob-check{display:flex;align-items:flex-start;gap:10px;min-height:36px;line-height:1.4}
 .ob-check input{width:18px;height:18px;margin-top:2px;flex:0 0 18px;accent-color:var(--sp-gold-400,#e6b455)}
 .ob-template{display:grid;gap:4px;padding:6px 0}
+.ob-operating-context fieldset{min-inline-size:0}
+.ob-operating-context .ob-context-field{display:grid;gap:3px;min-inline-size:0}
+.ob-operating-context .ob-context-field :is(input,select){box-sizing:border-box;max-inline-size:100%;width:100%}
+.ob-operating-context code{overflow-wrap:anywhere}
 .ob-template-body{margin:0 0 0 28px;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--text,#fff) 4%,transparent);white-space:pre-wrap;font:inherit;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .ob-applied{display:grid;gap:10px}
 @media (max-width:520px){.ob-template-body{margin-left:0}}

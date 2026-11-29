@@ -3746,3 +3746,11 @@ The PRG-05B activation foundation executable `6e14a531094edd1a28f797eec3eed53ff0
 - Recovery snapshot: not requested
 - Known errors: none
 - Next exact action: Stop for coordinator allocation
+
+## Checkpoint 047 clarification to CP-263
+
+PRG-05B broader activation executable `096ad0d455cc1a03ad96be141299f6c9a6b8d1bd` was published at `0a047c3d222c37a5e13c797b6f31c859530f48b4`. Independent acceptance was published at `177eec482dde12a8f80d8cf2a5c07dac98dac601`. The report records 197 mandatory tests per runtime and the separate browser, historical and build receipts. CP-263's T-271 denotes the PRG-05B review context. PRG-03::T-271 remains currency precision; PRG-06::T-273 remains research preservation; PRG-04::T-274 remains design-only.
+
+I1 belongs to PRG-08 access-control review of Media and archive boundaries. I3 belongs to PRG-08 runtime reliability review of renderer executability. I2 private content grants and I4 rollback, manual precedence and role ceilings remain in force. Checkpoint 047 reserves only C01 activity context, proposal validation, the existing owner interview UI, its bounded tests and evidence records. C02–C11 and production release gates stay separately allocated.
+
+The research register is preserved byte-for-byte from `c441f7ad1a5c78dcac50a499c2ae393039547210`, blob `0bd81e6d6c2a4eca54cf697a069de4d491fe5754`. PRG-06 preservation and source verification remain open.

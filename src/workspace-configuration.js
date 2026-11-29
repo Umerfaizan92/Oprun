@@ -5,10 +5,11 @@ import { initialiseWorkspaceConfigurationSchema } from './workspace-configuratio
 import { currencyFor, RULES_REVIEWED_AT } from './country-rules.js';
 import { buildWorkspaceComposition, compositionNavigation, compositionSchema, readWorkspaceRanking } from './workspace-composition.js';
 import { createWorkspaceRankingLimit, WORKSPACE_RANKING_TIMEOUT_MS } from './workspace-ranking-limit.js';
+import { activityContext, activityContextEdits, activityKey, applyActivityContext } from './workspace-activity-context.js';
 import { INDUSTRY_REGISTRY, industrySources } from './industry-registry.js';
 
 const path = '/api/saas/workspace-configuration';
-const key = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/);
+const key = activityKey;
 const revision = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const expectation = {
   expected_revision: revision,
@@ -25,12 +26,15 @@ const activity = z.object({
   key,
   label: z.string().trim().min(1).max(120),
   pack_key: key,
+  operating_context: activityContext.optional(),
 }).strict();
 const config = z.object({
   packs: z.array(pack).max(24),
   activities: z.array(activity).max(48),
 }).strict();
 const approval = z.object({ ...expectation, configuration: config }).strict();
+const operatingEdits = z.object({ ...expectation, activities: activityContextEdits.min(1) }).strict();
+const operatingApproval = operatingEdits.extend({ consent: z.literal(true), operating_token: expectation.expected_context });
 const rollback = z.object({ ...expectation, target_revision: revision }).strict();
 const australianStates = new Set(['ACT', 'NSW', 'NT', 'QLD', 'SA', 'TAS', 'VIC', 'WA']);
 const industries = new Map(INDUSTRY_REGISTRY.map(item => [item.code, item]));
@@ -199,6 +203,7 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
     const composition = head ? JSON.parse(head.metadata_json).composition : null;
     const plan = buildWorkspaceComposition({
       answers: interview.answers(org), current, jurisdiction, getProviderCapabilities,
+      nextRevision: (head?.revision ?? 0) + 1,
       managed: managedActivities(org, head, composition), previousModels: composition?.models,
       previous: head ? JSON.parse(head.configuration_json) : null,
     });
@@ -209,6 +214,16 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
       ...plan, proposal_token,
       navigation: compositionNavigation(plan.composition, current.moduleSettings, current.industry),
     };
+  }
+
+  function operatingPreview(org, head, current, input) {
+    if (!head) return null;
+    const configuration = config.parse(JSON.parse(head.configuration_json));
+    if (!applyActivityContext(configuration, input.activities, jurisdiction)) return null;
+    const operating_token = createHash('sha256').update(JSON.stringify([
+      'operating-context-v1', org, head.revision, current.hash, configuration,
+    ])).digest('hex');
+    return { configuration, operating_token };
   }
 
   const apply = db.transaction((req, input) => {
@@ -233,17 +248,29 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
     if (proposal && !proposal.can_approve) {
       return { status: 400, error: 'Review the business activity entries before approving.' };
     }
-    const desired = target ? JSON.parse(target.configuration_json) : proposal?.configuration ?? input.configuration;
+    const operating = input.operating_token ? operatingPreview(org, head, current, input) : null;
+    if (input.operating_token && operating?.operating_token !== input.operating_token) {
+      return { status: 409, error: 'Operating context changed. Review the updated preview.' };
+    }
+    const desired = target ? JSON.parse(target.configuration_json) : (operating ?? proposal)?.configuration ?? input.configuration;
+    if (input.configuration) {
+      // Older manual clients do not send operating context. Preserve it for the same activity.
+      const prior = new Map((head ? JSON.parse(head.configuration_json).activities : []).map(item => [item.key, item]));
+      for (const item of desired.activities) {
+        const saved = prior.get(item.key)?.operating_context;
+        if (saved) item.operating_context = saved;
+      }
+    }
     const next = (head?.revision ?? 0) + 1;
     const metadata = describe(desired, current.location);
-    const composition = target ? JSON.parse(target.metadata_json).composition : proposal?.composition;
+    const composition = target ? JSON.parse(target.metadata_json).composition : operating ? JSON.parse(head.metadata_json).composition : proposal?.composition;
     if (composition) metadata.composition = composition;
     insert.run(org, next, JSON.stringify(desired), JSON.stringify(metadata), current.hash, user, new Date().toISOString(), from);
     appendAuditLog(db, {
       organisation_id: org, user_id: user, user_name: name, user_role: 'owner',
       action: target ? 'workspace.configuration_rolled_back' : 'workspace.configuration_approved',
       entity_type: 'workspace_configuration', entity_id: String(next),
-      metadata: { revision: next, previous_revision: next - 1, restored_from: from, context_hash: current.hash, ...(proposal ? { source: 'adaptive_interview' } : {}) },
+      metadata: { revision: next, previous_revision: next - 1, restored_from: from, context_hash: current.hash, ...(proposal ? { source: 'adaptive_interview' } : operating ? { source: 'operating_context' } : {}) },
     });
     return { configuration: view(org, find.get(org, next), current) };
   });
@@ -314,6 +341,19 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
       res.json({ ok: true, priorities: priorities ?? allowed, source: priorities ? 'ai_review' : 'workspace_rules' });
     }
   }
-  app.post(path + '/approve', requireSaasUser, ownerOnly, approve(approval));
+  app.post(path + '/operating-context/preview', requireSaasUser, ownerOnly, (req, res) => {
+    const parsed = operatingEdits.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'Check activity and operating location fields.' });
+    const org = req.saas.organisation_id, head = latest.get(org), current = context(org);
+    if ((head?.revision ?? 0) !== parsed.data.expected_revision || current.hash !== parsed.data.expected_context) {
+      return res.status(409).json({ ok: false, error: 'Workspace configuration or its context changed. Reload before approving.' });
+    }
+    const preview = operatingPreview(org, head, current, parsed.data);
+    if (!preview) return res.status(400).json({ ok: false, error: 'Check activity references and primary activity.' });
+    return res.json({ ok: true, ...preview });
+  });
+  app.post(path + '/operating-context/approve', requireSaasUser, ownerOnly, approve(operatingApproval));
+  app.post(path + '/approve', requireSaasUser, ownerOnly, approve(approval.refine(({ configuration }) =>
+    configuration.activities.every(item => !item.operating_context))));
   app.post(path + '/rollback', requireSaasUser, ownerOnly, approve(rollback));
 }

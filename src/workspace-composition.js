@@ -42,31 +42,39 @@ export const compositionSchema = z.object({
 const answer = (answers, name) => answers[name]?.state && answers[name].state !== 'answered' ? '' : answers[name]?.value || '';
 
 function readActivities(value) {
-  const seen = new Set();
+  const seen = new Set(), identifiers = new Set();
   const lines = value.split(/[\r\n\u2028\u2029]+/u).map(line => line.trim()).filter(Boolean);
   let invalid = lines.length > 12;
   const entries = [];
   for (const line of lines.slice(0, 12)) {
-    const match = /^(services|products|hybrid)\s*:\s*[,،\s]*(.{2,120})$/iu.exec(line);
-    if (!match || /[@<>]|\d{6,}/u.test(match[2])) { invalid = true; continue; }
-    const label = match[2].trim(), identity = label.normalize('NFKC').toLowerCase();
-    if (label.length < 2 || /^[,،]/u.test(label) || seen.has(identity)) { invalid = true; continue; }
-    seen.add(identity);
-    entries.push({ label, model: match[1].toLowerCase() });
+    const match = /^(services|products|hybrid)(?:\s+\[([a-z][a-z0-9_-]{0,63})\])?\s*:\s*[,،\s]*(.{2,120})$/iu.exec(line);
+    if (!match || /[@<>]|\d{6,}/u.test(match[3])) { invalid = true; continue; }
+    const key = match[2]?.toLowerCase(), label = match[3].trim(), normalized = identity(label);
+    if (label.length < 2 || /^[,،]/u.test(label) || seen.has(normalized) || (key && identifiers.has(key))) { invalid = true; continue; }
+    seen.add(normalized);
+    if (key) identifiers.add(key);
+    entries.push({ key, label, model: match[1].toLowerCase() });
   }
   return { entries, invalid };
 }
 
 const identity = label => label.normalize('NFKC').toLowerCase();
 
-export function buildWorkspaceComposition({ answers, current, previous, managed = [], previousModels = [], jurisdiction, getProviderCapabilities }) {
+export function buildWorkspaceComposition({ answers, current, previous, managed = [], previousModels = [], nextRevision, jurisdiction, getProviderCapabilities }) {
   const { entries, invalid } = readActivities(answer(answers, 'business_activities'));
   const prior = previous ?? { packs: [], activities: [] };
   const owned = new Set(managed);
-  const labels = new Set(entries.map(entry => identity(entry.label)));
+  const byKey = new Map(prior.activities.map(item => [item.key, item]));
+  const byLabel = new Map(prior.activities.map(item => [identity(item.label), item]));
+  const matches = entries.map(entry => entry.key ? byKey.get(entry.key) : byLabel.get(identity(entry.label)));
+  const retained = new Set(matches.filter(Boolean).map(item => item.key));
+  const invalidReference = retained.size !== matches.filter(Boolean).length || entries.some((entry, index) =>
+    entry.key && (!matches[index] || (byLabel.has(identity(entry.label)) && byLabel.get(identity(entry.label)).key !== entry.key) ||
+      (!owned.has(entry.key) && matches[index].label !== entry.label)));
+
   const cleared = answers.business_activities?.state === 'skipped' && owned.size > 0;
   const removed = prior.activities.filter(item => (cleared || entries.length > 0) &&
-    owned.has(item.key) && !labels.has(identity(item.label)));
+    owned.has(item.key) && !retained.has(item.key));
   const activities = prior.activities.filter(item => !removed.includes(item));
   const removedPacks = new Set(removed.map(item => item.pack_key));
   const configuration = {
@@ -76,9 +84,10 @@ export function buildWorkspaceComposition({ answers, current, previous, managed 
   const meanings = [], industries = new Map();
   const changes = removed.map(({ key, label }) => ({ key, label, status: 'removed' }));
   const priorModels = new Map(previousModels.map(item => [item.activity_key, item.model]));
-  for (const entry of entries) {
-    const known = configuration.activities.find(item => identity(item.label) === identity(entry.label));
-    const packKey = known?.pack_key || Array.from({ length: 97 }, (_, n) => 'activity-' + n)
+  for (const [index, entry] of entries.entries()) {
+    const known = configuration.activities.find(item => item.key === matches[index]?.key);
+    if (entry.key && !known) continue;
+    const packKey = known?.pack_key || Array.from({ length: 97 }, (_, n) => 'activity-r' + nextRevision + '-' + n)
       .find(key => !prior.packs.some(item => item.key === key) && !prior.activities.some(item => item.key === key) &&
         !configuration.packs.some(item => item.key === key) && !configuration.activities.some(item => item.key === key));
     if (!known) {
@@ -105,7 +114,7 @@ export function buildWorkspaceComposition({ answers, current, previous, managed 
     const state = answers[key]?.state || (answer(answers, key) ? 'answered' : 'missing');
     return state === 'answered' || (cleared && key === 'business_activities') ? [] : [{ key, label, state }];
   });
-  if (invalid || meanings.length !== entries.length) unresolved.push({ key: 'business_activities', label: 'Review duplicate, invalid or excess activity entries', state: 'needs_review' });
+  if (invalid || invalidReference || meanings.length !== entries.length) unresolved.push({ key: 'business_activities', label: 'Review duplicate, invalid or excess activity entries', state: 'needs_review' });
   const jurisdictions = [{ country: current.location.country, region: current.location.region, status: current.location.metadata_status }];
   const reported = answer(answers, 'operating_jurisdictions').toUpperCase().split(/[\r\n,،\u2028\u2029]+/u).map(s => s.trim()).filter(Boolean);
   for (const entry of reported.slice(0, 12)) {

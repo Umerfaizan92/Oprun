@@ -21,7 +21,7 @@ function validSensitiveCategories(value) {
   return (codes.length === 1 && codes[0] === 'none') || codes.every(code => sensitiveCategories.has(code));
 }
 
-function hasCredential(value) {
+export function hasCredential(value) {
   return /-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:sk|rk)_(?:live|test)_[\w-]{6,}|whsec_[\w-]{8,}|AKIA[A-Z0-9]{16}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[\w]{20,}|AIza[A-Za-z0-9_-]{30,}|ya29\.[A-Za-z0-9_-]{15,}|xox[baprs]-[A-Za-z0-9-]{16,}/.test(value) ||
     /\b(?:password|passphrase|client[ _-]secret|api[ _-]key|access[ _-]token|secret)\s*(?:[:=]\s*(?:["'][^"'\r\n]{4,}["']|[^\s,،.;]{6,})|is\s+(?=[^\s,،.;]*[0-9])[^\s,،.;]{6,})/iu.test(value);
 }
