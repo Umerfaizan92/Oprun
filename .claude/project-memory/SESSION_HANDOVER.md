@@ -54,3 +54,13 @@ The [checkpoint](../../docs/programme/PRG05B-BROADER-ACTIVATION-CHECKPOINT-044.m
 contains the full verification receipt. The next action is independent acceptance
 of PRG-05B broader activation. Production release gates and separately allocated
 programmes are recorded in the checkpoint and the CP-262 clarification.
+
+### Checkpoint 047 — PRG-05C-C01
+
+Runtime baseline `177eec482dde12a8f80d8cf2a5c07dac98dac601`. Tested executable
+`5603ec1eff5f316ce13361b81661fa59f4696062` on
+`codex/prg05c-c01-activity-foundation-20261129`. The prior CP-263 block stays
+as historical evidence. See the [verification receipt](../../docs/programme/PRG05C-C01-CHECKPOINT-047.md)
+and [preserved research register](../../docs/programme/PRG06-PRG05C-CHECKPOINT-046.md).
+The next action is independent C01 acceptance. C02–C11 and production release
+gates remain separate. T-274 remains design-only.
