@@ -108,3 +108,8 @@ is ready for engineering review. Product-only billing requires central approval
 of an explicit persistent discriminator and complete service-path guards.
 No C02 application routes, enrolled writer cutover or production migration
 are enabled. Remaining workflow, Finance and export/UI work stays within C02.
+
+The [verification receipt](../../docs/programme/PRG05C-C02-CHECKPOINT-061-VERIFICATION.md)
+records executable d650654f1c74fcbd909a8d3ec072784009c52845, the exact
+regression and synthetic evidence, and the incomplete CP060 operational
+acceptance cases. Claude retains independent acceptance ownership.
