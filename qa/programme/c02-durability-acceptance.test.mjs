@@ -69,24 +69,26 @@ test('C02 independent processes, crash recovery and populated Litestream replay'
   const childCode = `
 import Database from 'better-sqlite3';
 import { executeC02Command } from './src/c02-commands.js';
-import { mutateC02ProductLine } from './src/c02-stock.js';
+import { moveC02Stock, mutateC02ProductLine } from './src/c02-stock.js';
 const [file, organisationId, actorId, kind, key, lineId, expected, quantity, scheduled] = process.argv.slice(1);
 const db = new Database(file, { timeout: 5000 });
 db.pragma('foreign_keys = ON');
 db.pragma('recursive_triggers = ON');
 await new Promise(resolve => setTimeout(resolve, Math.max(0, Number(scheduled) - Date.now())));
-const payload = {lineId, expectedRevision: Number(expected), quantity};
+const payload = kind === 'stock_move'
+  ? {itemId:lineId,kind:'waste',quantity,unitCost:null,jobId:null,note:null}
+  : {lineId, expectedRevision: Number(expected), quantity};
 const answer = executeC02Command(db, {organisationId, actorId, kind, key, payload}, {
   authorize: context => context.role === 'owner',
-  apply: context => mutateC02ProductLine(db, context, kind, payload),
+  apply: context => kind === 'stock_move' ? moveC02Stock(db, context, payload) : mutateC02ProductLine(db, context, kind, payload),
 });
 console.log(JSON.stringify(answer));
 db.close();
 `;
-  async function compete(kind, ids, revision, quantity) {
+  async function compete(kind, ids, revision, quantity, target = raceFile) {
     const scheduled = String(Date.now() + 400);
     return Promise.all(ids.map(async id => {
-      const child = spawn(process.execPath, ['--input-type=module','-e',childCode,raceFile,org,actor,kind,randomUUID(),id,String(revision),quantity,scheduled]);
+      const child = spawn(process.execPath, ['--input-type=module','-e',childCode,target,org,actor,Array.isArray(kind) ? kind[ids.indexOf(id)] : kind,randomUUID(),id,String(revision),quantity,scheduled]);
       let output = '', errors = '';
       child.stdout.on('data', chunk => output += chunk);
       child.stderr.on('data', chunk => errors += chunk);
@@ -108,6 +110,18 @@ db.close();
     assert.deepEqual(checkedRace.prepare('SELECT result_status, COUNT(*) AS n FROM c02_commands GROUP BY result_status ORDER BY result_status').all(), [{result_status:200,n:2},{result_status:409,n:2}]);
   } finally { checkedRace.close(); }
 
+
+  const mixedFile = join(folder, 'mixed-writers.sqlite');
+  await db.backup(mixedFile);
+  const mixed = await compete(['hold','stock_move'], ['a','sku'], 1, '1.5', mixedFile);
+  assert.equal(mixed.filter(result => result.status < 300).length, 1);
+  assert.equal(mixed.filter(result => result.status === 409).length, 1);
+  const mixedDb = new Database(mixedFile);
+  try {
+    const remaining = mixedDb.prepare('SELECT SUM(qty) FROM stock_moves').pluck().get();
+    const held = mixedDb.prepare('SELECT COALESCE(SUM(held_atoms),0) FROM c02_reservations').pluck().get();
+    assert.equal(remaining * 1000000 - held, 500000);
+  } finally { mixedDb.close(); }
   const crashFile = join(folder, 'crash.sqlite');
   await db.backup(crashFile);
   const key = randomUUID();

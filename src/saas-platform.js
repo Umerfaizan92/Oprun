@@ -1,3 +1,6 @@
+import { C02BusinessConflict, executeC02Command } from './c02-commands.js';
+import { isC02StockEnrolled, moveC02Stock, readC02Stock } from './c02-stock.js';
+import { resolveC02BillingAnchor } from './c02-billing-anchor.js';
 import { exportWorkspaceActivation } from './workspace-activation.js';
 import { exportWorkspaceConfiguration } from './workspace-configuration.js';
 import { resendOutboundKey } from './resend-outbound.js';
@@ -136,7 +139,7 @@ export function recordTelnyxComms(db, eventType, payload) {
 
 // ---------------------------------------------------------------------------------------------
 export function installSaasPlatform(app, deps) {
-  const { db, env, requireSaasUser, requireSaasRole, requireAdmin, saasAudit, createWorkspaceApproval, generateAiText, aiProviderStatus, recomputeWorkerEligibility, createWorkerWithCompliance, workforceSeniorRoles, financeRoles, uploadRoot, canAccess, transportEnv = () => env, whatsappConnection } = deps;
+  const { db, env, requireSaasUser, requireSaasRole, requireAdmin, saasAudit, createWorkspaceApproval, generateAiText, aiProviderStatus, recomputeWorkerEligibility, createWorkerWithCompliance, workforceSeniorRoles, financeRoles, uploadRoot, canAccess, c02WriteEntitled, transportEnv = () => env, whatsappConnection } = deps;
   const ok = (res, data = {}, status = 200) => res.status(status).json({ ok: true, ...data });
   const fail = (res, status, error) => res.status(status).json({ ok: false, error });
   const exportLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 10, keyGenerator: (req) => `export:${req.saas?.user_id || 'anon'}`, standardHeaders: true, legacyHeaders: false, message: { ok: false, error: 'Export limit reached. Try again later.' } });
@@ -504,12 +507,34 @@ export function installSaasPlatform(app, deps) {
   // ===== Stock and supplies =====
   const stockNum = z.coerce.number().min(0).max(10000000);
   const itemBody = z.object({ name: z.string().trim().min(1).max(160), sku: z.string().trim().max(60).optional(), unit: z.string().trim().min(1).max(20).default('each'), cost: stockNum.default(0), reorder_level: stockNum.default(0), reorder_qty: stockNum.default(0), supplier: z.string().trim().max(160).optional() });
+  function c02StockWriteAllowed(req, role) {
+    const { organisation_id: org, user_id: actorId, session_id: sessionId } = req.saas;
+    const session = db.prepare(`SELECT 1 FROM user_sessions s JOIN users u ON u.id=s.user_id
+      WHERE s.id=? AND s.user_id=? AND s.expires_at>? AND u.status='active'`).get(sessionId, actorId, isoNow());
+    const access = { saas: { ...req.saas, role } };
+    return Boolean(session && c02WriteEntitled?.(org) && canAccess?.(access, 'stock', 'read') && canAccess?.(access, 'stock', 'edit'));
+  }
   function stockOverview(org) {
     const items = db.prepare(`SELECT i.*,COALESCE((SELECT SUM(qty) FROM stock_moves m WHERE m.item_id=i.id AND m.organisation_id=i.organisation_id),0) on_hand,
         COALESCE((SELECT SUM(-qty) FROM stock_moves m WHERE m.item_id=i.id AND m.organisation_id=i.organisation_id AND m.kind='use' AND substr(m.created_at,1,10)>=date('now','-30 day')),0) used_30d,
         (SELECT MAX(created_at) FROM stock_moves m WHERE m.item_id=i.id AND m.organisation_id=i.organisation_id AND m.kind='use') last_used_at
       FROM stock_items i WHERE i.organisation_id=? AND i.active=1 ORDER BY i.name COLLATE NOCASE`).all(org);
     return items.map((i) => {
+      if (isC02StockEnrolled(db, org, i.id)) {
+        let stock;
+        try { stock = readC02Stock(db, org, i.id); }
+        catch (error) {
+          if (!(error instanceof C02BusinessConflict)) throw error;
+          stock = { item_id: i.id, ledger_atoms: null, held_atoms: null, available_atoms: null, reconciliation_required: true };
+        }
+        const onHand = stock.ledger_atoms === null ? null : Number(stock.ledger_atoms) / 1000000;
+        const available = stock.available_atoms === null ? null : Number(stock.available_atoms) / 1000000;
+        const status = available === null ? 'reconciliation_required' : available === 0 ? 'out' : available <= i.reorder_level ? 'low' : 'ok';
+        return { id: i.id, name: i.name, sku: i.sku, unit: i.unit, cost_cents: i.cost_cents, reorder_level: i.reorder_level,
+          reorder_qty: i.reorder_qty, supplier: i.supplier, used_30d: i.used_30d, ...stock,
+          on_hand: onHand, available, status, days_left: null, suggested_order: 0,
+          value_cents: Math.round(Math.max(0, onHand) * i.cost_cents) };
+      }
       const perDay = i.used_30d / 30, daysLeft = perDay > 0 ? Math.floor(i.on_hand / perDay) : null;
       const idleDays = i.last_used_at ? Math.floor((Date.now() - Date.parse(i.last_used_at)) / DAY) : null;
       const status = i.on_hand <= 0 ? 'out' : i.reorder_level > 0 && i.on_hand <= i.reorder_level ? 'low' : (i.on_hand > 0 && (idleDays === null ? Date.now() - Date.parse(i.created_at) > 60 * DAY : idleDays > 60)) ? 'excess' : 'ok';
@@ -535,22 +560,34 @@ export function installSaasPlatform(app, deps) {
     saasAudit(req, 'stock.item_created', 'stock_item', id, {});
     ok(res, { id }, 201);
   });
-  app.patch('/api/saas/stock/items/:id', commsLimiter, requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
+  app.patch('/api/saas/stock/items/:id', commsLimiter, requireSaasUser, requireSaasRole(...SENIOR), (req, res) => db.transaction(() => {
     const org = req.saas.organisation_id, it = db.prepare(`SELECT * FROM stock_items WHERE id=? AND organisation_id=? AND active=1`).get(req.params.id, org);
     if (!it) return fail(res, 404, 'Item not found.');
     const p = itemBody.partial().safeParse(req.body);
     if (!p.success) return fail(res, 400, 'Check the item details.');
     const d = p.data;
+    if (isC02StockEnrolled(db, org, it.id)) {
+      const membership = db.prepare("SELECT role FROM memberships WHERE organisation_id=? AND user_id=? AND status='active'").get(org, req.saas.user_id);
+      if (!membership || !SENIOR.includes(membership.role) || !c02StockWriteAllowed(req, membership.role)) {
+        return fail(res, 403, 'Stock settings are unavailable.');
+      }
+    }
+    if (d.unit !== undefined && d.unit !== it.unit && isC02StockEnrolled(db, org, it.id)) {
+      return fail(res, 409, 'An enrolled stock unit cannot be changed.');
+    }
     db.prepare(`UPDATE stock_items SET name=?,sku=?,unit=?,cost_cents=?,reorder_level=?,reorder_qty=?,supplier=?,updated_at=? WHERE id=? AND organisation_id=?`).run(d.name ?? it.name, d.sku === undefined ? it.sku : blank(d.sku), d.unit ?? it.unit, d.cost === undefined ? it.cost_cents : toCents(d.cost), d.reorder_level ?? it.reorder_level, d.reorder_qty ?? it.reorder_qty, d.supplier === undefined ? it.supplier : blank(d.supplier), isoNow(), it.id, org);
     saasAudit(req, 'stock.item_updated', 'stock_item', it.id, { fields: Object.keys(d) });
     ok(res, { updated: true });
-  });
-  app.delete('/api/saas/stock/items/:id', requireSaasUser, requireSaasRole(...ADMINS), (req, res) => {
+  }).immediate());
+  app.delete('/api/saas/stock/items/:id', requireSaasUser, requireSaasRole(...ADMINS), (req, res) => db.transaction(() => {
+    if (isC02StockEnrolled(db, req.saas.organisation_id, req.params.id)) {
+      return fail(res, 409, 'Enrolled stock cannot be archived while its enrolment is active.');
+    }
     const r = db.prepare(`UPDATE stock_items SET active=0,updated_at=? WHERE id=? AND organisation_id=? AND active=1`).run(isoNow(), req.params.id, req.saas.organisation_id);
     if (!r.changes) return fail(res, 404, 'Item not found.');
     saasAudit(req, 'stock.item_archived', 'stock_item', req.params.id, {});
     ok(res, { archived: true });
-  });
+  }).immediate());
   // One movement. "in" adds (and may update the unit cost), "use" takes off stock for a job, "adjust" sets a counted level, "waste" takes off without a job.
   app.post('/api/saas/stock/items/:id/move', commsLimiter, requireSaasUser, (req, res) => {
     const org = req.saas.organisation_id, role = String(req.saas.role || '').toLowerCase(), senior = SENIOR.includes(role);
@@ -567,17 +604,51 @@ export function installSaasPlatform(app, deps) {
       if (!job || !mine) return fail(res, 404, 'Job not found.');
     }
     if (d.qty <= 0 && d.kind !== 'adjust') return fail(res, 400, 'Quantity must be more than zero.');
-    const onHand = Number(db.prepare(`SELECT COALESCE(SUM(qty),0) q FROM stock_moves WHERE item_id=? AND organisation_id=?`).get(it.id, org).q);
-    let delta = d.kind === 'in' ? d.qty : d.kind === 'adjust' ? d.qty - onHand : -d.qty;
-    if (onHand + delta < -1e-9) return fail(res, 409, `Only ${Math.round(onHand * 1000) / 1000} ${it.unit} in stock.`);
-    const now = isoNow(), unitCost = d.kind === 'in' && d.unit_cost !== undefined ? toCents(d.unit_cost) : it.cost_cents;
-    db.transaction(() => {
+    if (isC02StockEnrolled(db, org, it.id)) {
+      const actorId = req.saas.user_id;
+      const payload = { itemId: it.id, kind: d.kind,
+        quantity: typeof req.body.qty === 'string' ? req.body.qty : String(req.body.qty),
+        unitCost: d.unit_cost === undefined ? null : toCents(d.unit_cost),
+        jobId: d.work_order_id ?? null, note: blank(d.note) ?? null };
+      const result = executeC02Command(db, { organisationId: org, actorId, kind: 'stock_move', key: req.get('Idempotency-Key'), payload }, {
+        authorize({ role: currentRole }) {
+          if (!c02StockWriteAllowed(req, currentRole)) return false;
+          if (!db.prepare('SELECT 1 FROM stock_items WHERE organisation_id=? AND id=? AND active=1').get(org, it.id)) return false;
+          const privileged = SENIOR.includes(currentRole);
+          if (!privileged && d.kind !== 'use') return false;
+          if (!payload.jobId) return d.kind !== 'use';
+          if (!db.prepare('SELECT 1 FROM work_orders WHERE organisation_id=? AND id=?').get(org, payload.jobId) ||
+              resolveC02BillingAnchor(db, org, payload.jobId)?.kind === 'product_fulfilment') return false;
+          return privileged || Boolean(db.prepare(`SELECT 1 FROM job_offers o JOIN workers w
+            ON w.id=o.worker_id AND w.organisation_id=o.organisation_id
+            WHERE o.organisation_id=? AND o.work_order_id=? AND o.status='accepted' AND w.user_id=?`).get(org, payload.jobId, actorId));
+        },
+        apply(context) {
+          const effect = moveC02Stock(db, context, payload);
+          if (d.kind === 'use') syncJobFinance(org, payload.jobId, actorId);
+          return effect;
+        },
+      });
+      if (result.status < 300) return ok(res, result.body, result.status);
+      return res.status(result.status).json({ ok: false, ...result.body, error: 'The enrolled stock movement could not be applied.' });
+    }
+    const result = db.transaction(() => {
+      if (isC02StockEnrolled(db, org, it.id)) return { error: 'Stock enrolment changed. Refresh and retry.' };
+      const current = db.prepare('SELECT * FROM stock_items WHERE organisation_id=? AND id=? AND active=1').get(org, it.id);
+      if (!current) return { missing: true };
+      const onHand = Number(db.prepare(`SELECT COALESCE(SUM(qty),0) q FROM stock_moves WHERE item_id=? AND organisation_id=?`).get(it.id, org).q);
+      const delta = d.kind === 'in' ? d.qty : d.kind === 'adjust' ? d.qty - onHand : -d.qty;
+      if (onHand + delta < -1e-9) return { error: `Only ${Math.round(onHand * 1000) / 1000} ${current.unit} in stock.` };
+      const now = isoNow(), unitCost = d.kind === 'in' && d.unit_cost !== undefined ? toCents(d.unit_cost) : current.cost_cents;
       db.prepare(`INSERT INTO stock_moves (id,organisation_id,item_id,kind,qty,unit_cost_cents,work_order_id,note,created_by_user_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)`).run(crypto.randomUUID(), org, it.id, d.kind, delta, unitCost, d.work_order_id || null, blank(d.note), req.saas.user_id, now);
       if (d.kind === 'in' && d.unit_cost !== undefined) db.prepare(`UPDATE stock_items SET cost_cents=?,updated_at=? WHERE id=? AND organisation_id=?`).run(unitCost, now, it.id, org);
-    })();
-    if (d.kind === 'use') syncJobFinance(org, d.work_order_id, req.saas.user_id); // job materials cost follows what was used
-    saasAudit(req, 'stock.moved', 'stock_item', it.id, { kind: d.kind, qty: delta, work_order_id: d.work_order_id || null });
-    ok(res, { on_hand: Math.round((onHand + delta) * 1000) / 1000 }, 201);
+      if (d.kind === 'use') syncJobFinance(org, d.work_order_id, req.saas.user_id);
+      saasAudit(req, 'stock.moved', 'stock_item', it.id, { kind: d.kind, qty: delta, work_order_id: d.work_order_id || null });
+      return { on_hand: Math.round((onHand + delta) * 1000) / 1000 };
+    }).immediate();
+    if (result.missing) return fail(res, 404, 'Item not found.');
+    if (result.error) return fail(res, 409, result.error);
+    return ok(res, result, 201);
   });
   app.get('/api/saas/stock/items/:id/moves', requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
     ok(res, { moves: db.prepare(`SELECT m.id,m.kind,m.qty,m.unit_cost_cents,m.note,m.created_at,w.title job_title FROM stock_moves m LEFT JOIN work_orders w ON w.id=m.work_order_id AND w.organisation_id=m.organisation_id WHERE m.item_id=? AND m.organisation_id=? ORDER BY m.created_at DESC LIMIT 100`).all(req.params.id, req.saas.organisation_id) });

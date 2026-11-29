@@ -4354,6 +4354,7 @@ app.post('/api/saas/job-offers/:id/respond',requireSaasUser,(req,res)=>{
   if(parsed.data.status==='accepted'){const rights=workerComplianceState(req.saas.organisation_id,offer.worker_id);if(rights.work_rights_expired||(rights.vevo_required&&!rights.vevo_ok))return res.status(409).json({ok:false,error:'Your work-rights check is not current, so this job cannot be accepted. Ask your manager to update it.'})}
   const now=new Date().toISOString();
   const accepted=db.transaction(()=>{
+    if (resolveC02BillingAnchor(db,req.saas.organisation_id,offer.work_order_id)?.kind==='product_fulfilment') return null;
     // Never accept more workers than the job requires (checked inside the transaction so concurrent accepts cannot over-allocate).
     if(parsed.data.status==='accepted'){
       const already=db.prepare(`SELECT COUNT(*) count FROM job_offers WHERE work_order_id=? AND organisation_id=? AND status='accepted'`).get(offer.work_order_id,req.saas.organisation_id).count;
@@ -4364,7 +4365,7 @@ app.post('/api/saas/job-offers/:id/respond',requireSaasUser,(req,res)=>{
     const count=db.prepare(`SELECT COUNT(*) count FROM job_offers WHERE work_order_id=? AND organisation_id=? AND status='accepted'`).get(offer.work_order_id,req.saas.organisation_id).count;
     if(count>=offer.required_workers)db.prepare(`UPDATE work_orders SET status='allocated',updated_at=? WHERE id=? AND organisation_id=?`).run(now,offer.work_order_id,req.saas.organisation_id);
     return count;
-  })();
+  }).immediate();
   if(accepted===-1)return res.status(409).json({ok:false,error:'This job already has all the workers it needs.'});
   if(accepted===null)return res.status(409).json({ok:false,error:'Offer has already been answered.'});
   saasAudit(req,'job_offer.responded','job_offer',offer.id,{status:parsed.data.status});
@@ -6254,7 +6255,7 @@ app.post('/api/admin/integrations/health-sweep',requireAdmin,async(req,res)=>{tr
 if(env.NODE_ENV!=='test'){const runHealthSweep=()=>integrationHealthSweep().catch(e=>console.warn('[INTEGRATION HEALTH] sweep failed:',e.message));setTimeout(runHealthSweep,5*60*1000).unref?.();setInterval(runHealthSweep,60*60*1000).unref?.()}
 
 const communicationTracking=installCommunicationTracking(app,{db,env,requireSaasUser,requireSaasRole,notify:notifications,verifyTelnyx:verifyTelnyxWebhook,tenantCredentials:org=>tenantTransports.credentials(org),receiveEmail:data=>recordInbound(db,data),onProviderEvent:(id,kind)=>commsService.providerEvent(id,kind),timers:process.env.NODE_ENV!=='test',sendFollowUp:(row,payload)=>sendBrandedEmail(tenantTransports.environment(row.organisation_id,env),{to:row.recipient,subject:payload.subject,rendered:renderEmail(payload.brand||platformBrand(env),payload.frame),replyTo:payload.replyTo,delivery:{organisationId:row.organisation_id,userId:row.user_id,category:'follow_up',subject:payload.subject}})});
-const saasPlatform=installSaasPlatform(app,{db,env,transportEnv:org=>tenantTransports.environment(org,env),whatsappConnection:async org=>{const c=integrationConnections.load(org,'whatsapp');if(c?.row.status!=='connected')return null;const phone=(c.settings.selected_resources||[]).find(r=>r.type==='whatsapp_phone'&&(c.settings.resources||[]).some(a=>a.id===r.id&&a.type===r.type));if(!phone)return null;const bundle=await integrationConnections.fresh(c,'whatsapp');return {token:bundle.access_token,phone_id:phone.id}},requireSaasUser,requireSaasRole,requireAdmin,saasAudit,createWorkspaceApproval,generateAiText,aiProviderStatus,recomputeWorkerEligibility,createWorkerWithCompliance,workforceSeniorRoles,financeRoles,uploadRoot,canAccess:staffAccess.can});
+const saasPlatform=installSaasPlatform(app,{db,env,transportEnv:org=>tenantTransports.environment(org,env),whatsappConnection:async org=>{const c=integrationConnections.load(org,'whatsapp');if(c?.row.status!=='connected')return null;const phone=(c.settings.selected_resources||[]).find(r=>r.type==='whatsapp_phone'&&(c.settings.resources||[]).some(a=>a.id===r.id&&a.type===r.type));if(!phone)return null;const bundle=await integrationConnections.fresh(c,'whatsapp');return {token:bundle.access_token,phone_id:phone.id}},requireSaasUser,requireSaasRole,requireAdmin,saasAudit,createWorkspaceApproval,generateAiText,aiProviderStatus,recomputeWorkerEligibility,createWorkerWithCompliance,workforceSeniorRoles,financeRoles,uploadRoot,canAccess:staffAccess.can,c02WriteEntitled:org=>!entitlements.planOf(org).locked});
 
 const lifecycle=createLifecycle({db,env,notify:notifications,policy:subscriptionPolicy});
 installSubscribers(app,{db,requireAdmin,lifecycle});

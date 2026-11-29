@@ -1,3 +1,4 @@
+import { resolveC02BillingAnchor } from '../c02-billing-anchor.js';
 // Phase 05: the automation action catalogue. Every action has a fixed policy level, a strict payload schema, the
 // permission an approver needs, a plain-language preview, an executor and a verifier.
 //
@@ -47,7 +48,7 @@ export function extractContact(text) {
 
 // Work days 8am to 4pm, next 10 days, avoiding existing jobs (simple overlap test). Times in the business's zone.
 function freeSlots(db, org, hours = 2, count = 3, tz = 'Australia/Perth') {
-  const busy = db.prepare("SELECT start_at,COALESCE(estimated_hours,2) h FROM work_orders WHERE organisation_id=? AND start_at>=? AND status<>'cancelled'").all(org, iso()).map((j) => [Date.parse(j.start_at), Date.parse(j.start_at) + j.h * 3600000]);
+  const busy = db.prepare("SELECT id,start_at,COALESCE(estimated_hours,2) h FROM work_orders WHERE organisation_id=? AND start_at>=? AND status<>'cancelled'").all(org, iso()).filter(j => resolveC02BillingAnchor(db, org, j.id)?.kind !== 'product_fulfilment').map((j) => [Date.parse(j.start_at), Date.parse(j.start_at) + j.h * 3600000]);
   const out = [];
   const offset = (d) => { const s = new Date(d).toLocaleString('en-US', { timeZone: tz, hour12: false }); return Date.parse(s) - d; };
   for (let d = 1; d <= 10 && out.length < count; d++) {
@@ -292,13 +293,16 @@ export const ACTIONS = {
   send_appointment_reminder: { label: 'Send appointment reminders', capability: 5, level: 2, rule: 'appointment_reminders', effect: 'external', feature: 'mail', triggers: ['schedule.daily', 'manual'], params: P,
     analyse(ctx) {
       const from = iso(Date.now() + DAY - 12 * 3600000), to = iso(Date.now() + 2 * DAY);
-      const rows = ctx.db.prepare("SELECT w.id,w.title,w.start_at,w.address,c.name,c.email FROM work_orders w JOIN tenant_customers c ON c.id=w.customer_id AND c.organisation_id=w.organisation_id WHERE w.organisation_id=? AND w.start_at BETWEEN ? AND ? AND w.completed_at IS NULL AND w.status<>'cancelled' AND c.email IS NOT NULL AND c.email<>'' AND NOT EXISTS (SELECT 1 FROM automation_marks m WHERE m.organisation_id=w.organisation_id AND m.mark='reminded' AND m.ref=w.id)").all(ctx.org, from, to);
+      const rows = ctx.db.prepare("SELECT w.id,w.title,w.start_at,w.address,c.name,c.email FROM work_orders w JOIN tenant_customers c ON c.id=w.customer_id AND c.organisation_id=w.organisation_id WHERE w.organisation_id=? AND w.start_at BETWEEN ? AND ? AND w.completed_at IS NULL AND w.status<>'cancelled' AND c.email IS NOT NULL AND c.email<>'' AND NOT EXISTS (SELECT 1 FROM automation_marks m WHERE m.organisation_id=w.organisation_id AND m.mark='reminded' AND m.ref=w.id)").all(ctx.org, from, to)
+        .filter(row => resolveC02BillingAnchor(ctx.db, ctx.org, row.id)?.kind !== 'product_fulfilment');
       return rows.length ? { reminders: rows.slice(0, 20).map((r) => ({ id: r.id, to: r.email, name: r.name, title: r.title, start_at: r.start_at, address: r.address || '' })) } : null;
     },
     schema: z.object({ reminders: z.array(z.object({ id: z.string().uuid(), to: z.string().email(), name: z.string(), title: z.string(), start_at: z.string(), address: z.string() })).min(1).max(20) }),
     preview: (ctx, p) => ({ description: `Remind ${p.reminders.length} customer(s) about tomorrow's appointments`, data_involved: ['Customer names and emails', 'Job titles, times and addresses'], expected_outcome: p.reminders.map((r) => `${r.name}: ${r.title}`).join('; ') }),
     execute(ctx, p) {
-      const ids = []; for (const r of p.reminders) { ids.push(sendMail(ctx, { to: r.to, subject: `Reminder: ${r.title}`.slice(0, 200), body: `Hi ${r.name.split(' ')[0]},\n\nA reminder that we are booked for "${r.title}" on ${new Date(r.start_at).toLocaleString('en-AU', { dateStyle: 'full', timeStyle: 'short' })}${r.address ? ' at ' + r.address : ''}.\n\nReply to this email if you need to change it.\n\n${ctx.facts.business}` }, 'general').ref); ctx.deps.mark(ctx.org, 'reminded', r.id); }
+      const ids = []; for (const r of p.reminders) {
+        if (resolveC02BillingAnchor(ctx.db, ctx.org, r.id)?.kind === 'product_fulfilment') continue;
+        ids.push(sendMail(ctx, { to: r.to, subject: `Reminder: ${r.title}`.slice(0, 200), body: `Hi ${r.name.split(' ')[0]},\n\nA reminder that we are booked for "${r.title}" on ${new Date(r.start_at).toLocaleString('en-AU', { dateStyle: 'full', timeStyle: 'short' })}${r.address ? ' at ' + r.address : ''}.\n\nReply to this email if you need to change it.\n\n${ctx.facts.business}` }, 'general').ref); ctx.deps.mark(ctx.org, 'reminded', r.id); }
       return { ref: ids.join(','), summary: `${ids.length} reminder(s) queued`, link: '#communications/email' };
     },
     verify: verifyMail },
@@ -314,8 +318,8 @@ export const ACTIONS = {
     analyse: (ctx) => ({ work_order_id: ctx.facts.job.id }),
     schema: z.object({ work_order_id: z.string().uuid() }),
     preview: (ctx) => ({ description: `Offer "${ctx.facts.job.title}" to eligible workers`, data_involved: ['Worker eligibility'], expected_outcome: 'Eligible workers are notified and can accept. Nobody is offered if nobody is eligible.' }),
-    execute(ctx, p) { const j = ctx.db.prepare('SELECT * FROM work_orders WHERE id=? AND organisation_id=?').get(p.work_order_id, ctx.org); if (!j) throw Object.assign(new Error('Job not found.'), { permanent: true }); const r = ctx.deps.offers.offer(ctx.org, ctx.rule?.configured_by || 'automation', j); return { ref: j.id, summary: r.eligible.length ? `Offered to ${r.eligible.length} worker(s)` : 'No worker was eligible; nobody was offered.' }; },
-    verify(ctx, p) { const j = ctx.db.prepare('SELECT status FROM work_orders WHERE id=?').get(p.work_order_id); return j ? { ok: true, detail: `Job status: ${j.status.replace(/_/g, ' ')}.` } : { ok: false, detail: 'Job not found.' }; } },
+    execute(ctx, p) { const j = ctx.db.prepare('SELECT * FROM work_orders WHERE id=? AND organisation_id=?').get(p.work_order_id, ctx.org); if (!j || resolveC02BillingAnchor(ctx.db, ctx.org, j.id)?.kind === 'product_fulfilment') throw Object.assign(new Error('Job not found.'), { permanent: true }); const r = ctx.deps.offers.offer(ctx.org, ctx.rule?.configured_by || 'automation', j); return { ref: j.id, summary: r.eligible.length ? `Offered to ${r.eligible.length} worker(s)` : 'No worker was eligible; nobody was offered.' }; },
+    verify(ctx, p) { const j = ctx.db.prepare('SELECT status FROM work_orders WHERE id=? AND organisation_id=?').get(p.work_order_id, ctx.org); return j ? { ok: true, detail: `Job status: ${j.status.replace(/_/g, ' ')}.` } : { ok: false, detail: 'Job not found.' }; } },
 
   // ---------------- Level 3: human approval ----------------
   send_quote_to_customer: { label: 'Send the quote to the customer', capability: 4, level: 3, effect: 'external', feature: 'mail', triggers: ['quote.approved'], params: P,

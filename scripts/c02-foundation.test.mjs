@@ -11,10 +11,11 @@ import { installC02Schema, validateC02Startup, verifyC02Schema } from '../src/c0
 import { atomsToLegacyQuantity, legacyQuantityToAtoms, parseQuantityAtoms, sumQuantityAtoms } from '../src/c02-quantity.js';
 
 import { C02BusinessConflict, executeC02Command } from '../src/c02-commands.js';
-import { countC02Stock, mutateC02ProductLine } from '../src/c02-stock.js';
+import { countC02Stock, moveC02Stock, mutateC02ProductLine } from '../src/c02-stock.js';
 import { verifyAuditChain } from '../src/db.js';
 import { executeC02Remedy } from '../src/c02-remedy.js';
 import { resolveC02BillingAnchor } from '../src/c02-billing-anchor.js';
+import { confirmC02Order, recordC02ServiceFulfilment } from '../src/c02-commercial.js';
 import { resolveC02Attribution } from '../src/c02-attribution.js';
 
 const configure = db => {
@@ -214,6 +215,10 @@ test('C02 guarded commands commit or roll back evidence, holdings and receipts t
   assert.equal(db.prepare('SELECT counted_atoms FROM c02_stock_counts').pluck().get(), 1200000);
   assert.equal(run('fulfil_product', { lineId: 'a', expectedRevision: 2, quantity: '0.5' }).body.code, 'C02_STOCK_RECONCILIATION_REQUIRED');
   assert.equal(run('reconcile_stock', { itemId: 'sku', quantity: '1.4' }).status, 409);
+  const restock = { itemId: 'sku', kind: 'in', quantity: '0.25', unitCost: 125, jobId: null, note: null };
+  assert.equal(run('stock_move', restock, randomUUID(), context => moveC02Stock(db, context, restock)).body.available_atoms, null);
+  assert.equal(db.prepare("SELECT cost_cents FROM stock_items WHERE id='sku'").pluck().get(), 125);
+
   assert.equal(run('reconcile_stock', { itemId: 'sku', quantity: '1.75' }).body.available_atoms, '250000');
   const deliveryKey = randomUUID();
   const delivery = { lineId: 'a', expectedRevision: 2, quantity: '0.75' };
@@ -257,6 +262,51 @@ test('C02 guarded commands commit or roll back evidence, holdings and receipts t
     location_ordinal: 0, location_label: 'Warehouse 12', operating_country: 'AU', operating_region: 'WA', location_state: 'reported',
   });
   assert.throws(() => lookup('foreign-fixture'), /C02_ACTIVITY_UNAVAILABLE/);
+  db.prepare("INSERT INTO stock_items(id,organisation_id,name,unit,created_at,updated_at) VALUES ('other',?,'Other','kg','now','now')").run(org);
+  db.prepare("INSERT INTO c02_stock_profiles VALUES (?,'other','kg',1000,?,'now')").run(org, actor);
+  db.prepare(`INSERT INTO tenant_documents(id,organisation_id,kind,customer_id,title,status,created_by,created_at,updated_at,
+    issued_at,ruleset_id,seller_json) VALUES ('multi-quote',?,'quote','customer','Order','accepted',?,'now','now','now','fixture',?)`)
+    .run(org, actor, JSON.stringify({ currency: 'AUD', prices_include_gst: false, gst_registered: false }));
+  db.prepare(`INSERT INTO c02_orders(organisation_id,id,quote_id,customer_id,state,created_at,updated_at)
+    VALUES (?,'multi','multi-quote','customer','draft','now','now')`).run(org);
+  const quoteLine = db.prepare(`INSERT INTO fin_lines
+    (id,organisation_id,document_id,position,description,quantity,unit_cents,discount_cents,tax_code,ex_cents,gst_cents,inc_cents)
+    VALUES (?,?,'multi-quote',?,'Line',0.5,100,0,'FRE',50,0,50)`);
+  for (const [position, id] of ['multi-a','multi-b','install'].entries()) quoteLine.run(id, org, position);
+  const command = { orderId: 'multi', expectedRevision: 1, quoteRevision: 1, bindings: [
+    { lineId: 'multi-a', kind: 'product', itemId: 'sku', attribution: selection },
+    { lineId: 'multi-b', kind: 'product', itemId: 'other', attribution: selection },
+    { lineId: 'install', kind: 'service', attribution: selection },
+  ] };
+  const confirm = (key = randomUUID()) => run('confirm', command, key, context => confirmC02Order(db, context, command));
+  const rejected = randomUUID();
+  assert.equal(confirm(rejected).body.code, 'C02_STOCK_UNAVAILABLE');
+  assert.equal(db.prepare("SELECT state FROM c02_orders WHERE id='multi'").pluck().get(), 'draft');
+  assert.equal(db.prepare("SELECT COUNT(*) FROM c02_lines WHERE order_id='multi'").pluck().get(), 0);
+  assert.equal(db.prepare("SELECT COUNT(*) FROM c02_reservations WHERE line_id='multi-a'").pluck().get(), 0);
+  const supply = { ...restock, itemId: 'other', quantity: '1' };
+  assert.equal(run('stock_move', supply, randomUUID(), context => moveC02Stock(db, context, supply)).status, 201);
+  assert.equal(confirm(rejected).status, 409);
+  const accepted = randomUUID();
+  const confirmed = confirm(accepted);
+  assert.equal(confirmed.body.state, 'reserved');
+  assert.deepEqual(confirm(accepted), confirmed);
+  assert.equal(db.prepare("SELECT SUM(held_atoms) FROM c02_reservations WHERE line_id LIKE 'multi-%'").pluck().get(), 1000000);
+  assert.throws(() => db.prepare("UPDATE c02_lines SET description='changed' WHERE id='multi-a'").run(), /Frozen/);
+  const service = { lineId: 'install', expectedRevision: confirmed.body.revision };
+  assert.equal(run('fulfil_service', service, randomUUID(), context => recordC02ServiceFulfilment(db, context, service)).body.code, 'C02_SERVICE_EVIDENCE_REQUIRED');
+  db.prepare(`INSERT INTO work_orders (id,organisation_id,title,start_at,customer_id,completed_at,created_at,updated_at)
+    VALUES ('completed-service',?,'Installation','2030-01-01','customer','2030-01-02','now','now')`).run(org);
+  db.prepare(`INSERT INTO tenant_documents (id,organisation_id,kind,customer_id,title,status,source_id,work_order_id,created_by,created_at,updated_at)
+    VALUES ('service-booking',?,'booking','customer','Installation','completed','multi-quote','completed-service',?,'now','now')`).run(org, actor);
+  db.prepare("UPDATE c02_orders SET booking_id='service-booking' WHERE organisation_id=? AND id='multi'").run(org);
+  const evidenceKey = randomUUID();
+  const record = () => run('fulfil_service', service, evidenceKey, context => recordC02ServiceFulfilment(db, context, service));
+  const recorded = record();
+  assert.equal(recorded.body.state, 'partially_fulfilled');
+  assert.deepEqual(record(), recorded);
+  assert.equal(db.prepare("SELECT SUM(held_atoms) FROM c02_reservations WHERE line_id LIKE 'multi-%'").pluck().get(), 1000000);
+
   configRevision.run(org, 2, '{"activities":[],"packs":[]}', '{}', actor);
   configRevision.run(org, 3, JSON.stringify(configuration), meta, actor);
   assert.throws(() => lookup(), /C02_ACTIVITY_UNAVAILABLE/);

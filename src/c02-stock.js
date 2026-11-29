@@ -26,7 +26,7 @@ function stockItem(db, organisationId, id) {
   return row;
 }
 
-function progress(db, org, order) {
+export function c02OrderProgress(db, org, order) {
   const rows = db.prepare(`SELECT l.qty_atoms,l.cancelled_atoms,l.kind,COALESCE(r.held_atoms,0) held,
     COALESCE((SELECT SUM(f.qty_atoms) FROM c02_fulfilments f WHERE f.organisation_id=l.organisation_id AND f.line_id=l.id),0) done
     FROM c02_lines l LEFT JOIN c02_reservations r ON r.organisation_id=l.organisation_id AND r.line_id=l.id
@@ -105,7 +105,7 @@ export function mutateC02ProductLine(db, context, kind, { lineId, expectedRevisi
   db.prepare(`INSERT INTO c02_reservations VALUES (?,?,?,?,?)
     ON CONFLICT(organisation_id,line_id) DO UPDATE SET held_atoms=excluded.held_atoms,updated_at=excluded.updated_at`)
     .run(org, lineId, item.id, held, at);
-  const state = progress(db, org, line.order_id);
+  const state = c02OrderProgress(db, org, line.order_id);
   db.prepare('UPDATE c02_orders SET state=?,revision=revision+1,updated_at=? WHERE organisation_id=? AND id=?')
     .run(state, at, org, line.order_id);
   const body = { line_id: lineId, state, held_atoms: held.toString(), revision: String(line.revision + 1n) };
@@ -167,4 +167,59 @@ export function countC02Stock(db, context, kind, { itemId, quantity }) {
   };
   if (observationId) body.observation_id = observationId;
   return { status: 200, body, audit: { entityType: 'stock_item', entityId: itemId, details: body } };
+}
+
+// A legacy database has no enrolments. Call within the write transaction
+// when choosing the writer so enrolment cannot race the decision.
+export function isC02StockEnrolled(db, org, itemId) {
+  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_stock_profiles'").get()) return false;
+  return Boolean(db.prepare('SELECT 1 FROM c02_stock_profiles WHERE organisation_id=? AND item_id=?').get(org, itemId));
+}
+
+export function readC02Stock(db, org, itemId) {
+  if (!db.inTransaction) return db.transaction(() => readC02Stock(db, org, itemId))();
+  const item = stockItem(db, org, itemId);
+  const { onHand, held } = quantities(db, org, item);
+  const observation = db.prepare('SELECT id,counted_atoms FROM c02_stock_counts WHERE organisation_id=? AND item_id=? AND resolved_at IS NULL')
+    .safeIntegers().get(org, itemId);
+  const blocked = Boolean(observation) || onHand < held;
+  return {
+    item_id: itemId, ledger_atoms: String(onHand), held_atoms: String(held),
+    available_atoms: blocked ? null : String(onHand - held), reconciliation_required: blocked,
+    ...(observation && { observation_id: observation.id, counted_atoms: String(observation.counted_atoms) }),
+  };
+}
+
+// Shared enrolled-item boundary for the existing inventory movement endpoint.
+// Open count evidence survives replenishment until an owner verifies a recount.
+export function moveC02Stock(db, context, { itemId, kind, quantity, unitCost, jobId, note }) {
+  if (!db.inTransaction || !['in', 'use', 'waste', 'adjust'].includes(kind)) {
+    throw new Error('C02 stock move requires a guarded command transaction');
+  }
+  if (kind === 'adjust') return countC02Stock(db, context, 'stock_count', { itemId, quantity });
+  const { organisationId: org, actorId } = context;
+  const item = stockItem(db, org, itemId);
+  const snapshot = readC02Stock(db, org, itemId);
+  let amount;
+  try {
+    amount = parseQuantityAtoms(quantity, { quantum: BigInt(item.quantum_atoms) });
+    sumQuantityAtoms([BigInt(snapshot.ledger_atoms), amount * (kind === 'in' ? 1n : -1n)]);
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    return refuse('C02_INVALID_QUANTITY');
+  }
+  if (kind !== 'in') {
+    if (snapshot.available_atoms === null) refuse('C02_STOCK_RECONCILIATION_REQUIRED');
+    if (amount > BigInt(snapshot.available_atoms)) refuse('C02_STOCK_UNAVAILABLE');
+  }
+  const id = randomUUID(), at = new Date().toISOString();
+  const newCost = kind === 'in' ? unitCost : null;
+  if (newCost != null && (!Number.isSafeInteger(newCost) || newCost < 0)) refuse('C02_INVALID_COST');
+  db.prepare(`INSERT INTO stock_moves
+    (id,organisation_id,item_id,kind,qty,unit_cost_cents,work_order_id,note,created_by_user_id,created_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?)`).run(id, org, itemId, kind,
+      atomsToLegacyQuantity(kind === 'in' ? amount : -amount), newCost ?? item.cost_cents, jobId, note, actorId, at);
+  if (newCost != null) db.prepare('UPDATE stock_items SET cost_cents=?,updated_at=? WHERE organisation_id=? AND id=?').run(newCost, at, org, itemId);
+  const body = { ...readC02Stock(db, org, itemId), movement_id: id };
+  return { status: 201, body, audit: { entityType: 'stock_item', entityId: itemId, details: { ...body, movement_kind: kind } } };
 }

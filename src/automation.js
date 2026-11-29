@@ -1,3 +1,5 @@
+import { C02BusinessConflict } from './c02-commands.js';
+import { isC02StockEnrolled, readC02Stock } from './c02-stock.js';
 // Background jobs that close gaps people would otherwise have to remember: connections that quietly expire,
 // stock that needs reordering, and a content calendar that is about to run out. Each alert goes to the owner once.
 import { appendAuditLog } from './db.js';
@@ -37,7 +39,18 @@ export function createAutomation({ db, runtime, notify, decrypt, persist, audit 
   async function checkStock() {
     let n = 0;
     for (const { organisation_id: org } of db.prepare(`SELECT DISTINCT organisation_id FROM stock_items WHERE active=1`).all()) {
-      const low = db.prepare(`SELECT i.name,i.unit,i.reorder_level,COALESCE((SELECT SUM(qty) FROM stock_moves m WHERE m.item_id=i.id),0) on_hand FROM stock_items i WHERE i.organisation_id=? AND i.active=1 AND i.reorder_level>0`).all(org).filter((i) => i.on_hand <= i.reorder_level);
+      const low = db.prepare(`SELECT i.id,i.name,i.unit,i.reorder_level,COALESCE((SELECT SUM(qty) FROM stock_moves m WHERE m.item_id=i.id AND m.organisation_id=i.organisation_id),0) on_hand FROM stock_items i WHERE i.organisation_id=? AND i.active=1 AND i.reorder_level>0`).all(org).filter((i) => {
+        if (!isC02StockEnrolled(db, org, i.id)) return i.on_hand <= i.reorder_level;
+        try {
+          const stock = readC02Stock(db, org, i.id);
+          if (stock.available_atoms === null) return false;
+          i.on_hand = Number(stock.available_atoms) / 1000000;
+          return i.on_hand <= i.reorder_level;
+        } catch (error) {
+          if (error instanceof C02BusinessConflict) return false;
+          throw error;
+        }
+      });
       if (!low.length) continue;
       n++;
       await notify.notifyRoles(org, ['owner', 'admin', 'manager'], { kind: 'stock', title: `${low.length} item${low.length === 1 ? '' : 's'} to reorder`, body: low.slice(0, 5).map((i) => `${i.name}: ${Math.round(i.on_hand * 100) / 100} ${i.unit} left`).join(', ') + (low.length > 5 ? ` and ${low.length - 5} more` : ''), link: '#customers/stock', dedupe: `stock:${day()}` });
