@@ -113,3 +113,11 @@ The [verification receipt](../../docs/programme/PRG05C-C02-CHECKPOINT-061-VERIFI
 records executable d650654f1c74fcbd909a8d3ec072784009c52845, the exact
 regression and synthetic evidence, and the incomplete CP060 operational
 acceptance cases. Claude retains independent acceptance ownership.
+
+### Checkpoint 062 — C02 classification and durability
+
+Tested executable `247888bc3142614c2e77f6e65a45575761c41e96` extends
+published CP061 with version 2 classification constraints and permanent
+synthetic durability checks. The [verification receipt](../../docs/programme/PRG05C-C02-CHECKPOINT-062-VERIFICATION.md)
+records exercised and outstanding coverage. Populated C02 startup remains fenced.
+Claude retains independent acceptance.
