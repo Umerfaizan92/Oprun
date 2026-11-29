@@ -3774,3 +3774,17 @@ The research register is preserved byte-for-byte from `c441f7ad1a5c78dcac50a499c
 CP-264 records PRG-05C-C01 independent acceptance of executable `5603ec1eff5f316ce13361b81661fa59f4696062`. Its implementation checkpoint was published at `bee74513da57eb4c8531084652049790bdfe969c`, and independent acceptance at `b16ddc364e1fa468a4a80166402d066cb4d44589` on `claude/prg05c-c01-acceptance-20261129`. The independent report records 205 mandatory test executions per Node runtime, browser and build results, and one separate N1/N2 characterisation. The generated CP-264 test and publication fields reflect the earlier handover state. The original record remains historical.
 
 Checkpoint 055 reserves PRG-05C-C01 N1–N5 only. I5–I8, existing release gates, and separate C02–C11 allocations still apply.
+
+## CP-265 2026-11-29T06:24:06+00:00 no task
+- Phase: PRG-05C-C01 N1-N5 final reacceptance (Checkpoint 056)
+- Task: not set
+- Completed steps: Final reacceptance on exact candidate 0d22405: N1 NOT ACCEPTED (F1 pack identifier reassignment), N2-N5 ACCEPTED; historical characterisation and original browser suite preserved unchanged and rerun on baseline and candidate; permanent N5 successor published
+- Incomplete steps: Codex: correct F1 (treat historical pack keys as issued identities in manual approval) and O1 recommended; independent reacceptance of F1 before C02
+- Files modified (uncommitted at checkpoint): .claude/project-memory/PROGRESS.md; docs/programme/CLAUDE-PRG05C-C01-FINAL-ACCEPTANCE.md; qa/programme/prg05c-c01-browser-n5.mjs; qa/programme/prg05c-c01-corrections-independent.test.mjs; qa/programme/prg05c-c01-final-characterisation.test.mjs
+- Tests executed: none
+- Test results: none
+- Git branch: claude/prg05c-c01-final-acceptance-20261129
+- Commit: 5b84945 ([skip render] Record checkpoint 055 C01 refinement verification); branch not on remote
+- Recovery snapshot: not requested
+- Known errors: none
+- Next exact action: Stop for central coordinator review
