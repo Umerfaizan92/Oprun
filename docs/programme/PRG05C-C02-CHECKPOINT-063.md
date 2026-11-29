@@ -23,7 +23,8 @@ CREATE TABLE work_orders_new (
   whs_induction_required INTEGER NOT NULL DEFAULT 0, min_engagement_hours REAL, created_by_user_id TEXT,
   product_order_id TEXT,
   CHECK ((product_order_id IS NULL AND start_at IS NOT NULL) OR
-         (product_order_id IS NOT NULL AND start_at IS NULL AND completed_at IS NULL AND booking_id IS NULL AND required_workers=0)),
+         (product_order_id IS NOT NULL AND id IS NOT NULL AND customer_id IS NOT NULL AND start_at IS NULL
+           AND completed_at IS NULL AND booking_id IS NULL AND required_workers=0)),
   FOREIGN KEY(organisation_id) REFERENCES organisations(id) ON DELETE CASCADE,
   FOREIGN KEY(booking_id) REFERENCES bookings(id) ON DELETE SET NULL,
   FOREIGN KEY(organisation_id,product_order_id,id)

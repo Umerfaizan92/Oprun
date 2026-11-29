@@ -121,3 +121,11 @@ published CP061 with version 2 classification constraints and permanent
 synthetic durability checks. The [verification receipt](../../docs/programme/PRG05C-C02-CHECKPOINT-062-VERIFICATION.md)
 records exercised and outstanding coverage. Populated C02 startup remains fenced.
 Claude retains independent acceptance.
+
+### Checkpoint 063 — C02 stock, commercial evidence and proposed product anchor
+
+The [schema proposal and operational scope](../../docs/programme/PRG05C-C02-CHECKPOINT-063.md)
+and [verification receipt](../../docs/programme/PRG05C-C02-CHECKPOINT-063-VERIFICATION.md)
+record intermediate candidate `060573d2fee045273b80bb7b3c5515f792ee5741`.
+The work-order rebuild is pending central approval. The populated-schema startup
+fence remains active. Claude retains independent acceptance.
