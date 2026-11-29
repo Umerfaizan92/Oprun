@@ -147,3 +147,12 @@ synthetic durability checks. The [verification receipt](../../docs/programme/PRG
 records exercised and outstanding coverage. Populated C02 startup remains fenced.
 Product expense tax treatment and full operational activation remain open.
 Claude retains independent acceptance.
+
+### Checkpoint 066 — C02 purchase-tax separation and bounded operations
+
+Tested executable `e49572af8d727f6047d148c14209e3a247934bc6` extends
+published CP065 with preserved schema version 4 and permanent
+synthetic durability checks. The [verification receipt](../../docs/programme/PRG05C-C02-CHECKPOINT-066-VERIFICATION.md)
+records exercised and outstanding coverage. Populated C02 startup remains fenced.
+C04 purchase verification, remaining C02 application acceptance and PRG-08 P1 remain open.
+Claude retains independent acceptance.
