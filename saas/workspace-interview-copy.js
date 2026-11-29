@@ -1,7 +1,9 @@
 /* Copy shared by the adaptive proposal and interview controls. */
 window.OprunInterviewCopy = {
   "en": {
-    "identityReview": "An activity identifier needs review. Use an unused identifier for a new activity.",
+    "identityReview": "An activity or pack identifier needs review. Remove the affected interview activity, or roll back to a revision without the affected identifier. For a manually configured entry or if no clean revision exists, contact support.",
+    "identityActivity": "Affected activity ID {id}.",
+    "identityPack": "Affected pack ID {id}.",
     "privateLocationLabel": "Use a short business location label without contact details, addresses or credentials.",
     "recommendedActivity": "Interview recommendation",
     "declaredActivity": "Owner declaration",
@@ -182,7 +184,9 @@ window.OprunInterviewCopy = {
     "authorisationUnverified": "Authorisation unverified"
   },
   "hi": {
-    "identityReview": "गतिविधि आईडी की समीक्षा ज़रूरी है। नई गतिविधि के लिए अप्रयुक्त आईडी चुनें।",
+    "identityReview": "किसी गतिविधि या पैक की आईडी की समीक्षा ज़रूरी है। साक्षात्कार से संबंधित गतिविधि हटाएँ या ऐसी पिछली संशोधित स्थिति चुनें जिसमें वह आईडी न हो। मैन्युअल प्रविष्टि या सुरक्षित संशोधन न मिलने पर सहायता से संपर्क करें।",
+    "identityActivity": "संबंधित गतिविधि आईडी {id}।",
+    "identityPack": "संबंधित पैक आईडी {id}।",
     "privateLocationLabel": "संपर्क विवरण, पता या लॉगिन जानकारी दिए बिना स्थान का छोटा व्यावसायिक नाम लिखें।",
     "recommendedActivity": "साक्षात्कार की अनुशंसा",
     "declaredActivity": "मालिक की घोषणा",
@@ -363,7 +367,9 @@ window.OprunInterviewCopy = {
     "authorisationUnverified": "प्राधिकरण असत्यापित"
   },
   "ur": {
-    "identityReview": "سرگرمی کی شناخت کا جائزہ ضروری ہے۔ نئی سرگرمی کے لیے غیر استعمال شدہ شناخت چنیں۔",
+    "identityReview": "سرگرمی یا پیک کی شناخت کا جائزہ ضروری ہے۔ متاثرہ سرگرمی انٹرویو سے ہٹائیں یا ایسی سابقہ ترمیم بحال کریں جس میں یہ شناخت شامل نہ ہو۔ دستی اندراج یا محفوظ ترمیم نہ ملنے پر معاونت سے رابطہ کریں۔",
+    "identityActivity": "متاثرہ سرگرمی کی شناخت {id}۔",
+    "identityPack": "متاثرہ پیک کی شناخت {id}۔",
     "privateLocationLabel": "رابطے کی تفصیلات، پتے یا اسناد کے بغیر مقام کا مختصر کاروباری نام درج کریں۔",
     "recommendedActivity": "انٹرویو کی تجویز",
     "declaredActivity": "مالک کا بیان",
@@ -544,7 +550,9 @@ window.OprunInterviewCopy = {
     "authorisationUnverified": "اجازت کی تصدیق باقی ہے"
   },
   "ar": {
-    "identityReview": "يلزم مراجعة معرّف النشاط. استخدم معرّفًا جديدًا للنشاط الجديد.",
+    "identityReview": "يلزم مراجعة معرّف نشاط أو حزمة. أزل النشاط المعني من المقابلة أو استعد مراجعة سابقة خالية من المعرّف. للإدخالات اليدوية أو إذا لم تتوفر مراجعة سليمة، تواصل مع الدعم.",
+    "identityActivity": "معرّف النشاط المعني {id}.",
+    "identityPack": "معرّف الحزمة المعنية {id}.",
     "privateLocationLabel": "استخدم تسمية عمل قصيرة للموقع دون بيانات اتصال أو عناوين أو بيانات دخول.",
     "recommendedActivity": "توصية المقابلة",
     "declaredActivity": "تصريح المالك",

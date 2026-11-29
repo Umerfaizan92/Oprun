@@ -3788,3 +3788,9 @@ Checkpoint 055 reserves PRG-05C-C01 N1–N5 only. I5–I8, existing release gate
 - Recovery snapshot: not requested
 - Known errors: none
 - Next exact action: Stop for central coordinator review
+
+## Checkpoint 057 clarification to CP-265
+
+CP-265 refers to PRG-05C-C01 review of executable `0d22405892a9d2fc0be63c7486db5b0037b3e44d`, published at `5b849450c32b3ba23dde2ca40230245c746e3e4f`. The independent report was published at `47763406350fd203f3d97567afa41775df9d3488`. Its 212 accepted matrix executions per runtime and browser evidence are separate from the F1 defect characterisation. N2–N5 were accepted. F1 blocked N1 and C02. The generated CP-265 test, blocker and publication fields are historical.
+
+Checkpoint 057 covers F1 and O1 guidance only. C02 remains blocked pending independent F1 reacceptance. O2 and O3 remain documented limitations and O4 remains a PRG-11/PRG-16 dependency.

@@ -19,8 +19,12 @@
     const language = locale().split('-')[0];
     return (strings[language]?.[key] ?? strings.en[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
   };
+  const identityMessage = identity => [
+    identity?.key && copy(identity.kind === 'pack' ? 'identityPack' : 'identityActivity', { id: '\u2068' + identity.key + '\u2069' }),
+    copy('identityReview'),
+  ].filter(Boolean).join(' ');
   const adaptiveError = error => error.data?.code === 'location_label_private' ? copy('privateLocationLabel')
-    : error.data?.code === 'activity_identity_review' ? copy('identityReview')
+    : error.data?.code === 'activity_identity_review' ? identityMessage(error.data.identity)
     : error.data?.retry_after
     ? copy('retry', { seconds: error.data.retry_after })
     : copy({ 400: 'invalid', 401: 'authority', 403: 'authority', 409: 'stale' }[error.status] ?? 'unavailable');
@@ -243,7 +247,7 @@
         }
         if (!current.revision) history.append(make('p', { class: 'muted', text: copy('emptyHistory') }));
       };
-      status.textContent = proposal.identity_review ? copy('identityReview')
+      status.textContent = proposal.identity_review ? identityMessage(proposal.identity)
         : current.revision ? copy('current', { n: current.revision }) : copy('currentEmpty');
       const [registered, ...operating] = c.jurisdictions;
       const jurisdictionLabel = item => ([item.country, item.region].filter(Boolean).join('-') || copy('unknown')) + ' · ' + copy(item.status);

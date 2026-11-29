@@ -3,6 +3,7 @@
 // again and checks the interview continues at question 3 with both answers kept. Also checks correction and Hindi.
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
+import Database from 'better-sqlite3';
 import { startServer } from './test-server.mjs';
 import { seedOwner } from './visual/session.mjs';
 
@@ -271,6 +272,49 @@ try {
         } else {
           await activity.getByLabel(strings.site_region).last().fill('VIC');
           assert.equal(await apply.isDisabled(), true);
+        }
+        assert.deepEqual(errors, []);
+      } finally { await ctx.close(); }
+    });
+  }
+  const configRoute = '/api/saas/workspace-configuration';
+  const clean = (await s.call('GET', configRoute, { cookie: owner.cookie })).json;
+  const db = new Database(s.dbPath);
+  try {
+    const insert = db.prepare(`INSERT INTO workspace_configuration_revisions
+      (organisation_id,revision,schema_version,configuration_json,metadata_json,context_hash,approved_by,approved_at,restored_from)
+      VALUES (?,?,1,?,?,?,?,?,NULL)`);
+    for (const [offset, key] of [[1, 'original'], [2, 'replacement']]) {
+      const configuration = {
+        packs: [{ key: 'review-pack', label: 'Private fixture label', industry: 'custom', provider_references: [] }],
+        activities: [{ key, pack_key: 'review-pack', label: 'Private fixture label' }],
+      };
+      insert.run(owner.org, clean.revision + offset, JSON.stringify(configuration),
+        JSON.stringify({ ...clean.metadata, composition: undefined }), clean.context, owner.uid, new Date().toISOString());
+    }
+  } finally { db.close(); }
+
+  for (const [language, width] of [['en', 1280], ['hi', 768], ['ur', 390], ['ar', 390]]) {
+    await check(`O1: owner recovery guidance in ${language} at ${width}px`, async () => {
+      assert.equal((await s.call('PUT', '/api/saas/preferences/language', { cookie: owner.cookie, body: { locale: language } })).status, 200);
+      const { ctx, page, errors } = await open(width);
+      try {
+        const strings = await page.evaluate(lang => window.OprunInterviewCopy[lang], language);
+        const section = page.locator('#ob-interview');
+        await section.getByText(strings.panel, { exact: true }).click();
+        const guidance = section.getByRole('status').filter({ hasText: strings.identityReview });
+        await guidance.waitFor();
+        assert.match(await guidance.innerText(), /review-pack/);
+        assert.ok(!(await guidance.innerText()).includes('Private fixture label'));
+        assert.equal(await section.getByRole('button', { name: strings.approve, exact: true }).isDisabled(), true);
+        if (language === 'ar') {
+          const confirm = section.getByLabel(strings.confirmRollback.replace('{n}', clean.revision), { exact: true });
+          await confirm.check();
+          const saved = page.waitForResponse(res => res.url().endsWith('/workspace-configuration/rollback'));
+          const row = confirm.locator('../..');
+          await row.getByRole('button', { name: strings.rollback, exact: true }).click();
+          assert.equal((await saved).status(), 201);
+          await guidance.waitFor({ state: 'detached' });
         }
         assert.deepEqual(errors, []);
       } finally { await ctx.close(); }

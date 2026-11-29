@@ -200,29 +200,64 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
     return prior.get(head.revision) ?? [];
   }
 
-  function activityHistory(org, head) {
-    // Replay issued identities from immutable, tenant-local revisions. A recorded rollback
-    // may restore a prior key, while an unexplained reappearance needs owner review.
-    const issued = new Set(), historical = new Set(), ambiguous = new Set();
-    const snapshots = new Map();
-    let previous = new Map();
-    for (const row of lineage.iterate(org, head?.revision ?? 0)) {
-      const { activities, packs } = JSON.parse(row.configuration_json);
-      const restored = snapshots.get(row.restored_from);
-      const now = new Map(activities.map(item => [item.key, item]));
-      for (const item of activities) {
-        const old = previous.get(item.key);
-        const restoredItem = restored?.get(item.key);
-        const exactRestore = restoredItem?.label === item.label && restoredItem.pack_key === item.pack_key;
-        if (issued.has(item.key) && !exactRestore && (!old || old.pack_key !== item.pack_key)) ambiguous.add(item.key);
-        issued.add(item.key);
-        historical.add(item.key);
+  function packMembership(configuration) {
+    const packs = new Map(configuration.packs.map(pack => [pack.key, new Set()]));
+    for (const item of configuration.activities) packs.get(item.pack_key)?.add(item.key);
+    return packs;
+  }
+
+  function packConflicts(membership, history) {
+    const conflicts = [];
+    for (const [key, members] of membership) {
+      if (!history.issuedPacks.has(key)) continue;
+      const anchors = history.packAnchors.get(key);
+      // Sharing never promotes a later member to anchor. A pack with no remaining
+      // established association may be left empty, but cannot be repurposed.
+      if (!history.presentPacks.has(key) || (members.size && anchors && ![...members].some(member => anchors.has(member)))) {
+        conflicts.push(key);
       }
-      for (const pack of packs) historical.add(pack.key);
-      snapshots.set(row.revision, now);
-      previous = now;
     }
-    return { historical, issued, ambiguous, previous };
+    return conflicts;
+  }
+
+  function activityHistory(org, head) {
+    const history = {
+      issued: new Set(), historical: new Set(), ambiguous: new Set(),
+      issuedPacks: new Set(), ambiguousPacks: new Set(), previous: new Map(), packAnchors: new Map(), presentPacks: new Set(),
+    };
+    for (const row of lineage.iterate(org, head?.revision ?? 0)) {
+      const configuration = JSON.parse(row.configuration_json);
+      const membership = packMembership(configuration);
+      const exactRestore = row.restored_from < row.revision && row.restored_from > 0 &&
+        find.get(org, row.restored_from)?.configuration_json === row.configuration_json;
+      const now = new Map(configuration.activities.map(item => [item.key, item]));
+      for (const item of configuration.activities) {
+        const old = history.previous.get(item.key);
+        if (history.issued.has(item.key) && !exactRestore && (!old || old.pack_key !== item.pack_key)) history.ambiguous.add(item.key);
+        history.issued.add(item.key);
+        history.historical.add(item.key);
+      }
+      if (!exactRestore) {
+        for (const key of packConflicts(membership, history)) history.ambiguousPacks.add(key);
+      }
+      for (const [key, members] of membership) {
+        if (members.size && !history.packAnchors.has(key)) history.packAnchors.set(key, members);
+        history.issuedPacks.add(key);
+        history.historical.add(key);
+      }
+      history.previous = now;
+      history.presentPacks = new Set(membership.keys());
+    }
+    return history;
+  }
+
+  function affectedIdentity(configuration, history, rollback = false) {
+    const pack = configuration.packs.find(item => history.ambiguousPacks.has(item.key));
+    if (pack) return { kind: 'pack', key: pack.key };
+    const activity = configuration.activities.find(item => history.ambiguous.has(item.key));
+    if (activity) return { kind: 'activity', key: activity.key };
+    const conflict = !rollback && packConflicts(packMembership(configuration), history)[0];
+    return conflict ? { kind: 'pack', key: conflict } : null;
   }
 
   function draft(org, head, current, history = activityHistory(org, head)) {
@@ -233,13 +268,14 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
       managed: managedActivities(org, head, composition), previousModels: composition?.models,
       previous: head ? JSON.parse(head.configuration_json) : null,
     });
-    const identity_review = plan.configuration.activities.some(item => history.ambiguous.has(item.key));
+    const identity = affectedIdentity(plan.configuration, history);
+    const identity_review = Boolean(identity);
     if (identity_review) plan.can_approve = false;
     const proposal_token = createHash('sha256').update(JSON.stringify([
       org, head?.revision ?? 0, current.hash, interview.revision(org), plan,
     ])).digest('hex');
     return {
-      ...plan, proposal_token, identity_review,
+      ...plan, proposal_token, identity_review, identity,
       navigation: compositionNavigation(plan.composition, current.moduleSettings, current.industry),
     };
   }
@@ -274,23 +310,29 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
     if (proposal && proposal.proposal_token !== input.proposal_token) {
       return { status: 409, error: 'Interview answers or the proposal changed. Reload before approving.' };
     }
-    if (proposal?.identity_review) return identityReview();
+    if (proposal?.identity_review) return identityReview(proposal.identity);
     if (proposal && !proposal.can_approve) {
       return { status: 400, error: 'Review the business activity entries before approving.' };
+    }
+    if (input.operating_token && head) {
+      const affected = affectedIdentity(JSON.parse(head.configuration_json), history);
+      if (affected) return identityReview(affected);
     }
     const operating = input.operating_token ? operatingPreview(org, head, current, input) : null;
     if (input.operating_token && operating?.operating_token !== input.operating_token) {
       return { status: 409, error: 'Operating context changed. Review the updated preview.' };
     }
     const desired = target ? JSON.parse(target.configuration_json) : (operating ?? proposal)?.configuration ?? input.configuration;
-    if (desired.activities.some(item => history.ambiguous.has(item.key))) return identityReview();
+    const affected = affectedIdentity(desired, history, Boolean(target));
+    if (affected) return identityReview(affected);
     if (input.configuration) {
-      const previousPacks = new Set(head ? JSON.parse(head.configuration_json).packs.map(pack => pack.key) : []);
-      if (desired.packs.some(pack => generatedKey.test(pack.key) && !previousPacks.has(pack.key))) return identityReview();
+      if (desired.packs.some(pack => generatedKey.test(pack.key) && !history.presentPacks.has(pack.key))) return identityReview();
       for (const item of desired.activities) {
         const previous = history.previous.get(item.key);
         if (previous ? previous.pack_key !== item.pack_key
-          : generatedKey.test(item.key) || history.issued.has(item.key)) return identityReview();
+          : generatedKey.test(item.key) || history.issued.has(item.key)) {
+          return identityReview(history.issued.has(item.key) ? { kind: 'activity', key: item.key } : undefined);
+        }
       }
       // Older manual clients do not send operating context. Preserve it for the same activity.
       for (const item of desired.activities) {
@@ -312,8 +354,8 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
     return { configuration: view(org, find.get(org, next), current) };
   });
 
-  function identityReview() {
-    return { status: 409, code: 'activity_identity_review', error: 'Activity identity requires review. Use a new unused key for a new activity.' };
+  function identityReview(identity) {
+    return { status: 409, identity, code: 'activity_identity_review', error: 'Activity or pack identity requires review. Remove an affected interview activity, choose a revision without the affected identity, or contact support for manually configured entries.' };
   }
 
   function invalidLocation(parsed) {
@@ -333,7 +375,7 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
         return res.status(400).json({ ok: false, error: 'Invalid workspace configuration or references.' });
       }
       const result = apply.immediate(req, parsed.data);
-      if (result.error) return res.status(result.status).json({ ok: false, error: result.error, code: result.code });
+      if (result.error) return res.status(result.status).json({ ok: false, error: result.error, code: result.code, identity: result.identity });
       return res.status(201).json({ ok: true, ...result.configuration });
     };
   }
@@ -401,8 +443,9 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
       return res.status(409).json({ ok: false, error: 'Workspace configuration or its context changed. Reload before approving.' });
     }
     const history = activityHistory(org, head);
-    if ([...history.previous.keys()].some(key => history.ambiguous.has(key))) {
-      const { status, ...error } = identityReview();
+    const affected = head && affectedIdentity(JSON.parse(head.configuration_json), history);
+    if (affected) {
+      const { status, ...error } = identityReview(affected);
       return res.status(status).json({ ok: false, ...error });
     }
     const preview = operatingPreview(org, head, current, parsed.data);
