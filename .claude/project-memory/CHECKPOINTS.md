@@ -3732,3 +3732,17 @@ Final PRG-05A technical acceptance was published on `claude/prg05a-reacceptance-
 ## Checkpoint 044 clarification to CP-262
 
 The PRG-05B activation foundation executable `6e14a531094edd1a28f797eec3eed53ff04be574` was published at `38f11df02b929c5129cb218b100435075304b545`. The independent acceptance was published at `f6ae09fbf9eb4893ba0e5f12e6346fa0594b0bb5` on `claude/prg05b-acceptance-20261129`. Its report records the 189 mandatory tests on both runtimes, browser and build results, and qualifies the generated verification and publication fields. T-271 in this record belongs to the PRG-05B activation foundation review context. Checkpoint 044 allocates broader PRG-05B activation and B1/B2 only. B3, B4 and B5 controls remain in force. Provider, production recovery, account deletion, webhook resilience and release approvals remain separate. PRG-05C, PRG-06, PRG-07, PRG-08, PRG-09 and PRG-10–PRG-32 remain separately allocated. T-274 remains design-only.
+
+## CP-263 2026-11-29T02:10:19+00:00 T-271 TESTING
+- Phase: Checkpoint 042 controlled workspace activation
+- Task: T-271 (TESTING)
+- Completed steps: Checkpoint 045 independent acceptance of PRG-05B broader activation: ACCEPTED, no defects; observations I1-I4 informational
+- Incomplete steps: Coordinator allocation of next checkpoint; PRG-05C and later remain separately allocated
+- Files modified (uncommitted at checkpoint): .claude/project-memory/PROGRESS.md; docs/programme/CLAUDE-PRG05B-BROADER-ACCEPTANCE.md; qa/programme/prg05b-broader-browser.mjs; qa/programme/prg05b-broader-independent.test.mjs
+- Tests executed: none
+- Test results: none
+- Git branch: claude/prg05b-broader-acceptance-20261129
+- Commit: 0a047c3 ([skip render] Record checkpoint 044 broader activation verification); branch not on remote
+- Recovery snapshot: not requested
+- Known errors: none
+- Next exact action: Stop for coordinator allocation
