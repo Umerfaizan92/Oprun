@@ -100,3 +100,11 @@ The architectural direction is approved in principle. The
 awaits central approval of DDL, inventory writer cutover and Finance compatibility.
 No runtime implementation or migration is authorised. Claude retains independent
 acceptance. C03–C11 and production release remain separate.
+
+### Checkpoint 061 — C02 bounded implementation
+
+[Stage A and isolated transaction foundation](../../docs/programme/PRG05C-C02-CHECKPOINT-061.md)
+is ready for engineering review. Product-only billing requires central approval
+of an explicit persistent discriminator and complete service-path guards.
+No C02 application routes, enrolled writer cutover or production migration
+are enabled. Remaining workflow, Finance and export/UI work stays within C02.

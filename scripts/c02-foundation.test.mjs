@@ -1,0 +1,267 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import Database from 'better-sqlite3';
+import { randomUUID } from 'node:crypto';
+import { startServer } from './test-server.mjs';
+import { seedOwner } from './visual/session.mjs';
+import { installC02Schema, validateC02Startup, verifyC02Schema } from '../src/c02-schema.js';
+import { atomsToLegacyQuantity, legacyQuantityToAtoms, parseQuantityAtoms, sumQuantityAtoms } from '../src/c02-quantity.js';
+
+import { C02BusinessConflict, executeC02Command } from '../src/c02-commands.js';
+import { countC02Stock, mutateC02ProductLine } from '../src/c02-stock.js';
+import { verifyAuditChain } from '../src/db.js';
+import { executeC02Remedy } from '../src/c02-remedy.js';
+import { resolveC02Attribution } from '../src/c02-attribution.js';
+
+const configure = db => {
+  db.pragma('foreign_keys = ON');
+  db.pragma('recursive_triggers = ON');
+};
+const schema = db => db.prepare("SELECT name,type,sql FROM sqlite_schema WHERE name GLOB 'c02_*' ORDER BY name").all();
+
+test('C02 quantities preserve explicit quanta and fail closed on legacy residue and overflow', () => {
+  assert.equal(parseQuantityAtoms('2', { quantum: 1_000_000n }), 2_000_000n);
+  assert.equal(parseQuantityAtoms('0.125', { quantum: 1_000n }), 125_000n);
+  assert.equal(parseQuantityAtoms('3.004', { quantum: 1_000n }), 3_004_000n);
+  assert.equal(parseQuantityAtoms('0.000001'), 1n);
+  assert.equal(parseQuantityAtoms('0', { allowZero: true }), 0n);
+  for (const value of ['0', '1e-3', '0.0000001', '10000000.000001', '+1', '-1', 'Infinity', ' 1', '1 ', '1.0000000', '1,2', 1]) {
+    assert.throws(() => parseQuantityAtoms(value), RangeError);
+  }
+  assert.throws(() => parseQuantityAtoms('0.5', { quantum: 1_000_000n }), RangeError);
+  assert.throws(() => parseQuantityAtoms('1', { quantum: 0n }), RangeError);
+  const values = [0.1, 0.2, 1.2, -0.125, -0];
+  const atoms = values.map(value => legacyQuantityToAtoms(value, 1_000n));
+  assert.equal(sumQuantityAtoms(atoms), 1_375_000n);
+  for (const [index, value] of values.entries()) assert.equal(atomsToLegacyQuantity(atoms[index]), value || 0);
+  for (const value of [0.3 - 0.1, 0.0000001, Number.POSITIVE_INFINITY, 10_000_001]) {
+    assert.throws(() => legacyQuantityToAtoms(value), RangeError);
+  }
+  assert.throws(() => sumQuantityAtoms([BigInt(Number.MAX_SAFE_INTEGER), 1n]), RangeError);
+  assert.throws(() => sumQuantityAtoms([-BigInt(Number.MAX_SAFE_INTEGER), -1n]), RangeError);
+});
+
+test('C02 installer preserves legacy data, validates exact schema, and restores an empty extension', async t => {
+  const folder = mkdtempSync(join(tmpdir(), 'c02-stage-a-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const file = join(folder, 'legacy.sqlite');
+  const legacy = await startServer({ DATABASE_PATH: file });
+  let tenant;
+  try {
+    ({ org: tenant } = await seedOwner({ ...legacy, dbPath: file }));
+  } finally {
+    await legacy.stop();
+  }
+  const db = new Database(file);
+  try {
+    configure(db);
+    const organisations = db.prepare('SELECT * FROM organisations ORDER BY id').all();
+    db.prepare("INSERT INTO stock_items(id,organisation_id,name,created_at,updated_at) VALUES ('legacy',?,'Legacy item','now','now')").run(tenant);
+    db.prepare("INSERT INTO stock_moves(id,organisation_id,item_id,kind,qty,created_at) VALUES ('legacy-move',?,'legacy','in',?,'now')").run(tenant, 0.3 - 0.1);
+    const stock = db.prepare('SELECT * FROM stock_moves').all();
+    assert.equal(verifyC02Schema(db), undefined);
+    assert.equal(installC02Schema(db), 1);
+    const installed = schema(db);
+    assert.equal(installed.filter(object => object.type === 'table').length, 11);
+    assert.equal(installC02Schema(db), 1);
+    assert.deepEqual(schema(db), installed);
+    assert.deepEqual(db.prepare('SELECT * FROM organisations ORDER BY id').all(), organisations);
+    assert.deepEqual(db.prepare('SELECT * FROM stock_moves').all(), stock);
+    assert.equal(db.prepare('SELECT count(*) FROM c02_stock_profiles').pluck().get(), 0);
+
+    const copy = join(folder, 'restored.sqlite');
+    await db.backup(copy);
+    const recovered = new Database(copy);
+    try {
+      configure(recovered);
+      assert.equal(verifyC02Schema(recovered), 1);
+      assert.deepEqual(schema(recovered), installed);
+      assert.deepEqual(recovered.prepare('SELECT * FROM stock_moves').all(), stock);
+      const prepare = recovered.prepare("INSERT INTO c02_stock_profiles VALUES (?,'legacy','each',1000000,'owner','now')");
+      prepare.run(tenant);
+      assert.throws(() => validateC02Startup(recovered), /completed writer cutover/);
+      recovered.exec('DROP TRIGGER c02_line_frozen_update');
+      assert.throws(() => validateC02Startup(recovered), /C02 schema drift/);
+      assert.throws(() => installC02Schema(recovered), /C02 schema drift/);
+    } finally {
+      recovered.close();
+    }
+  } finally {
+    db.close();
+  }
+  const restarted = await startServer({ DATABASE_PATH: file });
+  try {
+    assert.equal((await restarted.call('GET', '/healthz')).status, 200);
+  } finally {
+    await restarted.stop();
+  }
+});
+
+test('C02 installation refuses disabled settings, partial objects and rolls back a failed migration', () => {
+  const db = new Database(':memory:');
+  try {
+    db.pragma('foreign_keys = OFF');
+    assert.throws(() => installC02Schema(db), /foreign_keys/);
+    db.pragma('foreign_keys = ON');
+    db.pragma('recursive_triggers = OFF');
+    assert.throws(() => installC02Schema(db), /recursive_triggers/);
+    configure(db);
+    assert.throws(() => installC02Schema(db), /prerequisite schema missing/);
+    db.exec(`
+      CREATE TABLE organisations (id TEXT PRIMARY KEY);
+      CREATE TABLE tenant_documents (organisation_id TEXT, id TEXT, revision INTEGER, work_order_id TEXT);
+      CREATE TABLE tenant_customers (organisation_id TEXT, id TEXT);
+      CREATE TABLE work_orders (organisation_id TEXT, id TEXT, customer_id TEXT);
+      CREATE TABLE stock_items (organisation_id TEXT, id TEXT, unit TEXT);
+      CREATE TABLE stock_moves (organisation_id TEXT, id TEXT, item_id TEXT, qty REAL);
+      CREATE TABLE fin_lines (organisation_id TEXT, id TEXT, document_id TEXT);
+      CREATE TABLE workspace_configuration_revisions (organisation_id TEXT, revision INTEGER);
+    `);
+    // Missing parent uniqueness causes a late FK check failure, after the DDL and marker.
+    assert.throws(() => installC02Schema(db), /foreign key mismatch/);
+    assert.deepEqual(schema(db), []);
+    db.exec('CREATE TABLE c02_orders (id TEXT)');
+    assert.throws(() => installC02Schema(db), /C02 schema drift/);
+    assert.deepEqual(schema(db).map(object => object.name), ['c02_orders']);
+  } finally {
+    db.close();
+  }
+});
+
+test('C02 guarded commands commit or roll back evidence, holdings and receipts together', async t => {
+  const folder = mkdtempSync(join(tmpdir(), 'c02-stock-command-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const file = join(folder, 'original.sqlite');
+  const server = await startServer({ DATABASE_PATH: file });
+  let owner;
+  try { owner = await seedOwner({ ...server, dbPath: file }); }
+  finally { await server.stop(); }
+  const db = new Database(file);
+  t.after(() => db.close());
+  configure(db);
+  installC02Schema(db);
+  const org = owner.org, actor = owner.uid;
+  db.prepare("INSERT INTO tenant_customers(id,organisation_id,name,created_at,updated_at) VALUES ('customer',?,'Buyer','now','now')").run(org);
+  db.prepare("INSERT INTO stock_items (id,organisation_id,name,unit,cost_cents,created_at,updated_at) VALUES ('sku',?,'Equipment','kg',100,'now','now')").run(org);
+  db.prepare("INSERT INTO stock_moves (id,organisation_id,item_id,kind,qty,created_at) VALUES ('opening',?,'sku','in',2,'now')").run(org);
+  db.prepare("INSERT INTO c02_stock_profiles VALUES (?,'sku','kg',1000,?,'now')").run(org, actor);
+
+  for (const id of ['a', 'b']) {
+    const quote = 'quote-' + id;
+    db.prepare(`INSERT INTO tenant_documents(id,organisation_id,kind,customer_id,title,status,created_by,created_at,updated_at)
+      VALUES (?,?,'quote','customer','Quote','accepted',?,'now','now')`).run(quote, org, actor);
+    db.prepare(`INSERT INTO c02_orders(organisation_id,id,quote_id,customer_id,state,created_at,updated_at)
+      VALUES (?,?,?,'customer','draft','now','now')`).run(org, id, quote);
+    db.prepare(`INSERT INTO c02_lines (organisation_id,id,order_id,position,kind,stock_item_id,description,qty_atoms,unit,
+      unit_cents,discount_cents,ex_cents,gst_cents,inc_cents,currency,tax_code,ruleset_id,prices_include_gst,seller_gst_registered,frozen_at)
+      VALUES (?,?,?,0,'product','sku','Equipment',2000000,'kg',100,0,200,0,200,'AUD','FRE','fixture',0,0,'now')`).run(org,id,id);
+    db.prepare("UPDATE c02_orders SET state='confirmed',accepted_quote_revision=1,confirmed_at='now' WHERE organisation_id=? AND id=?").run(org,id);
+  }
+
+  let visible = true;
+  const run = (kind, payload, key = randomUUID(), apply) => executeC02Command(db, { organisationId: org, actorId: actor, kind, key, payload }, {
+    authorize: ({ role }) => role === 'owner' && visible,
+    apply: apply ?? (context => payload.itemId ? countC02Stock(db, context, kind, payload) : mutateC02ProductLine(db, context, kind, payload)),
+  });
+  const holdKey = randomUUID();
+  const request = { lineId: 'a', expectedRevision: 1, quantity: '1.5' };
+  const held = run('hold', request, holdKey);
+  assert.equal(held.status, 200);
+  assert.deepEqual(run('hold', { quantity: '1.5', lineId: 'a', expectedRevision: 1 }, holdKey), held);
+  assert.equal(run('hold', { ...request, quantity: '1.4' }, holdKey).body.code, 'COMMAND_KEY_CONFLICT');
+  visible = false;
+  assert.equal(run('hold', request, holdKey).status, 404);
+  visible = true;
+  assert.equal(run('hold', { lineId: 'b', expectedRevision: 1, quantity: '1' }).body.code, 'C02_STOCK_UNAVAILABLE');
+
+  // A durable refusal can follow local work without committing that work.
+  const busyKey = randomUUID();
+  const otherConnection = new Database(file);
+  try {
+    otherConnection.exec('BEGIN IMMEDIATE');
+    db.pragma('busy_timeout = 1');
+    assert.equal(run('hold', request, busyKey).status, 503);
+    otherConnection.exec('ROLLBACK');
+    assert.equal(db.prepare('SELECT 1 FROM c02_commands WHERE command_key=?').get(busyKey), undefined);
+  } finally {
+    otherConnection.close();
+  }
+  const refusalKey = randomUUID();
+  assert.equal(run('hold', { fixture: 'rollback' }, refusalKey, () => {
+    db.prepare('UPDATE c02_reservations SET held_atoms=0 WHERE organisation_id=?').run(org);
+    throw new C02BusinessConflict('C02_FIXTURE_REFUSAL');
+  }).status, 409);
+  assert.equal(db.prepare('SELECT held_atoms FROM c02_reservations').pluck().get(), 1500000);
+  assert.equal(run('hold', { fixture: 'changed' }, refusalKey).body.code, 'COMMAND_KEY_CONFLICT');
+  const failureKey = randomUUID();
+  assert.throws(() => run('hold', { fixture: 'fault' }, failureKey, () => {
+    db.prepare('UPDATE c02_reservations SET held_atoms=0 WHERE organisation_id=?').run(org);
+    throw new Error('injected');
+  }), /injected/);
+  assert.equal(db.prepare('SELECT 1 FROM c02_commands WHERE command_key=?').get(failureKey), undefined);
+  assert.equal(db.prepare('SELECT held_atoms FROM c02_reservations').pluck().get(), 1500000);
+
+  const first = run('stock_count', { itemId: 'sku', quantity: '1.2' });
+  assert.equal(first.body.available_atoms, null);
+  assert.equal(first.body.ledger_atoms, '2000000');
+  const repeated = run('stock_count', { itemId: 'sku', quantity: '1.3' });
+  assert.equal(repeated.body.observation_id, first.body.observation_id);
+  assert.equal(repeated.body.counted_atoms, '1300000');
+  assert.equal(db.prepare('SELECT counted_atoms FROM c02_stock_counts').pluck().get(), 1200000);
+  assert.equal(run('fulfil_product', { lineId: 'a', expectedRevision: 2, quantity: '0.5' }).body.code, 'C02_STOCK_RECONCILIATION_REQUIRED');
+  assert.equal(run('reconcile_stock', { itemId: 'sku', quantity: '1.4' }).status, 409);
+  assert.equal(run('reconcile_stock', { itemId: 'sku', quantity: '1.75' }).body.available_atoms, '250000');
+  const deliveryKey = randomUUID();
+  const delivery = { lineId: 'a', expectedRevision: 2, quantity: '0.75' };
+  const fulfilled = run('fulfil_product', delivery, deliveryKey);
+  assert.equal(fulfilled.body.state, 'partially_fulfilled');
+  assert.deepEqual(run('fulfil_product', delivery, deliveryKey), fulfilled);
+  const cancelled = run('cancel', { lineId: 'a', expectedRevision: 3, quantity: '1.25' });
+  assert.equal(cancelled.body.state, 'partially_fulfilled_remainder_cancelled');
+  assert.equal(cancelled.body.held_atoms, '0');
+  assert.equal(db.prepare('SELECT SUM(qty) FROM stock_moves').pluck().get(), 1);
+  assert.equal(db.prepare('SELECT count(*) FROM c02_fulfilments').pluck().get(), 1);
+  const remedy = (payload, key = randomUUID()) => executeC02Remedy(db, { organisationId: org, actorId: actor, key }, payload);
+  const safeCase = remedy({ action: 'create', orderId: 'a', lineId: 'a', defect: 'Defect fixture',
+    requestedOutcome: 'Inspection fixture', privateNotes: 'private-case-marker', safetyConcern: true });
+  assert.equal(safeCase.status, 201);
+  const escalationKey = randomUUID();
+  const escalation = { action: 'escalate', caseId: safeCase.body.case_id, expectedRevision: 1 };
+  assert.equal(remedy(escalation, escalationKey).body.state, 'escalated');
+  assert.equal(remedy(escalation, escalationKey).body.state, 'escalated');
+  assert.equal(db.prepare("SELECT count(*) FROM audit_logs WHERE metadata_json LIKE '%private-case-marker%'").pluck().get(), 0);
+  assert.equal(db.prepare("SELECT count(*) FROM c02_commands WHERE result_json LIKE '%private-case-marker%'").pluck().get(), 0);
+  assert.equal(remedy({ action: 'create', orderId: 'b', lineId: 'a', defect: 'Mismatch',
+    requestedOutcome: 'Check', privateNotes: '', safetyConcern: false }).status, 404);
+  const configRevision = db.prepare(`INSERT INTO workspace_configuration_revisions
+    (organisation_id,revision,schema_version,configuration_json,metadata_json,context_hash,approved_by,approved_at)
+    VALUES (?,?,1,?,?,'synthetic',?,'now')`);
+  const configuration = {
+    packs: [{ key: 'pack' }],
+    activities: [{ key: 'activity', pack_key: 'pack', label: 'Equipment', operating_context: { declaration: {
+      role: 'primary', model: 'hybrid', payer: 'unknown', scope: 'ordinary',
+      locations: [{ code: 'Warehouse 12', mode: 'premises', state: 'reported', country: 'AU', region: 'WA' }],
+    } } }],
+  };
+  const meta = JSON.stringify({ composition: { models: [{ activity_key: 'activity', model: 'hybrid' }] } });
+  configRevision.run(org, 1, JSON.stringify(configuration), meta, actor);
+  const selection = { revision: 1, activityId: 'activity', packId: 'pack', lineKind: 'product', locationOrdinal: 0 };
+  const lookup = (tenant = org, input = selection) => db.transaction(() => resolveC02Attribution(db, tenant, input)).immediate();
+  const snapshot = lookup();
+  assert.deepEqual(snapshot, {
+    approved_revision: 1, activity_id: 'activity', pack_id: 'pack', activity_model: 'hybrid',
+    location_ordinal: 0, location_label: 'Warehouse 12', operating_country: 'AU', operating_region: 'WA', location_state: 'reported',
+  });
+  assert.throws(() => lookup('foreign-fixture'), /C02_ACTIVITY_UNAVAILABLE/);
+  configRevision.run(org, 2, '{"activities":[],"packs":[]}', '{}', actor);
+  configRevision.run(org, 3, JSON.stringify(configuration), meta, actor);
+  assert.throws(() => lookup(), /C02_ACTIVITY_UNAVAILABLE/);
+  assert.throws(() => lookup(org, { ...selection, revision: 3 }), /C02_ACTIVITY_UNAVAILABLE/);
+  assert.equal(snapshot.approved_revision, 1);
+  assert.equal(verifyAuditChain(db, org).ok, true);
+  db.prepare("UPDATE memberships SET status='revoked' WHERE organisation_id=? AND user_id=?").run(org, actor);
+  assert.equal(run('fulfil_product', delivery, deliveryKey).status, 403);
+});
