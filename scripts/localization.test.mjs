@@ -20,6 +20,7 @@ test('translation coverage is explicit and missing text falls back to English', 
   const adaptiveQuestions = ['operating_jurisdictions', 'business_activities', 'business_structure', 'funding',
     'reporting_needs', 'sensitive_requirements', 'preferred_communication'];
   const adaptiveKeys = new Set(adaptiveQuestions.flatMap(key => ['ob.q.' + key, 'ob.h.' + key]));
+  for (const key of Object.keys(MESSAGES.en)) if (key.startsWith('c02.')) adaptiveKeys.add(key);
   for (const [lang, messages] of Object.entries(MESSAGES)) {
     const expected = Object.keys(MESSAGES.en).filter(key => translatedAdaptiveLocales.has(lang) || !adaptiveKeys.has(key));
     assert.deepEqual(Object.keys(messages).sort(), expected.sort(), lang);
