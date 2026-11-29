@@ -82,3 +82,13 @@ Independent baseline `47763406350fd203f3d97567afa41775df9d3488`. Tested candidat
 The [verification receipt](../../docs/programme/PRG05C-C01-CHECKPOINT-057.md)
 records F1 and O1 evidence. The next action is independent F1 acceptance. C02–C11 remain
 separately allocated.
+
+### Checkpoint 059 — C02 design approval gate
+
+Independent C01 acceptance `581198f6641c0c710ee0a3c4cb49afa2825a664b` and accepted
+executable `aed7fcf2a2c6d99be1da849e550ec7a18e5af269` are preserved. The isolated
+C02 branch `codex/prg05c-c02-ordinary-business-workflows-20261129` carries the
+[architecture audit and proposed design](../../docs/programme/PRG05C-C02-CHECKPOINT-059.md).
+C02 awaits central approval of durable stock reservations, stable operational
+lines, activity snapshots and the existing invoice draft integration. No C02
+runtime work has started. Claude retains independent acceptance.

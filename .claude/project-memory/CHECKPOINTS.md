@@ -3808,3 +3808,9 @@ Checkpoint 057 covers F1 and O1 guidance only. C02 remains blocked pending indep
 - Recovery snapshot: not requested
 - Known errors: none
 - Next exact action: Stop for central coordinator review
+
+## Checkpoint 059 clarification to CP-266
+
+CP-266 records final C01 F1 and O1 acceptance of executable `aed7fcf2a2c6d99be1da849e550ec7a18e5af269`. The implementation receipt was published at `b7658a9f90130af33313685bcfb20e305c1ff6f2`. The independent acceptance was published at `581198f6641c0c710ee0a3c4cb49afa2825a664b` on `claude/prg05c-c01-pack-identity-acceptance-20261129`. Its report records 219 matrix executions per runtime with zero failures, skips or TODOs, 73/73 and 74/74 build checks, and the separately classified historical characterisation. The generated CP-266 test and publication entries reflect the earlier handover state. U1 is unsupported, O1-S requires support where no clean snapshot exists, I11 and O2–O3 remain documented, and O4 remains under PRG-11/PRG-16. The Reel Maker selector race remains a test-reliability observation.
+
+C01 is closed within its accepted engineering scope. The coordinator allocated C02 exclusively to Codex and Claude retains independent acceptance. Checkpoint 059 found missing durable reservation, fulfilment and immutable commercial attribution storage. C02 implementation is stopped at the central design approval gate. C03–C11 and production release remain separate.
