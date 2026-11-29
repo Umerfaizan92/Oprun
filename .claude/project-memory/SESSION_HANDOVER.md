@@ -42,3 +42,15 @@ Then open a pull request into `main` on GitHub. Deploying to Render stays a sepa
 - Placeholders: product name "Super Pro AI Office Manager" is provisional (`scripts/site/content.mjs` `SITE`,
   `package.json`, `render.yaml`, `saas/` pages). The company ABN is not on the site yet (footer and legal pages need it).
   Credentials, logins and keys are [stored separately] and never belong in the repository.
+
+### Checkpoint 044 — PRG-05B broader activation
+
+Branch `codex/prg05b-broader-activation-20261129` starts at independent
+acceptance `f6ae09fbf9eb4893ba0e5f12e6346fa0594b0bb5`. The tested runtime candidate
+is `096ad0d455cc1a03ad96be141299f6c9a6b8d1bd`. The earlier generated CP-262 block
+above is retained as historical evidence.
+
+The [checkpoint](../../docs/programme/PRG05B-BROADER-ACTIVATION-CHECKPOINT-044.md)
+contains the full verification receipt. The next action is independent acceptance
+of PRG-05B broader activation. Production release gates and separately allocated
+programmes are recorded in the checkpoint and the CP-262 clarification.
