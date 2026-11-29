@@ -92,3 +92,11 @@ C02 branch `codex/prg05c-c02-ordinary-business-workflows-20261129` carries the
 C02 awaits central approval of durable stock reservations, stable operational
 lines, activity snapshots and the existing invoice draft integration. No C02
 runtime work has started. Claude retains independent acceptance.
+
+### Checkpoint 060 — C02 exact persistence design review
+
+The architectural direction is approved in principle. The
+[exact schema and transaction proposal](../../docs/programme/PRG05C-C02-CHECKPOINT-060.md)
+awaits central approval of DDL, inventory writer cutover and Finance compatibility.
+No runtime implementation or migration is authorised. Claude retains independent
+acceptance. C03–C11 and production release remain separate.
