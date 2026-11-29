@@ -138,3 +138,12 @@ synthetic durability checks. The [verification receipt](../../docs/programme/PRG
 records exercised and outstanding coverage. Populated C02 startup remains fenced.
 A write-time replacement fence requires the additional reviewed DDL.
 Claude retains independent acceptance.
+
+### Checkpoint 065 — C02 continuous identity and consolidated draft
+
+Tested executable `80cfda284a76e3a9d3a0c81f1313c5115ebb7838` extends
+published CP064 with the isolated version 4 correction and permanent
+synthetic durability checks. The [verification receipt](../../docs/programme/PRG05C-C02-CHECKPOINT-065-VERIFICATION.md)
+records exercised and outstanding coverage. Populated C02 startup remains fenced.
+Product expense tax treatment and full operational activation remain open.
+Claude retains independent acceptance.
