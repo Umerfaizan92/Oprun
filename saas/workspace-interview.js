@@ -19,7 +19,9 @@
     const language = locale().split('-')[0];
     return (strings[language]?.[key] ?? strings.en[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
   };
-  const adaptiveError = error => error.data?.retry_after
+  const adaptiveError = error => error.data?.code === 'location_label_private' ? copy('privateLocationLabel')
+    : error.data?.code === 'activity_identity_review' ? copy('identityReview')
+    : error.data?.retry_after
     ? copy('retry', { seconds: error.data.retry_after })
     : copy({ 400: 'invalid', 401: 'authority', 403: 'authority', 409: 'stale' }[error.status] ?? 'unavailable');
   const qText = (q) => t('ob.q.' + (q.text || q.key), q.vars || {});
@@ -177,12 +179,12 @@
   async function loadAdaptive(host) {
     const status = make('p', { role: 'status', 'aria-live': 'polite', text: copy('loading') });
     host.replaceChildren(status);
-    const trigger = (text, callback) => {
+    const trigger = (text, callback, disabledWhen = () => false) => {
       const button = make('button', { type: 'button', class: 'secondary-button', text });
       button.onclick = async () => {
         button.disabled = true;
         try { await callback(); } catch (error) { status.textContent = adaptiveError(error); }
-        finally { button.disabled = false; }
+        finally { button.disabled = disabledWhen(); }
       };
       return button;
     };
@@ -241,16 +243,24 @@
         }
         if (!current.revision) history.append(make('p', { class: 'muted', text: copy('emptyHistory') }));
       };
-      status.textContent = current.revision ? copy('current', { n: current.revision }) : copy('currentEmpty');
+      status.textContent = proposal.identity_review ? copy('identityReview')
+        : current.revision ? copy('current', { n: current.revision }) : copy('currentEmpty');
+      const [registered, ...operating] = c.jurisdictions;
+      const jurisdictionLabel = item => ([item.country, item.region].filter(Boolean).join('-') || copy('unknown')) + ' · ' + copy(item.status);
       host.replaceChildren(status,
         list(copy('activities'), proposal.changes.map(item => {
           const model = models.get(item.key);
           const declaration = proposal.configuration.activities.find(activity => activity.key === item.key)?.operating_context?.declaration;
-          const priority = declaration ? copy(declaration.role) + ' · ' : model?.primary ? copy('primary') + ' · ' : '';
-          const label = priority + item.label + (model ? ' · ' + copy(model.model) : '');
-          return make('span', {}, make('span', { dir: 'auto', text: label }), make('small', { class: 'muted', text: ' · ' + copy(item.status) }));
+          const activityName = model ? [model.primary && copy('primary'), item.label, copy(model.model)].filter(Boolean).join(' · ') : item.label;
+          return make('div', {},
+            model && make('div', { text: [copy('recommendedActivity'), !model.primary && copy('secondary')].filter(Boolean).join(' · ') }),
+            make('span', { dir: 'auto', text: activityName }),
+            make('small', { class: 'muted', text: ' · ' + copy(item.status) }),
+            declaration && make('div', { text: [copy('declaredActivity'), copy(declaration.role), copy(declaration.model)].join(' · ') }));
         })),
-        list(copy('jurisdictions'), c.jurisdictions.slice(1).map(item => [item.country, item.region].filter(Boolean).join('-') + ' · ' + copy(item.status))),
+        make('p', { text: copy('recommendationBoundary') }),
+        list(copy('registeredLocation'), [jurisdictionLabel(registered)]),
+        list(copy('jurisdictions'), operating.map(jurisdictionLabel)),
         list(copy('modules'), c.modules.map(item => moduleLabel(item) + ' · ' + item.recommended_for.map(key => packs[key]).join(', ') +
           (item.mixed ? ' · ' + copy('mixed') : ''))),
         list(copy('workflows'), c.workflows.map(item => copy(item.model) + ' · ' + item.stages.map(stage => t('wg.s.' + stage + '.name')).join(' → '))),
@@ -336,7 +346,8 @@
         locations.append(row);
         if (locationRows.size >= 8) add.disabled = true;
       };
-      const add = trigger(copy('addSite'), () => { if (locationRows.size < 8) addLocation(); invalidate(); });
+      const add = trigger(copy('addSite'), () => { if (locationRows.size < 8) addLocation(); invalidate(); },
+        () => locationRows.size >= 8);
       (saved?.locations || []).forEach(addLocation);
       const name = make('legend', { dir: 'auto', text: activity.label });
       records.append(make('fieldset', { class: 'ob-template' }, name,
@@ -369,7 +380,8 @@
         if (!context) return make('li', {}, item.label + ' · ' + copy('unknown'));
         const { declaration: d } = context;
         return make('li', { dir: 'auto' }, [item.label, copy(d.role), copy(d.model), copy(payerLabel(d.payer)), copy(d.scope),
-          copy(context.readiness), copy(context.review === 'owner_reviewed' ? 'ownerReviewOnApproval' : context.review), copy('authorisationUnverified')].join(' · '),
+          copy('descriptiveReadiness'), copy(context.readiness), copy(context.review === 'owner_reviewed' ? 'ownerReviewOnApproval' : context.review),
+          copy('verifiedAuthorisation'), copy('authorisationUnverified')].join(' · '),
         make('ul', {}, d.locations.map(site => make('li', { dir: 'auto' },
           [site.code, copy(site.mode), copy(site.state), [site.country, site.region].filter(Boolean).join('-')].filter(Boolean).join(' · ')))));
       })));

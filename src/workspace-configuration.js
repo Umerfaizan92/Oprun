@@ -10,6 +10,7 @@ import { INDUSTRY_REGISTRY, industrySources } from './industry-registry.js';
 
 const path = '/api/saas/workspace-configuration';
 const key = activityKey;
+const generatedKey = /^activity-r\d+-\d+$/;
 const revision = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const expectation = {
   expected_revision: revision,
@@ -199,19 +200,46 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
     return prior.get(head.revision) ?? [];
   }
 
-  function draft(org, head, current) {
+  function activityHistory(org, head) {
+    // Replay issued identities from immutable, tenant-local revisions. A recorded rollback
+    // may restore a prior key, while an unexplained reappearance needs owner review.
+    const issued = new Set(), historical = new Set(), ambiguous = new Set();
+    const snapshots = new Map();
+    let previous = new Map();
+    for (const row of lineage.iterate(org, head?.revision ?? 0)) {
+      const { activities, packs } = JSON.parse(row.configuration_json);
+      const restored = snapshots.get(row.restored_from);
+      const now = new Map(activities.map(item => [item.key, item]));
+      for (const item of activities) {
+        const old = previous.get(item.key);
+        const restoredItem = restored?.get(item.key);
+        const exactRestore = restoredItem?.label === item.label && restoredItem.pack_key === item.pack_key;
+        if (issued.has(item.key) && !exactRestore && (!old || old.pack_key !== item.pack_key)) ambiguous.add(item.key);
+        issued.add(item.key);
+        historical.add(item.key);
+      }
+      for (const pack of packs) historical.add(pack.key);
+      snapshots.set(row.revision, now);
+      previous = now;
+    }
+    return { historical, issued, ambiguous, previous };
+  }
+
+  function draft(org, head, current, history = activityHistory(org, head)) {
     const composition = head ? JSON.parse(head.metadata_json).composition : null;
     const plan = buildWorkspaceComposition({
       answers: interview.answers(org), current, jurisdiction, getProviderCapabilities,
-      nextRevision: (head?.revision ?? 0) + 1,
+      nextRevision: (head?.revision ?? 0) + 1, historicalKeys: history.historical,
       managed: managedActivities(org, head, composition), previousModels: composition?.models,
       previous: head ? JSON.parse(head.configuration_json) : null,
     });
+    const identity_review = plan.configuration.activities.some(item => history.ambiguous.has(item.key));
+    if (identity_review) plan.can_approve = false;
     const proposal_token = createHash('sha256').update(JSON.stringify([
       org, head?.revision ?? 0, current.hash, interview.revision(org), plan,
     ])).digest('hex');
     return {
-      ...plan, proposal_token,
+      ...plan, proposal_token, identity_review,
       navigation: compositionNavigation(plan.composition, current.moduleSettings, current.industry),
     };
   }
@@ -241,10 +269,12 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
     if (from !== null && !target) return { status: 404, error: 'Approved revision not found.' };
     if (target && target.revision >= head.revision) return { status: 409, error: 'Choose an earlier approved revision.' };
     // Rollback copies only descriptive configuration. Live permission and provider stores are outside this contract.
-    const proposal = input.proposal_token ? draft(org, head, current) : null;
+    const history = activityHistory(org, head);
+    const proposal = input.proposal_token ? draft(org, head, current, history) : null;
     if (proposal && proposal.proposal_token !== input.proposal_token) {
       return { status: 409, error: 'Interview answers or the proposal changed. Reload before approving.' };
     }
+    if (proposal?.identity_review) return identityReview();
     if (proposal && !proposal.can_approve) {
       return { status: 400, error: 'Review the business activity entries before approving.' };
     }
@@ -253,11 +283,18 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
       return { status: 409, error: 'Operating context changed. Review the updated preview.' };
     }
     const desired = target ? JSON.parse(target.configuration_json) : (operating ?? proposal)?.configuration ?? input.configuration;
+    if (desired.activities.some(item => history.ambiguous.has(item.key))) return identityReview();
     if (input.configuration) {
-      // Older manual clients do not send operating context. Preserve it for the same activity.
-      const prior = new Map((head ? JSON.parse(head.configuration_json).activities : []).map(item => [item.key, item]));
+      const previousPacks = new Set(head ? JSON.parse(head.configuration_json).packs.map(pack => pack.key) : []);
+      if (desired.packs.some(pack => generatedKey.test(pack.key) && !previousPacks.has(pack.key))) return identityReview();
       for (const item of desired.activities) {
-        const saved = prior.get(item.key)?.operating_context;
+        const previous = history.previous.get(item.key);
+        if (previous ? previous.pack_key !== item.pack_key
+          : generatedKey.test(item.key) || history.issued.has(item.key)) return identityReview();
+      }
+      // Older manual clients do not send operating context. Preserve it for the same activity.
+      for (const item of desired.activities) {
+        const saved = history.previous.get(item.key)?.operating_context;
         if (saved) item.operating_context = saved;
       }
     }
@@ -275,14 +312,28 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
     return { configuration: view(org, find.get(org, next), current) };
   });
 
+  function identityReview() {
+    return { status: 409, code: 'activity_identity_review', error: 'Activity identity requires review. Use a new unused key for a new activity.' };
+  }
+
+  function invalidLocation(parsed) {
+    return !parsed.success && parsed.error.issues.some(issue =>
+      issue.path[0] === 'activities' && issue.path.at(-1) === 'code');
+  }
+
+  function badLocation(res) {
+    return res.status(400).json({ ok: false, code: 'location_label_private', error: 'Use a short business location label without contact details, addresses or credentials.' });
+  }
+
   function approve(schema) {
     return (req, res) => {
       const parsed = schema.safeParse(req.body);
+      if (invalidLocation(parsed)) return badLocation(res);
       if (!parsed.success || (parsed.data.configuration && !validReferences(parsed.data.configuration))) {
         return res.status(400).json({ ok: false, error: 'Invalid workspace configuration or references.' });
       }
       const result = apply.immediate(req, parsed.data);
-      if (result.error) return res.status(result.status).json({ ok: false, error: result.error });
+      if (result.error) return res.status(result.status).json({ ok: false, error: result.error, code: result.code });
       return res.status(201).json({ ok: true, ...result.configuration });
     };
   }
@@ -343,10 +394,16 @@ export function installWorkspaceConfiguration(app, { db, requireSaasUser, getPro
   }
   app.post(path + '/operating-context/preview', requireSaasUser, ownerOnly, (req, res) => {
     const parsed = operatingEdits.safeParse(req.body);
+    if (invalidLocation(parsed)) return badLocation(res);
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'Check activity and operating location fields.' });
     const org = req.saas.organisation_id, head = latest.get(org), current = context(org);
     if ((head?.revision ?? 0) !== parsed.data.expected_revision || current.hash !== parsed.data.expected_context) {
       return res.status(409).json({ ok: false, error: 'Workspace configuration or its context changed. Reload before approving.' });
+    }
+    const history = activityHistory(org, head);
+    if ([...history.previous.keys()].some(key => history.ambiguous.has(key))) {
+      const { status, ...error } = identityReview();
+      return res.status(status).json({ ok: false, ...error });
     }
     const preview = operatingPreview(org, head, current, parsed.data);
     if (!preview) return res.status(400).json({ ok: false, error: 'Check activity references and primary activity.' });

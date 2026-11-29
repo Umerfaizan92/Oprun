@@ -60,7 +60,7 @@ function readActivities(value) {
 
 const identity = label => label.normalize('NFKC').toLowerCase();
 
-export function buildWorkspaceComposition({ answers, current, previous, managed = [], previousModels = [], nextRevision, jurisdiction, getProviderCapabilities }) {
+export function buildWorkspaceComposition({ answers, current, previous, managed = [], previousModels = [], nextRevision, historicalKeys, jurisdiction, getProviderCapabilities }) {
   const { entries, invalid } = readActivities(answer(answers, 'business_activities'));
   const prior = previous ?? { packs: [], activities: [] };
   const owned = new Set(managed);
@@ -84,12 +84,16 @@ export function buildWorkspaceComposition({ answers, current, previous, managed 
   const meanings = [], industries = new Map();
   const changes = removed.map(({ key, label }) => ({ key, label, status: 'removed' }));
   const priorModels = new Map(previousModels.map(item => [item.activity_key, item.model]));
+  let slot = 0;
+  const unusedKey = () => {
+    let key;
+    do { key = 'activity-r' + nextRevision + '-' + slot++; } while (historicalKeys.has(key));
+    return key;
+  };
   for (const [index, entry] of entries.entries()) {
     const known = configuration.activities.find(item => item.key === matches[index]?.key);
     if (entry.key && !known) continue;
-    const packKey = known?.pack_key || Array.from({ length: 97 }, (_, n) => 'activity-r' + nextRevision + '-' + n)
-      .find(key => !prior.packs.some(item => item.key === key) && !prior.activities.some(item => item.key === key) &&
-        !configuration.packs.some(item => item.key === key) && !configuration.activities.some(item => item.key === key));
+    const packKey = known?.pack_key ?? unusedKey();
     if (!known) {
       if (configuration.packs.length >= 24 || configuration.activities.length >= 48 || !packKey) continue;
       configuration.packs.push({ key: packKey, label: entry.label, industry: guessIndustry(entry.label) || 'custom', provider_references: [] });

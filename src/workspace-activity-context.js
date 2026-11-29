@@ -36,9 +36,25 @@ export const activityContext = z.object({
   authorisation: z.literal('unverified'),
 }).strict();
 
+function privateLocationLabel(value) {
+  const normalized = value.normalize('NFKC');
+  // Detect obvious contact numbers and numbered street addresses while allowing short branch numbers.
+  return hasCredential(normalized) ||
+    /(?:^|[^\p{L}\p{N}])(?:\p{Nd}[ ._-]*){7}/u.test(normalized) ||
+    /\p{Nd}{1,6}[\p{L}]?\s+.*\b(?:street|st|road|rd|avenue|ave|lane|ln|drive|dr|boulevard|blvd|court|ct|terrace|tce|crescent|cres|highway|hwy|way|place|pl)\b/iu.test(normalized) ||
+    /\b(?:p[ .]*o[ .]*box|post office box)\s+\p{Nd}/iu.test(normalized) ||
+    /(?:شارع|طريق|سڑک|گلی|मार्ग|सड़क)\s*\p{Nd}|\p{Nd}\s*(?:شارع|طريق|سڑک|گلی|मार्ग|सड़क)/u.test(normalized);
+}
+
+const incomingDeclaration = declaredContext.superRefine((declaration, ctx) => {
+  declaration.locations.forEach(({ code }, index) => {
+    if (privateLocationLabel(code)) ctx.addIssue({ code: 'custom', path: ['locations', index, 'code'] });
+  });
+});
+
 export const activityContextEdits = z.array(z.object({
   key: activityKey,
-  declaration: declaredContext,
+  declaration: incomingDeclaration,
 }).strict()).max(48);
 
 export function applyActivityContext(configuration, edits, jurisdiction) {

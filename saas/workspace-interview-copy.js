@@ -1,6 +1,13 @@
 /* Copy shared by the adaptive proposal and interview controls. */
 window.OprunInterviewCopy = {
   "en": {
+    "identityReview": "An activity identifier needs review. Use an unused identifier for a new activity.",
+    "privateLocationLabel": "Use a short business location label without contact details, addresses or credentials.",
+    "recommendedActivity": "Interview recommendation",
+    "declaredActivity": "Owner declaration",
+    "recommendationBoundary": "Operating context records your declaration. Interview answers still drive recommendations.",
+    "descriptiveReadiness": "Descriptive readiness",
+    "verifiedAuthorisation": "Independent regulatory authorisation",
     "mixedPayers": "Mixed payers",
     "ownerReviewOnApproval": "Owner review recorded on approval",
     "unknown": "Unknown",
@@ -49,9 +56,9 @@ window.OprunInterviewCopy = {
     "removed": "Removed from plan",
     "services": "services",
     "products": "products",
-    "hybrid": "hybrid",
+    "hybrid": "Hybrid",
     "reference_available": "reference available",
-    "unsupported": "unsupported",
+    "unsupported": "Unsupported",
     "catalogued": "catalogued",
     "requires_verification": "requires verification",
     "missing": "missing",
@@ -175,6 +182,13 @@ window.OprunInterviewCopy = {
     "authorisationUnverified": "Authorisation unverified"
   },
   "hi": {
+    "identityReview": "गतिविधि आईडी की समीक्षा ज़रूरी है। नई गतिविधि के लिए अप्रयुक्त आईडी चुनें।",
+    "privateLocationLabel": "संपर्क विवरण, पता या लॉगिन जानकारी दिए बिना स्थान का छोटा व्यावसायिक नाम लिखें।",
+    "recommendedActivity": "साक्षात्कार की अनुशंसा",
+    "declaredActivity": "मालिक की घोषणा",
+    "recommendationBoundary": "संचालन संदर्भ आपकी घोषणा दर्ज करता है। अनुशंसाएँ अब भी साक्षात्कार के उत्तरों पर आधारित हैं।",
+    "descriptiveReadiness": "वर्णनात्मक तैयारी",
+    "verifiedAuthorisation": "स्वतंत्र नियामक प्राधिकरण",
     "mixedPayers": "मिश्रित भुगतानकर्ता",
     "ownerReviewOnApproval": "स्वीकृति पर मालिक की समीक्षा दर्ज होगी",
     "unknown": "अज्ञात",
@@ -349,6 +363,13 @@ window.OprunInterviewCopy = {
     "authorisationUnverified": "प्राधिकरण असत्यापित"
   },
   "ur": {
+    "identityReview": "سرگرمی کی شناخت کا جائزہ ضروری ہے۔ نئی سرگرمی کے لیے غیر استعمال شدہ شناخت چنیں۔",
+    "privateLocationLabel": "رابطے کی تفصیلات، پتے یا اسناد کے بغیر مقام کا مختصر کاروباری نام درج کریں۔",
+    "recommendedActivity": "انٹرویو کی تجویز",
+    "declaredActivity": "مالک کا بیان",
+    "recommendationBoundary": "کام کی تفصیلات آپ کا بیان درج کرتی ہیں۔ تجاویز اب بھی انٹرویو کے جوابات سے بنتی ہیں۔",
+    "descriptiveReadiness": "تیاری کی وضاحتی حالت",
+    "verifiedAuthorisation": "آزاد ضابطہ جاتی اجازت",
     "mixedPayers": "مختلف ادائیگی کنندگان",
     "ownerReviewOnApproval": "منظوری پر مالک کا جائزہ درج ہوگا",
     "unknown": "نامعلوم",
@@ -523,6 +544,13 @@ window.OprunInterviewCopy = {
     "authorisationUnverified": "اجازت کی تصدیق باقی ہے"
   },
   "ar": {
+    "identityReview": "يلزم مراجعة معرّف النشاط. استخدم معرّفًا جديدًا للنشاط الجديد.",
+    "privateLocationLabel": "استخدم تسمية عمل قصيرة للموقع دون بيانات اتصال أو عناوين أو بيانات دخول.",
+    "recommendedActivity": "توصية المقابلة",
+    "declaredActivity": "تصريح المالك",
+    "recommendationBoundary": "يسجل سياق التشغيل تصريحك. وتظل إجابات المقابلة أساس التوصيات.",
+    "descriptiveReadiness": "الجاهزية الوصفية",
+    "verifiedAuthorisation": "التصريح التنظيمي المستقل",
     "mixedPayers": "جهات دفع متعددة",
     "ownerReviewOnApproval": "تُسجَّل مراجعة المالك عند الموافقة",
     "unknown": "غير معروف",

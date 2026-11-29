@@ -3768,3 +3768,9 @@ The research register is preserved byte-for-byte from `c441f7ad1a5c78dcac50a499c
 - Recovery snapshot: not requested
 - Known errors: none
 - Next exact action: Stop for central coordinator review
+
+## Checkpoint 055 clarification to CP-264
+
+CP-264 records PRG-05C-C01 independent acceptance of executable `5603ec1eff5f316ce13361b81661fa59f4696062`. Its implementation checkpoint was published at `bee74513da57eb4c8531084652049790bdfe969c`, and independent acceptance at `b16ddc364e1fa468a4a80166402d066cb4d44589` on `claude/prg05c-c01-acceptance-20261129`. The independent report records 205 mandatory test executions per Node runtime, browser and build results, and one separate N1/N2 characterisation. The generated CP-264 test and publication fields reflect the earlier handover state. The original record remains historical.
+
+Checkpoint 055 reserves PRG-05C-C01 N1–N5 only. I5–I8, existing release gates, and separate C02–C11 allocations still apply.
