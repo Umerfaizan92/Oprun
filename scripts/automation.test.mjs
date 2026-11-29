@@ -6,7 +6,7 @@ import { createAutomation } from '../src/automation.js';
 function setup() {
   const db = new Database(':memory:');
   db.exec(`CREATE TABLE stock_items (id TEXT, organisation_id TEXT, name TEXT, unit TEXT, reorder_level REAL, active INTEGER DEFAULT 1);
-    CREATE TABLE stock_moves (item_id TEXT, qty REAL);
+    CREATE TABLE stock_moves (item_id TEXT, organisation_id TEXT, qty REAL);
     CREATE TABLE growth_calendar (organisation_id TEXT, status TEXT, scheduled_at TEXT);
     CREATE TABLE organisation_integrations (organisation_id TEXT, provider TEXT, status TEXT, settings_json TEXT, display_name TEXT, updated_at TEXT);`);
   const sent = [];
@@ -17,7 +17,7 @@ function setup() {
 test('low stock sends one alert naming the items', async () => {
   const { db, sent, auto } = setup();
   db.prepare(`INSERT INTO stock_items VALUES ('a','o1','Cable','m',10,1),('b','o1','Screws','box',5,1)`).run();
-  db.prepare(`INSERT INTO stock_moves VALUES ('a',4),('b',50)`).run();
+  db.prepare(`INSERT INTO stock_moves VALUES ('a','o1',4),('b','o1',50),('a','foreign',50)`).run();
   assert.equal(await auto.checkStock(), 1);
   assert.match(sent[0].body, /Cable: 4 m left/);
   assert.ok(!/Screws/.test(sent[0].body));

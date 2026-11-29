@@ -560,34 +560,39 @@ export function installSaasPlatform(app, deps) {
     saasAudit(req, 'stock.item_created', 'stock_item', id, {});
     ok(res, { id }, 201);
   });
-  app.patch('/api/saas/stock/items/:id', commsLimiter, requireSaasUser, requireSaasRole(...SENIOR), (req, res) => db.transaction(() => {
-    const org = req.saas.organisation_id, it = db.prepare(`SELECT * FROM stock_items WHERE id=? AND organisation_id=? AND active=1`).get(req.params.id, org);
-    if (!it) return fail(res, 404, 'Item not found.');
+  app.patch('/api/saas/stock/items/:id', commsLimiter, requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
     const p = itemBody.partial().safeParse(req.body);
     if (!p.success) return fail(res, 400, 'Check the item details.');
-    const d = p.data;
-    if (isC02StockEnrolled(db, org, it.id)) {
-      const membership = db.prepare("SELECT role FROM memberships WHERE organisation_id=? AND user_id=? AND status='active'").get(org, req.saas.user_id);
-      if (!membership || !SENIOR.includes(membership.role) || !c02StockWriteAllowed(req, membership.role)) {
-        return fail(res, 403, 'Stock settings are unavailable.');
+    const org = req.saas.organisation_id, d = p.data;
+    const result = db.transaction(() => {
+      const it = db.prepare('SELECT * FROM stock_items WHERE id=? AND organisation_id=? AND active=1').get(req.params.id, org);
+      if (!it) return { status: 404, error: 'Item not found.' };
+      if (isC02StockEnrolled(db, org, it.id)) {
+        const membership = db.prepare("SELECT role FROM memberships WHERE organisation_id=? AND user_id=? AND status='active'").get(org, req.saas.user_id);
+        if (!membership || !SENIOR.includes(membership.role) || !c02StockWriteAllowed(req, membership.role)) {
+          return { status: 403, error: 'Stock settings are unavailable.' };
+        }
+        if (d.unit !== undefined && d.unit !== it.unit) return { status: 409, error: 'An enrolled stock unit cannot be changed.' };
       }
-    }
-    if (d.unit !== undefined && d.unit !== it.unit && isC02StockEnrolled(db, org, it.id)) {
-      return fail(res, 409, 'An enrolled stock unit cannot be changed.');
-    }
-    db.prepare(`UPDATE stock_items SET name=?,sku=?,unit=?,cost_cents=?,reorder_level=?,reorder_qty=?,supplier=?,updated_at=? WHERE id=? AND organisation_id=?`).run(d.name ?? it.name, d.sku === undefined ? it.sku : blank(d.sku), d.unit ?? it.unit, d.cost === undefined ? it.cost_cents : toCents(d.cost), d.reorder_level ?? it.reorder_level, d.reorder_qty ?? it.reorder_qty, d.supplier === undefined ? it.supplier : blank(d.supplier), isoNow(), it.id, org);
-    saasAudit(req, 'stock.item_updated', 'stock_item', it.id, { fields: Object.keys(d) });
-    ok(res, { updated: true });
-  }).immediate());
-  app.delete('/api/saas/stock/items/:id', requireSaasUser, requireSaasRole(...ADMINS), (req, res) => db.transaction(() => {
-    if (isC02StockEnrolled(db, req.saas.organisation_id, req.params.id)) {
-      return fail(res, 409, 'Enrolled stock cannot be archived while its enrolment is active.');
-    }
-    const r = db.prepare(`UPDATE stock_items SET active=0,updated_at=? WHERE id=? AND organisation_id=? AND active=1`).run(isoNow(), req.params.id, req.saas.organisation_id);
-    if (!r.changes) return fail(res, 404, 'Item not found.');
-    saasAudit(req, 'stock.item_archived', 'stock_item', req.params.id, {});
-    ok(res, { archived: true });
-  }).immediate());
+      db.prepare(`UPDATE stock_items SET name=?,sku=?,unit=?,cost_cents=?,reorder_level=?,reorder_qty=?,supplier=?,updated_at=? WHERE id=? AND organisation_id=?`).run(d.name ?? it.name, d.sku === undefined ? it.sku : blank(d.sku), d.unit ?? it.unit, d.cost === undefined ? it.cost_cents : toCents(d.cost), d.reorder_level ?? it.reorder_level, d.reorder_qty ?? it.reorder_qty, d.supplier === undefined ? it.supplier : blank(d.supplier), isoNow(), it.id, org);
+      return { id: it.id };
+    }).immediate();
+    if (result.error) return fail(res, result.status, result.error);
+    saasAudit(req, 'stock.item_updated', 'stock_item', result.id, { fields: Object.keys(d) });
+    return ok(res, { updated: true });
+  });
+  app.delete('/api/saas/stock/items/:id', requireSaasUser, requireSaasRole(...ADMINS), (req, res) => {
+    const result = db.transaction(() => {
+      if (isC02StockEnrolled(db, req.saas.organisation_id, req.params.id)) {
+        return { status: 409, error: 'Enrolled stock cannot be archived while its enrolment is active.' };
+      }
+      const r = db.prepare('UPDATE stock_items SET active=0,updated_at=? WHERE id=? AND organisation_id=? AND active=1').run(isoNow(), req.params.id, req.saas.organisation_id);
+      return r.changes ? { id: req.params.id } : { status: 404, error: 'Item not found.' };
+    }).immediate();
+    if (result.error) return fail(res, result.status, result.error);
+    saasAudit(req, 'stock.item_archived', 'stock_item', result.id, {});
+    return ok(res, { archived: true });
+  });
   // One movement. "in" adds (and may update the unit cost), "use" takes off stock for a job, "adjust" sets a counted level, "waste" takes off without a job.
   app.post('/api/saas/stock/items/:id/move', commsLimiter, requireSaasUser, (req, res) => {
     const org = req.saas.organisation_id, role = String(req.saas.role || '').toLowerCase(), senior = SENIOR.includes(role);
@@ -643,12 +648,12 @@ export function installSaasPlatform(app, deps) {
       db.prepare(`INSERT INTO stock_moves (id,organisation_id,item_id,kind,qty,unit_cost_cents,work_order_id,note,created_by_user_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)`).run(crypto.randomUUID(), org, it.id, d.kind, delta, unitCost, d.work_order_id || null, blank(d.note), req.saas.user_id, now);
       if (d.kind === 'in' && d.unit_cost !== undefined) db.prepare(`UPDATE stock_items SET cost_cents=?,updated_at=? WHERE id=? AND organisation_id=?`).run(unitCost, now, it.id, org);
       if (d.kind === 'use') syncJobFinance(org, d.work_order_id, req.saas.user_id);
-      saasAudit(req, 'stock.moved', 'stock_item', it.id, { kind: d.kind, qty: delta, work_order_id: d.work_order_id || null });
-      return { on_hand: Math.round((onHand + delta) * 1000) / 1000 };
+      return { delta, on_hand: Math.round((onHand + delta) * 1000) / 1000 };
     }).immediate();
     if (result.missing) return fail(res, 404, 'Item not found.');
     if (result.error) return fail(res, 409, result.error);
-    return ok(res, result, 201);
+    saasAudit(req, 'stock.moved', 'stock_item', it.id, { kind: d.kind, qty: result.delta, work_order_id: d.work_order_id || null });
+    return ok(res, { on_hand: result.on_hand }, 201);
   });
   app.get('/api/saas/stock/items/:id/moves', requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
     ok(res, { moves: db.prepare(`SELECT m.id,m.kind,m.qty,m.unit_cost_cents,m.note,m.created_at,w.title job_title FROM stock_moves m LEFT JOIN work_orders w ON w.id=m.work_order_id AND w.organisation_id=m.organisation_id WHERE m.item_id=? AND m.organisation_id=? ORDER BY m.created_at DESC LIMIT 100`).all(req.params.id, req.saas.organisation_id) });
