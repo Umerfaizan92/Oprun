@@ -7,6 +7,7 @@
 //
 // Rules: issued documents never change. Corrections are made with an adjustment note. Refunds, credit notes and other
 // financial adjustments run through the automation engine as Level 3 actions, so a named person approves each one.
+import { resolveC02BillingAnchor } from '../c02-billing-anchor.js';
 import crypto from 'node:crypto';
 import { stripeRefundLedger } from './stripe-refunds.js';
 import { requireStripeUnits, ledgerFromStripeUnits } from '../payment-precision.js';
@@ -859,6 +860,7 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
   // ---------------- AI-prepared invoice drafts ----------------
   function draftFromJob(org, jobId, actor) {
     const j = job(org, jobId); if (!j) return E(404, 'Job not found.');
+    if (resolveC02BillingAnchor(db, org, j.id)) return E(409, 'This order requires consolidated billing.');
     if (!j.completed_at) return E(409, 'Mark the job complete before drafting its invoice.');
     if (db.prepare("SELECT 1 FROM tenant_documents WHERE organisation_id=? AND kind='invoice' AND work_order_id=? AND status<>'cancelled'").get(org, j.id)) return E(409, 'This job already has an invoice.');
     const booking = db.prepare("SELECT * FROM tenant_documents WHERE organisation_id=? AND kind='booking' AND work_order_id=?").get(org, j.id);

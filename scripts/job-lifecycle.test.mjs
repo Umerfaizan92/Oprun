@@ -125,3 +125,21 @@ test('settings are validated', () => {
   assert.equal(s.lc.saveSettings(ORG, 'u', { customer_mode: 'spam' }).status, 400);
   assert.equal(s.lc.settings(ORG).customer_mode, 'approve');
 });
+
+test('a classified product anchor never creates service reminders or allocation notices', async () => {
+  const s = setup();
+  try {
+    s.job('product', '2026-11-21T01:00:00Z');
+    s.db.exec(`
+      CREATE TABLE c02_orders (id TEXT, organisation_id TEXT, customer_id TEXT, billing_job_id TEXT, billing_anchor_kind TEXT);
+      INSERT INTO c02_orders VALUES ('order','${ORG}','cust-1','product','product_fulfilment');
+    `);
+    assert.deepEqual(await s.lc.onAllocated(ORG, 'product'), { skipped: true });
+    assert.deepEqual(await s.lc.runReminders(), { customer: 0, workers: 0, summaries: 0 });
+    assert.deepEqual(s.msgs(), []);
+    assert.deepEqual(s.notes, []);
+    assert.deepEqual(s.approvals, []);
+  } finally {
+    s.db.close();
+  }
+});

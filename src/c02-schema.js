@@ -33,7 +33,7 @@ export function verifyC02Schema(db) {
   }
   if (existing.size) throw new Error('Unexpected C02 schema object');
   const marker = db.prepare('SELECT component,version FROM c02_schema').all();
-  if (marker.length !== 1 || marker[0].component !== 'c02' || marker[0].version !== 1) {
+  if (marker.length !== 1 || marker[0].component !== 'c02' || marker[0].version !== 2) {
     throw new Error('C02 schema version marker missing or incompatible');
   }
   requireConnection(db);
@@ -42,7 +42,7 @@ export function verifyC02Schema(db) {
       throw new Error('C02 foreign-key integrity failure: ' + name);
     }
   }
-  return 1;
+  return 2;
 }
 
 // Explicit installer for a quiesced, disposable database. A server startup does
@@ -51,13 +51,13 @@ export function installC02Schema(db) {
   requireConnection(db);
   if (db.inTransaction) throw new Error('C02 installation requires its own immediate transaction');
   return db.transaction(() => {
-    if (verifyC02Schema(db)) return 1;
+    if (verifyC02Schema(db)) return 2;
     for (const [table, required] of Object.entries(prerequisites)) {
       const fields = new Set(db.pragma('table_info(' + table + ')').map(field => field.name));
       if (required.some(field => !fields.has(field))) throw new Error('C02 prerequisite schema missing: ' + table);
     }
     db.exec(schemaSql);
-    db.prepare("INSERT INTO c02_schema(component,version,installed_at) VALUES ('c02',1,?)").run(new Date().toISOString());
+    db.prepare("INSERT INTO c02_schema(component,version,installed_at) VALUES ('c02',2,?)").run(new Date().toISOString());
     return verifyC02Schema(db);
   }).immediate();
 }

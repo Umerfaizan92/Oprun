@@ -28,6 +28,7 @@ import { installOnboardingProposal } from './onboarding-proposal.js';
 import { installWorkspaceActivation } from './workspace-activation.js';
 import { installWorkspaceConfiguration } from './workspace-configuration.js';
 import { validateC02Startup } from './c02-schema.js';
+import { resolveC02BillingAnchor } from './c02-billing-anchor.js';
 import { createAgentRegistry } from './agents/registry.js';
 import { createSupervisor } from './agents/supervisor.js';
 import { installAgentRoutes } from './agents/routes.js';
@@ -4188,6 +4189,7 @@ function offerWorkOrder(org,actorId,job,{workerIds=null}={}){
 app.get('/api/saas/work-orders/:id/eligible',requireSaasUser,requireSaasRole('owner', 'admin', 'manager', 'super_admin'),(req,res)=>{
   const job=db.prepare(`SELECT * FROM work_orders WHERE id=? AND organisation_id=?`).get(req.params.id,req.saas.organisation_id);
   if(!job)return res.status(404).json({ok:false,error:'Work order not found'});
+  if(resolveC02BillingAnchor(db,req.saas.organisation_id,job.id)?.kind==='product_fulfilment')return res.status(409).json({ok:false,error:'Product fulfilment does not use worker offers.'});
   const {evaluated}=evaluateWorkOrder(req.saas.organisation_id,job);
   const offered=new Map(db.prepare(`SELECT worker_id,status FROM job_offers WHERE work_order_id=? AND organisation_id=?`).all(job.id,req.saas.organisation_id).map(o=>[o.worker_id,o.status]));
   res.json({ok:true,required_workers:job.required_workers,workers:evaluated.map(x=>({id:x.worker.id,full_name:x.worker.full_name,level:x.worker.worker_level,eligible:x.eligible,missing_skills:x.missing_skills,blocking_compliance:x.compliance.blocking_count,offer_status:offered.get(x.worker.id)||null}))});
@@ -4195,6 +4197,7 @@ app.get('/api/saas/work-orders/:id/eligible',requireSaasUser,requireSaasRole('ow
 app.post('/api/saas/work-orders/:id/offer',requireSaasUser,requireSaasRole('owner', 'admin', 'manager', 'super_admin'),(req,res)=>{
   const job=db.prepare(`SELECT * FROM work_orders WHERE id=? AND organisation_id=?`).get(req.params.id,req.saas.organisation_id);
   if(!job)return res.status(404).json({ok:false,error:'Work order not found'});
+  if(resolveC02BillingAnchor(db,req.saas.organisation_id,job.id)?.kind==='product_fulfilment')return res.status(409).json({ok:false,error:'Product fulfilment does not use worker offers.'});
   const body=z.object({worker_ids:z.array(z.string().min(1).max(64)).min(1).max(50).optional()}).strict().safeParse(req.body||{});
   if(!body.success)return res.status(400).json({ok:false,error:'Choose the workers to offer this job to, or offer it to everyone eligible.'});
   if(body.data.worker_ids){const ok=new Set(evaluateWorkOrder(req.saas.organisation_id,job).eligible.map(w=>w.id));const bad=body.data.worker_ids.filter(id=>!ok.has(id));if(bad.length)return res.status(409).json({ok:false,error:'Some chosen workers are not eligible for this job (skills, availability or compliance). Refresh and choose again.'});}

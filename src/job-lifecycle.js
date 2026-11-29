@@ -8,6 +8,7 @@
 // The team: assigned workers get an in-app alert and a text on the day; owners and admins get one morning summary.
 // Every message is sent once (reminder_log), customer texts go only through the business's own SMS sender, and
 // nothing is sent for completed or cancelled jobs.
+import { resolveC02BillingAnchor } from './c02-billing-anchor.js';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 
@@ -103,7 +104,7 @@ export function createJobLifecycle({ db, outbound, notify, createApproval = null
   /** Called when the last required worker accepts: tells the team and confirms with the customer. */
   async function onAllocated(org, workOrderId) {
     const j = db.prepare('SELECT * FROM work_orders WHERE id=? AND organisation_id=?').get(workOrderId, org);
-    if (!j || j.completed_at || j.status === 'cancelled') return { skipped: true };
+    if (!j || j.completed_at || j.status === 'cancelled' || resolveC02BillingAnchor(db, org, j.id)?.kind === 'product_fulfilment') return { skipped: true };
     const b = business(org);
     const names = db.prepare("SELECT w.full_name FROM job_offers o JOIN workers w ON w.id=o.worker_id AND w.organisation_id=o.organisation_id WHERE o.work_order_id=? AND o.organisation_id=? AND o.status='accepted'").all(j.id, org).map((r) => r.full_name);
     if (once(org, j.id, 'allocated', 'team')) await notify.notifyRoles(org, ['owner', 'admin'], { kind: 'job_confirmed', title: `Job confirmed: ${j.title}`.slice(0, 180), body: `${whenText(j.start_at, b.timezone)}. Workers: ${names.join(', ') || 'none'}.`, link: '#work/bookings', urgent: false, dedupe: `job-confirmed:${j.id}` }).catch?.(() => {});
@@ -119,6 +120,7 @@ export function createJobLifecycle({ db, outbound, notify, createApproval = null
     const jobs = db.prepare(`SELECT * FROM work_orders WHERE start_at IS NOT NULL AND completed_at IS NULL AND status NOT IN ('cancelled') AND start_at > ? AND start_at < ? ORDER BY start_at`).all(iso(t), iso(new Date(t.getTime() + 30 * HOUR)));
     const summaries = new Map();
     for (const j of jobs) {
+      if (resolveC02BillingAnchor(db, j.organisation_id, j.id)?.kind === 'product_fulfilment') continue;
       const org = j.organisation_id, s = settings(org), b = business(org);
       const nowL = localParts(t, b.timezone), jobL = localParts(new Date(j.start_at), b.timezone);
       const isToday = jobL.date === nowL.date;

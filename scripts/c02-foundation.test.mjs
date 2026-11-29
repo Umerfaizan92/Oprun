@@ -14,6 +14,7 @@ import { C02BusinessConflict, executeC02Command } from '../src/c02-commands.js';
 import { countC02Stock, mutateC02ProductLine } from '../src/c02-stock.js';
 import { verifyAuditChain } from '../src/db.js';
 import { executeC02Remedy } from '../src/c02-remedy.js';
+import { resolveC02BillingAnchor } from '../src/c02-billing-anchor.js';
 import { resolveC02Attribution } from '../src/c02-attribution.js';
 
 const configure = db => {
@@ -63,10 +64,10 @@ test('C02 installer preserves legacy data, validates exact schema, and restores 
     db.prepare("INSERT INTO stock_moves(id,organisation_id,item_id,kind,qty,created_at) VALUES ('legacy-move',?,'legacy','in',?,'now')").run(tenant, 0.3 - 0.1);
     const stock = db.prepare('SELECT * FROM stock_moves').all();
     assert.equal(verifyC02Schema(db), undefined);
-    assert.equal(installC02Schema(db), 1);
+    assert.equal(installC02Schema(db), 2);
     const installed = schema(db);
     assert.equal(installed.filter(object => object.type === 'table').length, 11);
-    assert.equal(installC02Schema(db), 1);
+    assert.equal(installC02Schema(db), 2);
     assert.deepEqual(schema(db), installed);
     assert.deepEqual(db.prepare('SELECT * FROM organisations ORDER BY id').all(), organisations);
     assert.deepEqual(db.prepare('SELECT * FROM stock_moves').all(), stock);
@@ -77,7 +78,7 @@ test('C02 installer preserves legacy data, validates exact schema, and restores 
     const recovered = new Database(copy);
     try {
       configure(recovered);
-      assert.equal(verifyC02Schema(recovered), 1);
+      assert.equal(verifyC02Schema(recovered), 2);
       assert.deepEqual(schema(recovered), installed);
       assert.deepEqual(recovered.prepare('SELECT * FROM stock_moves').all(), stock);
       const prepare = recovered.prepare("INSERT INTO c02_stock_profiles VALUES (?,'legacy','each',1000000,'owner','now')");
@@ -261,6 +262,19 @@ test('C02 guarded commands commit or roll back evidence, holdings and receipts t
   assert.throws(() => lookup(), /C02_ACTIVITY_UNAVAILABLE/);
   assert.throws(() => lookup(org, { ...selection, revision: 3 }), /C02_ACTIVITY_UNAVAILABLE/);
   assert.equal(snapshot.approved_revision, 1);
+  for (const id of ['job', 'job-without-customer']) {
+    db.prepare(`INSERT INTO work_orders(id,organisation_id,title,start_at,customer_id,created_at,updated_at)
+      VALUES (?,?,'Synthetic anchor','2030-01-01',?,'now','now')`).run(id, org, id === 'job' ? 'customer' : null);
+  }
+  const assign = db.prepare('UPDATE c02_orders SET billing_job_id=?,billing_anchor_kind=? WHERE organisation_id=? AND id=?');
+  assert.throws(() => assign.run('job', null, org, 'b'), /CHECK constraint/);
+  assert.throws(() => assign.run('job-without-customer', 'product_fulfilment', org, 'b'), /Ineligible/);
+  assert.throws(() => assign.run('job', 'product_fulfilment', org, 'a'), /Ineligible/);
+  assign.run('job', 'product_fulfilment', org, 'b');
+  assert.deepEqual(resolveC02BillingAnchor(db, org, 'job'), { order_id: 'b', customer_id: 'customer', kind: 'product_fulfilment' });
+  assert.equal(resolveC02BillingAnchor(db, 'foreign-fixture', 'job'), null);
+  assert.throws(() => assign.run('job', 'service', org, 'b'), /Frozen C02 order/);
+  assert.throws(() => assign.run(null, null, org, 'b'), /Frozen C02 order/);
   assert.equal(verifyAuditChain(db, org).ok, true);
   db.prepare("UPDATE memberships SET status='revoked' WHERE organisation_id=? AND user_id=?").run(org, actor);
   assert.equal(run('fulfil_product', delivery, deliveryKey).status, 403);

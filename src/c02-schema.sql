@@ -7,7 +7,7 @@ CREATE UNIQUE INDEX c02_fin_line_tenant_document_key ON fin_lines(organisation_i
 
 CREATE TABLE c02_schema (
   component TEXT PRIMARY KEY CHECK(component='c02'),
-  version INTEGER NOT NULL CHECK(version=1),
+  version INTEGER NOT NULL CHECK(version=2),
   installed_at TEXT NOT NULL
 ) STRICT;
 
@@ -18,6 +18,7 @@ CREATE TABLE c02_orders (
   customer_id TEXT NOT NULL,
   booking_id TEXT,
   billing_job_id TEXT,
+  billing_anchor_kind TEXT CHECK(billing_anchor_kind IN ('service','product_fulfilment')),
   revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>0),
   accepted_quote_revision INTEGER CHECK(accepted_quote_revision>0),
   state TEXT NOT NULL CHECK(state IN ('draft','confirmed','reserved','partially_fulfilled',
@@ -32,6 +33,8 @@ CREATE TABLE c02_orders (
   FOREIGN KEY(organisation_id,customer_id) REFERENCES tenant_customers(organisation_id,id),
   FOREIGN KEY(organisation_id,booking_id) REFERENCES tenant_documents(organisation_id,id),
   FOREIGN KEY(organisation_id,billing_job_id) REFERENCES work_orders(organisation_id,id),
+  CHECK((billing_job_id IS NULL) = (billing_anchor_kind IS NULL)),
+  CHECK(billing_job_id IS NULL OR confirmed_at IS NOT NULL),
   CHECK((state='draft' AND confirmed_at IS NULL AND accepted_quote_revision IS NULL)
      OR (state='cancelled' AND confirmed_at IS NULL AND accepted_quote_revision IS NULL)
      OR (state<>'draft' AND confirmed_at IS NOT NULL AND accepted_quote_revision IS NOT NULL))
@@ -242,9 +245,30 @@ WHEN OLD.confirmed_at IS NOT NULL AND (
   NEW.accepted_quote_revision IS NOT OLD.accepted_quote_revision OR
   NEW.confirmed_at IS NOT OLD.confirmed_at OR NEW.created_at IS NOT OLD.created_at OR
   (OLD.booking_id IS NOT NULL AND NEW.booking_id IS NOT OLD.booking_id) OR
-  (OLD.billing_job_id IS NOT NULL AND NEW.billing_job_id IS NOT OLD.billing_job_id)
+  (OLD.billing_job_id IS NOT NULL AND (NEW.billing_job_id IS NOT OLD.billing_job_id
+    OR NEW.billing_anchor_kind IS NOT OLD.billing_anchor_kind))
 )
 BEGIN SELECT RAISE(ABORT,'Frozen C02 order'); END;
+CREATE TRIGGER c02_anchor_requires_existing_order BEFORE INSERT ON c02_orders
+WHEN NEW.billing_job_id IS NOT NULL
+BEGIN SELECT RAISE(ABORT,'C02 billing anchor requires an existing order'); END;
+
+CREATE TRIGGER c02_anchor_validate_assignment BEFORE UPDATE ON c02_orders
+WHEN OLD.billing_job_id IS NULL AND NEW.billing_job_id IS NOT NULL AND (
+  OLD.confirmed_at IS NULL OR NOT EXISTS (
+    SELECT 1 FROM work_orders j WHERE j.organisation_id=NEW.organisation_id
+      AND j.id=NEW.billing_job_id AND j.customer_id=NEW.customer_id
+  ) OR (NEW.billing_anchor_kind='product_fulfilment' AND (
+    OLD.state NOT IN ('confirmed','reserved') OR NOT EXISTS (
+      SELECT 1 FROM c02_lines l WHERE l.organisation_id=NEW.organisation_id AND l.order_id=NEW.id
+    ) OR EXISTS (
+      SELECT 1 FROM c02_lines l WHERE l.organisation_id=NEW.organisation_id AND l.order_id=NEW.id
+        AND (l.kind<>'product' OR l.frozen_at IS NULL)
+    )
+  ))
+)
+BEGIN SELECT RAISE(ABORT,'Ineligible C02 billing anchor'); END;
+
 CREATE TRIGGER c02_order_frozen_delete BEFORE DELETE ON c02_orders WHEN OLD.confirmed_at IS NOT NULL
 BEGIN SELECT RAISE(ABORT,'Frozen C02 order'); END;
 CREATE TRIGGER c02_no_late_line_insert BEFORE INSERT ON c02_lines

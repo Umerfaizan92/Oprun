@@ -2,6 +2,7 @@
 // It connects the tenant business documents (tenant_documents: enquiry, quote, booking, invoice) to the existing jobs
 // (work_orders: worker offers and allocation, completion, job price, invoice dates, payments). Every query is scoped to
 // the signed-in organisation; nothing here trusts an organisation id from the client.
+import { resolveC02BillingAnchor } from './c02-billing-anchor.js';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 
@@ -234,6 +235,9 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
   app.post('/api/saas/pipeline/jobs/:id/complete', requireSaasUser, can('jobs', 'edit'), (req, res) => {
     const org = req.saas.organisation_id, j = job(org, req.params.id);
     if (!j) return fail(res, 404, 'Job not found.');
+    if (resolveC02BillingAnchor(db, org, j.id)?.kind === 'product_fulfilment') {
+      return fail(res, 409, 'This work order can only be completed through product fulfilment.');
+    }
     if (j.completed_at) return fail(res, 409, 'This job is already marked complete.');
     if (j.status === 'cancelled') return fail(res, 409, 'A cancelled job cannot be completed.');
     const now = iso();
@@ -250,6 +254,7 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
   function createInvoiceFromJob(org, actorId, jobId) {
     const j = job(org, jobId);
     if (!j) return { ok: false, status: 404, error: 'Job not found.' };
+    if (resolveC02BillingAnchor(db, org, j.id)) return { ok: false, status: 409, error: 'This order requires consolidated billing.' };
     if (!j.completed_at) return { ok: false, status: 409, error: 'Mark the job complete before invoicing it.' };
     if (db.prepare(`SELECT 1 FROM tenant_documents WHERE organisation_id=? AND kind='invoice' AND work_order_id=? AND status<>'cancelled'`).get(org, j.id)) return { ok: false, status: 409, error: 'This job already has an invoice.' };
     const booking = db.prepare(`SELECT * FROM tenant_documents WHERE organisation_id=? AND kind='booking' AND work_order_id=?`).get(org, j.id);
