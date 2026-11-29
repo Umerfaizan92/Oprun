@@ -329,3 +329,52 @@ test('C02 guarded commands commit or roll back evidence, holdings and receipts t
   db.prepare("UPDATE memberships SET status='revoked' WHERE organisation_id=? AND user_id=?").run(org, actor);
   assert.equal(run('fulfil_product', delivery, deliveryKey).status, 403);
 });
+
+test('the existing stock adapter revalidates tenant, entitlement and session before replay', async () => {
+  const server = await startServer();
+  let db;
+  try {
+    const owner = await seedOwner(server);
+    const other = await seedOwner(server, { email: 'other-stock@example.test' });
+    // Populate only this disposable running harness. Real startup still fails
+    // closed on a database with enrolments.
+    db = new Database(server.dbPath);
+    configure(db);
+    installC02Schema(db);
+    const item = randomUUID();
+    db.prepare("INSERT INTO stock_items(id,organisation_id,name,unit,created_at,updated_at) VALUES (?,?,'Cable','m','now','now')").run(item, owner.org);
+    db.prepare("INSERT INTO c02_stock_profiles VALUES (?,?,'m',1000,?,'now')").run(owner.org, item, owner.uid);
+    const path = '/api/saas/stock/items/' + item + '/move';
+    const commandKey = randomUUID();
+    const body = { kind: 'in', qty: '1.125', unit_cost: 2 };
+    const call = (cookie, data = body) => server.call('POST', path, { cookie, body: data, headers: { 'Idempotency-Key': commandKey } });
+    const moved = await call(owner.cookie);
+    assert.equal(moved.status, 201, moved.text);
+    assert.equal(moved.json.available_atoms, '1125000');
+    assert.deepEqual((await call(owner.cookie)).json, moved.json);
+    const changed = await call(owner.cookie, { ...body, qty: '1.25' });
+    assert.equal(changed.status, 409);
+    assert.equal(changed.json.code, 'COMMAND_KEY_CONFLICT');
+    assert.equal((await call(other.cookie)).status, 404);
+    db.prepare("UPDATE memberships SET role='admin' WHERE organisation_id=? AND user_id=?").run(owner.org, owner.uid);
+    db.prepare(`INSERT INTO staff_access_policies
+      (organisation_id,user_id,membership_created_at,mode,grants_json,updated_by,updated_at)
+      SELECT organisation_id,user_id,created_at,'custom','["stock.read","stock.create","stock.edit"]',user_id,'now'
+      FROM memberships WHERE organisation_id=? AND user_id=?`).run(owner.org,owner.uid);
+    assert.equal((await call(owner.cookie)).status, 201);
+    db.prepare(`UPDATE staff_access_policies SET grants_json='["stock.read","stock.create"]' WHERE organisation_id=? AND user_id=?`).run(owner.org,owner.uid);
+    assert.ok((await call(owner.cookie)).status >= 400);
+    db.prepare("UPDATE memberships SET status='revoked' WHERE organisation_id=? AND user_id=?").run(owner.org,owner.uid);
+    assert.equal((await call(owner.cookie)).status, 401);
+    db.prepare("UPDATE memberships SET status='active',role='owner' WHERE organisation_id=? AND user_id=?").run(owner.org,owner.uid);
+    db.prepare("UPDATE organisation_subscriptions SET trial_ends_at='2000-01-01T00:00:00Z' WHERE organisation_id=?").run(owner.org);
+    assert.ok((await call(owner.cookie)).status >= 400);
+    db.prepare("UPDATE organisation_subscriptions SET status='active',payment_status='paid' WHERE organisation_id=?").run(owner.org);
+    db.prepare("UPDATE user_sessions SET expires_at='2000-01-01T00:00:00Z' WHERE user_id=?").run(owner.uid);
+    assert.equal((await call(owner.cookie)).status, 401);
+    assert.equal(db.prepare('SELECT count(*) FROM stock_moves WHERE organisation_id=? AND item_id=?').pluck().get(owner.org,item), 1);
+  } finally {
+    db?.close();
+    await server.stop();
+  }
+});
