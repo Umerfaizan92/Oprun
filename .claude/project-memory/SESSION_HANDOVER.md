@@ -64,3 +64,12 @@ as historical evidence. See the [verification receipt](../../docs/programme/PRG0
 and [preserved research register](../../docs/programme/PRG06-PRG05C-CHECKPOINT-046.md).
 The next action is independent C01 acceptance. C02–C11 and production release
 gates remain separate. T-274 remains design-only.
+
+### Checkpoint 055 — C01 identity integrity and final refinements
+
+Independent baseline `b16ddc364e1fa468a4a80166402d066cb4d44589`. Tested candidate
+`0d22405892a9d2fc0be63c7486db5b0037b3e44d` on
+`codex/prg05c-c01-refinements-20261129`. The historical CP-264 record is retained.
+The [verification receipt](../../docs/programme/PRG05C-C01-CHECKPOINT-055.md)
+records N1–N5 evidence. The next action is independent acceptance. C02–C11 remain
+separately allocated.
