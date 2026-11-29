@@ -1,6 +1,8 @@
 /* Copy shared by the adaptive proposal and interview controls. */
 window.OprunInterviewCopy = {
   "en": {
+    "mixedPayers": "Mixed payers",
+    "ownerReviewOnApproval": "Owner review recorded on approval",
     "unknown": "Unknown",
     "skipped": "Skipped",
     "conflicting": "Conflicting information",
@@ -173,6 +175,8 @@ window.OprunInterviewCopy = {
     "authorisationUnverified": "Authorisation unverified"
   },
   "hi": {
+    "mixedPayers": "मिश्रित भुगतानकर्ता",
+    "ownerReviewOnApproval": "स्वीकृति पर मालिक की समीक्षा दर्ज होगी",
     "unknown": "अज्ञात",
     "skipped": "छोड़ा गया",
     "conflicting": "विरोधी जानकारी",
@@ -345,6 +349,8 @@ window.OprunInterviewCopy = {
     "authorisationUnverified": "प्राधिकरण असत्यापित"
   },
   "ur": {
+    "mixedPayers": "مختلف ادائیگی کنندگان",
+    "ownerReviewOnApproval": "منظوری پر مالک کا جائزہ درج ہوگا",
     "unknown": "نامعلوم",
     "skipped": "چھوڑ دیا گیا",
     "conflicting": "متضاد معلومات",
@@ -517,6 +523,8 @@ window.OprunInterviewCopy = {
     "authorisationUnverified": "اجازت کی تصدیق باقی ہے"
   },
   "ar": {
+    "mixedPayers": "جهات دفع متعددة",
+    "ownerReviewOnApproval": "تُسجَّل مراجعة المالك عند الموافقة",
     "unknown": "غير معروف",
     "skipped": "تم التخطي",
     "conflicting": "معلومات متعارضة",

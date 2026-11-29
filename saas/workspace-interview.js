@@ -285,11 +285,12 @@
 
   function operatingContextPanel(current, trigger, status, refresh) {
     const labels = (key, control) => make('label', { class: 'ob-context-field' }, copy(key), control);
-    const select = (choices, value) => {
-      const input = make('select', {}, choices.map(key => make('option', { value: key, text: copy(key) })));
+    const select = (choices, value, label = key => key) => {
+      const input = make('select', {}, choices.map(key => make('option', { value: key, text: copy(label(key)) })));
       input.value = value;
       return input;
     };
+    const payerLabel = key => key === 'mixed' ? 'mixedPayers' : key;
     const body = [];
     const expect = { expected_revision: current.revision, expected_context: current.context };
     const confirmed = make('input', { type: 'checkbox' });
@@ -308,7 +309,7 @@
       const fields = {
         role: select(['unknown', 'primary', 'secondary'], saved?.role || 'unknown'),
         model: select(['unknown', 'conflicting', 'services', 'products', 'hybrid'], saved?.model || 'unknown'),
-        payer: select(['unknown', 'conflicting', 'customer', 'insurer', 'public_funding', 'mixed'], saved?.payer || 'unknown'),
+        payer: select(['unknown', 'conflicting', 'customer', 'insurer', 'public_funding', 'mixed'], saved?.payer || 'unknown', payerLabel),
         scope: select(['research', 'ordinary', 'evidence', 'regulated', 'provider', 'unsupported'], saved?.scope || 'research'),
       };
       const locations = make('div');
@@ -367,8 +368,8 @@
         const context = item.operating_context;
         if (!context) return make('li', {}, item.label + ' · ' + copy('unknown'));
         const { declaration: d } = context;
-        return make('li', { dir: 'auto' }, [item.label, copy(d.role), copy(d.model), copy(d.payer), copy(d.scope),
-          copy(context.readiness), copy(context.review), copy('authorisationUnverified')].join(' · '),
+        return make('li', { dir: 'auto' }, [item.label, copy(d.role), copy(d.model), copy(payerLabel(d.payer)), copy(d.scope),
+          copy(context.readiness), copy(context.review === 'owner_reviewed' ? 'ownerReviewOnApproval' : context.review), copy('authorisationUnverified')].join(' · '),
         make('ul', {}, d.locations.map(site => make('li', { dir: 'auto' },
           [site.code, copy(site.mode), copy(site.state), [site.country, site.region].filter(Boolean).join('-')].filter(Boolean).join(' · ')))));
       })));

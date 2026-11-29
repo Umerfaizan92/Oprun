@@ -231,6 +231,7 @@ try {
         const activity = editor.locator('fieldset').first();
         await activity.getByLabel(strings.context_role).selectOption('primary');
         await activity.getByLabel(strings.context_model).selectOption('hybrid');
+        await activity.getByLabel(strings.context_payer).selectOption('mixed');
         await activity.getByLabel(strings.context_scope).selectOption('regulated');
         await activity.getByRole('button', { name: strings.addSite }).click();
         await activity.getByLabel(strings.site_code).last().fill('Shop');
@@ -242,6 +243,7 @@ try {
         const apply = editor.getByRole('button', { name: strings.approveContext });
         await apply.waitFor();
         await editor.getByText(/AU-NSW/).waitFor();
+        assert.ok((await editor.locator('[role=status]').innerText()).includes(strings.mixedPayers));
         await editor.getByText(new RegExp(strings.authorisationUnverified)).waitFor();
         assert.equal(await editor.evaluate(node => getComputedStyle(node).direction), rtl ? 'rtl' : 'ltr');
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
