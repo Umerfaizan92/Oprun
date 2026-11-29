@@ -115,3 +115,26 @@ export function recordC02ServiceFulfilment(db, context, { lineId, expectedRevisi
   const body = { line_id: lineId, state, revision: row.revision + 1 };
   return { status: 200, body, audit: { entityType: 'c02_line', entityId: lineId, details: body } };
 }
+
+// Bind existing service work to the commercial order without creating or
+// altering a booking, assigning workers or dispatching a service event.
+export function bindC02ServiceBooking(db, context, { orderId, bookingId, expectedRevision }) {
+  if (!db.inTransaction) throw new Error('C02 service binding requires a guarded transaction');
+  const org=context.organisationId;
+  const row=db.prepare(`SELECT j.id AS job_id FROM c02_orders o
+    JOIN tenant_documents b ON b.organisation_id=o.organisation_id AND b.id=? AND b.kind='booking'
+      AND b.source_id=o.quote_id AND b.customer_id=o.customer_id
+    JOIN work_orders j ON j.organisation_id=o.organisation_id AND j.id=b.work_order_id AND j.customer_id=o.customer_id
+    WHERE o.organisation_id=? AND o.id=? AND o.revision=? AND o.billing_job_id IS NULL AND o.booking_id IS NULL
+      AND o.state IN ('confirmed','reserved','partially_fulfilled') AND b.status<>'cancelled'
+      AND j.status<>'cancelled' AND j.product_order_id IS NULL AND j.start_at IS NOT NULL
+      AND EXISTS(SELECT 1 FROM c02_lines l WHERE l.organisation_id=o.organisation_id AND l.order_id=o.id
+        AND l.kind='service' AND l.frozen_at IS NOT NULL)
+      AND NOT EXISTS(SELECT 1 FROM c02_orders a WHERE a.organisation_id=o.organisation_id AND a.billing_job_id=j.id)`)
+    .get(bookingId,org,orderId,expectedRevision);
+  if (!row) refuse('C02_SERVICE_EVIDENCE_REQUIRED');
+  db.prepare(`UPDATE c02_orders SET booking_id=?,billing_job_id=?,billing_anchor_kind='service',
+    revision=revision+1,updated_at=? WHERE organisation_id=? AND id=?`).run(bookingId,row.job_id,new Date().toISOString(),org,orderId);
+  const body={order_id:orderId,booking_id:bookingId,work_order_id:row.job_id,revision:expectedRevision+1};
+  return {status:200,body,audit:{entityType:'c02_order',entityId:orderId,details:body}};
+}

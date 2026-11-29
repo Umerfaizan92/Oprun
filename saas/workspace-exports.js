@@ -50,7 +50,7 @@
       const s=d.summary,byCategory=new Map();
       for(const e of d.entries){const k=`${e.entry_type}|${e.category}`;byCategory.set(k,(byCategory.get(k)||0)+e.amount_cents)}
       const rows=[...byCategory.entries()].sort().map(([k,v])=>{const [type,category]=k.split('|');return [type==='revenue'?'Revenue':'Expense',category,money(v)]});
-      printReport({title:'Financial summary',warning:'Operational profit tracking only. Not a tax return, statutory accounts or financial advice.',totals:[`Revenue ${money(s.revenue_cents)}`,`Expenses ${money(s.expense_cents)}`,`Net ${money(s.net_profit_cents)}`],columns:['Type','Category','Total'],rows});
+      printReport({title:'Financial summary',warning:'Operational profit tracking only. Not a tax return, statutory accounts or financial advice.',totals:[`Revenue ${money(s.revenue_cents)}`,`Expenses ${money(s.expense_cents)}`,s.net_profit_cents === null ? (window.OprunLocale?.t?.('c02.costing.unresolved',{}) ?? 'Profit unavailable: purchase-tax treatment is unresolved.') : `Net ${money(s.net_profit_cents)}`],columns:['Type','Category','Total'],rows});
     }
   };
 

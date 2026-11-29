@@ -1,0 +1,140 @@
+import { z } from 'zod';
+import { executeC02Command, C02BusinessConflict } from './c02-commands.js';
+import { countC02Stock, enrollC02Stock, isC02StockEnrolled, mutateC02ProductLine, readC02Stock } from './c02-stock.js';
+import { bindC02ServiceBooking, confirmC02Order, createC02Draft, recordC02ServiceFulfilment } from './c02-commercial.js';
+import { createC02ProductAnchor } from './c02-billing-anchor.js';
+import { executeC02Remedy } from './c02-remedy.js';
+
+const id = z.string().min(1).max(128);
+const quantity = z.string().min(1).max(16);
+const stockInput = z.discriminatedUnion('action', [
+  z.object({action:z.literal('enroll'),unit:z.string().min(1).max(80),quantumAtoms:z.number().int().min(1).max(1000000)}).strict(),
+  z.object({action:z.enum(['observe','recount']),quantity}).strict(),
+  z.object({action:z.literal('release'),lineId:id,expectedRevision:z.number().int().positive(),quantity}).strict(),
+]);
+
+const revision = z.number().int().positive();
+const attribution = z.object({revision,activityId:id,packId:id,locationOrdinal:z.number().int().min(0).optional()}).strict();
+const commercialInput = z.discriminatedUnion('action', [
+  z.object({action:z.literal('draft'),quoteId:id,quoteRevision:revision}).strict(),
+  z.object({action:z.literal('confirm'),orderId:id,expectedRevision:revision,quoteRevision:revision,
+    bindings:z.array(z.object({lineId:id,itemId:id.optional(),kind:z.enum(['product','service']),attribution}).strict()).min(1).max(100)}).strict(),
+  z.object({action:z.literal('anchor'),orderId:id,expectedRevision:revision}).strict(),
+  z.object({action:z.literal('bind_service'),orderId:id,expectedRevision:revision,bookingId:id}).strict(),
+  z.object({action:z.literal('fulfil_service'),lineId:id,expectedRevision:revision}).strict(),
+  z.object({action:z.enum(['hold','release','fulfil_product','cancel']),lineId:id,expectedRevision:revision,quantity}).strict(),
+]);
+
+export function installC02OwnerRoutes(app, { db, requireSaasUser, requireSaasRole, authorizeC02Owner }) {
+  const scope = req => ({organisationId:req.saas.organisation_id,actorId:req.saas.user_id,key:req.get('Idempotency-Key')});
+  const phase = req => req.saas.role === 'owner' && db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_schema'").get() &&
+    db.prepare('SELECT version FROM c02_schema WHERE component=?').pluck().get('c02') === 4;
+  const owner = [requireSaasUser,requireSaasRole('owner')];
+  const send = (res,{status,body})=>res.status(status).json({ok:status<300,...body});
+  const missing = res=>send(res,{status:404,body:{code:'C02_TARGET_UNAVAILABLE'}});
+  const itemExists = (org,itemId)=> Boolean(db.prepare('SELECT 1 FROM stock_items WHERE organisation_id=? AND id=? AND active=1').get(org,itemId));
+
+  app.post('/api/saas/stock/items/:id/operations', ...owner, (req,res)=>{
+    if (!phase(req)) return missing(res);
+    const parsed=stockInput.safeParse(req.body);
+    if (!parsed.success) return send(res,{status:400,body:{code:'C02_INVALID_COMMAND'}});
+    const identity=scope(req), org=identity.organisationId, itemId=req.params.id;
+    const payload={...parsed.data,itemId};
+    const kinds={enroll:'stock_move',observe:'stock_count',recount:'reconcile_stock',release:'release'};
+    const kind=kinds[payload.action];
+    const result=executeC02Command(db,{...identity,kind,payload},{
+      authorize(context) {
+        if (!authorizeC02Owner(req,context,'stock','edit') || !itemExists(org,itemId)) return false;
+        if (payload.action==='enroll') return true;
+        if (!isC02StockEnrolled(db,org,itemId)) return false;
+        return payload.action!=='release' ||
+          Boolean(db.prepare('SELECT 1 FROM c02_lines WHERE organisation_id=? AND id=? AND stock_item_id=?').get(org,payload.lineId,itemId));
+      },
+      apply(context) {
+        if (payload.action==='enroll') return enrollC02Stock(db,context,payload);
+        if (payload.action==='release') return mutateC02ProductLine(db,context,kind,payload);
+        return countC02Stock(db,context,kind,payload);
+      },
+    });
+    return send(res,result);
+  });
+  app.get('/api/saas/stock/items/:id/operations', ...owner, (req,res)=>{
+    if (!phase(req)) return missing(res);
+    const identity=scope(req), org=identity.organisationId, itemId=req.params.id;
+    const view=db.transaction(()=>{
+      if (!authorizeC02Owner(req,{...identity,role:'owner'},'stock','read') ||
+          !itemExists(org,itemId) || !isC02StockEnrolled(db,org,itemId)) return null;
+      const stock=readC02Stock(db,org,itemId);
+      const commitments=db.prepare(`SELECT l.id AS line_id,o.id AS order_id,o.revision,r.held_atoms
+        FROM c02_reservations r JOIN c02_lines l ON l.organisation_id=r.organisation_id AND l.id=r.line_id
+        JOIN c02_orders o ON o.organisation_id=l.organisation_id AND o.id=l.order_id
+        WHERE r.organisation_id=? AND r.item_id=? AND r.held_atoms>0 ORDER BY o.id,l.id`).all(org,itemId);
+      return { stock,commitments };
+    });
+    try {
+      const result=view();
+      return result ? send(res,{status:200,body:result}) : missing(res);
+    } catch (error) {
+      if (!(error instanceof C02BusinessConflict)) throw error;
+      return send(res,{status:409,body:{code:error.code}});
+    }
+  });
+  app.post('/api/saas/pipeline/commercial-operations', ...owner, (req,res)=>{
+    if (!phase(req)) return missing(res);
+    const parsed=commercialInput.safeParse(req.body);
+    if (!parsed.success) return send(res,{status:400,body:{code:'C02_INVALID_COMMAND'}});
+    const identity=scope(req), org=identity.organisationId, payload=parsed.data;
+    const authority=context=>authorizeC02Owner(req,context,'jobs','edit') &&
+      authorizeC02Owner(req,context,'finance','read');
+    if (payload.action==='anchor') return send(res,createC02ProductAnchor(db,identity,payload,authority));
+    const kind=['draft','confirm','bind_service'].includes(payload.action) ? 'confirm' : payload.action;
+    return send(res,executeC02Command(db,{...identity,kind,payload},{
+      authorize(context) {
+        if (!authority(context)) return false;
+        if (payload.quoteId && payload.action==='draft') return Boolean(db.prepare('SELECT 1 FROM tenant_documents WHERE organisation_id=? AND id=?').get(org,payload.quoteId));
+        if (payload.orderId) return Boolean(db.prepare('SELECT 1 FROM c02_orders WHERE organisation_id=? AND id=?').get(org,payload.orderId));
+        return Boolean(db.prepare('SELECT 1 FROM c02_lines WHERE organisation_id=? AND id=?').get(org,payload.lineId));
+      },
+      apply(context) {
+        if (payload.action==='draft') return createC02Draft(db,context,payload);
+        if (payload.action==='confirm') return confirmC02Order(db,context,payload);
+        if (payload.action==='bind_service') return bindC02ServiceBooking(db,context,payload);
+        if (payload.action==='fulfil_service') return recordC02ServiceFulfilment(db,context,payload);
+        return mutateC02ProductLine(db,context,kind,payload);
+      },
+    }));
+  });
+  app.get('/api/saas/pipeline/commercial-orders/:id', ...owner, (req,res)=>{
+    if (!phase(req)) return missing(res);
+    const identity=scope(req),org=identity.organisationId;
+    const result=db.transaction(()=>{
+      if (!authorizeC02Owner(req,{...identity,role:'owner'},'jobs','read')) return null;
+      const order=db.prepare(`SELECT id,quote_id,booking_id,billing_job_id,billing_anchor_kind,state,revision
+        FROM c02_orders WHERE organisation_id=? AND id=?`).get(org,req.params.id);
+      if (!order) return null;
+      const lines=db.prepare(`SELECT l.id,l.position,l.kind,l.description,l.qty_atoms,l.cancelled_atoms,l.unit,l.approved_revision,
+        COALESCE(r.held_atoms,0) held_atoms,COALESCE((SELECT SUM(f.qty_atoms) FROM c02_fulfilments f
+          WHERE f.organisation_id=l.organisation_id AND f.line_id=l.id),0) fulfilled_atoms
+        FROM c02_lines l LEFT JOIN c02_reservations r ON r.organisation_id=l.organisation_id AND r.line_id=l.id
+        WHERE l.organisation_id=? AND l.order_id=? ORDER BY l.position`).all(org,order.id);
+      return { order,lines };
+    })();
+    return result ? send(res,{status:200,body:result}) : missing(res);
+  });
+  app.post('/api/saas/stock/remedy-cases', ...owner, (req,res)=>{
+    if (!phase(req)) return missing(res);
+    return send(res,executeC02Remedy(db,scope(req),req.body,context=>authorizeC02Owner(req,context,'stock','edit')));
+  });
+  app.get('/api/saas/stock/remedy-cases/:id', ...owner, (req,res)=>{
+    if (!phase(req)) return missing(res);
+    const identity=scope(req);
+    const row=db.transaction(()=>{
+      if (!authorizeC02Owner(req,{...identity,role:'owner'},'stock','read')) return null;
+      return db.prepare(`SELECT id,order_id,line_id,reported_defect,requested_outcome,private_notes,state,safety_concern,revision
+        FROM c02_remedy_cases WHERE organisation_id=? AND id=?`).get(identity.organisationId,req.params.id);
+    })();
+    if (!row) return missing(res);
+    res.set('Cache-Control','no-store');
+    return send(res,{status:200,body:{case:row}});
+  });
+}

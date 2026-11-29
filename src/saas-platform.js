@@ -1,3 +1,4 @@
+import { hasUnresolvedC02ProductCost } from './c02-finance-readiness.js';
 import { C02BusinessConflict, executeC02Command } from './c02-commands.js';
 import { isC02StockEnrolled, moveC02Stock, readC02Stock } from './c02-stock.js';
 import { resolveC02BillingAnchor } from './c02-billing-anchor.js';
@@ -438,7 +439,7 @@ export function installSaasPlatform(app, deps) {
       const ins = (type, category, desc, amount, tax) => amount > 0 && db.prepare(`INSERT INTO organisation_finance_entries (id,organisation_id,work_order_id,entry_type,category,description,amount_cents,tax_cents,occurred_on,source,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,'auto',?,?,?)`)
         .run(crypto.randomUUID(), org, jobId, type, category, desc, amount, tax, on, userId, now, now);
       ins('revenue', 'Job payment received', j.title, j.paid_cents, gst(j.paid_cents));
-      if (j.completed_at || j.paid_cents > 0) {
+      if ((j.completed_at || j.paid_cents > 0) && resolveC02BillingAnchor(db, org, jobId)?.kind !== 'product_fulfilment') {
         const mat = j.materials_cents + stockCostFor(org, jobId);
         ins('expense', 'Materials', j.title, mat, gst(mat));
         ins('expense', 'Labour', `${j.labour_hours} h on ${j.title}`, Math.round(j.labour_hours * j.labour_rate_cents), 0);
@@ -450,12 +451,13 @@ export function installSaasPlatform(app, deps) {
     return Math.round(Number(db.prepare(`SELECT COALESCE(SUM(-qty*unit_cost_cents),0) c FROM stock_moves WHERE organisation_id=? AND work_order_id=? AND kind='use'`).get(org, jobId)?.c || 0));
   }
   const jobMoney = (j) => {
+    const incomplete = hasUnresolvedC02ProductCost(db,j.organisation_id,{jobId:j.id});
     const stockCents = stockCostFor(j.organisation_id, j.id), materials = j.materials_cents + stockCents;
     const labour = Math.round(j.labour_hours * j.labour_rate_cents);
     const stage = j.paid_cents > 0 && j.paid_cents >= j.price_cents + j.late_fee_cents && j.price_cents > 0 ? 'paid' : j.paid_cents > 0 ? 'part_paid' : j.completed_at ? 'completed' : j.price_cents > 0 ? 'confirmed' : 'quoted';
     const counted = j.completed_at || j.paid_cents > 0;
     return { id: j.id, title: j.title, start_at: j.start_at, status: j.status, price_cents: j.price_cents, paid_cents: j.paid_cents, completed_at: j.completed_at, paid_at: j.paid_at, materials_cents: j.materials_cents, stock_materials_cents: stockCents, labour_hours: j.labour_hours, labour_rate_cents: j.labour_rate_cents, labour_cents: labour, gst_applies: !!j.gst_applies, stage,
-      profit_cents: j.paid_cents - (counted ? materials + labour : 0), owing_cents: Math.max(0, j.price_cents + j.late_fee_cents - j.paid_cents), late_fee_cents: j.late_fee_cents, due_at: j.due_at, invoice_issued_at: j.invoice_issued_at };
+      profit_cents: incomplete ? null : j.paid_cents - (counted ? materials + labour : 0), ...(incomplete && { costing_status:'purchase_tax_unresolved' }), owing_cents: Math.max(0, j.price_cents + j.late_fee_cents - j.paid_cents), late_fee_cents: j.late_fee_cents, due_at: j.due_at, invoice_issued_at: j.invoice_issued_at };
   };
   app.get('/api/saas/finance/jobs', requireSaasUser, requireSaasRole(...ADMINS), (req, res) => {
     const rows = db.prepare(`SELECT * FROM work_orders WHERE organisation_id=? ORDER BY start_at DESC LIMIT 300`).all(req.saas.organisation_id);
@@ -507,7 +509,9 @@ export function installSaasPlatform(app, deps) {
     const figures = (m) => {
       const rev = sumFor(m, `entry_type='revenue'`), mat = sumFor(m, `entry_type='expense' AND category='Materials'`), lab = sumFor(m, `entry_type='expense' AND category='Labour'`), oth = sumFor(m, `entry_type='expense' AND category NOT IN ('Materials','Labour')`);
       const oh = Math.round(overheadMonthly(m));
-      return { month: m, revenue_cents: rev.a, materials_cents: mat.a, labour_cents: lab.a, other_cents: oth.a, overhead_cents: oh, profit_cents: rev.a - mat.a - lab.a - oth.a - oh, gst_collected_cents: rev.t, gst_paid_cents: mat.t + oth.t };
+      const through=new Date(Date.UTC(Number(m.slice(0,4)),Number(m.slice(5,7)),0)).toISOString().slice(0,10);
+      const incomplete=hasUnresolvedC02ProductCost(db,org,{through});
+      return { month: m, revenue_cents: rev.a, materials_cents: mat.a, labour_cents: lab.a, other_cents: oth.a, overhead_cents: oh, profit_cents: incomplete ? null : rev.a - mat.a - lab.a - oth.a - oh, ...(incomplete && { costing_status:'purchase_tax_unresolved' }), gst_collected_cents: rev.t, gst_paid_cents: mat.t + oth.t };
     };
     const months = Array.from({ length: 6 }, (_, i) => { const d = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)) - 1 - (5 - i), 1)); return d.toISOString().slice(0, 7); });
     const owing = Number(db.prepare(`SELECT COALESCE(SUM(MAX(price_cents+late_fee_cents-paid_cents,0)),0) c FROM work_orders WHERE organisation_id=? AND price_cents>0`).get(org).c);
@@ -555,7 +559,8 @@ export function installSaasPlatform(app, deps) {
   }
   app.get('/api/saas/stock', requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
     const items = stockOverview(req.saas.organisation_id);
-    ok(res, { items, summary: { count: items.length, value_cents: items.reduce((a, i) => a + i.value_cents, 0), low: items.filter((i) => i.status === 'low').length, out: items.filter((i) => i.status === 'out').length, excess: items.filter((i) => i.status === 'excess').length },
+    const ownerOperations = req.saas.role==='owner' && Boolean(db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_schema'").get());
+    ok(res, { ...(ownerOperations && { owner_operations:true }), items, summary: { count: items.length, value_cents: items.reduce((a, i) => a + i.value_cents, 0), low: items.filter((i) => i.status === 'low').length, out: items.filter((i) => i.status === 'out').length, excess: items.filter((i) => i.status === 'excess').length },
       most_used: [...items].sort((a, b) => b.used_30d - a.used_30d).filter((i) => i.used_30d > 0).slice(0, 5), reorder: items.filter((i) => i.suggested_order > 0) });
   });
   // Field staff only need names to record what they used; no costs or quantities.
@@ -708,7 +713,8 @@ export function installSaasPlatform(app, deps) {
       const month = day(0).slice(0, 7);
       const sum = (type, extra = '') => n(`SELECT COALESCE(SUM(amount_cents),0) c FROM organisation_finance_entries WHERE organisation_id=? AND entry_type='${type}' AND substr(occurred_on,1,7)=?${extra}`, org, month);
       const rev = sum('revenue'), exp = sum('expense');
-      data.finance = { month, revenue_cents: rev, expense_cents: exp, profit_cents: rev - exp, daily_revenue_cents: series(`SELECT substr(occurred_on,1,10) d,COALESCE(SUM(amount_cents),0) c FROM organisation_finance_entries WHERE organisation_id=? AND entry_type='revenue' AND substr(occurred_on,1,10)>=? GROUP BY d`, -6, 7) };
+      const incomplete=hasUnresolvedC02ProductCost(db,org);
+      data.finance = { month, revenue_cents: rev, expense_cents: exp, profit_cents: incomplete ? null : rev - exp, ...(incomplete && { costing_status:'purchase_tax_unresolved' }), daily_revenue_cents: series(`SELECT substr(occurred_on,1,10) d,COALESCE(SUM(amount_cents),0) c FROM organisation_finance_entries WHERE organisation_id=? AND entry_type='revenue' AND substr(occurred_on,1,10)>=? GROUP BY d`, -6, 7) };
     }
     if(canAccess){if(!canAccess(req,'inbox','read'))data.inbox={needs_reply:0,week:0,daily:[],channels:[],drafts_waiting:0};if(!canAccess(req,'approvals','read'))data.approvals={pending:0};if(!canAccess(req,'jobs','read'))data.jobs={today:0,awaiting:0,allocated:0,next7:[]};if(!canAccess(req,'workforce','read'))data.team={total:0,ready:0,attention:0,expiring:0}}
     res.json(data);

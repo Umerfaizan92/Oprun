@@ -17,15 +17,15 @@ const input = z.discriminatedUnion('action', [
 ]);
 
 // Local, owner-only command service. No public intake, notification or money hooks.
-export function executeC02Remedy(db, scope, request) {
+export function executeC02Remedy(db, scope, request, authorizeOwner = () => true) {
   const parsed = input.safeParse(request);
   if (!parsed.success) return { status: 400, body: { code: 'C02_INVALID_REMEDY' } };
   const payload = parsed.data;
   const { organisationId: org, actorId: actor } = scope;
   let existing;
   return executeC02Command(db, { ...scope, kind: 'remedy', payload }, {
-    authorize({ role }) {
-      if (role !== 'owner') return false;
+    authorize(context) {
+      if (context.role !== 'owner' || !authorizeOwner(context)) return false;
       if (payload.action === 'create') {
         const order = db.prepare('SELECT 1 FROM c02_orders WHERE organisation_id=? AND id=?').get(org, payload.orderId);
         return Boolean(order && (payload.lineId === null ||

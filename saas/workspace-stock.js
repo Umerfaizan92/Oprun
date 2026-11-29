@@ -5,6 +5,18 @@
   const SENIOR=['owner','admin','manager','super_admin','director'];
   const STATUS={ok:['In stock','ok'],low:['Running low','warn'],out:['Out of stock','bad'],excess:['Not moving','info']};
   let items=[];
+  const t = (key,fallback) => window.OprunLocale?.t?.('c02.stock.'+key,{}) ?? fallback;
+  const counted = (atoms,unit) => atoms == null ? t('unknown','Unknown') : num(Number(atoms)/1000000)+' '+unit;
+  const commandKeys=new WeakMap();
+  function commandOptions(element,body,scope='') {
+    const encoded=JSON.stringify(body), tag=scope+encoded;
+    let command=commandKeys.get(element);
+    if (command?.tag!==tag) {
+      command={tag,key:crypto.randomUUID()};
+      commandKeys.set(element,command);
+    }
+    return {method:'POST',headers:{'Idempotency-Key':command.key},body:encoded};
+  }
   const num=v=>Number(v).toLocaleString('en-AU',{maximumFractionDigits:2});
 
   async function load(){
@@ -15,9 +27,52 @@
         .map(([l,v,sub],i)=>el('article',{class:'panel finance-kpi'+(i===2&&s.low+s.out?' fin-warn':'')},el('small',{text:l}),el('strong',{text:v}),el('span',{text:sub}))));
     $('#stock-reorder').replaceChildren(...(d.reorder.length?d.reorder.map(i=>el('article',{class:'row-card'},el('header',{},el('div',{},el('b',{text:i.name}),el('div',{class:'muted',text:`${num(i.on_hand)} ${i.unit} left${i.supplier?', supplier '+i.supplier:''}`})),el('strong',{text:`Order ${num(i.suggested_order)} ${i.unit}`})))):[el('div',{class:'empty-state'},el('b',{text:'Nothing to order'}),el('span',{text:'Items appear here when they reach the reorder level you set.'}))]));
     $('#stock-top').replaceChildren(...(d.most_used.length?d.most_used.map(i=>el('article',{class:'row-card'},el('header',{},el('b',{text:i.name}),el('strong',{text:`${num(i.used_30d)} ${i.unit}`})))):[el('div',{class:'empty-state'},el('b',{text:'No usage yet'}),el('span',{text:'Record what each job used and the busiest items show here.'}))]));
-    $('#stock-list').replaceChildren(...(items.length?items.map(i=>{const [t,tone]=STATUS[i.status];
-      return el('article',{class:'row-card'},el('header',{},el('div',{},el('b',{text:i.name}),el('div',{class:'muted',text:`${num(i.on_hand)} ${i.unit} on hand, ${money(i.cost_cents)} each${i.days_left!==null?`, about ${i.days_left} days left at this pace`:''}`})),el('span',{class:`status-pill ${tone}`,text:t})),
-        el('div',{class:'cust-evidence'},el('button',{class:'secondary-button compact',type:'button',text:'Update stock',onclick:()=>move(i)}),el('button',{class:'secondary-button compact',type:'button',text:'Edit',onclick:()=>edit(i)})))}):[el('div',{class:'empty-state'},el('b',{text:'No items yet'}),el('span',{text:'Add what you sell or use on jobs. Not every business needs this section.'}))]));
+    $('#stock-list').replaceChildren(...(items.length?items.map(i=>{const [label,tone]=i.status==='reconciliation_required' ? [t('review','Reconciliation required'),'warn'] : STATUS[i.status];
+      return el('article',{class:'row-card'},el('header',{},el('div',{},el('b',{text:i.name}),el('div',{class:'muted',text:i.available_atoms === undefined ? `${num(i.on_hand)} ${i.unit} on hand, ${money(i.cost_cents)} each${i.days_left!==null?`, about ${i.days_left} days left at this pace`:''}` : `${t('available','Verified available')}: ${counted(i.available_atoms,i.unit)} · ${t('reserved','Reserved')}: ${counted(i.held_atoms,i.unit)}`})),el('span',{class:`status-pill ${tone}`,text:label})),
+        el('div',{class:'cust-evidence'},el('button',{class:'secondary-button compact',type:'button',text:'Update stock',onclick:()=>move(i)}),el('button',{class:'secondary-button compact',type:'button',text:'Edit',onclick:()=>edit(i)}),d.owner_operations ? el('button',{class:'secondary-button compact',type:'button',text:t('operations','Stock operations'),onclick:()=>operations(i)}) : null))}):[el('div',{class:'empty-state'},el('b',{text:'No items yet'}),el('span',{text:'Add what you sell or use on jobs. Not every business needs this section.'}))]));
+  }
+  async function operations(item) {
+    const path='/api/saas/stock/items/'+encodeURIComponent(item.id)+'/operations';
+    let view=null;
+    try { if (item.held_atoms !== undefined) view=await api(path); } catch (error) { return note(error.message,true); }
+    const heading=el('h2',{text:item.name});
+    const dialog=el('dialog',{'aria-label':item.name},heading);
+    dialog.append(el('button',{type:'button',text:t('close','Close'),onclick:()=>dialog.close()}));
+    function control(title, action, fields, revision) {
+      const form=el('form',{},el('h3',{text:title}));
+      for (const [name,label] of fields) form.append(el('label',{},el('span',{text:label}),el('input',{name,required:true,inputmode:'decimal'})));
+      form.append(el('button',{type:'submit',class:'secondary-button',text:t('record','Record')}));
+      form.onsubmit=async event=>{
+        event.preventDefault();
+        const data=Object.fromEntries(new FormData(form));
+        if (action==='enroll') Object.assign(data,{unit:item.unit,quantumAtoms:Number(data.quantumAtoms)});
+        if (revision) Object.assign(data,revision);
+        const button=form.querySelector('button');
+        button.disabled=true;
+        try {
+          await api(path,commandOptions(form,{action,...data}));
+          dialog.close();
+          await load();
+        } catch (error) {note(error.message,true);}
+        finally {button.disabled=false;}
+      };
+      dialog.append(form);
+    }
+    if (!view) control(t('enrol','Enrol stock'),'enroll',[['quantumAtoms',t('increment','Increment in millionths of a unit')]]);
+    else {
+      const {stock,commitments}=view;
+      const rows=[['available','Verified available',stock.available_atoms],['reserved','Reserved',stock.held_atoms],
+        ['observed','Last physical observation',stock.counted_atoms]];
+      for (const [key,fallback,value] of rows) dialog.append(el('p',{text:t(key,fallback)+': '+counted(value,item.unit)}));
+      const input=[['quantity',t('quantity','Quantity')]];
+      control(t('observe','Record physical count'),'observe',input);
+      if (stock.reconciliation_required) control(t('recount','Reconcile with a recount'),'recount',input);
+      for (const line of commitments) control(t('release','Release reservation')+' '+line.order_id,'release',input,
+        {lineId:line.line_id,expectedRevision:line.revision});
+    }
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    document.body.append(dialog);
+    dialog.showModal();
   }
   function edit(i){
     const f=$('#stock-item-form');f.reset();f.dataset.id=i?.id||'';$('#stock-item-title').textContent=i?'Edit item':'Add item';
@@ -33,7 +88,7 @@
 
   async function jobOptions(){try{return (await api('/api/saas/work-orders')).jobs}catch{return []}}
   async function move(item,presetJob){
-    const f=$('#stock-move-form');f.reset();f.dataset.id=item.id;$('#stock-move-title').textContent='Update '+item.name;
+    const f=$('#stock-move-form');f.reset();commandKeys.delete(f);f.dataset.id=item.id;$('#stock-move-title').textContent='Update '+item.name;
     const jobs=await jobOptions();f.elements.work_order_id.replaceChildren(el('option',{value:'',text:'Choose a job'}),...jobs.map(j=>el('option',{value:j.id,text:j.title,selected:j.id===presetJob?true:null})));
     f.elements.kind.value=presetJob?'use':'in';sync();$('#stock-move-dialog').showModal();
   }
@@ -42,7 +97,7 @@
   $('#stock-move-form')?.addEventListener('submit',async e=>{
     if(e.submitter?.value!=='save')return;e.preventDefault();
     const f=e.target,b=Object.fromEntries(new FormData(f));for(const k of ['unit_cost','work_order_id','note'])if(!b[k])delete b[k];
-    try{const r=await api(`/api/saas/stock/items/${f.dataset.id}/move`,{method:'POST',body:JSON.stringify(b)});$('#stock-move-dialog').close();note(`Saved. ${num(r.on_hand)} left.`);load()}catch(x){note(x.message,true)}
+    try{const r=await api(`/api/saas/stock/items/${f.dataset.id}/move`,commandOptions(f,b,f.dataset.id));$('#stock-move-dialog').close();note(r.on_hand===undefined?t('recorded','Stock movement recorded.'):`Saved. ${num(r.on_hand)} left.`);load()}catch(x){note(x.message,true)}
   });
 
   // Field staff: "Materials used" on their own job (no costs or levels shown).
@@ -50,7 +105,7 @@
     const b=e.target.closest('[data-job-stock]');if(!b)return;
     let choices=[];try{choices=(await api('/api/saas/stock/choices')).items}catch{}
     if(!choices.length)return note('No stock items have been set up yet.',true);
-    const f=$('#stock-move-form');f.reset();f.dataset.id='';$('#stock-move-title').textContent='Materials used on '+(b.dataset.jobTitle||'this job');
+    const f=$('#stock-move-form');f.reset();commandKeys.delete(f);f.dataset.id='';$('#stock-move-title').textContent='Materials used on '+(b.dataset.jobTitle||'this job');
     const pick=el('select',{name:'item',required:true,'aria-label':'Item'},el('option',{value:'',text:'Choose an item'}),...choices.map(c=>el('option',{value:c.id,text:`${c.name} (${c.unit})`})));
     f.elements.kind.value='use';f.elements.kind.parentElement.hidden=true;
     f.elements.work_order_id.replaceChildren(el('option',{value:b.dataset.jobStock,text:b.dataset.jobTitle,selected:true}));

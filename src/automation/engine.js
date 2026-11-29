@@ -14,6 +14,7 @@
 // - Execution runs through the durable job queue with an idempotency key per run and at most 3 attempts. The executor
 //   and the record of its result are written in one database transaction, so a retry never repeats a side effect.
 // - An emergency pause (per business, or platform-wide from the Founder Console) holds every execution.
+import { resolveC02BillingAnchor } from '../c02-billing-anchor.js';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import { ACTIONS, RULES, TRIGGERS, classify, looksInjected, publicCatalogue } from './catalogue.js';
@@ -180,7 +181,7 @@ export function createAutomationEngine({ db, queue, deps, generateAiText = null,
       facts.customer = cust(meta.customer_id); untrusted = `${t.subject || ''}\n${m.body || ''}`.trim();
     }
     if (trigger === 'quote.approved' || trigger === 'quote.accepted') { facts.quote = doc(payload.quote_id, 'quote'); if (!facts.quote) return null; facts.customer = cust(facts.quote.customer_id); }
-    if (trigger === 'job.booked' || trigger === 'job.completed') { facts.job = job(payload.work_order_id); if (!facts.job) return null; facts.customer = cust(facts.job.customer_id); facts.invoiced = Boolean(db.prepare("SELECT 1 FROM tenant_documents WHERE organisation_id=? AND kind='invoice' AND work_order_id=? AND status<>'cancelled'").get(org, facts.job.id)); }
+    if (trigger === 'job.booked' || trigger === 'job.completed') { facts.job = job(payload.work_order_id); if (!facts.job || resolveC02BillingAnchor(db,org,facts.job.id)?.kind === 'product_fulfilment') return null; facts.customer = cust(facts.job.customer_id); facts.invoiced = Boolean(db.prepare("SELECT 1 FROM tenant_documents WHERE organisation_id=? AND kind='invoice' AND work_order_id=? AND status<>'cancelled'").get(org, facts.job.id)); }
     if (trigger === 'invoice.issued') { facts.invoice = doc(payload.invoice_id, 'invoice'); if (!facts.invoice) return null; facts.job = job(facts.invoice.work_order_id); facts.customer = cust(facts.invoice.customer_id); }
     if (trigger === 'payment.received') { facts.payment = payload.payment_id ? db.prepare('SELECT id,amount_cents,status,work_order_id FROM job_payments WHERE id=? AND organisation_id=?').get(payload.payment_id, org) : null; facts.job = job(facts.payment?.work_order_id || payload.work_order_id); if (!facts.job) return null; facts.customer = cust(facts.job.customer_id); }
     return { facts, untrusted };

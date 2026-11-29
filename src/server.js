@@ -80,6 +80,8 @@ import { createJobLifecycle } from './job-lifecycle.js';
 import { createReceptionistTelnyx } from './comms/receptionist-telnyx.js';
 import { installCommsRoutes } from './comms/routes.js';
 import { createOAuthApps, familyOf, APP_FAMILIES } from './oauth-apps.js';
+import { installC02OwnerRoutes } from './c02-owner-routes.js';
+import { hasUnresolvedC02ProductCost } from './c02-finance-readiness.js';
 import { createFinance } from './finance/service.js';
 import { createPlatformFinance } from './finance/platform.js';
 import { installFinanceRoutes } from './finance/routes.js';
@@ -4135,7 +4137,7 @@ app.get('/api/saas/work-orders',requireSaasUser,(req,res)=>{
   // Workers only see orders explicitly offered to their linked worker account.
   const privileged=['owner','admin','manager','super_admin'].includes(String(req.saas.role||'').toLowerCase());
   const accessFilter=privileged?'':`AND EXISTS (SELECT 1 FROM job_offers o JOIN workers worker ON worker.id=o.worker_id AND worker.organisation_id=w.organisation_id WHERE o.work_order_id=w.id AND o.organisation_id=w.organisation_id AND worker.user_id=?)`;
-  const jobs=db.prepare(`SELECT w.*,(SELECT COUNT(*) FROM job_offers o WHERE o.work_order_id=w.id AND o.organisation_id=w.organisation_id AND o.status='accepted') accepted_workers FROM work_orders w WHERE w.organisation_id=? ${accessFilter} ORDER BY w.start_at`).all(...(privileged?[req.saas.organisation_id]:[req.saas.organisation_id,req.saas.user_id])).map(x=>{const row={...x,required_skills:safeJson(x.required_skills,[])};
+  const jobs=db.prepare(`SELECT w.*,(SELECT COUNT(*) FROM job_offers o WHERE o.work_order_id=w.id AND o.organisation_id=w.organisation_id AND o.status='accepted') accepted_workers FROM work_orders w WHERE w.organisation_id=? ${accessFilter} ORDER BY w.start_at`).all(...(privileged?[req.saas.organisation_id]:[req.saas.organisation_id,req.saas.user_id])).filter(x=>resolveC02BillingAnchor(db,req.saas.organisation_id,x.id)?.kind!=='product_fulfilment').map(x=>{const row={...x,required_skills:safeJson(x.required_skills,[])};
     // Money and customer links belong to finance roles and senior staff; everyone else sees the job itself only.
     if(!['owner','admin','super_admin'].includes(String(req.saas.role||'').toLowerCase()))for(const f of ['price_cents','paid_cents','paid_at','materials_cents','labour_hours','labour_rate_cents','gst_applies','late_fee_cents','late_fee_applied_at','invoice_issued_at','due_at'])delete row[f];
     if(!privileged)delete row.customer_id;
@@ -4329,13 +4331,19 @@ app.get('/api/saas/finance',requireSaasUser,requireSaasRole(...financeRoles),(re
   const org=req.saas.organisation_id;
   const entries=db.prepare(`SELECT f.*,w.title work_order_title FROM organisation_finance_entries f LEFT JOIN work_orders w ON w.id=f.work_order_id AND w.organisation_id=f.organisation_id WHERE f.organisation_id=? ORDER BY f.occurred_on DESC,f.created_at DESC LIMIT 500`).all(org);
   const totals=db.prepare(`SELECT COALESCE(SUM(CASE WHEN entry_type='revenue' THEN amount_cents ELSE 0 END),0) revenue_cents,COALESCE(SUM(CASE WHEN entry_type='expense' THEN amount_cents ELSE 0 END),0) expense_cents,COALESCE(SUM(CASE WHEN entry_type='revenue' THEN tax_cents ELSE 0 END),0) revenue_tax_cents,COALESCE(SUM(CASE WHEN entry_type='expense' THEN tax_cents ELSE 0 END),0) expense_tax_cents FROM organisation_finance_entries WHERE organisation_id=?`).get(org);
-  const jobs=db.prepare(`SELECT w.id,w.title,COALESCE(SUM(CASE WHEN f.entry_type='revenue' THEN f.amount_cents ELSE 0 END),0) revenue_cents,COALESCE(SUM(CASE WHEN f.entry_type='expense' THEN f.amount_cents ELSE 0 END),0) expense_cents FROM work_orders w LEFT JOIN organisation_finance_entries f ON f.work_order_id=w.id AND f.organisation_id=w.organisation_id WHERE w.organisation_id=? GROUP BY w.id,w.title ORDER BY w.start_at DESC LIMIT 200`).all(org).map(x=>({...x,net_profit_cents:Number(x.revenue_cents)-Number(x.expense_cents)}));
-  res.json({ok:true,entries,summary:{...totals,net_profit_cents:Number(totals.revenue_cents)-Number(totals.expense_cents)},jobs,note:'Operational profit tracking only. This is not a tax return, statutory accounting record or financial advice.'});
+  const incomplete=hasUnresolvedC02ProductCost(db,org);
+  const jobs=db.prepare(`SELECT w.id,w.title,COALESCE(SUM(CASE WHEN f.entry_type='revenue' THEN f.amount_cents ELSE 0 END),0) revenue_cents,COALESCE(SUM(CASE WHEN f.entry_type='expense' THEN f.amount_cents ELSE 0 END),0) expense_cents FROM work_orders w LEFT JOIN organisation_finance_entries f ON f.work_order_id=w.id AND f.organisation_id=w.organisation_id WHERE w.organisation_id=? GROUP BY w.id,w.title ORDER BY w.start_at DESC LIMIT 200`).all(org).map(x=>{
+    const pending=hasUnresolvedC02ProductCost(db,org,{jobId:x.id});
+    return {...x,net_profit_cents:pending ? null : Number(x.revenue_cents)-Number(x.expense_cents),
+      ...(pending && { costing_status:'purchase_tax_unresolved' })};
+  });
+  res.json({ok:true,entries,summary:{...totals,net_profit_cents:incomplete ? null : Number(totals.revenue_cents)-Number(totals.expense_cents), ...(incomplete && { costing_status:'purchase_tax_unresolved' })},jobs,note:'Operational profit tracking only. This is not a tax return, statutory accounting record or financial advice.'});
 });
 app.post('/api/saas/finance',requireSaasUser,requireSaasRole(...financeRoles),(req,res)=>{
   const parsed=z.object({entry_type:z.enum(['revenue','expense']),category:z.string().trim().min(1).max(120),description:z.string().trim().max(1000).optional(),amount:z.coerce.number().min(0).max(100000000),tax:z.coerce.number().min(0).max(100000000).default(0),occurred_on:z.string().min(8).max(30),work_order_id:z.string().uuid().optional().or(z.literal('')),source:z.enum(['manual','import','integration','ai_assisted']).default('manual')}).safeParse(req.body);
   if(!parsed.success)return res.status(400).json({ok:false,error:'Check the finance entry details.'});
   if(parsed.data.work_order_id){const work=db.prepare(`SELECT id FROM work_orders WHERE id=? AND organisation_id=?`).get(parsed.data.work_order_id,req.saas.organisation_id);if(!work)return res.status(400).json({ok:false,error:'The selected job does not belong to this workspace.'});}
+  if(parsed.data.entry_type==='expense' && parsed.data.work_order_id && resolveC02BillingAnchor(db,req.saas.organisation_id,parsed.data.work_order_id)?.kind==='product_fulfilment')return res.status(409).json({ok:false,error:'Product purchase cost requires reconciliation.'});
   const id=crypto.randomUUID(),now=new Date().toISOString(),amountCents=Math.round(parsed.data.amount*100),taxCents=Math.round(parsed.data.tax*100);
   db.prepare(`INSERT INTO organisation_finance_entries (id,organisation_id,work_order_id,entry_type,category,description,amount_cents,tax_cents,occurred_on,source,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id,req.saas.organisation_id,parsed.data.work_order_id||null,parsed.data.entry_type,parsed.data.category,parsed.data.description||null,amountCents,taxCents,parsed.data.occurred_on,parsed.data.source,req.saas.user_id,now,now);
   saasAudit(req,'finance.entry_created','finance_entry',id,{entry_type:parsed.data.entry_type,category:parsed.data.category,amount_cents:amountCents,work_order_id:parsed.data.work_order_id||null});
@@ -4880,7 +4888,7 @@ const JOB_MEDIA_REASONS={no_access:'Could not get access to take it',customer_de
 const SENIOR_JOB_ROLES=['owner','admin','manager','super_admin','director'];
 function jobForUser(req,jobId){
   const org=req.saas.organisation_id,job=db.prepare(`SELECT id,title,customer_id FROM work_orders WHERE id=? AND organisation_id=?`).get(jobId,org);
-  if(!job)return null;
+  if(!job || resolveC02BillingAnchor(db,org,job.id)?.kind==='product_fulfilment')return null;
   if(SENIOR_JOB_ROLES.includes(String(req.saas.role||'').toLowerCase()))return job;
   const mine=db.prepare(`SELECT 1 FROM job_offers o JOIN workers w ON w.id=o.worker_id AND w.organisation_id=o.organisation_id WHERE o.work_order_id=? AND o.organisation_id=? AND o.status='accepted' AND w.user_id=?`).get(jobId,org,req.saas.user_id);
   return mine?job:null;
@@ -6438,7 +6446,22 @@ reliabilityMiddleware=reliability.monitor.middleware();
 aiOutcomeHooks.add(o=>reliability.monitor.recordService('ai',o.ok,{ms:o.ms,detail:o.error||o.provider}));
 reliability.installRoutes(app,{platform:platformIdentity});
 if(process.env.NODE_ENV!=='test')reliability.start();
-installFinanceRoutes(app,{db,finance:subscriberFinance,platformFinance,requireSaasUser,requireSaasRole,platform:platformIdentity});
+function authorizeC02Request(req, { organisationId,actorId,role }, feature, action) {
+  if (organisationId !== req.saas.organisation_id || actorId !== req.saas.user_id) return false;
+  const session = db.prepare(`SELECT s.created_at,m.role FROM user_sessions s JOIN users u ON u.id=s.user_id
+    JOIN memberships m ON m.user_id=s.user_id AND m.organisation_id=? AND m.status='active'
+    WHERE s.id=? AND s.user_id=? AND s.expires_at>? AND u.status='active'`)
+    .get(organisationId,req.saas.session_id,actorId,new Date().toISOString());
+  const access = { saas:{ ...req.saas,role } };
+  return Boolean(session && session.role === role && !sessionTooOld(session.created_at,env) &&
+    !entitlements.planOf(organisationId).locked && staffAccess.can(access,feature,'read') && staffAccess.can(access,feature,action));
+}
+const authorizeC02Finance=(req,context,action)=>['owner','admin','super_admin'].includes(context.role) &&
+  authorizeC02Request(req,context,'finance',action);
+const authorizeC02Owner=(req,context,feature,action)=>context.role==='owner' &&
+  authorizeC02Request(req,context,feature,action);
+installC02OwnerRoutes(app,{db,requireSaasUser,requireSaasRole,authorizeC02Owner});
+installFinanceRoutes(app,{db,finance:subscriberFinance,platformFinance,requireSaasUser,requireSaasRole,platform:platformIdentity,authorizeC02Finance});
 if(process.env.NODE_ENV!=='test'){const runFinanceDaily=()=>platformFinance.daily().catch(e=>console.warn('[finance] daily run failed:',e.message));setTimeout(runFinanceDaily,60000).unref?.();setInterval(runFinanceDaily,6*3600000).unref?.();}
 installCommsRoutes(app,{db,comms:commsService,voice:voiceFlow,engine:automationEngine,requireSaasUser,requireSaasRole,platform:platformIdentity,saasAudit,createApproval:createWorkspaceApproval});
 

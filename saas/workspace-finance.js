@@ -6,6 +6,8 @@
   const STAGE={quoted:['Quoted','neutral'],confirmed:['Confirmed','info'],completed:['Done, not paid','warn'],part_paid:['Part paid','warn'],paid:['Paid','ok']};
   const tab=name=>{document.querySelectorAll('[data-fin-tab]').forEach(b=>{const on=b.dataset.finTab===name;b.classList.toggle('active',on);b.setAttribute('aria-selected',on)});document.querySelectorAll('[data-fin-pane]').forEach(p=>p.hidden=p.dataset.finPane!==name)};
   document.addEventListener('click',e=>{const b=e.target.closest('[data-fin-tab]');if(b)tab(b.dataset.finTab)});
+  const pendingCost = () => (window.OprunLocale?.t?.('c02.costing.unresolved',{}) ?? 'Profit unavailable: purchase-tax treatment is unresolved.');
+  const displayProfit = cents => cents === null ? pendingCost() : money(cents);
   const monthName=m=>new Date(m+'-01T00:00:00Z').toLocaleString('en-AU',{month:'short',timeZone:'UTC'});
 
   function kpi(label,value,sub,tone){const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');icon.classList.add('sp-card-icon');const path=document.createElementNS(icon.namespaceURI,'path');path.setAttribute('d',/cost|overhead/i.test(label)?'M4 7h16v14H4zM8 7V3h8v4M4 12h16':/profit/i.test(label)?'M4 19l5-6 4 3 7-11M14 5h6v6':/GST/i.test(label)?'M6 3h12v18H6zM9 8h6m-6 4h6m-6 4h3':'M3 6h18v14H3zM3 10h18m-13 6h3');icon.append(path);return el('article',{class:`panel finance-kpi fin-${tone||'plain'}`},icon,el('small',{text:label}),el('strong',{text:value}),sub?el('span',{text:sub}):null)}
@@ -15,11 +17,11 @@
       kpi(T.revenue+' this month',money(c.revenue_cents),'Payments received'),
       kpi('Job costs',money(c.materials_cents+c.labour_cents+c.other_cents),`Materials ${money(c.materials_cents)}, labour ${money(c.labour_cents)}`),
       kpi('Overheads',money(c.overhead_cents),'Fixed costs, spread monthly'),
-      kpi('Profit this month',money(c.profit_cents),c.revenue_cents?`${Math.round(c.profit_cents/c.revenue_cents*100)}% of income`:'No income yet',c.profit_cents<0?'bad':'good'),
+      kpi('Profit this month',displayProfit(c.profit_cents),c.profit_cents === null ? '' : c.revenue_cents?`${Math.round(c.profit_cents/c.revenue_cents*100)}% of income`:'No income yet',c.profit_cents<0?'bad':'good'),
       kpi('Still owed to you',money(o.owing_cents),'Confirmed but unpaid',o.owing_cents?'warn':'plain'),
       kpi('GST estimate',money(c.gst_collected_cents-c.gst_paid_cents),`Collected ${money(c.gst_collected_cents)}, paid ${money(c.gst_paid_cents)}`));
     const max=Math.max(1,...o.history.map(h=>Math.abs(h.profit_cents)));
-    $('#fin-trend').replaceChildren(...o.history.map(h=>el('div',{class:'fin-bar'},el('i',{class:h.profit_cents<0?'neg':'',style:`height:${Math.max(4,Math.round(Math.abs(h.profit_cents)/max*100))}%`,title:money(h.profit_cents)}),el('b',{text:monthName(h.month)}),el('small',{text:money(h.profit_cents)}))));
+    $('#fin-trend').replaceChildren(...o.history.map(h=>el('div',{class:'fin-bar'},el('i',{class:h.profit_cents<0?'neg':'',style:`height:${Math.max(4,Math.round(Math.abs(h.profit_cents)/max*100))}%`,title:displayProfit(h.profit_cents)}),el('b',{text:monthName(h.month)}),el('small',{text:displayProfit(h.profit_cents)}))));
     const rows=[['Income',c.revenue_cents,'in'],['Materials',c.materials_cents,'out'],['Labour',c.labour_cents,'out'],['Other costs',c.other_cents,'out'],['Overheads',c.overhead_cents,'out']];
     $('#fin-breakdown').replaceChildren(...rows.map(([l,v,k])=>el('article',{class:'row-card'},el('header',{},el('b',{text:l}),el('strong',{class:k==='in'?'finance-in':'finance-out',text:(v?(k==='in'?'+':'-'):'')+money(v)})))));
     $('#fin-note').textContent=o.note;
@@ -35,7 +37,7 @@
       el('button',{class:'primary-button compact',type:'submit',text:'Save'}));
     form.onsubmit=async e=>{e.preventDefault();const f=e.target.elements,num=n=>f[n].value===''?0:Number(f[n].value);
       try{await api(`/api/saas/finance/jobs/${j.id}`,{method:'PUT',body:JSON.stringify({price:num('price'),paid:num('paid'),materials:num('materials'),labour_hours:num('labour_hours'),labour_rate:num('labour_rate'),completed:f.completed.checked,gst_applies:f.gst_applies.checked})});note('Saved. Profit has been updated.');await load()}catch(x){note(x.message,true)}};
-    return el('details',{class:'row-card fin-job'},el('summary',{},el('div',{},el('b',{text:j.title}),el('div',{class:'muted',text:`Price ${money(j.price_cents)}, paid ${money(j.paid_cents)}${j.owing_cents?`, owing ${money(j.owing_cents)}`:''}${j.stock_materials_cents?`, stock used ${money(j.stock_materials_cents)}`:''}`})),el('span',{class:`status-pill ${stTone}`,text:stText}),el('strong',{text:money(j.profit_cents)})),form);
+    return el('details',{class:'row-card fin-job'},el('summary',{},el('div',{},el('b',{text:j.title}),el('div',{class:'muted',text:`Price ${money(j.price_cents)}, paid ${money(j.paid_cents)}${j.owing_cents?`, owing ${money(j.owing_cents)}`:''}${j.stock_materials_cents?`, stock used ${money(j.stock_materials_cents)}`:''}`})),el('span',{class:`status-pill ${stTone}`,text:stText}),el('strong',{text:displayProfit(j.profit_cents)})),form);
   }
   async function load(){
     const [o,jobs,oh,ledger]=await Promise.all([api('/api/saas/finance/overview'),api('/api/saas/finance/jobs'),api('/api/saas/finance/overheads'),api('/api/saas/finance')]);

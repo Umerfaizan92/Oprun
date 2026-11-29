@@ -36,7 +36,7 @@ function roundCost(atoms) {
 
 // Local evidence calculation only. Invoice and ledger writes have their own
 // idempotency, tax and permissions requirements.
-export function readC02BillingEvidence(db, org, orderId, currentRuleset) {
+export function readC02BillingEvidence(db, org, orderId, currentRuleset, currentInvoiceId = null) {
   if (!db.inTransaction) throw new Error('C02 billing readiness requires a guarded transaction');
   const order = db.prepare(`SELECT o.*,j.id AS job_id,j.product_order_id,j.start_at,j.completed_at,j.status AS job_status
     FROM c02_orders o JOIN work_orders j ON j.organisation_id=o.organisation_id AND j.id=o.billing_job_id AND j.customer_id=o.customer_id
@@ -49,10 +49,10 @@ export function readC02BillingEvidence(db, org, orderId, currentRuleset) {
   } else if (!order.completed_at || order.product_order_id !== null || order.job_status === 'cancelled') {
     refuse('C02_BILLING_EVIDENCE_REQUIRED');
   }
-  if (db.prepare(`SELECT 1 FROM c02_invoice_links WHERE organisation_id=? AND order_id=? AND state='linked'
+  if (db.prepare(`SELECT 1 FROM c02_invoice_links WHERE organisation_id=? AND order_id=? AND state='linked' AND invoice_id IS NOT ?
     UNION ALL SELECT 1 FROM tenant_documents WHERE organisation_id=? AND kind IN ('deposit','invoice')
-      AND status NOT IN ('cancelled','void') AND (work_order_id=? OR parent_id=? OR source_id=?) LIMIT 1`)
-    .get(org, order.id, org, order.job_id, order.quote_id, order.quote_id)) refuse('C02_FINANCE_RECONCILIATION_REQUIRED');
+      AND status NOT IN ('cancelled','void') AND id IS NOT ? AND (work_order_id=? OR parent_id=? OR source_id=?) LIMIT 1`)
+    .get(org, order.id, currentInvoiceId, org, currentInvoiceId, order.job_id, order.quote_id, order.quote_id)) refuse('C02_FINANCE_RECONCILIATION_REQUIRED');
 
   let costAtoms = 0n;
   const lines = db.prepare('SELECT * FROM c02_lines WHERE organisation_id=? AND order_id=? ORDER BY position').all(org, orderId);
@@ -74,4 +74,16 @@ export function readC02BillingEvidence(db, org, orderId, currentRuleset) {
   }
   if (!billable.length) refuse('C02_BILLING_EVIDENCE_REQUIRED');
   return { work_order_id: order.job_id, billable, product_cost_cents: roundCost(costAtoms) };
+}
+
+// No purchase-tax classification or accounting posting exists in schema v4.
+// An outstanding amount can affect delivery, invoice and payment periods.
+export function hasUnresolvedC02ProductCost(db, org, { jobId = null, through = null } = {}) {
+  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_fulfilments'").get()) return false;
+  return Boolean(db.prepare(`SELECT 1 FROM c02_fulfilments f
+    JOIN c02_lines l ON l.organisation_id=f.organisation_id AND l.id=f.line_id
+    JOIN c02_orders o ON o.organisation_id=l.organisation_id AND o.id=l.order_id
+    WHERE f.organisation_id=? AND f.kind='fulfil_product'
+      AND (? IS NULL OR o.billing_job_id=?) AND (? IS NULL OR substr(f.recorded_at,1,10)<=?) LIMIT 1`)
+    .get(org,jobId,jobId,through,through));
 }

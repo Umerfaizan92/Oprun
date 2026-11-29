@@ -210,12 +210,18 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
     const id = crypto.randomUUID(), now = iso(), start = new Date(opts.start_at).toISOString();
     let jobId;
     db.transaction(() => {
+      if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_orders'").get() &&
+          db.prepare(`SELECT 1 FROM c02_orders o WHERE o.organisation_id=? AND o.quote_id=?
+            AND o.confirmed_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM c02_lines l
+              WHERE l.organisation_id=o.organisation_id AND l.order_id=o.id AND l.kind='service')`).get(org,q.id)) {
+        throw Object.assign(new Error('Product fulfilment does not require a service booking.'), { status:409 });
+      }
       const moved = db.prepare(`UPDATE tenant_documents SET status='booked',updated_at=? WHERE id=? AND organisation_id=? AND status='accepted'`).run(now, q.id, org).changes;
       if (moved !== 1) throw Object.assign(new Error('This quote is no longer waiting to be booked.'), { status: 409 });
       db.prepare(`INSERT INTO tenant_documents (id,organisation_id,kind,customer_id,title,body,amount_cents,gst_applies,gst_cents,start_at,source_id,status,created_by,created_at,updated_at) VALUES (?,?,'booking',?,?,?,?,?,?,?,?,'booked',?,?,?)`)
         .run(id, org, q.customer_id, q.title, q.body, q.amount_cents, q.gst_applies, q.gst_cents, start, q.id, actorId, now, now);
       jobId = createJobForBooking(org, actorId, q, id, { ...opts, start_at: start });
-    })();
+    }).immediate();
     events.emit(org, 'job.booked', { booking_id: id, work_order_id: jobId }, { key: id });
     return { id, work_order_id: jobId };
   }

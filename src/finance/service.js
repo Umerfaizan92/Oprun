@@ -9,7 +9,7 @@
 // financial adjustments run through the automation engine as Level 3 actions, so a named person approves each one.
 import { isC02ManagedDocument, resolveC02BillingAnchor } from '../c02-billing-anchor.js';
 import { C02BusinessConflict, executeC02Command } from '../c02-commands.js';
-import { readC02BillingEvidence } from '../c02-finance-readiness.js';
+import { hasUnresolvedC02ProductCost, readC02BillingEvidence } from '../c02-finance-readiness.js';
 import { atomsToLegacyQuantity } from '../c02-quantity.js';
 import crypto from 'node:crypto';
 import { stripeRefundLedger } from './stripe-refunds.js';
@@ -187,6 +187,7 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
     const lines = linesOf(d), s = seller(org);
     const out = { id: d.id, kind: d.kind, number: d.number, title: d.title, status: statusOf(org, d), stored_status: d.status, customer_id: d.customer_id, customer: d.customer_id ? buyer(org, d.customer_id).name || null : null, work_order_id: d.work_order_id, parent_id: d.parent_id, revision: d.revision, ex_cents: d.amount_cents, gst_cents: d.gst_cents || 0, total_cents: d.amount_cents + (d.gst_cents || 0), issued_at: d.issued_at, due_at: d.due_at, valid_until: d.valid_until, created_at: d.created_at, ai_prepared: Boolean(d.ai_prepared), reason: d.reason, heading: docTitle(d.kind === 'deposit' ? 'deposit' : d.kind, d.seller_json ? J(d.seller_json, {}).gst_registered : s.gst_registered, d.ruleset_id ? (rulesetById(d.ruleset_id) || orgRules(org)) : orgRules(org)) };
     if (['invoice', 'deposit'].includes(d.kind)) Object.assign(out, { money: moneyOn(org, d) });
+    if (full && d.kind==='invoice' && isC02ManagedDocument(db,org,d)) out.consolidated=true;
     if (full) Object.assign(out, { lines, body: d.body, prices_include_gst: d.prices_include_gst === null ? s.prices_include_gst : d.prices_include_gst === 1, seller: d.seller_json ? J(d.seller_json, {}) : s, buyer: d.buyer_json ? J(d.buyer_json, {}) : buyer(org, d.customer_id), compliance: d.compliance_json ? J(d.compliance_json, null) : precheck(org, d), ruleset: d.ruleset_id || orgRules(org).id, credit_notes: d.kind === 'invoice' ? db.prepare("SELECT id,number,status,amount_cents+gst_cents total_cents,reason,issued_at FROM tenant_documents WHERE organisation_id=? AND kind='credit_note' AND parent_id=? ORDER BY created_at").all(org, d.id) : [], refunds: d.work_order_id ? db.prepare('SELECT id,amount_cents,status,provider,reason,created_at,completed_reference FROM fin_refunds WHERE organisation_id=? AND work_order_id=? ORDER BY created_at').all(org, d.work_order_id) : [], parent: d.parent_id ? (() => { const p = doc(org, d.parent_id); return p ? { id: p.id, number: p.number, kind: p.kind, title: p.title } : null; })() : null });
     return out;
   }
@@ -269,6 +270,53 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
     });
   }
 
+  function transitionC02Invoice(identity, { invoiceId, expectedRevision, phase }, authorized) {
+    const org = identity.organisationId;
+    if (!['approve','issue'].includes(phase)) return { status: 400, body: { code: 'C02_INVALID_COMMAND' } };
+    const link = () => db.prepare(`SELECT l.*,o.customer_id,o.billing_job_id FROM c02_invoice_links l
+      JOIN c02_orders o ON o.organisation_id=l.organisation_id AND o.id=l.order_id
+      WHERE l.organisation_id=? AND l.invoice_id=? AND l.state='linked'`).get(org,invoiceId);
+    const refuse = () => { throw new C02BusinessConflict('C02_FINANCE_RECONCILIATION_REQUIRED'); };
+    return executeC02Command(db, { ...identity, kind:'draft_invoice', payload:{ invoiceId,expectedRevision,phase } }, {
+      authorize(context) {
+        const association = link();
+        return Boolean(association && authorized(context, association));
+      },
+      apply({actorId}) {
+        const association = link(), d = doc(org,invoiceId);
+        if (!d || !association || d.kind !== 'invoice' || d.revision !== expectedRevision ||
+            association.invoice_revision !== d.revision || d.customer_id !== association.customer_id ||
+            d.work_order_id !== association.billing_job_id || (phase === 'issue' && d.approved_revision !== d.revision)) refuse();
+        const rules = orgRules(org), s = seller(org), includesGst = d.prices_include_gst === 1;
+        const readiness = readC02BillingEvidence(db,org,association.order_id,rules.id,invoiceId);
+        const mapped = db.prepare(`SELECT m.line_id,m.billed_atoms,f.* FROM c02_invoice_lines m
+          JOIN fin_lines f ON f.organisation_id=m.organisation_id AND f.document_id=m.invoice_id AND f.id=m.finance_line_id
+          WHERE m.organisation_id=? AND m.invoice_id=? ORDER BY f.position`).all(org,invoiceId);
+        if (mapped.length !== readiness.billable.length || linesOf(d).length !== mapped.length) refuse();
+        let ex = 0, tax = 0;
+        for (const [index,item] of readiness.billable.entries()) {
+          const line=mapped[index], source=item.source, quantity=atomsToLegacyQuantity(BigInt(item.delivered_atoms));
+          if (source.currency !== s.currency || Boolean(source.seller_gst_registered) !== s.gst_registered ||
+              Boolean(source.prices_include_gst) !== includesGst || line.position !== index ||
+              line.line_id !== item.line_id || String(line.billed_atoms) !== item.delivered_atoms ||
+              line.quantity !== quantity || line.description !== source.description || line.discount_cents !== 0 ||
+              line.unit_cents !== source.unit_cents || line.tax_code !== source.tax_code) refuse();
+          const totals = lineAmounts(line,{ rules, registered:s.gst_registered, includesGst });
+          if (['ex_cents','gst_cents','inc_cents'].some(key=>totals[key]!==line[key])) refuse();
+          ex += line.ex_cents;
+          tax += line.gst_cents;
+        }
+        if (ex !== d.amount_cents || tax !== d.gst_cents) refuse();
+        const result = phase === 'approve'
+          ? approve(org,invoiceId,actorId,expectedRevision,consolidatedDraftProof)
+          : issue(org,invoiceId,actorId,consolidatedDraftProof);
+        if (!result.ok) refuse();
+        const body = { invoice_id:invoiceId,revision:expectedRevision,status:result.document.stored_status };
+        return { status:200,body,audit:{entityType:'invoice',entityId:invoiceId,details:body} };
+      },
+    });
+  }
+
   // MB-22 (D-090): Work → Quotes is the one quote flow. A pipeline quote is made a formal quotation here: it gets a
   // quote number, a valid-until date and one line that copies its own amounts exactly (totals never change).
   // Quotes that already have a number are left as they are.
@@ -300,17 +348,18 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
     audit(org, actor, `finance.${d.kind}_edited`, d.kind, id, { revision: d.revision + 1, was_approved: d.status === 'approved' });
     return { ok: true, document: get(org, id) };
   }
-  function approve(org, id, actor, revision) {
+  function approve(org, id, actor, revision, proof) {
     const d = doc(org, id); if (!d || !FIN_KINDS.includes(d.kind)) return E(404, 'Document not found.');
+    if (isC02ManagedDocument(db, org, d) && proof !== consolidatedDraftProof) return E(409, 'This order requires consolidated billing.');
     if (d.status !== 'draft' || d.revision !== revision) return E(409, 'Reload and review the current version before approving.');
     db.prepare("UPDATE tenant_documents SET status='approved',approved_revision=revision,approved_by=?,updated_at=? WHERE id=? AND organisation_id=? AND status='draft' AND revision=?").run(actor, now(), id, org, revision);
     audit(org, actor, `finance.${d.kind}_approved`, d.kind, id, { revision });
     return { ok: true, document: get(org, id) };
   }
   // Issuing locks the document, gives an invoice its number and records the ruleset and the checks it passed.
-  function issue(org, id, actor) {
+  function issue(org, id, actor, proof) {
     const d = doc(org, id); if (!d || !['invoice', 'deposit', 'quote', 'estimate'].includes(d.kind)) return E(404, 'Document not found.');
-    if (isC02ManagedDocument(db, org, d)) return E(409, 'This order requires consolidated billing.');
+    if (isC02ManagedDocument(db, org, d) && proof !== consolidatedDraftProof) return E(409, 'This order requires consolidated billing.');
     if (d.status !== 'approved') return E(409, 'Approve the document before issuing it.');
     const s = seller(org);
     if (['invoice', 'deposit'].includes(d.kind) && !s.gst_status_set) return E(409, `Say whether your business is registered for ${s.tax_label || 'GST'} (Money > Finance settings) before issuing invoices.`);
@@ -326,12 +375,13 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
       if (d.kind === 'invoice' && j) db.prepare('UPDATE work_orders SET price_cents=?,gst_applies=?,invoice_issued_at=COALESCE(invoice_issued_at,?),due_at=COALESCE(due_at,?),updated_at=? WHERE id=? AND organisation_id=?').run(total, d.gst_cents > 0 ? 1 : 0, at, due, at, j.id, org);
       if (d.kind === 'deposit' && j) db.prepare('UPDATE work_orders SET invoice_issued_at=COALESCE(invoice_issued_at,?),due_at=COALESCE(due_at,?),updated_at=? WHERE id=? AND organisation_id=?').run(at, due, at, j.id, org);
     })();
-    if (d.kind === 'invoice' && j) syncJobFinance(org, j.id, actor);
+    if (d.kind === 'invoice' && j && proof !== consolidatedDraftProof) syncJobFinance(org, j.id, actor);
     audit(org, actor, `finance.${d.kind}_issued`, d.kind, id, { number, total_cents: total, gst_cents: d.gst_cents || 0, ruleset: check.ruleset });
     return { ok: true, document: get(org, id) };
   }
   function cancel(org, id, actor, reason) {
     const d = doc(org, id); if (!d || !FIN_KINDS.includes(d.kind)) return E(404, 'Document not found.');
+    if (isC02ManagedDocument(db, org, d)) return E(409, 'This order requires consolidated billing.');
     if (['issued', 'part_paid', 'paid', 'overdue'].includes(d.status) && ['invoice', 'deposit', 'credit_note'].includes(d.kind)) return E(409, 'Issued invoices and notes are kept for your records (5 years). Issue an adjustment note to reverse it instead.');
     db.prepare("UPDATE tenant_documents SET status='cancelled',reason=COALESCE(reason,?),updated_at=? WHERE id=? AND organisation_id=?").run(String(reason || '').slice(0, 300) || null, now(), id, org);
     audit(org, actor, `finance.${d.kind}_cancelled`, d.kind, id, { reason });
@@ -866,7 +916,8 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
     const ex = (r) => (reg ? r.amount_cents - r.tax_cents : r.amount_cents);
     const income = rows.filter((r) => r.entry_type === 'revenue'), expenses = rows.filter((r) => r.entry_type === 'expense');
     const ti = income.reduce((s, r) => s + ex(r), 0), te = expenses.reduce((s, r) => s + ex(r), 0);
-    return { period: p, basis: 'cash', gst_registered: reg, income: income.map((r) => ({ category: r.category, amount_cents: ex(r) })), expenses: expenses.map((r) => ({ category: r.category, amount_cents: ex(r) })), total_income_cents: ti, total_expenses_cents: te, profit_cents: ti - te, note: reg ? 'Amounts exclude GST.' : 'You are not registered for GST, so amounts are as paid.' };
+    const incomplete = hasUnresolvedC02ProductCost(db,org,{through:p.to});
+    return { period: p, basis: 'cash', gst_registered: reg, ...(incomplete && { costing_status:'purchase_tax_unresolved' }), income: income.map((r) => ({ category: r.category, amount_cents: ex(r) })), expenses: expenses.map((r) => ({ category: r.category, amount_cents: ex(r) })), total_income_cents: ti, total_expenses_cents: te, profit_cents: incomplete ? null : ti - te, note: incomplete ? 'Profit is unavailable while product purchase costs remain unresolved.' : reg ? 'Amounts exclude GST.' : 'You are not registered for GST, so amounts are as paid.' };
   }
   function gstReport(org, from, to) {
     const p = periodOf(from, to), s = settings(org), reg = seller(org).gst_registered;
@@ -900,7 +951,7 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
   }
   function summary(org, from, to) {
     const pl = profitAndLoss(org, from, to), ag = aged(org), fu = followUps(org), rc = reconciliation(org), fl = db.prepare("SELECT COUNT(*) n FROM fin_flags WHERE organisation_id=? AND status='open'").get(org).n;
-    const points = [`Income ${moneyOf(org)(pl.total_income_cents)}, expenses ${moneyOf(org)(pl.total_expenses_cents)}, ${pl.profit_cents >= 0 ? 'profit' : 'loss'} ${moneyOf(org)(Math.abs(pl.profit_cents))} between ${pl.period.from} and ${pl.period.to}.`, `${moneyOf(org)(ag.total_cents)} is owed to you${ag.buckets.d31_60 + ag.buckets.d61_90 + ag.buckets.d90_plus ? `, ${moneyOf(org)(ag.buckets.d31_60 + ag.buckets.d61_90 + ag.buckets.d90_plus)} of it more than 30 days overdue` : ''}.`];
+    const points = [`Income ${moneyOf(org)(pl.total_income_cents)}, expenses ${moneyOf(org)(pl.total_expenses_cents)}, ${pl.profit_cents === null ? 'profit unavailable while product costs remain unresolved' : (pl.profit_cents >= 0 ? 'profit ' : 'loss ') + moneyOf(org)(Math.abs(pl.profit_cents))} between ${pl.period.from} and ${pl.period.to}.`, `${moneyOf(org)(ag.total_cents)} is owed to you${ag.buckets.d31_60 + ag.buckets.d61_90 + ag.buckets.d90_plus ? `, ${moneyOf(org)(ag.buckets.d31_60 + ag.buckets.d61_90 + ag.buckets.d90_plus)} of it more than 30 days overdue` : ''}.`];
     if (fu.length) points.push(`${fu.length} invoice(s) are overdue; the oldest is ${fu[0].days_overdue} days past due (${fu[0].customer || fu[0].number}).`);
     if (rc.counts.unmatched) points.push(`${rc.counts.unmatched} bank line(s) still need reconciling.`);
     if (fl) points.push(`${fl} item(s) are flagged for checking.`);
@@ -1017,6 +1068,7 @@ ${ein && !draft ? `<p><small>${esc(ein.text)}</small></p>` : ''}<p><small>Amount
   }
   function requestSend(org, id, actor, { message = '' } = {}) {
     const d = doc(org, id); if (!d || !SENDABLE.includes(d.kind)) return E(404, 'Document not found.');
+    if (isC02ManagedDocument(db,org,d)) return E(409,'Consolidated invoice dispatch is unavailable.');
     if (!SENT_STATES.includes(statusOf(org, d))) return E(409, 'Issue the document before emailing it to the customer.');
     if (d.status === 'cancelled') return E(409, 'This document is cancelled.');
     const p = sendProposal(org, id, message); if (!p) return E(409, 'Add an email address to the customer before sending.');
@@ -1036,5 +1088,5 @@ ${ein && !draft ? `<p><small>${esc(ein.text)}</small></p>` : ''}<p><small>Amount
     return { settings: settings(org), seller: seller(org), counts: { quotes_open: by('quote', ['draft', 'approved', 'sent']).length, estimates_open: by('estimate', ['draft', 'approved', 'sent']).length, invoices_draft: by('invoice', ['draft', 'approved']).length, invoices_unpaid: by('invoice', ['issued', 'part_paid', 'overdue']).length, overdue: [...by('invoice', ['overdue']), ...by('deposit', ['overdue'])].length, refunds_waiting: db.prepare("SELECT COUNT(*) n FROM fin_refunds WHERE organisation_id=? AND status IN ('pending_approval','awaiting_manual')").get(org).n, credit_notes_waiting: by('credit_note', ['pending_approval']).length, bank_unmatched: db.prepare("SELECT COUNT(*) n FROM fin_bank_lines WHERE organisation_id=? AND status='unmatched'").get(org).n, flags_open: db.prepare("SELECT COUNT(*) n FROM fin_flags WHERE organisation_id=? AND status='open'").get(org).n }, aged: aged(org).buckets, ruleset: rulesFor().id };
   }
 
-  return { draftC02Invoice, formaliseQuote, settings, saveSettings, seller, locale, orgRules, list, get, create, update, approve, issue, cancel, convert, paymentLink, receipts, requestCreditNote, creditProposal, sendProposal, requestSend, applyCreditNote, requestRefund, refundProposal, executeRefund, reconcileStripeRefund, stripeDiscrepancies, resolveStripeDiscrepancy, completeManualRefund, applyRefundTotal, refunds, importBank, bankLines, confirmMatch, undoMatch, reconciliation, discrepancies, followUps, scanFlags, resolveFlag, profitAndLoss, gstReport, aged, summary, csv, draftFromJob, complianceReview, auditTrail, render, renderReceipt, overview, categorise, rulesetById, syncRunStates };
+  return { draftC02Invoice, transitionC02Invoice, formaliseQuote, settings, saveSettings, seller, locale, orgRules, list, get, create, update, approve, issue, cancel, convert, paymentLink, receipts, requestCreditNote, creditProposal, sendProposal, requestSend, applyCreditNote, requestRefund, refundProposal, executeRefund, reconcileStripeRefund, stripeDiscrepancies, resolveStripeDiscrepancy, completeManualRefund, applyRefundTotal, refunds, importBank, bankLines, confirmMatch, undoMatch, reconciliation, discrepancies, followUps, scanFlags, resolveFlag, profitAndLoss, gstReport, aged, summary, csv, draftFromJob, complianceReview, auditTrail, render, renderReceipt, overview, categorise, rulesetById, syncRunStates };
 }

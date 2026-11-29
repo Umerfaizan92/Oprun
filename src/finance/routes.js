@@ -1,6 +1,7 @@
 // Phase 08: HTTP routes for subscriber finance (/api/saas/finance/...), subscriber plan changes, and platform finance in
 // the Founder Console (/api/operator/finance/...). The organisation always comes from the signed-in session.
 import { z } from 'zod';
+import { resolveC02BillingAnchor } from '../c02-billing-anchor.js';
 import { majorToLedgerExact } from '../payment-precision.js';
 import rateLimit from 'express-rate-limit';
 import { RULESETS, rulesFor, TAX_CODES } from './rules.js';
@@ -11,13 +12,21 @@ const READ = ['owner', 'admin', 'super_admin', 'manager', 'director'];
 const cents = (v) => Math.round(Number(v) * 100);
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-07-01.');
 
-export function installFinanceRoutes(app, { db, finance, platformFinance, requireSaasUser, requireSaasRole, platform }) {
+export function installFinanceRoutes(app, { db, finance, platformFinance, requireSaasUser, requireSaasRole, platform, authorizeC02Finance }) {
   const limiter = rateLimit({ windowMs: 60000, limit: 120, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => req.saas?.organisation_id || req.platform?.id || req.ip, message: { ok: false, error: 'Too many requests. Wait a minute and try again.' } });
   const money = [requireSaasUser, requireSaasRole(...FINANCE)], read = [requireSaasUser, requireSaasRole(...READ)];
   const org = (req) => req.saas.organisation_id, me = (req) => req.saas.user_id;
   const P = (schema, body) => { const r = schema.safeParse(body ?? {}); if (!r.success) throw Object.assign(new Error(r.error.issues.map((i) => `${i.path.join('.') || 'request'}: ${i.message}`).join('; ')), { status: 400 }); return r.data; };
   const wrap = (fn) => async (req, res) => { try { await fn(req, res); } catch (e) { if (!e.status) console.warn('[finance]', e.message); res.status(e.status || 500).json({ ok: false, error: e.status ? e.message : 'Something went wrong: ' + e.message }); } };
   const send = (res, r, ok = 200) => (r.ok ? res.status(ok).json(r) : res.status(r.status || 400).json(r));
+  const c02Identity = req => ({ organisationId:org(req), actorId:me(req), key:req.get('Idempotency-Key') });
+  const c02Authority = (req,action) => context => authorizeC02Finance?.(req,context,action) === true;
+  const c02Response = (res,result) => res.status(result.status).json({ ok:result.status < 300,...result.body });
+  const linkedInvoice = (req) => db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_invoice_links'").get() &&
+    db.prepare("SELECT 1 FROM c02_invoice_links WHERE organisation_id=? AND invoice_id=? AND state='linked'").get(org(req),req.params.id);
+  const phaseSchema = z.object({ revision:z.number().int().positive() }).strict();
+  const c02Phase = (req,res,phase) => c02Response(res,finance.transitionC02Invoice(c02Identity(req),
+    { invoiceId:req.params.id,expectedRevision:P(phaseSchema,req.body).revision,phase },c02Authority(req,'edit')));
   const range = (req) => { const t = new Date(), y = t.getUTCFullYear(), m = t.getUTCMonth(); const from = /^\d{4}-\d{2}-\d{2}$/.test(req.query.from || '') ? req.query.from : new Date(Date.UTC(m >= 6 ? y : y - 1, 6, 1)).toISOString().slice(0, 10); const to = /^\d{4}-\d{2}-\d{2}$/.test(req.query.to || '') ? req.query.to : t.toISOString().slice(0, 10); return [from, to]; };
 
   const line = z.object({ description: z.string().trim().min(1).max(300), quantity: z.number().positive().max(100000), unit_price: z.number().min(0).max(1000000), discount: z.number().min(0).max(1000000).optional(), tax_code: z.enum(Object.keys(TAX_CODES)).default('GST') }).strict();
@@ -27,7 +36,14 @@ export function installFinanceRoutes(app, { db, finance, platformFinance, requir
   // ---------------- overview, settings, rules ----------------
   app.get('/api/saas/finance/hub', ...read, wrap((req, res) => {
     const o = org(req);
-    res.json({ ok: true, ...finance.overview(o), jobs: db.prepare("SELECT w.id,w.title,w.price_cents,w.paid_cents,w.completed_at,w.customer_id,(SELECT 1 FROM tenant_documents d WHERE d.organisation_id=w.organisation_id AND d.work_order_id=w.id AND d.kind='invoice' AND d.status<>'cancelled') has_invoice FROM work_orders w WHERE w.organisation_id=? ORDER BY w.created_at DESC LIMIT 200").all(o), customers: db.prepare('SELECT id,name,abn FROM tenant_customers WHERE organisation_id=? ORDER BY name LIMIT 500').all(o), tax_codes: TAX_CODES });
+    const jobs = db.prepare("SELECT w.id,w.title,w.price_cents,w.paid_cents,w.completed_at,w.customer_id,(SELECT 1 FROM tenant_documents d WHERE d.organisation_id=w.organisation_id AND d.work_order_id=w.id AND d.kind='invoice' AND d.status<>'cancelled') has_invoice FROM work_orders w WHERE w.organisation_id=? ORDER BY w.created_at DESC LIMIT 200").all(o).map(job=>{
+      const anchor=resolveC02BillingAnchor(db,o,job.id);
+      if (!anchor) return job;
+      const order=db.prepare('SELECT revision,state FROM c02_orders WHERE organisation_id=? AND id=?').get(o,anchor.order_id);
+      return {...job,billing_kind:anchor.kind,commercial_revision:order.revision,
+        commercial_fulfilment_resolved:['fulfilled','partially_fulfilled_remainder_cancelled'].includes(order.state)};
+    });
+    res.json({ ok: true, ...finance.overview(o), jobs: jobs, customers: db.prepare('SELECT id,name,abn FROM tenant_customers WHERE organisation_id=? ORDER BY name LIMIT 500').all(o), tax_codes: TAX_CODES });
   }));
   app.get('/api/saas/finance/settings', ...read, wrap((req, res) => res.json({ ok: true, settings: finance.settings(org(req)), seller: finance.seller(org(req)), locale: finance.locale(org(req)), rules: finance.orgRules(org(req)) })));
   app.put('/api/saas/finance/settings', limiter, ...money, wrap((req, res) => {
@@ -45,8 +61,10 @@ export function installFinanceRoutes(app, { db, finance, platformFinance, requir
   app.post('/api/saas/finance/documents', limiter, ...money, wrap((req, res) => { const b = P(docBody, req.body); send(res, finance.create(org(req), me(req), { ...b, lines: toLines(b.lines) }), 201); }));
   app.get('/api/saas/finance/documents/:id', ...read, wrap((req, res) => { const d = finance.get(org(req), req.params.id); d ? res.json({ ok: true, document: d }) : res.status(404).json({ ok: false, error: 'Document not found.' }); }));
   app.put('/api/saas/finance/documents/:id', limiter, ...money, wrap((req, res) => { const b = P(docBody.omit({ kind: true, work_order_id: true }).partial(), req.body); send(res, finance.update(org(req), req.params.id, me(req), { ...b, lines: b.lines ? toLines(b.lines) : undefined })); }));
-  app.post('/api/saas/finance/documents/:id/approve', limiter, ...money, wrap((req, res) => send(res, finance.approve(org(req), req.params.id, me(req), P(z.object({ revision: z.number().int().positive() }).strict(), req.body).revision))));
-  app.post('/api/saas/finance/documents/:id/issue', limiter, ...money, wrap((req, res) => send(res, finance.issue(org(req), req.params.id, me(req)))));
+  app.post('/api/saas/finance/documents/:id/approve', limiter, ...money, wrap((req, res) => linkedInvoice(req)
+    ? c02Phase(req,res,'approve') : send(res,finance.approve(org(req),req.params.id,me(req),P(phaseSchema,req.body).revision))));
+  app.post('/api/saas/finance/documents/:id/issue', limiter, ...money, wrap((req, res) => linkedInvoice(req)
+    ? c02Phase(req,res,'issue') : send(res,finance.issue(org(req),req.params.id,me(req)))));
   app.post('/api/saas/finance/documents/:id/cancel', limiter, ...money, wrap((req, res) => send(res, finance.cancel(org(req), req.params.id, me(req), P(z.object({ reason: z.string().trim().min(3).max(300) }).strict(), req.body).reason))));
   app.post('/api/saas/finance/documents/:id/convert', limiter, ...money, wrap((req, res) => send(res, finance.convert(org(req), req.params.id, me(req), P(z.object({ to: z.enum(['quote', 'invoice', 'deposit']) }).strict(), req.body).to), 201)));
   app.post('/api/saas/finance/documents/:id/payment-link', limiter, ...money, wrap(async (req, res) => send(res, await finance.paymentLink(org(req), req.params.id, me(req), P(z.object({ provider: z.enum(['stripe', 'paypal', 'bank']) }).strict(), req.body).provider), 201)));
@@ -63,7 +81,12 @@ export function installFinanceRoutes(app, { db, finance, platformFinance, requir
     res.status(201).json({ ok: true, run_id: r.run_id, to: r.to, message: `Sent for approval. The email goes to ${r.to} once an authorised person approves it.` });
   }));
   app.get('/api/saas/finance/documents/:id/print', ...read, wrap((req, res) => { const h = finance.render(org(req), req.params.id); res.set('Cache-Control', 'no-store'); h ? res.type('html').send(h) : res.status(404).type('text').send('Document not found.'); }));
-  app.post('/api/saas/finance/jobs/:id/draft-invoice', limiter, ...money, wrap((req, res) => send(res, finance.draftFromJob(org(req), req.params.id, me(req)), 201)));
+  app.post('/api/saas/finance/jobs/:id/draft-invoice', limiter, ...money, wrap((req,res) => {
+    const anchor=resolveC02BillingAnchor(db,org(req),req.params.id);
+    if (!anchor) return send(res,finance.draftFromJob(org(req),req.params.id,me(req)),201);
+    return c02Response(res,finance.draftC02Invoice(c02Identity(req),
+      { orderId:anchor.order_id,expectedRevision:P(phaseSchema,req.body).revision },c02Authority(req,'create')));
+  }));
 
   // ---------------- receipts and refunds ----------------
   app.get('/api/saas/finance/receipts', ...read, wrap((req, res) => res.json({ ok: true, receipts: finance.receipts(org(req)) })));
@@ -107,7 +130,7 @@ export function installFinanceRoutes(app, { db, finance, platformFinance, requir
     if (name === 'pl') return res.json({ ok: true, report: finance.profitAndLoss(o, from, to) });
     if (name === 'gst') return res.json({ ok: true, report: finance.gstReport(o, from, to) });
     if (name === 'aged') return res.json({ ok: true, report: finance.aged(o) });
-    if (name === 'pl.csv') { const r = finance.profitAndLoss(o, from, to); res.type('text/csv').attachment(`profit-and-loss-${from}-to-${to}.csv`); return res.send(finance.csv([...r.income.map((x) => ({ ...x, type: 'Income' })), ...r.expenses.map((x) => ({ ...x, type: 'Expense' }))], [['type', 'Type'], ['category', 'Category'], ['amount_cents', 'Amount (AUD)', fmt]])); }
+    if (name === 'pl.csv') { const r = finance.profitAndLoss(o, from, to); res.type('text/csv').attachment(`profit-and-loss-${from}-to-${to}.csv`); return res.send(finance.csv([...r.income.map((x) => ({ ...x, type: 'Income' })), ...r.expenses.map((x) => ({ ...x, type: 'Expense' })), ...(r.costing_status ? [{type:'Status',category:'Purchase-tax treatment unresolved'}] : [])], [['type', 'Type'], ['category', 'Category'], ['amount_cents', 'Amount (AUD)', v => v == null ? '' : fmt(v)]])); }
     if (name === 'aged.csv') { res.type('text/csv').attachment('aged-receivables.csv'); return res.send(finance.csv(finance.aged(o).rows, [['number', 'Invoice'], ['customer', 'Customer'], ['due_at', 'Due', (v) => String(v || '').slice(0, 10)], ['days_overdue', 'Days overdue'], ['owing_cents', 'Owing (AUD)', fmt]])); }
     if (name === 'documents.csv') { res.type('text/csv').attachment('documents.csv'); return res.send(finance.csv(finance.list(o), [['number', 'Number'], ['kind', 'Type'], ['title', 'Title'], ['customer', 'Customer'], ['status', 'Status'], ['issued_at', 'Issued', (v) => String(v || '').slice(0, 10)], ['ex_cents', 'Ex GST (AUD)', fmt], ['gst_cents', 'GST (AUD)', fmt], ['total_cents', 'Total (AUD)', fmt]])); }
     res.status(404).json({ ok: false, error: 'Report not found.' });
