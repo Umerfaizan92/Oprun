@@ -73,3 +73,12 @@ Independent baseline `b16ddc364e1fa468a4a80166402d066cb4d44589`. Tested candidat
 The [verification receipt](../../docs/programme/PRG05C-C01-CHECKPOINT-055.md)
 records N1–N5 evidence. The next action is independent acceptance. C02–C11 remain
 separately allocated.
+
+### Checkpoint 057 — C01 historical pack identity closure
+
+Independent baseline `47763406350fd203f3d97567afa41775df9d3488`. Tested candidate
+`aed7fcf2a2c6d99be1da849e550ec7a18e5af269` on
+`codex/prg05c-c01-pack-identity-closure-20261129`. The historical CP-265 record is retained.
+The [verification receipt](../../docs/programme/PRG05C-C01-CHECKPOINT-057.md)
+records F1 and O1 evidence. The next action is independent F1 acceptance. C02–C11 remain
+separately allocated.
