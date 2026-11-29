@@ -29,6 +29,8 @@ function recordResult(status, error = null) {
   try {
     const live = new Database(livePath, { fileMustExist: true });
     live.pragma('busy_timeout = 5000');
+    live.pragma('foreign_keys = ON');
+    live.pragma('recursive_triggers = ON');
     live.exec("CREATE TABLE IF NOT EXISTS reliability_restore_tests (id TEXT PRIMARY KEY, started_at TEXT NOT NULL, finished_at TEXT, status TEXT NOT NULL, backup_key TEXT, seconds REAL, checksum_ok INTEGER, integrity TEXT, audit_ok INTEGER, tables INTEGER, gaps_json TEXT, error TEXT, trigger TEXT NOT NULL DEFAULT 'schedule')");
     live.prepare("INSERT INTO reliability_restore_tests (id,started_at,finished_at,status,backup_key,seconds,integrity,audit_ok,tables,gaps_json,error,trigger) VALUES (?,?,?,?,?,?,?,?,?,?,?,'litestream_drill')")
       .run(crypto.randomUUID(), drillStarted.toISOString(), new Date().toISOString(), status, replicaLabel, drillSeconds, drillFacts.integrity ?? null, drillFacts.audit_ok ?? null, drillFacts.tables ?? null, JSON.stringify(drillFacts.gaps || []), error ? String(error).slice(0, 500) : null);

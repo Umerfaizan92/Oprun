@@ -20,6 +20,7 @@ export function createDb(databasePath = resolveDatabasePath()) {
   const db = new Database(absolute);
   if (!inMemory) db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
+  db.pragma('recursive_triggers = ON');
   db.pragma('busy_timeout = 5000');
   // Atomic bootstrap: every statement below plus the unified compliance layer commit together or not at all.
   db.exec('BEGIN IMMEDIATE');

@@ -65,10 +65,10 @@ test('C02 installer preserves legacy data, validates exact schema, and restores 
     db.prepare("INSERT INTO stock_moves(id,organisation_id,item_id,kind,qty,created_at) VALUES ('legacy-move',?,'legacy','in',?,'now')").run(tenant, 0.3 - 0.1);
     const stock = db.prepare('SELECT * FROM stock_moves').all();
     assert.equal(verifyC02Schema(db), undefined);
-    assert.equal(installC02Schema(db), 3);
+    assert.equal(installC02Schema(db), 4);
     const installed = schema(db);
     assert.equal(installed.filter(object => object.type === 'table').length, 11);
-    assert.equal(installC02Schema(db), 3);
+    assert.equal(installC02Schema(db), 4);
     assert.deepEqual(schema(db), installed);
     assert.deepEqual(db.prepare('SELECT * FROM organisations ORDER BY id').all(), organisations);
     assert.deepEqual(db.prepare('SELECT * FROM stock_moves').all(), stock);
@@ -79,7 +79,7 @@ test('C02 installer preserves legacy data, validates exact schema, and restores 
     const recovered = new Database(copy);
     try {
       configure(recovered);
-      assert.equal(verifyC02Schema(recovered), 3);
+      assert.equal(verifyC02Schema(recovered), 4);
       assert.deepEqual(schema(recovered), installed);
       assert.deepEqual(recovered.prepare('SELECT * FROM stock_moves').all(), stock);
       const prepare = recovered.prepare("INSERT INTO c02_stock_profiles VALUES (?,'legacy','each',1000000,'owner','now')");
@@ -321,11 +321,12 @@ test('C02 guarded commands commit or roll back evidence, holdings and receipts t
   assert.throws(() => assign.run('job-without-customer', 'product_fulfilment', org, 'b'), /Ineligible|classification/);
   assert.throws(() => assign.run('job', 'product_fulfilment', org, 'a'), /Ineligible|classification/);
   assert.throws(() => assign.run('job', 'product_fulfilment', org, 'b'), /classification/);
-  assign.run('job', 'service', org, 'b');
-  assert.deepEqual(resolveC02BillingAnchor(db, org, 'job'), { order_id: 'b', customer_id: 'customer', kind: 'service' });
+  assert.throws(() => assign.run('job', 'service', org, 'b'), /classification/);
+  assign.run('job', 'service', org, 'multi');
+  assert.deepEqual(resolveC02BillingAnchor(db, org, 'job'), { order_id: 'multi', customer_id: 'customer', kind: 'service' });
   assert.equal(resolveC02BillingAnchor(db, 'foreign-fixture', 'job'), null);
-  assert.throws(() => assign.run('job', 'product_fulfilment', org, 'b'), /Frozen C02 order|classification/);
-  assert.throws(() => assign.run(null, null, org, 'b'), /Frozen C02 order/);
+  assert.throws(() => assign.run('job', 'product_fulfilment', org, 'multi'), /Frozen C02 order|classification/);
+  assert.throws(() => assign.run(null, null, org, 'multi'), /Frozen C02 order/);
   assert.equal(verifyAuditChain(db, org).ok, true);
   db.prepare("UPDATE memberships SET status='revoked' WHERE organisation_id=? AND user_id=?").run(org, actor);
   assert.equal(run('fulfil_product', delivery, deliveryKey).status, 403);

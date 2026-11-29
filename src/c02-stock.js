@@ -81,12 +81,14 @@ export function mutateC02ProductLine(db, context, kind, { lineId, expectedRevisi
       held += atoms;
     } else {
       if (atoms > held) refuse('C02_HOLD_INSUFFICIENT');
-      // Billing-anchor and existing local job costing integration are gated separately.
-      if (line.billing_job_id !== null && (line.billing_anchor_kind !== 'product_fulfilment' ||
-          !db.prepare(`SELECT 1 FROM work_orders j JOIN c02_orders o
-            ON o.organisation_id=j.organisation_id AND o.id=j.product_order_id AND o.billing_job_id=j.id
-            WHERE j.organisation_id=? AND j.id=? AND o.id=? AND j.customer_id=o.customer_id`)
-            .get(org, line.billing_job_id, line.order_id))) refuse('C02_BILLING_ANCHOR_REVIEW');
+      // The movement is linked through fulfilment evidence. Do not also
+      // attach it to the legacy service materials aggregation.
+      if (line.billing_job_id !== null && !db.prepare(`SELECT 1 FROM work_orders j JOIN c02_orders o
+        ON o.organisation_id=j.organisation_id AND o.billing_job_id=j.id
+        WHERE j.organisation_id=? AND j.id=? AND o.id=? AND j.customer_id=o.customer_id
+          AND ((o.billing_anchor_kind='product_fulfilment' AND j.product_order_id=o.id)
+            OR (o.billing_anchor_kind='service' AND j.product_order_id IS NULL))`)
+        .get(org, line.billing_job_id, line.order_id)) refuse('C02_BILLING_ANCHOR_REVIEW');
       movementId = randomUUID();
       db.prepare(`INSERT INTO stock_moves
         (id,organisation_id,item_id,kind,qty,unit_cost_cents,created_by_user_id,created_at)
@@ -226,4 +228,23 @@ export function moveC02Stock(db, context, { itemId, kind, quantity, unitCost, jo
   if (newCost != null) db.prepare('UPDATE stock_items SET cost_cents=?,updated_at=? WHERE organisation_id=? AND id=?').run(newCost, at, org, itemId);
   const body = { ...readC02Stock(db, org, itemId), movement_id: id };
   return { status: 201, body, audit: { entityType: 'stock_item', entityId: itemId, details: { ...body, movement_kind: kind } } };
+}
+
+// Owner-command implementation for a future enrolment adapter. Verify every
+// existing movement on the proposed grid before recording the profile.
+export function enrollC02Stock(db, context, { itemId, unit, quantumAtoms }) {
+  if (!db.inTransaction) throw new Error('C02 enrolment requires a guarded command transaction');
+  const { organisationId: org, actorId, role } = context;
+  if (role !== 'owner') refuse('C02_OWNER_REQUIRED');
+  if (!Number.isSafeInteger(quantumAtoms) || quantumAtoms < 1 || quantumAtoms > 1000000 ||
+      1000000 % quantumAtoms !== 0) refuse('C02_INVALID_QUANTITY');
+  const item = db.prepare('SELECT id,unit FROM stock_items WHERE organisation_id=? AND id=? AND active=1').get(org,itemId);
+  if (!item || item.unit !== unit) refuse('C02_STOCK_NOT_ENROLLED');
+  if (isC02StockEnrolled(db, org, itemId)) refuse('C02_STOCK_ALREADY_ENROLLED');
+  const { onHand } = quantities(db, org, { ...item, quantum_atoms: quantumAtoms });
+  if (onHand < 0n) refuse('C02_STOCK_RECONCILIATION_REQUIRED');
+  const at = new Date().toISOString();
+  db.prepare('INSERT INTO c02_stock_profiles VALUES (?,?,?,?,?,?)').run(org,itemId,unit,quantumAtoms,actorId,at);
+  const body = { item_id: itemId, unit, quantum_atoms: quantumAtoms, ledger_atoms: String(onHand) };
+  return { status: 201, body, audit: { entityType: 'stock_item', entityId: itemId, details: body } };
 }

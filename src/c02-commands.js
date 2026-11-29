@@ -33,6 +33,9 @@ export function executeC02Command(db, { organisationId, actorId, kind, key, payl
   if (!commandKinds.has(kind) || typeof key !== 'string' || !uuid.test(key)) {
     return { status: 400, body: { code: 'C02_INVALID_COMMAND' } };
   }
+  if (!db.pragma('foreign_keys', { simple: true }) || !db.pragma('recursive_triggers', { simple: true })) {
+    throw new Error('C02 command writers require foreign keys and recursive triggers');
+  }
   if (db.inTransaction) throw new Error('C02 commands require their own immediate transaction');
   const fingerprint = createHash('sha256').update(JSON.stringify([1, kind, canonical(payload)])).digest('hex');
   const commandKey = key.toLowerCase();

@@ -23,6 +23,8 @@ if (fs.existsSync(out)) fail(`${out} already exists. Choose a new file name; not
 if (!fs.existsSync(live)) fail(`the live database was not found at ${live} (set DATABASE_PATH).`);
 
 const db = new Database(live);
+db.pragma('foreign_keys = ON');
+db.pragma('recursive_triggers = ON');
 const approval = db.prepare("SELECT id,reference_code,status,action,decided_by,decided_at FROM platform_approvals WHERE reference_code=?").get(ref);
 if (!approval || approval.action !== 'restore_database') fail(`no "restore the production database" approval with reference ${ref}.`);
 if (approval.status !== 'approved') fail(`approval ${ref} is ${approval.status}, not approved.`);

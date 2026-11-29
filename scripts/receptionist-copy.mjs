@@ -11,6 +11,7 @@ const file = arg('--db') || process.env.DATABASE_PATH;
 if (!file) { console.error('Give the database file with --db (or set DATABASE_PATH).'); process.exit(1); }
 const db = new Database(file, { fileMustExist: true });
 db.pragma('busy_timeout = 5000'); db.pragma('foreign_keys = ON');
+db.pragma('recursive_triggers = ON');
 const r = copyLegacyReceptionist(db, { apply: process.argv.includes('--apply') });
 db.close();
 console.log(JSON.stringify({ applied: r.applied, config: r.config.length, knowledge: r.knowledge.length, numbers: r.numbers.length, skipped: r.skipped.length }, null, 2));

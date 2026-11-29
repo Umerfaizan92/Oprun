@@ -8,6 +8,9 @@
 // Rules: issued documents never change. Corrections are made with an adjustment note. Refunds, credit notes and other
 // financial adjustments run through the automation engine as Level 3 actions, so a named person approves each one.
 import { isC02ManagedDocument, resolveC02BillingAnchor } from '../c02-billing-anchor.js';
+import { C02BusinessConflict, executeC02Command } from '../c02-commands.js';
+import { readC02BillingEvidence } from '../c02-finance-readiness.js';
+import { atomsToLegacyQuantity } from '../c02-quantity.js';
 import crypto from 'node:crypto';
 import { stripeRefundLedger } from './stripe-refunds.js';
 import { requireStripeUnits, ledgerFromStripeUnits } from '../payment-precision.js';
@@ -201,12 +204,14 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
   }
   function get(org, id) { const d = doc(org, id); return d && FIN_KINDS.includes(d.kind) ? view(org, d, true) : null; }
 
-  function create(org, actor, { kind, customer_id = null, title, lines, work_order_id = null, body = '', valid_until = null, prices_include_gst = null, ai_prepared = false }) {
+  const consolidatedDraftProof = Symbol('consolidated finance draft');
+
+  function create(org, actor, { kind, customer_id = null, title, lines, work_order_id = null, body = '', valid_until = null, prices_include_gst = null, ai_prepared = false }, internalProof) {
     if (!['quote', 'estimate', 'invoice', 'deposit'].includes(kind)) return E(400, 'Choose quotation, estimate, invoice or deposit invoice.');
     if (customer_id && !buyer(org, customer_id).id) return E(400, 'That customer is not in this business.');
     if (['invoice', 'deposit'].includes(kind)) {
       const j = job(org, work_order_id); if (!j) return E(400, 'Invoices are raised against a job so payments can be tracked. Choose the job.');
-      if (resolveC02BillingAnchor(db, org, j.id)) return E(409, 'This order requires consolidated billing.');
+      if (resolveC02BillingAnchor(db, org, j.id) && internalProof !== consolidatedDraftProof) return E(409, 'This order requires consolidated billing.');
       if (kind === 'invoice' && db.prepare("SELECT 1 FROM tenant_documents WHERE organisation_id=? AND kind='invoice' AND work_order_id=? AND status<>'cancelled'").get(org, j.id)) return E(409, 'This job already has an invoice. Change it with an adjustment note, or cancel the draft first.');
       customer_id ||= j.customer_id || null;
     }
@@ -221,6 +226,49 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
     audit(org, actor, `finance.${kind}_created`, kind, id, { number, ai_prepared, total_cents: doc(org, id).amount_cents + doc(org, id).gst_cents });
     return { ok: true, document: get(org, id) };
   }
+  // The caller must supply current application authority. No HTTP entry point
+  // accepts the private proof used to create this invoice.
+  function draftC02Invoice(identity, { orderId, expectedRevision }, authorized) {
+    const org = identity.organisationId;
+    return executeC02Command(db, { ...identity, kind: 'draft_invoice', payload: { orderId, expectedRevision } }, {
+      authorize(context) {
+        const order = db.prepare('SELECT customer_id FROM c02_orders WHERE organisation_id=? AND id=?').get(org, orderId);
+        return Boolean(order && authorized(context, order));
+      },
+      apply({ actorId }) {
+        const order = db.prepare(`SELECT o.*,q.title FROM c02_orders o JOIN tenant_documents q
+          ON q.organisation_id=o.organisation_id AND q.id=o.quote_id
+          WHERE o.organisation_id=? AND o.id=? AND o.revision=?`).get(org, orderId, expectedRevision);
+        if (!order) throw new C02BusinessConflict('C02_ORDER_CHANGED');
+        const rules = orgRules(org), settings = seller(org);
+        const readiness = readC02BillingEvidence(db, org, orderId, rules.id);
+        const includesGst = readiness.billable[0].source.prices_include_gst === 1;
+        const lines = readiness.billable.map(({ source, delivered_atoms }) => {
+          if (source.currency !== settings.currency || Boolean(source.seller_gst_registered) !== settings.gst_registered ||
+              Boolean(source.prices_include_gst) !== includesGst) throw new C02BusinessConflict('C02_FINANCE_RECONCILIATION_REQUIRED');
+          const line = { description: source.description, quantity: atomsToLegacyQuantity(BigInt(delivered_atoms)),
+            unit_cents: source.unit_cents, discount_cents: 0, tax_code: source.tax_code };
+          const totals = lineAmounts(line, { rules, registered: settings.gst_registered, includesGst });
+          if (BigInt(delivered_atoms) === BigInt(source.qty_atoms) && ['ex_cents','gst_cents','inc_cents'].some(key => totals[key] !== source[key])) {
+            throw new C02BusinessConflict('C02_FINANCE_RECONCILIATION_REQUIRED');
+          }
+          return line;
+        });
+        const created = create(org, actorId, { kind: 'invoice', title: order.title, customer_id: order.customer_id,
+          work_order_id: readiness.work_order_id, lines, prices_include_gst: includesGst }, consolidatedDraftProof);
+        if (!created.ok) throw new C02BusinessConflict('C02_FINANCE_RECONCILIATION_REQUIRED');
+        const { id, revision } = created.document;
+        const postedLines = db.prepare('SELECT id FROM fin_lines WHERE organisation_id=? AND document_id=? ORDER BY position').all(org, id);
+        if (postedLines.length !== readiness.billable.length) throw new Error('C02 invoice line mapping count mismatch');
+        db.prepare("INSERT INTO c02_invoice_links VALUES (?,?,?,'linked',?,?)").run(org, orderId, id, revision, now());
+        const mapLine = db.prepare('INSERT INTO c02_invoice_lines VALUES (?,?,?,?,?,?)');
+        readiness.billable.forEach((line, index) => mapLine.run(org, orderId, id, line.line_id, postedLines[index].id, BigInt(line.delivered_atoms)));
+        const body = { order_id: orderId, invoice_id: id, revision };
+        return { status: 201, body, audit: { entityType: 'invoice', entityId: id, details: body } };
+      },
+    });
+  }
+
   // MB-22 (D-090): Work → Quotes is the one quote flow. A pipeline quote is made a formal quotation here: it gets a
   // quote number, a valid-until date and one line that copies its own amounts exactly (totals never change).
   // Quotes that already have a number are left as they are.
@@ -988,5 +1036,5 @@ ${ein && !draft ? `<p><small>${esc(ein.text)}</small></p>` : ''}<p><small>Amount
     return { settings: settings(org), seller: seller(org), counts: { quotes_open: by('quote', ['draft', 'approved', 'sent']).length, estimates_open: by('estimate', ['draft', 'approved', 'sent']).length, invoices_draft: by('invoice', ['draft', 'approved']).length, invoices_unpaid: by('invoice', ['issued', 'part_paid', 'overdue']).length, overdue: [...by('invoice', ['overdue']), ...by('deposit', ['overdue'])].length, refunds_waiting: db.prepare("SELECT COUNT(*) n FROM fin_refunds WHERE organisation_id=? AND status IN ('pending_approval','awaiting_manual')").get(org).n, credit_notes_waiting: by('credit_note', ['pending_approval']).length, bank_unmatched: db.prepare("SELECT COUNT(*) n FROM fin_bank_lines WHERE organisation_id=? AND status='unmatched'").get(org).n, flags_open: db.prepare("SELECT COUNT(*) n FROM fin_flags WHERE organisation_id=? AND status='open'").get(org).n }, aged: aged(org).buckets, ruleset: rulesFor().id };
   }
 
-  return { formaliseQuote, settings, saveSettings, seller, locale, orgRules, list, get, create, update, approve, issue, cancel, convert, paymentLink, receipts, requestCreditNote, creditProposal, sendProposal, requestSend, applyCreditNote, requestRefund, refundProposal, executeRefund, reconcileStripeRefund, stripeDiscrepancies, resolveStripeDiscrepancy, completeManualRefund, applyRefundTotal, refunds, importBank, bankLines, confirmMatch, undoMatch, reconciliation, discrepancies, followUps, scanFlags, resolveFlag, profitAndLoss, gstReport, aged, summary, csv, draftFromJob, complianceReview, auditTrail, render, renderReceipt, overview, categorise, rulesetById, syncRunStates };
+  return { draftC02Invoice, formaliseQuote, settings, saveSettings, seller, locale, orgRules, list, get, create, update, approve, issue, cancel, convert, paymentLink, receipts, requestCreditNote, creditProposal, sendProposal, requestSend, applyCreditNote, requestRefund, refundProposal, executeRefund, reconcileStripeRefund, stripeDiscrepancies, resolveStripeDiscrepancy, completeManualRefund, applyRefundTotal, refunds, importBank, bankLines, confirmMatch, undoMatch, reconciliation, discrepancies, followUps, scanFlags, resolveFlag, profitAndLoss, gstReport, aged, summary, csv, draftFromJob, complianceReview, auditTrail, render, renderReceipt, overview, categorise, rulesetById, syncRunStates };
 }
