@@ -129,3 +129,12 @@ and [verification receipt](../../docs/programme/PRG05C-C02-CHECKPOINT-063-VERIFI
 record intermediate candidate `060573d2fee045273b80bb7b3c5515f792ee5741`.
 The work-order rebuild is pending central approval. The populated-schema startup
 fence remains active. Claude retains independent acceptance.
+
+### Checkpoint 064 — C02 v3 rebuild and identity gate
+
+Tested executable `be97ef7f7571632f95c662f25c3398bdeb6dfb87` extends
+published CP063 with the isolated version 3 rebuild and permanent
+synthetic durability checks. The [verification receipt](../../docs/programme/PRG05C-C02-CHECKPOINT-064-VERIFICATION.md)
+records exercised and outstanding coverage. Populated C02 startup remains fenced.
+A write-time replacement fence requires the additional reviewed DDL.
+Claude retains independent acceptance.
