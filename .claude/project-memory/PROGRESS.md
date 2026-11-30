@@ -188,3 +188,7 @@ C02 engineering is closed within its accepted scope at CP075 review `09011696489
 
 Slice A executable `42f2a75decbac7312ae50a4ed7e7cda85bc1d9eb` implements separate version 1 metadata-only subject/evidence identities, initial immutable revisions and owner-scoped receipts on the accepted CP076 lineage. [Checkpoint 077](../../docs/programme/PRG05C-C03-CHECKPOINT-077.md) records the tested contracts, exact DDL, reviewer-grant proposal and release dependencies. No verified state, registry, provider, uploads or allocation path was enabled. The C02 v7 and C03 populated-data startup fences remain. C03 remains open for central review and Claude's independent acceptance.
 - 2026-11-30: CP078 Claude review: C03 Slice A independently accepted within bounded scope (recommendation; central acceptance required). Matrix on 42f2a75 reproduces CP077 240/239/1, 234 titles on Node 22.22.0 and 22.23.5; sole failure is historical O1 (F6 proposed). Slice B grant design corrected (draft DDL, disposable probes only). Report docs/programme/CLAUDE-PRG05C-C03-SLICE-A-ACCEPTANCE.md. No runtime change; C03 not closed.
+
+### PRG-05C-C03 checkpoint 079
+
+Slice A central acceptance and F6 are recorded in [Checkpoint 079](../../docs/programme/PRG05C-C03-CHECKPOINT-079.md). Slice B implements a private metadata grant foundation under C03 schema v2 and awaits independent review. Source applicability, decision writing and challenge remain gated. No new application route or production activation. D1, D2, P1, O4, E19 and the unresolved Urdu onboarding finding remain open.

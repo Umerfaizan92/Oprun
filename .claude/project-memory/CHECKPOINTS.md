@@ -3926,3 +3926,7 @@ Slice A executable `42f2a75decbac7312ae50a4ed7e7cda85bc1d9eb` implements separat
 - Recovery snapshot: not requested
 - Known errors: none
 - Next exact action: Stop: await central acceptance and Slice B architecture approval
+
+### PRG-05C-C03 checkpoint 079
+
+Central accepts bounded Slice A and the exact CP078 F6 disposition. The CP078 review commit is an unchanged ancestor of CP079. The tested Slice B foundation `526df6fa4efe176fc251e219a7362e48fa4916b7` adds private grants, exact-scope pre-review inspection, recusal and an explicit C03 v2 installer. Official-source applicability and decision semantics remain gated. C02 v7 and both populated startup fences remain. See [Checkpoint 079](../../docs/programme/PRG05C-C03-CHECKPOINT-079.md) for verification, deferred authority and independent review instructions.
