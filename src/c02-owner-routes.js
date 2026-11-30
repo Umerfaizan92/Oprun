@@ -35,7 +35,7 @@ export function installC02OwnerRoutes(app, { db, requireSaasUser, requireSaasRol
     db.prepare('SELECT version FROM c02_schema WHERE component=?').pluck().get('c02') === 6;
   const owner = [requireSaasUser,requireSaasRole('owner')];
   const quoteGuidance = {
-    accepted_without_issue:'Create and formally issue a new quotation, then obtain fresh acceptance.',
+    accepted_without_issue:'This quotation was accepted without formal issuance. To continue, create and issue a new quotation and obtain fresh acceptance.',
     already_booked:'This quotation is already booked. Review the existing booking and its billing in Finance.',
     expired:'This quotation has expired. Review its validity and obtain acceptance of a newly issued quotation.',
     superseded:'Open the latest quotation revision and review its issue and acceptance history.',
