@@ -25,7 +25,7 @@ test('a replicated database restores with integrity, audit chain and matching co
     for (let i = 0; i < 40 && !(fs.existsSync(replica) && fs.readdirSync(replica).length); i++) await sleep(250);
     await sleep(2500);
   } finally { rep.kill('SIGTERM'); await sleep(500); }
-  const r = spawnSync(process.execPath, ['scripts/restore-drill.mjs', '--compare', live, '--record'], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: dir, BACKUP_FILE_DIR: replica, LITESTREAM_BIN: bin } });
+  const r = spawnSync(process.execPath, ['scripts/restore-drill.mjs', '--compare', live, '--record'], { encoding: 'utf8', env: { PATH: process.env.PATH, TMPDIR: os.tmpdir(), HOME: dir, BACKUP_FILE_DIR: replica, LITESTREAM_BIN: bin } });
   // T-045: --record leaves one result row in the live database for Founder Console > Storage & backups.
   const check = new Database(live, { readonly: true });
   const rows = check.prepare("SELECT * FROM reliability_restore_tests WHERE trigger='litestream_drill'").all(); check.close();

@@ -8,9 +8,18 @@ import { randomBytes } from 'node:crypto';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const freePort = () => new Promise((resolve, reject) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); s.on('error', reject); });
+const freePort = () => new Promise((resolve, reject) => { const s = net.createServer(); s.listen(0, () => { const { port } = s.address(); s.close(() => resolve(port)); }); s.on('error', reject); });
 
 export async function startServer(extraEnv = {}) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await launch(extraEnv); }
+    catch (error) {
+      if (extraEnv.PORT !== undefined || error.code !== 'EADDRINUSE' || attempt >= 2) throw error;
+    }
+  }
+}
+
+async function launch(extraEnv) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-tenant-'));
   const port = extraEnv.PORT === undefined ? await freePort() : Number(extraEnv.PORT), base = `http://127.0.0.1:${port}`, dbPath = path.join(temp, 'db.sqlite');
   const readiness = randomBytes(32).toString('hex');
@@ -18,7 +27,7 @@ export async function startServer(extraEnv = {}) {
   const child = spawn(process.execPath, ['src/server.js'], {
     cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     env: {
-      PATH: process.env.PATH, HOME: temp, SUPERPRO_SKIP_DOTENV: '1', PORT: String(port), NODE_ENV: 'test', OPRUN_TEST_READINESS: readiness, PUBLIC_BASE_URL: base, ALLOWED_ORIGINS: base,
+      PATH: process.env.PATH, TMPDIR: os.tmpdir(), HOME: temp, SUPERPRO_SKIP_DOTENV: '1', PORT: String(port), NODE_ENV: 'test', OPRUN_TEST_READINESS: readiness, PUBLIC_BASE_URL: base, ALLOWED_ORIGINS: base,
       DATABASE_PATH: dbPath, UPLOAD_DIR: path.join(temp, 'uploads'), ADMIN_API_KEY: adminKey,
       SESSION_SECRET: randomBytes(24).toString('hex'), SAAS_SESSION_SECRET: randomBytes(24).toString('hex'), ADMIN_SESSION_SECRET: randomBytes(24).toString('hex'),
       INTEGRATION_ENCRYPTION_KEY: randomBytes(32).toString('hex'), FREE_AI_MODE: '0', MARKETING_SEND_WINDOW: 'off',
@@ -33,7 +42,9 @@ export async function startServer(extraEnv = {}) {
   for (let i = 0; i < 150 && !up; i++) {
     if (child.exitCode !== null || child.signalCode !== null) {
       fs.rmSync(temp, {recursive:true,force:true});
-      throw new Error('server exited:\n' + log.slice(-1500));
+      const error = new Error('server exited:\n' + log.slice(-1500));
+      if (/Error: listen EADDRINUSE:/.test(log)) error.code = 'EADDRINUSE';
+      throw error;
     }
     await sleep(150);
   }
@@ -42,7 +53,7 @@ export async function startServer(extraEnv = {}) {
     throw new Error('server not healthy:\n' + log.slice(-1500));
   }
   const call = async (method, url, { cookie, body, headers = {} } = {}) => {
-    const r = await fetch(base + url, { method, redirect: 'manual', headers: { origin: base, ...(cookie ? { cookie } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const r = await fetch(base + url, { method, redirect: 'manual', headers: { origin: base, ...(cookie ? { cookie } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...headers, connection:'close' }, body: body === undefined ? undefined : JSON.stringify(body) });
     const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch { /* not JSON */ }
     return { status: r.status, json, text };
   };

@@ -53,7 +53,18 @@ test('long AI video: clips planned, continued from the last frame, joined; own p
   const owner = await seedOwner(s, { business: 'Fleet Parlour' });
   const O = (meth, u, b) => s.call(meth, u, { cookie: owner.cookie, body: b });
   const upload = async (buf, type, name) => { const fd = new FormData(); fd.append('files', new Blob([buf], { type }), name); const r = await fetch(`${s.base}/api/saas/media`, { method: 'POST', headers: { cookie: owner.cookie, origin: s.base }, body: fd }); assert.equal(r.status, 201); return (await r.json()).ids[0]; };
-  const until = async (id, want, tries = 40) => { let p; for (let i = 0; i < tries; i++) { p = (await O('POST', `/api/saas/ai-video/projects/${id}/refresh`)).json.project; if (want.includes(p.status)) return p; await wait(700); } return p; };
+  const until = async (id, wanted) => {
+    const deadline = performance.now() + 90000;
+    let last;
+    do {
+      const result = await O('POST', `/api/saas/ai-video/projects/${id}/refresh`);
+      assert.equal(result.status, 200, result.text);
+      last = result.json.project;
+      if (wanted.includes(last.status)) return last;
+      await wait(last.status === 'joining' ? 400 : 700);
+    } while (performance.now() < deadline);
+    assert.fail(`Video project did not reach ${wanted.join('/')} within 90 seconds. Last status: ${last?.status}`);
+  };
 
   assert.equal((await O('POST', '/api/saas/ai-video/providers/google', { api_key: 'AIza-key-1234567890abcdef' })).status, 200);
   let r = await O('GET', '/api/saas/ai-video');
