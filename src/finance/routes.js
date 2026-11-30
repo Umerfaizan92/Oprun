@@ -79,7 +79,7 @@ export function installFinanceRoutes(app, { db, finance, platformFinance, requir
     if (!d) return res.status(404).json({ ok: false, error: 'Document not found.' });
     if (d.kind === 'quote' && req.saas.role === 'owner' &&
         db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_schema'").get() &&
-        db.prepare("SELECT version FROM c02_schema WHERE component='c02'").pluck().get() === 4) {
+        db.prepare("SELECT version FROM c02_schema WHERE component='c02'").pluck().get() === 5) {
       d.commercial = { order_id: db.prepare('SELECT id FROM c02_orders WHERE organisation_id=? AND quote_id=?').pluck().get(o,d.id) ?? null };
     }
     res.json({ ok: true, document: d });

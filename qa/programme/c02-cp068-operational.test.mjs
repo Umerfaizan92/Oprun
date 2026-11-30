@@ -142,6 +142,48 @@ test('Issued quotes enter C02 through both acceptance routes and confirmation cr
   const lines=db.prepare('SELECT description,quantity FROM fin_lines WHERE organisation_id=? AND document_id=? ORDER BY position').all(o.org,hybridInvoice.json.invoice_id);
   assert.deepEqual(lines,[{description:'Parts',quantity:1},{description:'Installation',quantity:1}]);
 
+  const remedies='/api/saas/stock/remedy-cases';
+  const privateText={defect:'Synthetic defect',requestedOutcome:'Case outcome',privateNotes:'Initial private notes'};
+  const created=await call('POST',remedies,{action:'create',orderId:hd.json.order_id,lineId:null,safetyConcern:false,...privateText},{'Idempotency-Key':randomUUID()});
+  assert.equal(created.status,201,JSON.stringify(created.json));
+  const caseId=created.json.case_id, read=()=>call('GET',remedies+'/'+caseId);
+  const command=(body,key=randomUUID())=>call('POST',remedies,{caseId,...body},{'Idempotency-Key':key});
+  assert.equal((await read()).json.history[0].recorded_by,o.uid);
+  assert.equal((await command({action:'review',expectedRevision:1,...privateText})).status,200);
+  assert.equal((await read()).json.history.length,1);
+  const revision={action:'review',expectedRevision:2,...privateText,privateNotes:'Later private notes'};
+  const key=randomUUID();
+  const [first,second]=await Promise.all([command(revision,key),command(revision,key)]);
+  assert.deepEqual([first.status,second.status],[200,200]);
+  assert.deepEqual(second.json,first.json);
+  assert.deepEqual((await command(revision,key)).json,first.json);
+  assert.equal((await command({...revision,privateNotes:'Other text'},key)).status,409);
+  assert.equal((await command(revision)).status,409);
+  const historyResponse=await read();
+  assert.equal((await fetch(s.base+remedies+'/'+caseId,{headers:{cookie:o.cookie}})).headers.get('cache-control'),'no-store');
+  const history=historyResponse.json.history;
+  assert.deepEqual(history.map(row=>row.revision),[1,3]);
+  assert.equal(history[0].private_notes,privateText.privateNotes);
+  assert.equal((await command({action:'escalate',expectedRevision:3})).status,200);
+  assert.equal((await command({action:'resolve',expectedRevision:4})).status,200);
+  assert.deepEqual((await read()).json.history,history);
+  for (const sql of [
+    "UPDATE c02_remedy_revisions SET private_notes='changed'",
+    "DELETE FROM c02_remedy_revisions",
+    "INSERT OR REPLACE INTO c02_remedy_revisions SELECT * FROM c02_remedy_revisions WHERE revision=3",
+    "INSERT INTO c02_remedy_revisions SELECT * FROM c02_remedy_revisions WHERE revision=3 ON CONFLICT DO UPDATE SET private_notes='changed'",
+  ]) assert.throws(()=>db.exec(sql),/immutable|conflicts/);
+  const exported=await call('GET','/api/saas/data-export?table=c02_remedy_cases');
+  assert.ok(!JSON.stringify(exported.json).includes('private notes'));
+  const historyExport=await call('GET','/api/saas/data-export?table=c02_remedy_revisions');
+  assert.ok(!JSON.stringify(historyExport.json).includes('private notes'));
+  const foreignOwner=await seedOwner(s,{email:'foreign-remedy@example.test'});
+  const target=remedies+'/'+caseId;
+  assert.equal((await s.call('GET',target,{cookie:foreignOwner.cookie})).status,404);
+  assert.equal((await s.call('GET',target)).status,401);
+  const audit=db.prepare("SELECT result_json FROM c02_commands WHERE kind='remedy'").all();
+  assert.ok(!JSON.stringify(audit).includes('private notes'));
+
   const report = await call('GET', '/api/saas/finance/reports/gst?from=2000-01-01&to=2100-01-01');
   assert.equal(report.json.report.costing_status, 'purchase_tax_unresolved');
   assert.equal(report.json.report.net_gst_cents, null);

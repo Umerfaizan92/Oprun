@@ -2,6 +2,7 @@
 // 'platform' (Founder Console). Platform mail and campaigns never touch a business's customer communications, and
 // no business can read platform rows.
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
+import { serviceWorkOrderPredicate } from '../c02-billing-anchor.js';
 import { nextMarketingWindow } from '../country-rules.js';
 import { resendOutboundKey } from '../resend-outbound.js';
 import { mediaToken } from '../media-link.js';
@@ -270,8 +271,8 @@ export function createCommsService({ db, env = {}, fetchImpl = globalThis.fetch,
     const rows = isPlatform(owner)
       ? (channel === 'email' ? db.prepare("SELECT id, email address, full_name name, NULL customer_id, organisation_name area FROM newsletter_subscribers WHERE status='subscribed'").all() : [])
       : db.prepare(`SELECT c.id customer_id, c.name, c.email, c.phone, c.address, c.status, c.source, c.created_at,
-          (SELECT MAX(start_at) FROM work_orders w WHERE w.customer_id=c.id AND w.organisation_id=c.organisation_id) last_job,
-          (SELECT GROUP_CONCAT(lower(title),' | ') FROM work_orders w WHERE w.customer_id=c.id AND w.organisation_id=c.organisation_id) job_titles
+          (SELECT MAX(start_at) FROM work_orders w WHERE w.customer_id=c.id AND w.organisation_id=c.organisation_id AND ${serviceWorkOrderPredicate(db)}) last_job,
+          (SELECT GROUP_CONCAT(lower(title),' | ') FROM work_orders w WHERE w.customer_id=c.id AND w.organisation_id=c.organisation_id AND ${serviceWorkOrderPredicate(db)}) job_titles
           FROM tenant_customers c WHERE c.organisation_id=?`).all(owner).filter((c) => {
         if (segment.statuses?.length && !segment.statuses.includes(c.status)) return false;
         if (segment.sources?.length && !segment.sources.includes(c.source)) return false;

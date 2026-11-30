@@ -84,6 +84,14 @@ try {
         const remedy=post('/remedy-cases');
         await button('createCase').click();
         assert.equal((await remedy).status(),201);
+        await button('open').click();
+        const order=page.locator('[data-c02-order]');
+        await order.getByText(tr('remedy'),{exact:true}).click();
+        await order.getByRole('button',{name:new RegExp('^'+tr('openCase'))}).click();
+        const casePanel=order.locator('[data-c02-case]');
+        await casePanel.getByText(tr('remedyHistory'),{exact:true}).click();
+        await casePanel.getByRole('heading',{name:new RegExp('^'+tr('remedyAuthored'))}).waitFor();
+        assert.match(await casePanel.innerText(),/Synthetic defect/);
         assert.ok(await fits(page));
         if (rtl) assert.equal(await page.locator('html').getAttribute('dir'),'rtl');
         assert.deepEqual(errors,[]);

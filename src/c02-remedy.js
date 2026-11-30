@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { C02BusinessConflict, executeC02Command } from './c02-commands.js';
 
+export const REMEDY_MIGRATION_ACTOR = 'system:c02-v5-migration';
+
 const id = z.string().trim().min(1).max(128);
 const details = {
   defect: z.string().trim().min(1).max(1000),
@@ -40,6 +42,7 @@ export function executeC02Remedy(db, scope, request, authorizeOwner = () => true
       let state;
       let caseId;
       let nextRevision;
+      let recordText = payload.action === 'create';
       if (payload.action === 'create') {
         state = 'open';
         caseId = randomUUID();
@@ -51,9 +54,13 @@ export function executeC02Remedy(db, scope, request, authorizeOwner = () => true
             state, Number(payload.safetyConcern), actor, at, at, nextRevision);
       } else {
         caseId = existing.id;
-        if (existing.revision !== payload.expectedRevision || existing.state === 'resolved') throw new C02BusinessConflict('C02_REMEDY_CHANGED');
+        if (existing.revision !== payload.expectedRevision || existing.revision >= Number.MAX_SAFE_INTEGER || existing.state === 'resolved') throw new C02BusinessConflict('C02_REMEDY_CHANGED');
         nextRevision = existing.revision + 1;
         if (payload.action === 'review') {
+          const current = db.prepare(`SELECT reported_defect,requested_outcome,private_notes
+            FROM c02_remedy_cases WHERE organisation_id=? AND id=?`).get(org,caseId);
+          recordText = current.reported_defect !== payload.defect || current.requested_outcome !== payload.requestedOutcome ||
+            current.private_notes !== payload.privateNotes;
           // Reviewing notes does not lower a previously escalated safety case.
           state = existing.state === 'escalated' ? 'escalated' : 'reviewing';
           db.prepare(`UPDATE c02_remedy_cases SET reported_defect=?,requested_outcome=?,private_notes=?,state=?,revision=?,updated_at=?
@@ -69,6 +76,11 @@ export function executeC02Remedy(db, scope, request, authorizeOwner = () => true
           db.prepare("UPDATE c02_remedy_cases SET state='resolved',revision=?,updated_at=? WHERE organisation_id=? AND id=?")
             .run(nextRevision, at, org, caseId);
         }
+      }
+      if (recordText) {
+        db.prepare(`INSERT INTO c02_remedy_revisions
+          (organisation_id,case_id,revision,recorded_by,recorded_at,reported_defect,requested_outcome,private_notes)
+          VALUES (?,?,?,?,?,?,?,?)`).run(org,caseId,nextRevision,actor,at,payload.defect,payload.requestedOutcome,payload.privateNotes);
       }
       const body = { case_id: caseId, state, revision: nextRevision };
       return {

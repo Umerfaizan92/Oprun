@@ -361,16 +361,34 @@
             refresh();
           }));
         for (const entry of cases ?? []) remedy.append(act(tr('openCase','Open case')+' · '+tr('state.'+entry.state,entry.state),async ()=>{
-          const {case:record}=await api(remedyPath+'/'+encodeURIComponent(entry.id));
+          const {case:record,history=[],earlier_history_unavailable}=await api(remedyPath+'/'+encodeURIComponent(entry.id));
           const caseBox=el('div',{'data-c02-case':''}, ...[
             ['defect','Reported defect',record.reported_defect],['outcome','Requested outcome',record.requested_outcome],
             ['privateNotes','Private notes',record.private_notes],
           ].map(([key,label,value])=>el('p',{text:tr(key,label)+' · '+value})));
+          caseBox.prepend(el('h4',{text:tr('remedyCurrent','Current case information')}));
+          const revisions = el('details',{},el('summary',{text:tr('remedyHistory','Private text history')}));
+          if (earlier_history_unavailable) revisions.append(el('p',{text:tr('remedyUnavailable','Earlier history unavailable')}));
+          for (const row of history) {
+            const migrated = row.source === 'migration';
+            revisions.append(el('section',{},el('h4',{text:(migrated
+              ? tr('remedyMigrated','Migrated snapshot') : tr('remedyAuthored','Authored revision'))+' · '+row.revision}),
+              el('p',{text:tr('remedyActor','Recorded by')+' · '+(migrated ? tr('remedyMigrationActor','System migration') : row.recorded_by)}),
+              el('time',{datetime:row.recorded_at,text:row.recorded_at}),
+              ...[['defect','Reported defect',row.reported_defect],['outcome','Requested outcome',row.requested_outcome],
+                ['privateNotes','Private notes',row.private_notes]].map(([key,label,value])=>el('p',{text:tr(key,label)+' · '+value}))));
+          }
+          caseBox.append(revisions);
           if (record.state !== 'resolved') {
             const action = (verb,extra = {}) => command(remedyPath,{action:verb,caseId:record.id,expectedRevision:record.revision,...extra});
-            if (record.state === 'open') caseBox.append(act(tr('reviewCase','Mark under review'),async ()=>{
-              await action('review',{defect:record.reported_defect,requestedOutcome:record.requested_outcome,privateNotes:record.private_notes});refresh();
-            }));
+            const revisedDefect = el('textarea',{maxlength:'1000',value:record.reported_defect});
+            const revisedOutcome = el('textarea',{maxlength:'500',value:record.requested_outcome});
+            const revisedNotes = el('textarea',{maxlength:'4000',value:record.private_notes});
+            caseBox.append(el('details',{},el('summary',{text:tr('remedyReview','Review case text')}),
+              field(tr('defect','Reported defect'),revisedDefect),field(tr('outcome','Requested outcome'),revisedOutcome),
+              field(tr('privateNotes','Private notes'),revisedNotes),act(tr('remedySave','Save review'),async ()=>{
+                await action('review',{defect:revisedDefect.value,requestedOutcome:revisedOutcome.value,privateNotes:revisedNotes.value});refresh();
+              })));
             if (record.state !== 'escalated') caseBox.append(act(tr('escalate','Escalate safety concern'),async ()=>{await action('escalate');refresh();}));
             if (record.state !== 'open') caseBox.append(act(tr('resolve','Resolve local case'),async ()=>{await action('resolve');refresh();}));
           }

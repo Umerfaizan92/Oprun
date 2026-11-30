@@ -3,7 +3,7 @@ import { executeC02Command, C02BusinessConflict } from './c02-commands.js';
 import { countC02Stock, enrollC02Stock, isC02StockEnrolled, mutateC02ProductLine, readC02Stock } from './c02-stock.js';
 import { bindC02ServiceBooking, cancelC02Remainder, confirmC02Order, createC02Draft, recordC02ServiceFulfilment } from './c02-commercial.js';
 import { createC02ProductAnchor } from './c02-billing-anchor.js';
-import { executeC02Remedy } from './c02-remedy.js';
+import { executeC02Remedy, REMEDY_MIGRATION_ACTOR } from './c02-remedy.js';
 
 const id = z.string().min(1).max(128);
 const quantity = z.string().min(1).max(16);
@@ -29,7 +29,7 @@ const commercialInput = z.discriminatedUnion('action', [
 export function installC02OwnerRoutes(app, { db, requireSaasUser, requireSaasRole, authorizeC02Owner }) {
   const scope = req => ({organisationId:req.saas.organisation_id,actorId:req.saas.user_id,key:req.get('Idempotency-Key')});
   const phase = req => req.saas.role === 'owner' && db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_schema'").get() &&
-    db.prepare('SELECT version FROM c02_schema WHERE component=?').pluck().get('c02') === 4;
+    db.prepare('SELECT version FROM c02_schema WHERE component=?').pluck().get('c02') === 5;
   const owner = [requireSaasUser,requireSaasRole('owner')];
   const send = (res,{status,body}) => res.status(status).json({
     ok:status<300,...body,
@@ -146,13 +146,19 @@ export function installC02OwnerRoutes(app, { db, requireSaasUser, requireSaasRol
   app.get('/api/saas/stock/remedy-cases/:id', ...owner, (req,res)=>{
     if (!phase(req)) return missing(res);
     const identity=scope(req);
-    const row=db.transaction(()=>{
+    const result=db.transaction(()=>{
       if (!authorizeC02Owner(req,{...identity,role:'owner'},'stock','read')) return null;
-      return db.prepare(`SELECT id,order_id,line_id,reported_defect,requested_outcome,private_notes,state,safety_concern,revision
-        FROM c02_remedy_cases WHERE organisation_id=? AND id=?`).get(identity.organisationId,req.params.id);
+      const key=[identity.organisationId,req.params.id];
+      const record=db.prepare(`SELECT id,order_id,line_id,reported_defect,requested_outcome,private_notes,state,safety_concern,revision
+        FROM c02_remedy_cases WHERE organisation_id=? AND id=?`).get(...key);
+      if (!record) return null;
+      const history=db.prepare(`SELECT revision,recorded_by,recorded_at,reported_defect,requested_outcome,private_notes
+        FROM c02_remedy_revisions WHERE organisation_id=? AND case_id=? ORDER BY revision`).all(...key)
+        .map(row=>({...row, source:row.recorded_by===REMEDY_MIGRATION_ACTOR?'migration':'authored'}));
+      return {case:record,history,earlier_history_unavailable:history[0]?.source==='migration' && history[0].revision>1};
     })();
-    if (!row) return missing(res);
+    if (!result) return missing(res);
     res.set('Cache-Control','no-store');
-    return send(res,{status:200,body:{case:row}});
+    return send(res,{status:200,body:result});
   });
 }
