@@ -313,6 +313,12 @@ test('v6 fixed discount, abandoned draft, and preserved historical mappings thro
     const newPath=`/api/saas/finance/documents/${newDraft.json.invoice_id}`;
     assert.equal((await post(newPath+'/approve',{revision:1})).status,200);
     assert.equal((await post(newPath+'/cancel',{...cancel,order_revision:6})).status,409);
+    assert.equal((await post(newPath+'/issue',{revision:1})).status,200);
+    assert.throws(()=>db.prepare(`INSERT INTO c02_reconciliation_allocations
+      (organisation_id,reconciliation_id,order_id,ordinal,source_line_id,kind,discount_minor)
+      SELECT organisation_id,id,order_id,2,'discounted','fixed_discount',1 FROM c02_reconciliations WHERE resolved_invoice_id=?`)
+      .run(newDraft.json.invoice_id),/current draft/);
+
     assert.equal(db.prepare("SELECT COUNT(*) FROM stock_moves WHERE kind='use'").pluck().get(),1);
     assert.equal(db.prepare('SELECT COUNT(*) FROM organisation_finance_entries').pluck().get(),0);
   } finally { db.close(); await server.stop(); }

@@ -180,3 +180,20 @@ CREATE TRIGGER c02_remedy_obligation_update BEFORE UPDATE ON c02_remedy_text_obl
 BEGIN SELECT RAISE(ABORT,'C02 remedy history obligation is immutable'); END;
 CREATE TRIGGER c02_remedy_obligation_delete BEFORE DELETE ON c02_remedy_text_obligations
 BEGIN SELECT RAISE(ABORT,'C02 remedy history obligation is immutable'); END;
+CREATE TRIGGER c02_reconciliation_requires_draft BEFORE INSERT ON c02_reconciliations
+WHEN NOT EXISTS(SELECT 1 FROM c02_invoice_links l JOIN tenant_documents d
+  ON d.organisation_id=l.organisation_id AND d.id=l.invoice_id
+  JOIN c02_orders o ON o.organisation_id=l.organisation_id AND o.id=l.order_id
+  WHERE l.organisation_id=NEW.organisation_id AND l.order_id=NEW.order_id AND l.invoice_id=NEW.resolved_invoice_id
+    AND l.state='linked' AND d.kind='invoice' AND d.status='draft' AND d.issued_at IS NULL
+    AND d.revision=l.invoice_revision AND o.revision=NEW.expected_order_revision)
+BEGIN SELECT RAISE(ABORT,'C02 reconciliation requires a current draft'); END;
+CREATE TRIGGER c02_reconciliation_allocation_requires_draft BEFORE INSERT ON c02_reconciliation_allocations
+WHEN NOT EXISTS(SELECT 1 FROM c02_reconciliations r
+  JOIN c02_invoice_links l ON l.organisation_id=r.organisation_id AND l.invoice_id=r.resolved_invoice_id AND l.order_id=r.order_id
+  JOIN tenant_documents d ON d.organisation_id=l.organisation_id AND d.id=l.invoice_id
+  JOIN c02_orders o ON o.organisation_id=l.organisation_id AND o.id=l.order_id
+  WHERE r.organisation_id=NEW.organisation_id AND r.id=NEW.reconciliation_id AND r.order_id=NEW.order_id
+    AND l.state='linked' AND d.kind='invoice' AND d.status='draft' AND d.issued_at IS NULL
+    AND d.revision=l.invoice_revision AND o.revision=r.expected_order_revision)
+BEGIN SELECT RAISE(ABORT,'C02 allocation requires a current draft'); END;

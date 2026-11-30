@@ -90,6 +90,16 @@ function verifyCurrent(db, version) {
   verifyAnchors(db);
   if (version >= 4) verifyComposition(db);
   if (version >= 5) verifyRemedyHistory(db);
+  if (version >= 5 && db.prepare(`SELECT 1 FROM c02_invoice_links l
+    LEFT JOIN tenant_documents d ON d.organisation_id=l.organisation_id AND d.id=l.invoice_id
+    JOIN c02_orders o ON o.organisation_id=l.organisation_id AND o.id=l.order_id
+    WHERE d.kind IS NOT 'invoice' OR d.customer_id IS NOT o.customer_id OR d.work_order_id IS NOT o.billing_job_id
+      OR d.revision IS NOT l.invoice_revision
+      OR (l.state='cancelled' AND (d.status IS NOT 'cancelled' OR d.issued_at IS NOT NULL))
+      OR (l.state='linked' AND d.status='cancelled') LIMIT 1`).get()) {
+    throw new Error('C02 invoice associations require explicit review');
+  }
+
   return marker;
 }
 
