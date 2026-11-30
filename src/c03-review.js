@@ -2,6 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { appendAuditLog } from './db.js';
 import { isCountryCode } from './country-profile.js';
+import { activityContext } from './workspace-activity-context.js';
+import { createWorkspaceRevisionHistory } from './workspace-identity-history.js';
 import { requireC03Writer, verifyC03Schema } from './c03-schema.js';
 
 const id = z.string().uuid().transform(value => value.toLowerCase());
@@ -42,8 +44,50 @@ export function createC03ReviewService(db, authorize) {
   });
   const session = (identity, allowed) => {
     const role = member(identity.organisationId,identity.actorId);
-    return allowed.includes(role) && authorize({...identity,role}) && verifyC03Schema(db) === 2;
+    return allowed.includes(role) && authorize({...identity,role}) && verifyC03Schema(db) === 3;
   };
+
+  const hasAuthority = (org, grantId) => Boolean(db.prepare(`SELECT 1 FROM c03_current_grant_authority
+    WHERE organisation_id=? AND grant_id=?`).get(org,grantId));
+  const hasConflict = (org, actor, subject) => Boolean(db.prepare(`SELECT 1 FROM c03_review_conflicts
+    WHERE organisation_id=? AND reviewer_user_id=? AND subject_id=?`).get(org,actor,subject));
+
+  function scopeStatus(org, evidence) {
+    try {
+      const revisions = createWorkspaceRevisionHistory(db);
+      const head = revisions.latest.get(org);
+      if (!head || !evidence.activity_key || !evidence.location_key) return 'unresolved_applicability';
+      const snapshots = Array.from(revisions.lineage.iterate(org,head.revision))
+        .filter(row => row.revision >= evidence.config_revision);
+      if (snapshots[0]?.revision !== evidence.config_revision) return 'unresolved_applicability';
+      const scopes = snapshots.map(row => {
+        const config = JSON.parse(row.configuration_json);
+        const item = config.activities.find(entry => entry.key === evidence.activity_key);
+        if (!item) return {removed:true};
+        const context = activityContext.safeParse(item.operating_context);
+        if (!context.success) return {};
+        const {role,model,payer,scope,locations} = context.data.declaration;
+        const site = locations.find(entry => entry.code === evidence.location_key);
+        if (!site) return {removed:true};
+        if (site.state !== 'reported' || site.mode === 'unknown' || !isCountryCode(site.country) ||
+            ['unknown','conflicting'].includes(model) || payer === 'conflicting' ||
+            !config.packs.some(pack => pack.key === item.pack_key)) return {};
+        return {pack:item.pack_key,country:site.country,region:site.region,
+          fingerprint:JSON.stringify([item.pack_key,role,model,payer,scope,site.mode,site.country,site.region])};
+      });
+      const pinned = scopes[0], latest = scopes.at(-1);
+      if (latest.removed) return 'removed_scope';
+      const history = revisions.activityHistory(org,head);
+      if (!pinned.fingerprint || !latest.fingerprint ||
+          pinned.country !== evidence.country_code || pinned.region !== evidence.subdivision_code ||
+          history.ambiguous.has(evidence.activity_key) || history.ambiguousPacks.has(pinned.pack) ||
+          history.ambiguousPacks.has(latest.pack)) return 'unresolved_applicability';
+      return scopes.some(scope => scope.fingerprint !== pinned.fingerprint) ? 'historical_or_changed' : 'current_scope';
+    } catch (error) {
+      if (!(error instanceof SyntaxError || error instanceof TypeError)) throw error;
+      return 'unresolved_applicability';
+    }
+  }
 
   function execute(identity, rawKey, input) {
     const parsed = grantCommand.safeParse(input), key = id.safeParse(rawKey);
@@ -80,12 +124,14 @@ export function createC03ReviewService(db, authorize) {
         if (!subject || subject.user_id === value.reviewerId || actor === value.reviewerId ||
             !['admin','manager'].includes(member(org,value.reviewerId))) return denied;
         if (expires <= now) return invalid;
+        if (hasConflict(org,value.reviewerId,subject.subject_id)) return conflict;
         if (db.prepare(`SELECT 1 FROM c03_review_grants g JOIN c03_review_grant_revisions r
           USING(organisation_id,grant_id)
           WHERE g.organisation_id=? AND g.reviewer_user_id=? AND g.subject_id=? AND g.category=?
           AND g.country_code=? AND g.subdivision_code IS ? AND g.method='manual_official'
           AND r.revision=(SELECT max(x.revision) FROM c03_review_grant_revisions x
             WHERE x.organisation_id=g.organisation_id AND x.grant_id=g.grant_id)
+          AND EXISTS(SELECT 1 FROM c03_current_grant_authority a WHERE a.organisation_id=g.organisation_id AND a.grant_id=g.grant_id)
           AND r.disposition='active' AND r.effective_at<? AND ?<r.expires_at`)
           .get(org,value.reviewerId,subject.subject_id,value.category,value.country,value.subdivision,expires,effective)) return conflict;
         db.prepare('INSERT INTO c03_review_grants VALUES (?,?,?,?,?,?,?,?,?,?)').run(
@@ -93,7 +139,7 @@ export function createC03ReviewService(db, authorize) {
           value.subdivision,'manual_official',audit('c03.review_grant_created',{}));
       } else if (previous.disposition !== 'active' || previous.revision !== value.expectedRevision ||
           !Number.isSafeInteger(version) || actor === previous.reviewer_user_id ||
-          (value.action === 'shorten' && expires >= previous.expires_at)) return conflict;
+          (value.action === 'shorten' && (!hasAuthority(org,grantId) || expires >= previous.expires_at))) return conflict;
       db.prepare('INSERT INTO c03_review_grant_revisions VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(
         org,grantId,version,previous?.revision ?? null,disposition,effective,expires,reason,actor,now,
         audit('c03.review_grant_revised',{revision:version}));
@@ -107,10 +153,11 @@ export function createC03ReviewService(db, authorize) {
     if (!parsed.success) return denied;
     return db.transaction(() => {
       const evidence = scopedEvidence(identity,parsed.data);
-      if (!evidence || db.prepare(`SELECT 1 FROM c03_review_recusals
-        WHERE organisation_id=? AND evidence_id=? AND actor_id=?`)
-        .get(identity.organisationId,parsed.data.evidenceId,identity.actorId)) return denied;
-      return {status:200,body:{...evidence,reviewAvailability:'source_applicability_required'}};
+      if (!evidence) return denied;
+      const {subject_id:subject,...scope} = evidence;
+      if (hasConflict(identity.organisationId,identity.actorId,subject)) return denied;
+      return {status:200,body:{...scope,scopeStatus:scopeStatus(identity.organisationId,evidence),
+        reviewAvailability:'source_applicability_required'}};
     }).immediate();
   }
 
@@ -120,8 +167,8 @@ export function createC03ReviewService(db, authorize) {
     const current = grant(org,value.grantId), now = new Date().toISOString();
     if (!current || current.reviewer_user_id !== actor || current.granted_by === actor ||
         current.revision !== value.grantRevision || current.disposition !== 'active' ||
-        now < current.effective_at || now >= current.expires_at) return null;
-    return db.prepare(`SELECT e.evidence_id,e.category,e.country_code,e.subdivision_code,
+        now < current.effective_at || now >= current.expires_at || !hasAuthority(org,value.grantId)) return null;
+    return db.prepare(`SELECT e.evidence_id,e.subject_id,e.category,e.country_code,e.subdivision_code,
       e.config_revision,e.activity_key,e.location_key,r.revision FROM c03_evidence e
       JOIN c03_subjects s USING(organisation_id,subject_id)
       JOIN workers w ON w.organisation_id=s.organisation_id AND w.id=s.worker_id
@@ -147,14 +194,14 @@ export function createC03ReviewService(db, authorize) {
     const value = parsed.data;
     requireC03Writer(db);
     return db.transaction(() => {
-      if (!scopedEvidence(identity,value)) return denied;
+      const evidence = scopedEvidence(identity,value);
+      if (!evidence) return denied;
       const fingerprint = createHash('sha256').update(JSON.stringify([1,'recuse',org,actor,value])).digest('hex');
       const receipt = {status:201,body:{recused:true}};
       const prior = db.prepare('SELECT actor_id,fingerprint FROM c03_review_recusals WHERE organisation_id=? AND command_key=?')
         .get(org,key.data);
       if (prior) return prior.actor_id === actor && prior.fingerprint === fingerprint ? receipt : conflict;
-      if (db.prepare('SELECT 1 FROM c03_review_recusals WHERE organisation_id=? AND grant_id=? AND evidence_id=?')
-        .get(org,value.grantId,value.evidenceId)) return conflict;
+      if (hasConflict(org,actor,evidence.subject_id)) return conflict;
       const audit = appendAuditLog(db,{
         organisation_id:org,user_id:actor,user_role:member(org,actor),module:'c03',
         action:'c03.review_recused',entity_type:'c03_evidence',entity_id:value.evidenceId,
