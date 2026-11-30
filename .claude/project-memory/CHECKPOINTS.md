@@ -3872,3 +3872,7 @@ On `codex/prg05c-c02-ordinary-business-workflows-20261129`, executable `121979b1
 ### PRG-05C-C02 checkpoint 073
 
 The bounded prevention candidate `cba81a022c0696e6ba8689db7cf53ff57885a921` blocks correction links while an affected invoice is unissued, preserves issued Finance evidence and implements the nonblocked E13–E16 refinements. See the [implementation report](../../docs/programme/PRG05C-C02-CHECKPOINT-073.md) and [verification receipt](../../docs/programme/PRG05C-C02-CHECKPOINT-073-VERIFICATION.md). Withdrawal and recovery require central review of the precise v6 invoice link trigger amendment. The startup fence and D1, D2, P1, O4 and E5 dispositions remain. C02 stays open.
+
+### PRG-05C-C02 checkpoint 074
+
+The isolated v7 executable `e525cb8e4f9f59994247ba6eaf5220aae179f274` implements authorised approval withdrawal, monotonic invoice and link revisions and recovery of the pinned historical B4 state. The [implementation report](../../docs/programme/PRG05C-C02-CHECKPOINT-074.md) and [verification receipt](../../docs/programme/PRG05C-C02-CHECKPOINT-074-VERIFICATION.md) describe the contract, exact tests and historical exceptions. The populated startup fence remains active. D1, D2, P1, O4 and E5 retain their earlier dispositions. Claude's bounded independent reacceptance is pending.
