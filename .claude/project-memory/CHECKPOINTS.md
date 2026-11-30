@@ -3828,3 +3828,7 @@ C01 is closed within its accepted engineering scope. The coordinator allocated C
 - Recovery snapshot: not requested
 - Known errors: none
 - Next exact action: Stop for central coordinator review
+
+## Checkpoint 068 clarification to CP-267
+
+Claude's independent review was published on its review branch at `9439df7b1e92f06e25235b3df2b6efe1c1d34726`. The historical review record above stays intact. Codex preserved the exact commit through a fast-forward before applying corrections. Executable `130e7ecdbdb755cbfc4c4e82f7f8c0470587b1da` carries the bounded C02 work and both mandatory blocker corrections. The verification receipt records the two Node matrices, the exact approved O1 historical exception, browser and build checks, and the remaining approval dependencies. The populated startup fence remains active. Claude owns independent reacceptance.
