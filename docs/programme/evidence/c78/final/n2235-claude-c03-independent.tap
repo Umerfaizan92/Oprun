@@ -1,0 +1,77 @@
+TAP version 13
+# Subtest: Schema: the installer adds exactly five C03 tables, two tenant-qualified parent indexes and the sequence, audit and immutability triggers, with a separate version 1 marker and no registry, grant, attachment, provider or allocation object; C02 stays at version 7 and verifies unchanged; writer pragmas are required; direct UPDATE, DELETE, REPLACE and UPSERT and cross-tenant or cross-kind references are refused for authorised writers; an unrestricted writer without pragmas can rewrite receipts and identities (D1)
+ok 1 - Schema: the installer adds exactly five C03 tables, two tenant-qualified parent indexes and the sequence, audit and immutability triggers, with a separate version 1 marker and no registry, grant, attachment, provider or allocation object; C02 stays at version 7 and verifies unchanged; writer pragmas are required; direct UPDATE, DELETE, REPLACE and UPSERT and cross-tenant or cross-kind references are refused for authorised writers; an unrestricted writer without pragmas can rewrite receipts and identities (D1)
+  ---
+  duration_ms: 1640.273643
+  type: 'test'
+  ...
+# D1: without foreign_keys and recursive_triggers an external writer replaced a receipt; authorised writers are refused
+# Subtest: Subject and scope: organisation subjects are the tenant; worker subjects are the exact tenant-qualified worker (active employees and individual contractors; not archived, inactive or foreign); external businesses are refused; the exact current C01 revision, activity and location bind the scope; stale, unknown, foreign, removed, location-without-activity and conflicting inputs are refused; removed, reused and changed locations, changed jurisdiction and rollback never rewrite history; unresolved jurisdiction stays unresolved; a correction keeps the original scope and a reassessment needs a new identity
+ok 2 - Subject and scope: organisation subjects are the tenant; worker subjects are the exact tenant-qualified worker (active employees and individual contractors; not archived, inactive or foreign); external businesses are refused; the exact current C01 revision, activity and location bind the scope; stale, unknown, foreign, removed, location-without-activity and conflicting inputs are refused; removed, reused and changed locations, changed jurisdiction and rollback never rewrite history; unresolved jurisdiction stays unresolved; a correction keeps the original scope and a reassessment needs a new identity
+  ---
+  duration_ms: 1720.797307
+  type: 'test'
+  ...
+# Subtest: Lifecycle: initial not_supplied, declared and submitted only; not_supplied carries no metadata; declared can be corrected or submitted; submitted can only be corrected as submitted; no downgrade to not_supplied or declared; verification statuses, review methods and verification-like fields are refused; a declaration, attestation or submission never establishes verification and implies no upload
+ok 3 - Lifecycle: initial not_supplied, declared and submitted only; not_supplied carries no metadata; declared can be corrected or submitted; submitted can only be corrected as submitted; no downgrade to not_supplied or declared; verification statuses, review methods and verification-like fields are refused; a declaration, attestation or submission never establishes verification and implies no upload
+  ---
+  duration_ms: 1572.747697
+  type: 'test'
+  ...
+# Subtest: Authority and privacy: only an active owner with a current session in an unlocked tenant can read or write; administrators, managers, staff, workers, contractors, the platform operator, suspended, invited and revoked members, expired sessions, locked tenants, foreign owners and manipulated tenant selection are refused with no private data and no existence disclosure; historical revision reads need current authority; responses are no-store; no worker-facing route exists
+ok 4 - Authority and privacy: only an active owner with a current session in an unlocked tenant can read or write; administrators, managers, staff, workers, contractors, the platform operator, suspended, invited and revoked members, expired sessions, locked tenants, foreign owners and manipulated tenant selection are refused with no private data and no existence disclosure; historical revision reads need current authority; responses are no-store; no worker-facing route exists
+  ---
+  duration_ms: 1615.457227
+  type: 'test'
+  ...
+# operator login 200 without a cookie
+# Subtest: Private field validation: the strict schema refuses full or unmasked identifiers, licence, passport and visa numbers, invalid masked suffixes, credentials, URLs and signed URLs, paths and object keys, notes, unexpected properties, unknown condition and reason codes, invalid calendar dates and contradictory ranges, without echoing values in responses or logs; Unicode issuer names and masked references survive canonically; letters-only identifiers and personal names in the issuer field are a heuristic limit
+ok 5 - Private field validation: the strict schema refuses full or unmasked identifiers, licence, passport and visa numbers, invalid masked suffixes, credentials, URLs and signed URLs, paths and object keys, notes, unexpected properties, unknown condition and reason codes, invalid calendar dates and contradictory ranges, without echoing values in responses or logs; Unicode issuer names and masked references survive canonically; letters-only identifiers and personal names in the issuer field are a heuristic limit
+  ---
+  duration_ms: 1576.836173
+  type: 'test'
+  ...
+# typographic apostrophe issuer: 400
+# Unicode normalisation: decomposed stored as "Québec Licensing", composed as "Québec Licensing", equal=false
+# Subtest: Receipts and replay: fingerprint v1 binds action, tenant, actor, subject, evidence identity, expected revision and the canonical payload; duplicates replay the original result (not the latest state) after later revisions, configuration changes and worker archival; conflicting payloads, another actor and malformed keys are refused; the same key in another tenant is independent; authority is revalidated before receipt lookup; a lost acknowledgement replays; subject, evidence, revision, audit and receipt commit together; independent processes let exactly one adjacent revision win
+ok 6 - Receipts and replay: fingerprint v1 binds action, tenant, actor, subject, evidence identity, expected revision and the canonical payload; duplicates replay the original result (not the latest state) after later revisions, configuration changes and worker archival; conflicting payloads, another actor and malformed keys are refused; the same key in another tenant is independent; authority is revalidated before receipt lookup; a lost acknowledgement replays; subject, evidence, revision, audit and receipt commit together; independent processes let exactly one adjacent revision win
+  ---
+  duration_ms: 3901.72652
+  type: 'test'
+  ...
+# Subtest: Audit: each revision has exactly one hash-chained owner audit row with the tenant, actor, entity, module, action, role and revision; metadata holds only revision, status and reason; missing, foreign, unrelated and contradictory audit references are refused; failures injected after the audit, subject, evidence, revision and receipt writes roll everything back; a valid-looking forged hash is accepted by SQL and caught only by chain verification (D1)
+ok 7 - Audit: each revision has exactly one hash-chained owner audit row with the tenant, actor, entity, module, action, role and revision; metadata holds only revision, status and reason; missing, foreign, unrelated and contradictory audit references are refused; failures injected after the audit, subject, evidence, revision and receipt writes roll everything back; a valid-looking forged hash is accepted by SQL and caught only by chain verification (D1)
+  ---
+  duration_ms: 1650.592459
+  type: 'test'
+  ...
+# Subtest: Visibility: C03 evidence and its audit rows stay out of ordinary JSON and CSV export, general audit export, live and team activity, the governance overview, automation event aggregates, general search and workforce, compliance and job allocation responses, which are otherwise unchanged; no non-C03 source reads the C03 tables except the retention guards; C03 confers no eligibility
+ok 8 - Visibility: C03 evidence and its audit rows stay out of ordinary JSON and CSV export, general audit export, live and team activity, the governance overview, automation event aggregates, general search and workforce, compliance and job allocation responses, which are otherwise unchanged; no non-C03 source reads the C03 tables except the retention guards; C03 confers no eligibility
+  ---
+  duration_ms: 1455.583035
+  type: 'test'
+  ...
+# governance overview rows whose predecessor is not listed: 1 (owner-only; the list is also truncated to 30)
+# Subtest: Retention: account deletion start refuses before any verification request when C03 subjects exist and the completion path rechecks inside its transaction before session or tenant deletion; worker erasure refuses before anonymisation or document deletion when the worker is a C03 subject, after legal-hold handling, and unreferenced workers and accounts keep their previous behaviour; referenced audit rows cannot be deleted even by a writer that bypasses the retention trigger
+ok 9 - Retention: account deletion start refuses before any verification request when C03 subjects exist and the completion path rechecks inside its transaction before session or tenant deletion; worker erasure refuses before anonymisation or document deletion when the worker is a C03 subject, after legal-hold handling, and unreferenced workers and accounts keep their previous behaviour; referenced audit rows cannot be deleted even by a writer that bypasses the retention trigger
+  ---
+  duration_ms: 1529.560164
+  type: 'test'
+  ...
+# unreferenced tenant deletion start: 503 (no email provider in the test server)
+# Subtest: Migration, startup and restore: the private installer is exact, idempotent and transactional (parent schema, drift, unknown version and injected failures leave nothing), is never run at startup and backfills nothing; empty installed C03 starts; populated C03 and populated C02 refuse startup; SQLite-backup and pinned Litestream restores keep history and receipts, replay returns the original result without writes, and the restored database is fenced
+ok 10 - Migration, startup and restore: the private installer is exact, idempotent and transactional (parent schema, drift, unknown version and injected failures leave nothing), is never run at startup and backfills nothing; empty installed C03 starts; populated C03 and populated C02 refuse startup; SQLite-backup and pinned Litestream restores keep history and receipts, replay returns the original result without writes, and the restored database is fenced
+  ---
+  duration_ms: 6948.170811
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 26839.406467
+exit=0

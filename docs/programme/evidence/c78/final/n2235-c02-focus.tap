@@ -1,0 +1,53 @@
+TAP version 13
+# Subtest: Issued quotes enter C02 through both acceptance routes and confirmation creates a billable product anchor
+ok 1 - Issued quotes enter C02 through both acceptance routes and confirmation creates a billable product anchor
+  ---
+  duration_ms: 2166.681907
+  type: 'test'
+  ...
+# Subtest: C02 independent processes, crash recovery and populated Litestream replay
+ok 2 - C02 independent processes, crash recovery and populated Litestream replay
+  ---
+  duration_ms: 4170.90295
+  type: 'test'
+  ...
+# Subtest: C02 quantities preserve explicit quanta and fail closed on legacy residue and overflow
+ok 3 - C02 quantities preserve explicit quanta and fail closed on legacy residue and overflow
+  ---
+  duration_ms: 1.45072
+  type: 'test'
+  ...
+# Subtest: C02 installer preserves legacy data, validates exact schema, and restores an empty extension
+ok 4 - C02 installer preserves legacy data, validates exact schema, and restores an empty extension
+  ---
+  duration_ms: 2095.267292
+  type: 'test'
+  ...
+# Subtest: C02 installation refuses disabled settings, partial objects and rolls back a failed migration
+ok 5 - C02 installation refuses disabled settings, partial objects and rolls back a failed migration
+  ---
+  duration_ms: 4.12598
+  type: 'test'
+  ...
+# Subtest: C02 guarded commands commit or roll back evidence, holdings and receipts together
+ok 6 - C02 guarded commands commit or roll back evidence, holdings and receipts together
+  ---
+  duration_ms: 1383.674099
+  type: 'test'
+  ...
+# Subtest: the existing stock adapter revalidates tenant, entitlement and session before replay
+ok 7 - the existing stock adapter revalidates tenant, entitlement and session before replay
+  ---
+  duration_ms: 1418.953422
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 17723.237149
+exit=0

@@ -1,0 +1,77 @@
+TAP version 13
+# Subtest: v7 withdrawal is atomic, preserves evidence, prevents stale issue requests and replays through the owner route
+ok 1 - v7 withdrawal is atomic, preserves evidence, prevents stale issue requests and replays through the owner route
+  ---
+  duration_ms: 1771.269166
+  type: 'test'
+  ...
+# Subtest: pinned v6 B4 stale approval migrates without data changes and can be withdrawn, abandoned and redrafted
+ok 2 - pinned v6 B4 stale approval migrates without data changes and can be withdrawn, abandoned and redrafted
+  ---
+  duration_ms: 3839.854503
+  type: 'test'
+  ...
+# Subtest: independent SQLite processes serialize withdrawal against issue and duplicate withdrawal
+ok 3 - independent SQLite processes serialize withdrawal against issue and duplicate withdrawal
+  ---
+  duration_ms: 13261.005126
+  type: 'test'
+  ...
+# Subtest: withdrawal refuses contradictory and missing history and recovers without reverting changed sales settings
+ok 4 - withdrawal refuses contradictory and missing history and recovers without reverting changed sales settings
+  ---
+  duration_ms: 1724.028585
+  type: 'test'
+  ...
+# Subtest: changed applicable ruleset does not block withdrawal or abandonment
+ok 5 - changed applicable ruleset does not block withdrawal or abandonment
+  ---
+  duration_ms: 1829.433953
+  type: 'test'
+  ...
+# Subtest: CP077-A11/A13/A14/A16 initial lifecycle, strict privacy, historical C01 scope and owner-only replay on real routes
+ok 6 - CP077-A11/A13/A14/A16 initial lifecycle, strict privacy, historical C01 scope and owner-only replay on real routes
+  ---
+  duration_ms: 1837.358555
+  type: 'test'
+  ...
+# Subtest: CP077-A15/A16 exact schema, atomic rollback, immutable history and isolated backup replay
+ok 7 - CP077-A15/A16 exact schema, atomic rollback, immutable history and isolated backup replay
+  ---
+  duration_ms: 2020.116157
+  type: 'test'
+  ...
+# Subtest: CP077-A16 independent SQLite processes serialize competing adjacent revisions
+ok 8 - CP077-A16 independent SQLite processes serialize competing adjacent revisions
+  ---
+  duration_ms: 1884.999154
+  type: 'test'
+  ...
+# Subtest: CP077 adds exactly two named owner routes relative to CP076 and preserves C01/C02 route sources
+ok 9 - CP077 adds exactly two named owner routes relative to CP076 and preserves C01/C02 route sources
+  ---
+  duration_ms: 730.729237
+  type: 'test'
+  ...
+# Subtest: C01: approved activity locations, stable identity, legacy settings, immutable revisions and synthetic recovery
+ok 10 - C01: approved activity locations, stable identity, legacy settings, immutable revisions and synthetic recovery
+  ---
+  duration_ms: 2536.83174
+  type: 'test'
+  ...
+# Subtest: C01: location declarations remain descriptive across supported and unresolved cases
+ok 11 - C01: location declarations remain descriptive across supported and unresolved cases
+  ---
+  duration_ms: 117.210549
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 40088.066456
+exit=0

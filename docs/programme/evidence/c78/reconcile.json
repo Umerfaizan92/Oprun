@@ -1,0 +1,153 @@
+{
+ "n2222": {
+  "executions": 240,
+  "pass": 239,
+  "fail": [
+   [
+    "qa/programme/prg05c-c01-pack-identity-independent.test.mjs",
+    "O1: refusals name only a tenant-local identifier, never labels, private or foreign data, in response"
+   ]
+  ],
+  "distinct_titles": 234,
+  "repeated_titles": {
+   "answers are saved one by one, corrected, resumed and finished; nothing in the workspace ch": 2,
+   "every question has text in English, Hindi, Urdu and Arabic, and the page loads the intervi": 2,
+   "proposal helpers": 2,
+   "nothing changes until the owner approves with consent; the consent is recorded": 2,
+   "declining changes nothing": 2,
+   "five industries get a fitting proposal from plain answers": 2
+  },
+  "repeated_file_title": {
+   "? :: answers are saved one by one, corrected, resumed and finishe": 2,
+   "? :: every question has text in English, Hindi, Urdu and Arabic, ": 2,
+   "? :: proposal helpers": 2,
+   "? :: nothing changes until the owner approves with consent; the c": 2,
+   "? :: declining changes nothing": 2,
+   "? :: five industries get a fitting proposal from plain answers": 2
+  },
+  "focused": {
+   "tests": 18,
+   "pass": 18,
+   "overlap_with_matrix": 9
+  },
+  "claude": {
+   "tests": 36,
+   "pass": 36,
+   "overlap_with_matrix_titles": 14,
+   "names": [
+    "owner inventory and remedy adapters preserve tenant scope and keep private case text local",
+    "test-server startup rejects an occupied healthy port",
+    "Lifecycle: initial not_supplied, declared and submitted only; not_supplied carries no meta",
+    "Historical B4 recovery: the dead end is built through the pinned defective version 6 serve",
+    "v6 links compatible independently frozen correction lines and replays the receipt without ",
+    "v4 rejects replacement and linked identity edits while preserving service and product bind",
+    "historical v3 defects reproduce and anomalous associations refuse upgrade",
+    "v3 upgrade preserves valid anchors and rolls back independently at three stages",
+    "Schema: the installer adds exactly five C03 tables, two tenant-qualified parent indexes an",
+    "Financial and revision invariants: withdrawal advances the document and link revisions exa",
+    "hybrid billing waits for independent product and service evidence",
+    "authenticated Finance routes draft, approve and issue a service invoice and recheck replay",
+    "E14 exact conversion: the shipped exactScaled, decimal and displayLedger functions convert",
+    "Approval evidence: withdrawal requires exactly one finance.invoice_approved event for the ",
+    "Withdrawal authority: only the owner with an active membership, a current session and Fina",
+    "E13 and E16: an active owner confirms an IANA organisation time zone (audited, idempotent,",
+    "Visibility: C03 evidence and its audit rows stay out of ordinary JSON and CSV export, gene",
+    "owner stock enrolment verifies legacy movement precision before storing a profile",
+    "F6 exact-route successor: relative to accepted C02 (e525cb8), src adds exactly POST /api/s",
+    "Receipts and replay: fingerprint v1 binds action, tenant, actor, subject, evidence identit",
+    "Migration, startup and restore: the private installer is exact, idempotent and transaction",
+    "v6 atomic upgrade retains remedy text history and the exact v5 receipt",
+    "Retention: account deletion start refuses before any verification request when C03 subject",
+    "Audit: each revision has exactly one hash-chained owner audit row with the tenant, actor, ",
+    "parallel consolidated invoice commands and populated Litestream restore replay the winning",
+    "Subject and scope: organisation subjects are the tenant; worker subjects are the exact ten",
+    "Slice B draft: grants are tenant-qualified, owner-granted to an active non-owner member fo",
+    "ABA, replay, rollback and contention: a captured issue request from an earlier approval st",
+    "Authority and privacy: only an active owner with a current session in an unlocked tenant c",
+    "v6 fixed discount, abandoned draft, and preserved historical mappings through authenticate",
+    "Slice B draft: a review records one exact submitted evidence revision under the cited late",
+    "organisation quote date follows local midnight and daylight saving with explicit UTC fallb",
+    "Version 7 schema: only the marker and the invoice-link update trigger differ from the exac",
+    "consolidated partial product invoice uses one draft and one immutable line mapping",
+    "Private field validation: the strict schema refuses full or unmasked identifiers, licence,",
+    "B4 prevention: correction linking is refused while the original has an unissued consolidat"
+   ]
+  }
+ },
+ "n2235": {
+  "executions": 240,
+  "pass": 239,
+  "fail": [
+   [
+    "qa/programme/prg05c-c01-pack-identity-independent.test.mjs",
+    "O1: refusals name only a tenant-local identifier, never labels, private or foreign data, in response"
+   ]
+  ],
+  "distinct_titles": 234,
+  "repeated_titles": {
+   "answers are saved one by one, corrected, resumed and finished; nothing in the workspace ch": 2,
+   "every question has text in English, Hindi, Urdu and Arabic, and the page loads the intervi": 2,
+   "proposal helpers": 2,
+   "nothing changes until the owner approves with consent; the consent is recorded": 2,
+   "declining changes nothing": 2,
+   "five industries get a fitting proposal from plain answers": 2
+  },
+  "repeated_file_title": {
+   "? :: answers are saved one by one, corrected, resumed and finishe": 2,
+   "? :: every question has text in English, Hindi, Urdu and Arabic, ": 2,
+   "? :: proposal helpers": 2,
+   "? :: nothing changes until the owner approves with consent; the c": 2,
+   "? :: declining changes nothing": 2,
+   "? :: five industries get a fitting proposal from plain answers": 2
+  },
+  "focused": {
+   "tests": 18,
+   "pass": 18,
+   "overlap_with_matrix": 9
+  },
+  "claude": {
+   "tests": 36,
+   "pass": 36,
+   "overlap_with_matrix_titles": 14,
+   "names": [
+    "owner inventory and remedy adapters preserve tenant scope and keep private case text local",
+    "test-server startup rejects an occupied healthy port",
+    "Lifecycle: initial not_supplied, declared and submitted only; not_supplied carries no meta",
+    "Historical B4 recovery: the dead end is built through the pinned defective version 6 serve",
+    "v6 links compatible independently frozen correction lines and replays the receipt without ",
+    "v4 rejects replacement and linked identity edits while preserving service and product bind",
+    "historical v3 defects reproduce and anomalous associations refuse upgrade",
+    "v3 upgrade preserves valid anchors and rolls back independently at three stages",
+    "Schema: the installer adds exactly five C03 tables, two tenant-qualified parent indexes an",
+    "Financial and revision invariants: withdrawal advances the document and link revisions exa",
+    "hybrid billing waits for independent product and service evidence",
+    "authenticated Finance routes draft, approve and issue a service invoice and recheck replay",
+    "E14 exact conversion: the shipped exactScaled, decimal and displayLedger functions convert",
+    "Approval evidence: withdrawal requires exactly one finance.invoice_approved event for the ",
+    "Withdrawal authority: only the owner with an active membership, a current session and Fina",
+    "E13 and E16: an active owner confirms an IANA organisation time zone (audited, idempotent,",
+    "Visibility: C03 evidence and its audit rows stay out of ordinary JSON and CSV export, gene",
+    "owner stock enrolment verifies legacy movement precision before storing a profile",
+    "F6 exact-route successor: relative to accepted C02 (e525cb8), src adds exactly POST /api/s",
+    "Receipts and replay: fingerprint v1 binds action, tenant, actor, subject, evidence identit",
+    "Migration, startup and restore: the private installer is exact, idempotent and transaction",
+    "v6 atomic upgrade retains remedy text history and the exact v5 receipt",
+    "Retention: account deletion start refuses before any verification request when C03 subject",
+    "Audit: each revision has exactly one hash-chained owner audit row with the tenant, actor, ",
+    "parallel consolidated invoice commands and populated Litestream restore replay the winning",
+    "Subject and scope: organisation subjects are the tenant; worker subjects are the exact ten",
+    "Slice B draft: grants are tenant-qualified, owner-granted to an active non-owner member fo",
+    "ABA, replay, rollback and contention: a captured issue request from an earlier approval st",
+    "Authority and privacy: only an active owner with a current session in an unlocked tenant c",
+    "v6 fixed discount, abandoned draft, and preserved historical mappings through authenticate",
+    "Slice B draft: a review records one exact submitted evidence revision under the cited late",
+    "organisation quote date follows local midnight and daylight saving with explicit UTC fallb",
+    "Version 7 schema: only the marker and the invoice-link update trigger differ from the exac",
+    "consolidated partial product invoice uses one draft and one immutable line mapping",
+    "Private field validation: the strict schema refuses full or unmasked identifiers, licence,",
+    "B4 prevention: correction linking is refused while the original has an unissued consolidat"
+   ]
+  }
+ },
+ "identical_identity_across_runtimes": true
+}
