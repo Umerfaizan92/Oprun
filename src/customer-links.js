@@ -107,8 +107,8 @@ export function createCustomerLinks({ db, pipeline, outbound, notify = async () 
     if (!p.success) return { ok: false, status: 400, error: 'Choose how to send it, and check the time and hours.' };
     const d = p.data, q = doc(org, quoteId, 'quote');
     if (!q) return { ok: false, status: 404, error: 'Quote not found.' };
-    if (!canAcceptQuote(q, d.revision, iso().slice(0, 10))) return { ok: false, status: 409, error: 'Approve the quote before sending it to the customer.' };
     if (q.revision !== d.revision) return { ok: false, status: 409, error: 'The quote changed. Reload it and check before sending.' };
+    if (!canAcceptQuote(q, d.revision, iso().slice(0, 10))) return { ok: false, status: 409, error: 'Approve the quote before sending it to the customer.' };
     const channels = [...new Set(d.channels)];
     const c = customer(org, q.customer_id);
     if (d.local_only) {
