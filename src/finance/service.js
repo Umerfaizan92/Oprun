@@ -337,18 +337,23 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
             d.approved_revision!==expectedRevision || !d.approved_by ||
             d.customer_id!==l.customer_id || d.work_order_id!==l.billing_job_id || !j || j.customer_id!==l.customer_id ||
             [d.issued_at,d.number,d.due_at,d.ruleset_id,d.compliance_json,d.seller_json,d.buyer_json,d.parent_id,
-              j.invoice_issued_at,j.paid_at].some(value=>value!=null) || j.paid_cents!==0 ||
+              j.invoice_issued_at,j.due_at,j.paid_at,j.late_fee_applied_at].some(value=>value!=null) ||
+            j.paid_cents!==0 || j.late_fee_cents!==0 ||
             db.prepare('SELECT 1 FROM job_payments WHERE organisation_id=? AND work_order_id=? LIMIT 1').get(org,j.id) ||
             db.prepare("SELECT 1 FROM tenant_documents WHERE organisation_id=? AND parent_id=? AND status<>'cancelled' LIMIT 1").get(org,invoiceId) ||
+            db.prepare(`SELECT 1 FROM tenant_documents WHERE organisation_id=? AND work_order_id=? AND id<>?
+              AND kind IN ('invoice','deposit','credit_note') AND status<>'cancelled' LIMIT 1`).get(org,j.id,invoiceId) ||
+            db.prepare("SELECT 1 FROM fin_refunds WHERE organisation_id=? AND work_order_id=? LIMIT 1").get(org,j.id) ||
             db.prepare("SELECT 1 FROM audit_logs WHERE organisation_id=? AND entity_id=? AND action='finance.invoice_issued' LIMIT 1").get(org,invoiceId) ||
             !Number.isSafeInteger(expectedRevision+1)) refuse();
 
         const approvals=db.prepare(`SELECT * FROM audit_logs
           WHERE organisation_id=? AND entity_id=? AND action='finance.invoice_approved'
-            AND json_extract(metadata_json,'$.revision')=? LIMIT 2`).all(org,invoiceId,expectedRevision);
+            AND CASE WHEN json_valid(metadata_json) THEN json_extract(metadata_json,'$.revision')=? ELSE 1 END LIMIT 2`).all(org,invoiceId,expectedRevision);
         const approval=approvals[0];
         if (approvals.length!==1 || approval.user_id!==d.approved_by || approval.entity_type!=='invoice' ||
-            approval.module!=='finance' || !Number.isFinite(Date.parse(approval.created_at))) {
+            approval.module!=='finance' || J(approval.metadata_json,null)?.revision!==expectedRevision ||
+            !Number.isFinite(Date.parse(approval.created_at))) {
           throw new C02BusinessConflict('C02_APPROVAL_EVIDENCE_REVIEW');
         }
         const hash=crypto.createHash('sha256').update([

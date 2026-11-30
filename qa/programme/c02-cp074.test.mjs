@@ -345,7 +345,9 @@ test('withdrawal refuses contradictory and missing history and recovers without 
   const billingJob=db.prepare('SELECT work_order_id FROM tenant_documents WHERE id=?').pluck().get(invoiceId);
   db.prepare('UPDATE work_orders SET paid_cents=1 WHERE id=?').run(billingJob);
   assert.equal((await call('POST',invoice+'/cancel',motion)).json.code,'C02_APPROVAL_WITHDRAWAL_REVIEW');
-  db.prepare('UPDATE work_orders SET paid_cents=0 WHERE id=?').run(billingJob);
+  db.prepare("UPDATE work_orders SET paid_cents=0,due_at='contradictory' WHERE id=?").run(billingJob);
+  assert.equal((await call('POST',invoice+'/cancel',motion)).json.code,'C02_APPROVAL_WITHDRAWAL_REVIEW');
+  db.prepare('UPDATE work_orders SET due_at=NULL WHERE id=?').run(billingJob);
   assert.equal((await call('PUT','/api/saas/finance/settings',{gst_registered:false,prices_include_gst:false,accounting_basis:'accrual',
     bas_period:'quarterly',quote_valid_days:30,deposit_percent:0})).status,200);
   const blocked=await call('POST',invoice+'/issue',{revision:1});
