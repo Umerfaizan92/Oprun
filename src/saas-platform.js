@@ -384,7 +384,12 @@ export function installSaasPlatform(app, deps) {
     const jobs = db.prepare(`SELECT w.id,w.title,w.address,w.start_at,w.status,
         (SELECT COUNT(*) FROM job_photos p WHERE p.work_order_id=w.id AND p.stage='before') before_count,(SELECT COUNT(*) FROM job_photos p WHERE p.work_order_id=w.id AND p.stage='after') after_count,
         (SELECT reason_code FROM job_media_reasons r WHERE r.work_order_id=w.id AND r.stage='before') before_reason,(SELECT reason_code FROM job_media_reasons r WHERE r.work_order_id=w.id AND r.stage='after') after_reason
-      FROM work_orders w WHERE w.customer_id=? AND w.organisation_id=? ORDER BY w.start_at DESC LIMIT 200`).all(c.id, org);
+      FROM work_orders w WHERE w.customer_id=? AND w.organisation_id=? ORDER BY w.start_at DESC LIMIT 200`).all(c.id, org).map(job => {
+      const anchor = resolveC02BillingAnchor(db, org, job.id);
+      return anchor?.kind === 'product_fulfilment'
+        ? { id:job.id, title:job.title, status:job.status, kind:'product_order' }
+        : { ...job, kind:'service_job' };
+    });
     const threads = db.prepare(`SELECT id,channel,status,last_message_at FROM comms_threads WHERE organisation_id=? AND ((?<>'' AND lower(contact_address)=lower(?)) OR (?<>'' AND contact_address=?)) ORDER BY last_message_at DESC LIMIT 20`).all(org, c.email || '', c.email || '', c.phone || '', c.phone || '');
     ok(res, { customer: c.status === 'lead' && jobs.length ? { ...c, status: 'current' } : c, jobs, conversations: threads });
   });

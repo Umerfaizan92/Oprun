@@ -3,7 +3,7 @@ import { appendAuditLog } from './db.js';
 
 const commandKinds = new Set([
   'confirm', 'hold', 'release', 'fulfil_product', 'fulfil_service',
-  'cancel', 'stock_move', 'stock_count', 'reconcile_stock', 'draft_invoice', 'remedy',
+  'cancel', 'stock_move', 'stock_count', 'reconcile_stock', 'draft_invoice', 'remedy', 'link_correction', 'abandon_draft', 'reconcile_invoice',
 ]);
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const genericConflict = { status: 409, body: { code: 'COMMAND_KEY_CONFLICT' } };

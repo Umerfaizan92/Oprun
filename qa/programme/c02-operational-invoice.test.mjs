@@ -28,14 +28,14 @@ const makeFixture = async () => {
   return { server, owner, db: open(server.dbPath) };
 };
 
-function order(db, owner, id, kind = 'product', ruleset = 'test', freeze = true) {
+function order(db, owner, id, kind = 'product', ruleset = 'test', freeze = true, discount = 0) {
   const { org, uid } = owner;
   db.prepare("INSERT INTO tenant_documents (id,organisation_id,kind,customer_id,title,status,created_by,created_at,updated_at) VALUES (?,?,'quote','buyer','Quote','accepted',?,'now','now')").run(id, org, uid);
   db.prepare("INSERT INTO c02_orders (organisation_id,id,quote_id,customer_id,state,created_at,updated_at) VALUES (?,?,?,'buyer','draft','now','now')").run(org, id, id);
   db.prepare(`INSERT INTO c02_lines (organisation_id,id,order_id,position,kind,stock_item_id,description,qty_atoms,unit,unit_cents,discount_cents,
     ex_cents,gst_cents,inc_cents,currency,tax_code,ruleset_id,prices_include_gst,seller_gst_registered,frozen_at)
-    VALUES (?,?,?,0,?,?,'Item',1000000,'kg',100,0,100,0,100,'AUD','FRE',?,0,0,?)`)
-    .run(org,id,id,kind === 'service' ? 'service' : 'product',kind === 'service' ? null : 'sku',ruleset,freeze ? 'now' : null);
+    VALUES (?,?,?,0,?,?,'Item',1000000,'kg',100,?,?,0,?,'AUD','FRE',?,0,0,?)`)
+    .run(org,id,id,kind === 'service' ? 'service' : 'product',kind === 'service' ? null : 'sku',discount,100-discount,100-discount,ruleset,freeze ? 'now' : null);
   if (kind === 'hybrid') {
     db.prepare(`INSERT INTO c02_lines (organisation_id,id,order_id,position,kind,description,qty_atoms,unit,unit_cents,
       discount_cents,ex_cents,gst_cents,inc_cents,currency,tax_code,ruleset_id,prices_include_gst,seller_gst_registered,frozen_at)
@@ -129,7 +129,7 @@ test('parallel consolidated invoice commands and populated Litestream restore re
     } finally {proc.kill('SIGTERM'); await exited;}
     const restored=open(target);
     try {
-      assert.equal(verifyC02Schema(restored),5);
+      assert.equal(verifyC02Schema(restored),6);
       const reopenedFinance=createFinance({db:restored});
       assert.deepEqual(reopenedFinance.draftC02Invoice(identity(keys[winningIndex]),{orderId:'product',expectedRevision:6},owned),winner);
       assert.equal(restored.prepare("SELECT COUNT(*) FROM tenant_documents WHERE kind='invoice'").pluck().get(),1);
@@ -270,4 +270,77 @@ test('owner inventory and remedy adapters preserve tenant scope and keep private
     assert.doesNotMatch(data.text,/Private/);
     assert.equal(db.prepare('SELECT COUNT(*) FROM job_payments').pluck().get(),0);
   } finally {db.close(); await server.stop();}
+});
+
+test('v6 fixed discount, abandoned draft, and preserved historical mappings through authenticated routes',async()=>{
+  const {server,owner,db}=await makeFixture();
+  try {
+    installC02Schema(db);
+    customerAndStock(db,owner);
+    const finance=createFinance({db}), org=owner.org;
+    finance.saveSettings(org,{gst_registered:0},owner.uid);
+    order(db,owner,'discounted','product',finance.orgRules(org).id,true,20);
+    const anchored=anchor(db,owner,'discounted');
+    assert.equal(anchored.status,201);
+    const jobId=anchored.body.work_order_id;
+    const stock={itemId:'sku',kind:'in',quantity:'1',unitCost:100,jobId:null,note:null};
+    const command=(kind,payload,apply)=>executeC02Command(db,{organisationId:org,actorId:owner.uid,key:randomUUID(),kind,payload},
+      {authorize:ctx=>ctx.role==='owner',apply});
+    assert.equal(command('stock_move',stock,ctx=>moveC02Stock(db,ctx,stock)).status,201);
+    for(const [kind,expectedRevision,quantity] of [['hold',2,'1'],['fulfil_product',3,'0.8'],['cancel',4,'0.2']]){
+      const payload={lineId:'discounted',expectedRevision,quantity};
+      assert.equal(command(kind,payload,ctx=>mutateC02ProductLine(db,ctx,kind,payload)).status,200);
+    }
+    const post=(path,body,key=randomUUID())=>server.call('POST',path,{cookie:owner.cookie,body,headers:{'Idempotency-Key':key}});
+    const draftPath=`/api/saas/finance/jobs/${jobId}/draft-invoice`;
+    const review={action:'reconcile_invoice',revision:5,reason:'Owner reviewed discounted partial delivery',
+      allocations:[{line_id:'discounted',discount_minor:10}],reviewed_total_minor:70};
+    assert.equal((await post(draftPath,{revision:5})).status,409);
+    assert.equal((await post(draftPath,{...review,reviewed_total_minor:71})).status,409);
+    const actual=await post(draftPath,review);
+    assert.equal(actual.status,201,actual.text);
+    const invoice=actual.json.invoice_id, path=`/api/saas/finance/documents/${invoice}`;
+    const key=randomUUID(), cancel={action:'abandon_draft',revision:1,order_revision:5,reason:'Prepare revised draft'};
+    assert.equal((await post(path+'/cancel',{reason:cancel.reason})).status,409);
+    const abandoned=await post(path+'/cancel',cancel,key);
+    assert.equal(abandoned.status,200,abandoned.text);
+    assert.deepEqual((await post(path+'/cancel',cancel,key)).json,abandoned.json);
+    assert.equal(db.prepare('SELECT state FROM c02_invoice_links WHERE invoice_id=?').pluck().get(invoice),'cancelled');
+    assert.equal(db.prepare('SELECT billed_atoms FROM c02_invoice_lines WHERE invoice_id=?').pluck().get(invoice),800000);
+    assert.equal(db.prepare('SELECT COUNT(*) FROM c02_reconciliation_allocations').pluck().get(),1);
+    const newDraft=await post(draftPath,{...review,revision:6});
+    assert.equal(newDraft.status,201,newDraft.text);
+    const newPath=`/api/saas/finance/documents/${newDraft.json.invoice_id}`;
+    assert.equal((await post(newPath+'/approve',{revision:1})).status,200);
+    assert.equal((await post(newPath+'/cancel',{...cancel,order_revision:6})).status,409);
+    assert.equal(db.prepare("SELECT COUNT(*) FROM stock_moves WHERE kind='use'").pluck().get(),1);
+    assert.equal(db.prepare('SELECT COUNT(*) FROM organisation_finance_entries').pluck().get(),0);
+  } finally { db.close(); await server.stop(); }
+});
+
+test('v6 links compatible independently frozen correction lines and replays the receipt without stock effects',async()=>{
+  const {server,owner,db}=await makeFixture();
+  try {
+    installC02Schema(db);
+    customerAndStock(db,owner);
+    order(db,owner,'original');
+    order(db,owner,'next','product','test',false);
+    db.prepare("UPDATE tenant_documents SET issued_at='issued',acceptance_evidence='Accepted review' WHERE organisation_id=?").run(owner.org);
+    db.prepare("UPDATE c02_lines SET cancelled_atoms=1000000 WHERE id='original'").run();
+    db.prepare("UPDATE c02_orders SET state='cancelled' WHERE id='original'").run();
+    db.prepare("UPDATE c02_lines SET frozen_at='later' WHERE id='next'").run();
+    db.prepare("UPDATE c02_orders SET state='confirmed',accepted_quote_revision=1,confirmed_at='z-later' WHERE id='next'").run();
+    const request={action:'link_correction',orderId:'original',replacementId:'next',expectedRevision:1,replacementRevision:1,
+      reason:'Replace cancelled line',mappings:[{originalLineId:'original',replacementLineId:'next',atoms:1000000}]};
+    const path='/api/saas/pipeline/commercial-operations';
+    const send=(body,key=randomUUID())=>server.call('POST',path,{cookie:owner.cookie,body,headers:{'Idempotency-Key':key}});
+    const key=randomUUID();
+    const first=await send(request,key);
+    assert.equal(first.status,201,first.text);
+    assert.deepEqual((await send(request,key)).json,first.json);
+    assert.equal((await send({...request,expectedRevision:2,replacementRevision:2})).status,409);
+    assert.equal(db.prepare('SELECT COUNT(*) FROM c02_order_correction_lines').pluck().get(),1);
+    assert.equal(db.prepare('SELECT COUNT(*) FROM stock_moves').pluck().get(),0);
+    assert.equal(db.prepare('SELECT COUNT(*) FROM c02_fulfilments').pluck().get(),0);
+  } finally { db.close(); await server.stop(); }
 });

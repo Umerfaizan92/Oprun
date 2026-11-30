@@ -36,6 +36,17 @@ test('Issued quotes enter C02 through both acceptance routes and confirmation cr
   };
 
 
+  const expiredQuote = await call('POST','/api/saas/finance/documents',{
+    kind:'quote',title:'Expired quotation',customer_id:customer,valid_until:'2000-01-01',
+    lines:[{description:'Item',quantity:1,unit_price:10,tax_code:'GST'}],
+  });
+  const expiredPath='/api/saas/finance/documents/'+expiredQuote.json.document.id;
+  assert.equal((await call('POST',expiredPath+'/approve',{revision:1})).status,200);
+  const expiry=await call('POST',expiredPath+'/issue',{});
+  assert.equal(expiry.status,409);
+  assert.match(expiry.text,/expired/);
+  assert.equal(db.prepare('SELECT issued_at FROM tenant_documents WHERE id=?').pluck().get(expiredQuote.json.document.id),null);
+
   for (const source of ['business-hub', 'customer-link']) {
     const quoteId = await newQuote(`Issued quote via ${source}`);
     const base = `/api/saas/finance/documents/${quoteId}`;
@@ -85,6 +96,11 @@ test('Issued quotes enter C02 through both acceptance routes and confirmation cr
     assert.deepEqual((await cmd(confirm, key)).json, confirmed.json);
     const job = db.prepare('SELECT id,start_at,completed_at FROM work_orders WHERE product_order_id=?').all(draft.json.order_id);
     assert.deepEqual(job, [{ id: confirmed.json.work_order_id, start_at: null, completed_at: null }]);
+    const history=await call('GET','/api/saas/customers/'+customer);
+    assert.equal(history.status,200,history.text);
+    const product=history.json.jobs.find(record=>record.id===confirmed.json.work_order_id);
+    assert.equal(product.kind,'product_order');
+    assert.ok(!Object.hasOwn(product,'before_count') && !Object.hasOwn(product,'after_count'));
     const search = await call('GET', '/api/saas/search?q=' + encodeURIComponent(`Issued quote via ${source}`));
     assert.equal(search.status,200);
     assert.equal(search.json.results.some(result => result.type === 'job' && result.id === confirmed.json.work_order_id),false);

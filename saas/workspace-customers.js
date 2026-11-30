@@ -18,12 +18,13 @@
     selected=id;
     try{
       const d=await api('/api/saas/customers/'+id),c=d.customer;
-      try{reasons=(await api(`/api/saas/work-orders/${d.jobs[0]?.id||'none'}/media`)).reasons||reasons}catch{}
+      const serviceJob=d.jobs.find(job=>job.kind!=='product_order');
+      if(serviceJob)try{reasons=(await api(`/api/saas/work-orders/${serviceJob.id}/media`)).reasons||reasons}catch{}
       $('#cust-detail').replaceChildren(...[
         el('div',{class:'panel-head'},el('div',{},el('span',{class:'panel-kicker',text:STATUS[c.status].toUpperCase()+' CUSTOMER'}),el('h2',{text:c.name})),el('button',{class:'secondary-button compact',type:'button',text:'Edit',onclick:()=>edit(c)})),
         el('dl',{class:'cust-facts'},...[['Phone',c.phone],['Email',c.email],['Address',c.address],['Notes',c.notes]].filter(x=>x[1]).flatMap(([k,v])=>[el('dt',{text:k}),el('dd',{text:v})])),
-        el('h3',{text:'Jobs'}),
-        ...(d.jobs.length?d.jobs.map(j=>el('article',{class:'row-card'},el('header',{},el('div',{},el('b',{text:j.title}),el('div',{class:'muted',text:`${when(j.start_at)}${j.address?', '+j.address:''}`})),el('span',{class:'status',text:String(j.status).replaceAll('_',' ')})),
+        el('h3',{text:'Commercial history'}),
+        ...(d.jobs.length?d.jobs.map(j=>j.kind==='product_order' ? el('article',{class:'row-card'},el('b',{text:j.title}),el('span',{text:'Product order'})) : el('article',{class:'row-card'},el('header',{},el('div',{},el('b',{text:j.title}),el('div',{class:'muted',text:`${when(j.start_at)}${j.address?', '+j.address:''}`})),el('span',{class:'status',text:String(j.status).replaceAll('_',' ')})),
           el('div',{class:'cust-evidence'},evidence(j.before_count,j.before_reason,'Before'),evidence(j.after_count,j.after_reason,'After'),el('button',{class:'secondary-button compact',type:'button',text:'Open photos',onclick:()=>openMedia(j.id,j.title)})))):[el('div',{class:'empty-state'},el('b',{text:'No jobs yet'}),el('span',{text:'Link a job when you create it, under Jobs & Dispatch.'}))]),
         d.conversations.length?el('p',{class:'muted',text:`${d.conversations.length} conversation${d.conversations.length===1?'':'s'} in the Inbox match this customer's contact details.`}):null].filter(Boolean));
       document.querySelectorAll('.cust-row').forEach(r=>r.classList.remove('selected'));loadList();

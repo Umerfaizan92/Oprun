@@ -1,3 +1,4 @@
+import { quoteLocalDate } from '../quote-acceptance.js';
 // Phase 08: subscriber finance. Quotations, estimates, deposits, tax invoices, adjustment (credit) notes, receipts,
 // payment links and status, refund requests, bank reconciliation, reports, follow-ups and unusual-activity flags.
 //
@@ -229,26 +230,29 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
   }
   // The caller must supply current application authority. No HTTP entry point
   // accepts the private proof used to create this invoice.
-  function draftC02Invoice(identity, { orderId, expectedRevision }, authorized) {
+  function draftC02Invoice(identity, { orderId, expectedRevision, reconciliation }, authorized) {
     const org = identity.organisationId;
-    return executeC02Command(db, { ...identity, kind: 'draft_invoice', payload: { orderId, expectedRevision } }, {
+    return executeC02Command(db, { ...identity, kind: reconciliation ? 'reconcile_invoice' : 'draft_invoice', payload: { orderId, expectedRevision, ...(reconciliation && { reconciliation }) } }, {
       authorize(context) {
         const order = db.prepare('SELECT customer_id FROM c02_orders WHERE organisation_id=? AND id=?').get(org, orderId);
-        return Boolean(order && authorized(context, order));
+        return Boolean(order && (!reconciliation || context.role === 'owner') && authorized(context, order));
       },
-      apply({ actorId }) {
+      apply({ actorId, commandKey }) {
         const order = db.prepare(`SELECT o.*,q.title FROM c02_orders o JOIN tenant_documents q
           ON q.organisation_id=o.organisation_id AND q.id=o.quote_id
           WHERE o.organisation_id=? AND o.id=? AND o.revision=?`).get(org, orderId, expectedRevision);
         if (!order) throw new C02BusinessConflict('C02_ORDER_CHANGED');
         const rules = orgRules(org), settings = seller(org);
-        const readiness = readC02BillingEvidence(db, org, orderId, rules.id);
+        const discounts = reconciliation && new Map(reconciliation.allocations.map(row=>[row.line_id,row.discount_minor]));
+        if (reconciliation && discounts.size !== reconciliation.allocations.length)
+          throw new C02BusinessConflict('C02_FINANCE_RECONCILIATION_REQUIRED','fixed_discount');
+        const readiness = readC02BillingEvidence(db, org, orderId, rules.id, null, discounts);
         const includesGst = readiness.billable[0].source.prices_include_gst === 1;
-        const lines = readiness.billable.map(({ source, delivered_atoms }) => {
+        const lines = readiness.billable.map(({ source, delivered_atoms, discount }) => {
           if (source.currency !== settings.currency || Boolean(source.seller_gst_registered) !== settings.gst_registered ||
               Boolean(source.prices_include_gst) !== includesGst) throw new C02BusinessConflict('C02_FINANCE_RECONCILIATION_REQUIRED');
           const line = { description: source.description, quantity: atomsToLegacyQuantity(BigInt(delivered_atoms)),
-            unit_cents: source.unit_cents, discount_cents: 0, tax_code: source.tax_code };
+            unit_cents: source.unit_cents, discount_cents: discount, tax_code: source.tax_code };
           const totals = lineAmounts(line, { rules, registered: settings.gst_registered, includesGst });
           if (BigInt(delivered_atoms) === BigInt(source.qty_atoms) && ['ex_cents','gst_cents','inc_cents'].some(key => totals[key] !== source[key])) {
             throw new C02BusinessConflict('C02_FINANCE_RECONCILIATION_REQUIRED');
@@ -264,8 +268,51 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
         db.prepare("INSERT INTO c02_invoice_links VALUES (?,?,?,'linked',?,?)").run(org, orderId, id, revision, now());
         const mapLine = db.prepare('INSERT INTO c02_invoice_lines VALUES (?,?,?,?,?,?)');
         readiness.billable.forEach((line, index) => mapLine.run(org, orderId, id, line.line_id, postedLines[index].id, BigInt(line.delivered_atoms)));
+        if (reconciliation) {
+          if (created.document.total_cents !== reconciliation.reviewed_total_minor)
+            throw new C02BusinessConflict('C02_FINANCE_RECONCILIATION_REQUIRED','fixed_discount');
+          const reconciliationId=uid(), recordedAt=now();
+          const hash=crypto.createHash('sha256').update(JSON.stringify([orderId,expectedRevision,id,rules.id,settings.currency,
+            readiness.billable.map(item=>[item.line_id,item.delivered_atoms,item.discount]),reconciliation.reviewed_total_minor])).digest('hex');
+          db.prepare('INSERT INTO c02_reconciliations VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(org,reconciliationId,orderId,expectedRevision,id,
+            settings.currency,rules.id,commandKey,actorId,recordedAt,reconciliation.reason,hash);
+          const insert=db.prepare(`INSERT INTO c02_reconciliation_allocations
+            (organisation_id,reconciliation_id,order_id,ordinal,source_line_id,kind,discount_minor)
+            VALUES (?,?,?,?,?,'fixed_discount',?)`);
+          reconciliation.allocations.forEach((item,index)=>insert.run(org,reconciliationId,orderId,index+1,item.line_id,item.discount_minor));
+        }
         const body = { order_id: orderId, invoice_id: id, revision };
         return { status: 201, body, audit: { entityType: 'invoice', entityId: id, details: body } };
+      },
+    });
+  }
+
+  function abandonC02Invoice(identity, { invoiceId, expectedRevision, expectedOrderRevision, reason }, authorized) {
+    const org=identity.organisationId;
+    const link=()=>db.prepare(`SELECT l.*,o.customer_id,o.billing_job_id,o.revision AS order_revision
+      FROM c02_invoice_links l JOIN c02_orders o ON o.organisation_id=l.organisation_id AND o.id=l.order_id
+      WHERE l.organisation_id=? AND l.invoice_id=?`).get(org,invoiceId);
+    return executeC02Command(db,{...identity,kind:'abandon_draft',payload:{invoiceId,expectedRevision,expectedOrderRevision,reason}},{
+      authorize(context) { return context.role==='owner' && Boolean(link()) && authorized(context); },
+      apply({actorId}) {
+        const l=link(), d=doc(org,invoiceId);
+        const j=job(org,l.billing_job_id);
+        if (l.state!=='linked' || l.order_revision!==expectedOrderRevision || l.invoice_revision!==expectedRevision ||
+            d?.kind!=='invoice' || d.status!=='draft' || d.revision!==expectedRevision || d.issued_at || d.approved_revision ||
+            d.customer_id!==l.customer_id || d.work_order_id!==l.billing_job_id || !j || j.paid_cents>0 || j.invoice_issued_at ||
+            db.prepare('SELECT 1 FROM job_payments WHERE organisation_id=? AND work_order_id=? LIMIT 1').get(org,j.id) ||
+            db.prepare("SELECT 1 FROM tenant_documents WHERE organisation_id=? AND parent_id=? AND status<>'cancelled' LIMIT 1").get(org,invoiceId)) {
+          throw new C02BusinessConflict('C02_DRAFT_ABANDONMENT_REVIEW');
+        }
+        const at=now();
+        db.prepare("UPDATE tenant_documents SET status='cancelled',reason=?,revision=revision+1,updated_at=? WHERE organisation_id=? AND id=?")
+          .run(reason,at,org,invoiceId);
+        db.prepare("UPDATE c02_invoice_links SET state='cancelled',invoice_revision=invoice_revision+1 WHERE organisation_id=? AND invoice_id=?")
+          .run(org,invoiceId);
+        db.prepare("UPDATE c02_orders SET revision=revision+1,updated_at=? WHERE organisation_id=? AND id=?")
+          .run(at,org,l.order_id);
+        const body={invoice_id:invoiceId,status:'cancelled',revision:expectedRevision+1,order_revision:expectedOrderRevision+1};
+        return {status:200,body,audit:{entityType:'invoice',entityId:invoiceId,details:{...body,abandoned_by:actorId,abandoned_at:at}}};
       },
     });
   }
@@ -288,7 +335,16 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
             association.invoice_revision !== d.revision || d.customer_id !== association.customer_id ||
             d.work_order_id !== association.billing_job_id || (phase === 'issue' && d.approved_revision !== d.revision)) refuse();
         const rules = orgRules(org), s = seller(org), includesGst = d.prices_include_gst === 1;
-        const readiness = readC02BillingEvidence(db,org,association.order_id,rules.id,invoiceId);
+        const reconciliation = db.prepare(`SELECT r.id,r.currency,r.ruleset_id,r.expected_order_revision,o.revision AS order_revision
+          FROM c02_reconciliations r JOIN c02_orders o ON o.organisation_id=r.organisation_id AND o.id=r.order_id
+          WHERE r.organisation_id=? AND r.resolved_invoice_id=? AND r.order_id=?`).get(org,invoiceId,association.order_id);
+        if (reconciliation && (reconciliation.currency!==s.currency || reconciliation.ruleset_id!==rules.id ||
+            reconciliation.expected_order_revision!==reconciliation.order_revision)) refuse();
+        const allocations = reconciliation && db.prepare('SELECT source_line_id,kind,discount_minor FROM c02_reconciliation_allocations WHERE organisation_id=? AND reconciliation_id=?')
+          .all(org,reconciliation.id);
+        if (allocations && (!allocations.length || allocations.some(row=>row.kind!=='fixed_discount'))) refuse();
+        const discounts = allocations && new Map(allocations.map(row=>[row.source_line_id,row.discount_minor]));
+        const readiness = readC02BillingEvidence(db,org,association.order_id,rules.id,invoiceId,discounts);
         const mapped = db.prepare(`SELECT m.line_id,m.billed_atoms,f.* FROM c02_invoice_lines m
           JOIN fin_lines f ON f.organisation_id=m.organisation_id AND f.document_id=m.invoice_id AND f.id=m.finance_line_id
           WHERE m.organisation_id=? AND m.invoice_id=? ORDER BY f.position`).all(org,invoiceId);
@@ -299,7 +355,7 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
           if (source.currency !== s.currency || Boolean(source.seller_gst_registered) !== s.gst_registered ||
               Boolean(source.prices_include_gst) !== includesGst || line.position !== index ||
               line.line_id !== item.line_id || String(line.billed_atoms) !== item.delivered_atoms ||
-              line.quantity !== quantity || line.description !== source.description || line.discount_cents !== 0 ||
+              line.quantity !== quantity || line.description !== source.description || line.discount_cents !== item.discount ||
               line.unit_cents !== source.unit_cents || line.tax_code !== source.tax_code) refuse();
           const totals = lineAmounts(line,{ rules, registered:s.gst_registered, includesGst });
           if (['ex_cents','gst_cents','inc_cents'].some(key=>totals[key]!==line[key])) refuse();
@@ -373,6 +429,9 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
     const d = doc(org, id); if (!d || !['invoice', 'deposit', 'quote', 'estimate'].includes(d.kind)) return E(404, 'Document not found.');
     if (isC02ManagedDocument(db, org, d) && proof !== consolidatedDraftProof) return E(409, 'This order requires consolidated billing.');
     if (d.status !== 'approved') return E(409, 'Approve the document before issuing it.');
+    if (d.kind === 'quote' && d.valid_until && d.valid_until < quoteLocalDate(db, org, clock())) {
+      return E(409, 'This quotation has expired. Update its validity date and obtain fresh approval before issuing it.');
+    }
     const s = seller(org);
     if (['invoice', 'deposit'].includes(d.kind) && !s.gst_status_set) return E(409, `Say whether your business is registered for ${s.tax_label || 'GST'} (Money > Finance settings) before issuing invoices.`);
     const check = precheck(org, d);
@@ -1115,5 +1174,5 @@ ${ein && !draft ? `<p><small>${esc(ein.text)}</small></p>` : ''}<p><small>Amount
     return { settings: settings(org), seller: seller(org), counts: { quotes_open: by('quote', ['draft', 'approved', 'sent']).length, estimates_open: by('estimate', ['draft', 'approved', 'sent']).length, invoices_draft: by('invoice', ['draft', 'approved']).length, invoices_unpaid: by('invoice', ['issued', 'part_paid', 'overdue']).length, overdue: [...by('invoice', ['overdue']), ...by('deposit', ['overdue'])].length, refunds_waiting: db.prepare("SELECT COUNT(*) n FROM fin_refunds WHERE organisation_id=? AND status IN ('pending_approval','awaiting_manual')").get(org).n, credit_notes_waiting: by('credit_note', ['pending_approval']).length, bank_unmatched: db.prepare("SELECT COUNT(*) n FROM fin_bank_lines WHERE organisation_id=? AND status='unmatched'").get(org).n, flags_open: db.prepare("SELECT COUNT(*) n FROM fin_flags WHERE organisation_id=? AND status='open'").get(org).n }, aged: aged(org).buckets, ruleset: rulesFor().id };
   }
 
-  return { draftC02Invoice, transitionC02Invoice, formaliseQuote, settings, saveSettings, seller, locale, orgRules, list, get, create, update, approve, issue, cancel, convert, paymentLink, receipts, requestCreditNote, creditProposal, sendProposal, requestSend, applyCreditNote, requestRefund, refundProposal, executeRefund, reconcileStripeRefund, stripeDiscrepancies, resolveStripeDiscrepancy, completeManualRefund, applyRefundTotal, refunds, importBank, bankLines, confirmMatch, undoMatch, reconciliation, discrepancies, followUps, scanFlags, resolveFlag, profitAndLoss, gstReport, aged, summary, csv, draftFromJob, complianceReview, auditTrail, render, renderReceipt, overview, categorise, rulesetById, syncRunStates };
+  return { abandonC02Invoice, draftC02Invoice, transitionC02Invoice, formaliseQuote, settings, saveSettings, seller, locale, orgRules, list, get, create, update, approve, issue, cancel, convert, paymentLink, receipts, requestCreditNote, creditProposal, sendProposal, requestSend, applyCreditNote, requestRefund, refundProposal, executeRefund, reconcileStripeRefund, stripeDiscrepancies, resolveStripeDiscrepancy, completeManualRefund, applyRefundTotal, refunds, importBank, bankLines, confirmMatch, undoMatch, reconciliation, discrepancies, followUps, scanFlags, resolveFlag, profitAndLoss, gstReport, aged, summary, csv, draftFromJob, complianceReview, auditTrail, render, renderReceipt, overview, categorise, rulesetById, syncRunStates };
 }

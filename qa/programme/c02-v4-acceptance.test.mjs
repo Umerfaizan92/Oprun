@@ -114,10 +114,10 @@ test('v3 upgrade preserves valid anchors and rolls back independently at three s
       assert.equal(db.pragma('recursive_triggers',{simple:true}),1);
       assert.equal(db.pragma('foreign_keys',{simple:true}),1);
     }
-    assert.equal(installC02Schema(db),5);
+    assert.equal(installC02Schema(db),6);
     const reopened=open(server.dbPath);
     try {
-      assert.equal(verifyC02Schema(reopened),5);
+      assert.equal(verifyC02Schema(reopened),6);
       assert.deepEqual(reopened.prepare('SELECT * FROM c02_orders ORDER BY id').all(),orders);
       assert.deepEqual(reopened.prepare('SELECT * FROM work_orders ORDER BY id').all(),jobs);
       assert.equal(reopened.prepare('SELECT installed_at FROM c02_schema').pluck().get(),marker);
@@ -129,7 +129,7 @@ test('v3 upgrade preserves valid anchors and rolls back independently at three s
 test('v4 rejects replacement and linked identity edits while preserving service and product bindings', async () => {
   const {server,owner,db}=await makeFixture();
   try {
-    assert.equal(installC02Schema(db),5);
+    assert.equal(installC02Schema(db),6);
     customerAndStock(db,owner);
     order(db,owner,'product');
     serviceJob(db,owner,'regular');

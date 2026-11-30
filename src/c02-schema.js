@@ -17,6 +17,8 @@ const corrections = definitionsFor(readFileSync(new URL('./c02-work-orders-v4.sq
 const v4 = new Map([...v3, ...corrections]);
 const remedyV5 = definitionsFor(readFileSync(new URL('./c02-remedy-v5.sql', import.meta.url), 'utf8').trim());
 const v5 = new Map([...v4, ...remedyV5]);
+const commercialV6 = definitionsFor(readFileSync(new URL('./c02-commercial-v6.sql', import.meta.url), 'utf8').trim());
+const v6 = new Map([...v5, ...commercialV6]);
 const workIndexes = ['idx_work_orders_org', 'idx_work_orders_organisation_id_customer_id', 'idx_work_orders_organisation_id_status'];
 const legacyColumns = 'id organisation_id booking_id title address start_at estimated_hours required_workers required_level required_skills status created_at updated_at customer_id invoice_issued_at due_at late_fee_cents late_fee_applied_at price_cents paid_cents paid_at completed_at materials_cents labour_hours labour_rate_cents gst_applies award_reference award_classification employment_basis site_state licence_required whs_induction_required min_engagement_hours created_by_user_id'.split(' ');
 const copyColumns = legacyColumns.join(',');
@@ -71,7 +73,7 @@ function verifyWorkRelated(db, additions) {
 }
 
 function verifyCurrent(db, version) {
-  const definitions = version === 3 ? v3 : version === 4 ? v4 : v5;
+  const definitions = version === 3 ? v3 : version === 4 ? v4 : version === 5 ? v5 : v6;
   const related = ['c02_product_work_order_identity', 'c02_product_work_order_binding'];
   if (version >= 4) related.push('c02_bound_work_order_delete');
   const marker = verifyDefinitions(db, definitions, version);
@@ -87,7 +89,7 @@ function verifyCurrent(db, version) {
   if (db.pragma('foreign_key_check(work_orders)').length) throw new Error('C02 foreign-key integrity failure: work_orders');
   verifyAnchors(db);
   if (version >= 4) verifyComposition(db);
-  if (version === 5) verifyRemedyHistory(db);
+  if (version >= 5) verifyRemedyHistory(db);
   return marker;
 }
 
@@ -155,11 +157,29 @@ function upgradeVersion4(db, observe) {
   return 5;
 }
 
+function upgradeVersion5(db, observe) {
+  const marker = verifyCurrent(db, 5);
+  checkDatabase(db);
+  const receiptTriggers=db.prepare("SELECT sql FROM sqlite_schema WHERE type='trigger' AND tbl_name='c02_commands' ORDER BY name").pluck().all();
+  db.exec('CREATE TEMP TABLE c02_saved_receipts AS SELECT * FROM c02_commands; DROP TABLE c02_commands; DROP TABLE c02_schema');
+  observe('v6-rebuild');
+  for (const { sql } of commercialV6.values()) db.exec(sql);
+  db.exec('INSERT INTO c02_commands SELECT * FROM c02_saved_receipts; DROP TABLE c02_saved_receipts');
+  for (const sql of receiptTriggers) db.exec(sql);
+  db.exec('INSERT INTO c02_remedy_text_obligations SELECT organisation_id,case_id,revision FROM c02_remedy_revisions');
+  observe('v6-copied');
+  db.prepare("INSERT INTO c02_schema VALUES ('c02',6,?)").run(marker.installed_at);
+  verifyCurrent(db, 6);
+  checkDatabase(db);
+  observe('v6-verified');
+  return 6;
+}
+
 export function verifyC02Schema(db) {
   if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name GLOB 'c02_*' LIMIT 1").get()) return;
   requireConnection(db);
-  verifyCurrent(db, 5);
-  return 5;
+  verifyCurrent(db, 6);
+  return 6;
 }
 
 function verifyLegacyWorkOrders(db) {
@@ -192,14 +212,14 @@ export function installC02Schema(db, observe = () => {}) {
   try {
     return db.transaction(() => {
       const marker = object(db, 'c02_schema') && db.prepare('SELECT version FROM c02_schema').get()?.version;
-      if (marker === 5) {
-        verifyCurrent(db, 5);
-        return 5;
+      if (marker === 6) {
+        verifyCurrent(db, 6);
+        return 6;
       }
-      if (marker === 4) return upgradeVersion4(db, observe);
-      if (marker === 3) {
-        upgradeVersion3(db, observe);
-        return upgradeVersion4(db, observe);
+      if (marker === 3 || marker === 4 || marker === 5) {
+        if (marker === 3) upgradeVersion3(db, observe);
+        if (marker <= 4) upgradeVersion4(db, observe);
+        return upgradeVersion5(db, observe);
       }
       const existing = db.prepare("SELECT 1 FROM sqlite_schema WHERE name GLOB 'c02_*' LIMIT 1").get();
       if (!existing) {
@@ -245,7 +265,8 @@ export function installC02Schema(db, observe = () => {}) {
       checkDatabase(db);
       observe('verified');
       upgradeVersion3(db, observe);
-      return upgradeVersion4(db, observe);
+      upgradeVersion4(db, observe);
+      return upgradeVersion5(db, observe);
     }).immediate();
   } finally {
     db.pragma('foreign_keys = ON');
@@ -257,7 +278,7 @@ export function validateC02Startup(db) {
   if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name GLOB 'c02_*' LIMIT 1").get()) return;
   db.pragma('recursive_triggers = ON');
   verifyC02Schema(db);
-  for (const [name, { type }] of v5) {
+  for (const [name, { type }] of v6) {
     if (type === 'table' && name !== 'c02_schema' && db.prepare('SELECT 1 FROM ' + name + ' LIMIT 1').get()) {
       throw new Error('C02 operational data requires completed writer cutover');
     }

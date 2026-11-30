@@ -22,6 +22,7 @@ export function installFinanceRoutes(app, { db, finance, platformFinance, requir
   const c02Identity = req => ({ organisationId:org(req), actorId:me(req), key:req.get('Idempotency-Key') });
   const c02Authority = (req,action) => context => authorizeC02Finance?.(req,context,action) === true;
   const c02Guidance = {
+    C02_DRAFT_ABANDONMENT_REVIEW: 'Only the current unapproved, unissued draft without dependent financial activity can be abandoned. Refresh the order and review the draft.',
     C02_SELLER_ABN_REQUIRED: 'Record a valid seller ABN in business settings before issuing this invoice.',
     C02_SELLER_TAX_STATUS_REQUIRED: 'Confirm your tax registration status in Finance settings before issuing this invoice.',
     C02_SELLER_COMPLIANCE_REQUIRED: 'Open the invoice compliance checks and review the seller, buyer and invoice requirements before issuing.',
@@ -79,8 +80,15 @@ export function installFinanceRoutes(app, { db, finance, platformFinance, requir
     if (!d) return res.status(404).json({ ok: false, error: 'Document not found.' });
     if (d.kind === 'quote' && req.saas.role === 'owner' &&
         db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_schema'").get() &&
-        db.prepare("SELECT version FROM c02_schema WHERE component='c02'").pluck().get() === 5) {
+        db.prepare("SELECT version FROM c02_schema WHERE component='c02'").pluck().get() === 6) {
       d.commercial = { order_id: db.prepare('SELECT id FROM c02_orders WHERE organisation_id=? AND quote_id=?').pluck().get(o,d.id) ?? null };
+    }
+    if (req.saas.role === 'owner' && d.consolidated && d.stored_status==='draft' &&
+        db.prepare("SELECT 1 FROM sqlite_schema WHERE name='c02_schema'").get() &&
+        db.prepare("SELECT version FROM c02_schema WHERE component='c02'").pluck().get()===6) {
+      d.abandon_order_revision=db.prepare(`SELECT o.revision FROM c02_invoice_links l JOIN c02_orders o
+        ON o.organisation_id=l.organisation_id AND o.id=l.order_id WHERE l.organisation_id=? AND l.invoice_id=? AND l.state='linked'`)
+        .pluck().get(o,d.id);
     }
     res.json({ ok: true, document: d });
   }));
@@ -89,7 +97,18 @@ export function installFinanceRoutes(app, { db, finance, platformFinance, requir
     ? c02Phase(req,res,'approve') : send(res,finance.approve(org(req),req.params.id,me(req),P(phaseSchema,req.body).revision))));
   app.post('/api/saas/finance/documents/:id/issue', limiter, ...money, wrap((req, res) => linkedInvoice(req)
     ? c02Phase(req,res,'issue') : send(res,finance.issue(org(req),req.params.id,me(req)))));
-  app.post('/api/saas/finance/documents/:id/cancel', limiter, ...money, wrap((req, res) => send(res, finance.cancel(org(req), req.params.id, me(req), P(z.object({ reason: z.string().trim().min(3).max(300) }).strict(), req.body).reason))));
+  app.post('/api/saas/finance/documents/:id/cancel', limiter, ...money, wrap((req, res) => {
+    if (req.body?.action === 'abandon_draft' && req.saas.role === 'owner') {
+      const proof = P(z.object({ action:z.literal('abandon_draft'), revision:z.number().int().positive(),
+        order_revision:z.number().int().positive(), reason:z.string().trim().min(3).max(300) }).strict(), req.body);
+      if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='c02_schema'").get() ||
+          db.prepare("SELECT version FROM c02_schema WHERE component='c02'").pluck().get() !== 6)
+        return c02Response(res,{status:404,body:{code:'C02_TARGET_UNAVAILABLE'}});
+      return c02Response(res,finance.abandonC02Invoice(c02Identity(req),{invoiceId:req.params.id,
+        expectedRevision:proof.revision,expectedOrderRevision:proof.order_revision,reason:proof.reason},c02Authority(req,'edit')));
+    }
+    return send(res, finance.cancel(org(req), req.params.id, me(req), P(z.object({ reason: z.string().trim().min(3).max(300) }).strict(), req.body).reason));
+  }));
   app.post('/api/saas/finance/documents/:id/convert', limiter, ...money, wrap((req, res) => send(res, finance.convert(org(req), req.params.id, me(req), P(z.object({ to: z.enum(['quote', 'invoice', 'deposit']) }).strict(), req.body).to), 201)));
   app.post('/api/saas/finance/documents/:id/payment-link', limiter, ...money, wrap(async (req, res) => send(res, await finance.paymentLink(org(req), req.params.id, me(req), P(z.object({ provider: z.enum(['stripe', 'paypal', 'bank']) }).strict(), req.body).provider), 201)));
   app.post('/api/saas/finance/documents/:id/credit-note', limiter, ...money, wrap(async (req, res) => {
@@ -108,8 +127,20 @@ export function installFinanceRoutes(app, { db, finance, platformFinance, requir
   app.post('/api/saas/finance/jobs/:id/draft-invoice', limiter, ...money, wrap((req,res) => {
     const anchor=resolveC02BillingAnchor(db,org(req),req.params.id);
     if (!anchor) return send(res,finance.draftFromJob(org(req),req.params.id,me(req)),201);
+    let reconciliation;
+    const proof = req.body?.action === 'reconcile_invoice'
+      ? P(z.object({action:z.literal('reconcile_invoice'),revision:z.number().int().positive(),
+        reason:z.string().trim().min(1).max(500),reviewed_total_minor:z.number().int().nonnegative(),
+        allocations:z.array(z.object({line_id:z.string().min(1).max(128),discount_minor:z.number().int().positive()}).strict()).min(1).max(100)}).strict(),req.body)
+      : P(phaseSchema,req.body);
+    if (proof.action) {
+      if (req.saas.role!=='owner') return c02Response(res,{status:403,body:{code:'C02_ACCESS_DENIED'}});
+      const {reason,reviewed_total_minor,allocations}=proof;
+      reconciliation={reason,reviewed_total_minor,allocations};
+    }
     return c02Response(res,finance.draftC02Invoice(c02Identity(req),
-      { orderId:anchor.order_id,expectedRevision:P(phaseSchema,req.body).revision },c02Authority(req,'create')));
+      { orderId:anchor.order_id,expectedRevision:proof.revision,reconciliation },context=>c02Authority(req,'create')(context) &&
+        (!reconciliation || c02Authority(req,'edit')(context))));
   }));
 
   // ---------------- receipts and refunds ----------------

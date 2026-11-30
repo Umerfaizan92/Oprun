@@ -1,4 +1,4 @@
-import { canAcceptQuote } from './quote-acceptance.js';
+import { canAcceptQuote, quoteLocalDate } from './quote-acceptance.js';
 // New business features use tenant-bound records; legacy global data is never assigned implicitly.
 import crypto from "node:crypto";
 import { z } from "zod";
@@ -159,7 +159,7 @@ export function installBusinessHub(
       if (
         !p.success ||
         m.kind !== "quote" ||
-        !canAcceptQuote(m, p.data.revision, at().slice(0, 10))
+        !canAcceptQuote(m, p.data.revision, quoteLocalDate(db, req.saas.organisation_id))
       )
         return res
           .status(409)

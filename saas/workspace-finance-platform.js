@@ -11,7 +11,12 @@
   const defaultApi = async (path, opt = {}) => {
     const r = await fetch(path, { credentials: 'same-origin', ...opt, headers: { 'Content-Type': 'application/json', ...(opt.headers || {}) } });
     let d = {}; try { d = await r.json(); } catch { /* not JSON */ }
-    if (!r.ok || d.ok === false) throw new Error(d.error || `The server refused this action (${r.status}).`);
+    if (!r.ok || d?.ok === false) {
+      const error = new Error(d?.error || `The server refused this action (${r.status}).`);
+      error.definitiveRefusal = r.status === 409 && d?.ok === false && typeof d.code === 'string';
+      throw error;
+    }
+    if (opt.headers?.['Idempotency-Key'] && d?.ok !== true) throw new Error('The command response could not be verified. Retry to check its outcome.');
     return d;
   };
   const $ = (c) => (Number(c || 0) / 100).toLocaleString('en-AU', { style: 'currency', currency: 'AUD' });
@@ -78,11 +83,23 @@
       const encoded = JSON.stringify(payload);
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(encoded));
       const signature = path+'@'+Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2,'0')).join('');
-      let key=receiptKeys.get(signature);
-      if (!key) {key=crypto.randomUUID();receiptKeys.set(signature,key);}
-      const result=await api(path,{method:'POST',headers:{'Idempotency-Key':key},body:encoded});
-      receiptKeys.delete(signature);
-      return result;
+      let entry = receiptKeys.get(signature);
+      if (entry?.pending) return entry.pending;
+      if (!entry) {
+        entry = { key: crypto.randomUUID(), pending: null };
+        receiptKeys.set(signature, entry);
+      }
+      entry.pending = Promise.resolve().then(() => api(path, {
+        method: 'POST', headers: { 'Idempotency-Key': entry.key }, body: encoded,
+      })).then(result => {
+        receiptKeys.delete(signature);
+        return result;
+      }, error => {
+        if (error.definitiveRefusal) receiptKeys.delete(signature);
+        else entry.pending = null;
+        throw error;
+      });
+      return entry.pending;
     }
 
     const body = () => { let b = host.querySelector('[data-fx-body]'); const n = el('div', { 'data-fx-body': '' }); if (b) b.replaceWith(n); else host.append(n); return n; };
@@ -281,7 +298,7 @@
       }
       if (!doc.commercial.order_id) return panel;
       controls.append(act(tr('open', 'Open order'), async () => {
-        const { order, lines, cases, billing_status } = await api('/api/saas/pipeline/commercial-orders/' + encodeURIComponent(doc.commercial.order_id));
+        const { order, lines, cases, bookings=[], correction=[], replacement_options=[], billing_status } = await api('/api/saas/pipeline/commercial-orders/' + encodeURIComponent(doc.commercial.order_id));
         const revision = {expectedRevision:order.revision};
         const orderAction = (action, data = {}) => command(ops,{action,...revision,...data});
         const body = el('div', { class: 'fx-panel' }, el('p', { text: tr('state.'+order.state, order.state.replaceAll('_',' ')) }));
@@ -314,10 +331,10 @@
         } else {
           const mutable = ['confirmed','reserved','partially_fulfilled'].includes(order.state);
           if (mutable && !order.billing_job_id && lines.some(line=>line.kind==='service')) {
-            const booking = el('input',{maxlength:'128'});
-            body.append(field(tr('booking','Existing booking ID'),booking),act(tr('bind','Link service booking'),async () => {
-              await orderAction('bind_service',{orderId:order.id,bookingId:booking.value.trim()}); refresh();
-            }));
+            const booking = el('select',{},...bookings.map(b=>el('option',{value:b.id,text:b.title+' · '+when(b.start_at)})));
+            body.append(field(tr('booking','Eligible service booking'),booking,bookings.length?null:tr('noBooking','No eligible booking exists for this quotation.')),bookings.length ? act(tr('bind','Link service booking'),async () => {
+              await orderAction('bind_service',{orderId:order.id,bookingId:booking.value}); refresh();
+            }) : null);
           }
           for (const line of lines) {
             const row=el('fieldset',{},el('legend',{text:line.description}),
@@ -349,6 +366,53 @@
             }));
           }
         }
+        for (const link of correction) {
+          body.append(note(`Recorded correction · ${link.original_order_id} → ${link.replacement_order_id} · ${when(link.recorded_at)}`));
+        }
+        if (replacement_options.length) {
+          const replacement = el('select',{},...replacement_options.map(item=>el('option',{value:item.id,text:item.title})));
+          const preview = el('div');
+          body.append(field('Replacement order',replacement),act('Review replacement',async ()=>{
+            const candidate=await api('/api/saas/pipeline/commercial-orders/'+encodeURIComponent(replacement.value));
+            const instructions=note('Link only cancelled quantities. Review both orders and enter exact quantities in millionths of the line unit.');
+            const fields=lines.filter(line=>line.cancelled_atoms>0).map(line=>{
+              const select=el('select',{},el('option',{value:'',text:'Leave unlinked'}),...candidate.lines
+                .filter(other=>other.kind===line.kind && other.unit===line.unit && other.currency===line.currency)
+                .map(other=>el('option',{value:other.id,text:other.description+' · '+(other.qty_atoms-other.cancelled_atoms)+' atoms'})));
+              const atoms=el('input',{inputmode:'numeric'});
+              return {line,select,atoms,element:el('fieldset',{},el('legend',{text:line.description+' · '+line.cancelled_atoms+' cancelled atoms'}),
+                field('Replacement line',select),field('Corrected quantity in atoms',atoms))};
+            });
+            const reason=el('input',{maxlength:'500'});
+            preview.replaceChildren(instructions,...fields.map(item=>item.element),field('Correction reason',reason),act('Record correction',async ()=>{
+              const mappings=fields.filter(item=>item.select.value).map(item=>{
+                if (!/^[1-9][0-9]*$/.test(item.atoms.value.trim())) throw new Error('Enter an exact positive quantity in atoms.');
+                return {originalLineId:item.line.id,replacementLineId:item.select.value,atoms:Number(item.atoms.value)};
+              });
+              if (!mappings.length || !reason.value.trim()) throw new Error('Select at least one mapping and enter a reason.');
+              await orderAction('link_correction',{orderId:order.id,replacementId:candidate.order.id,
+                replacementRevision:candidate.order.revision,mappings,reason:reason.value.trim()});
+              refresh();
+            }));
+          }),preview);
+        }
+        const discountedLines = lines.filter(line=>line.discount_cents>0 && line.fulfilled_atoms>0);
+        if (order.billing_job_id && ['fulfilled','partially_fulfilled_remainder_cancelled'].includes(order.state) && discountedLines.length) {
+          const reason=el('input',{maxlength:'500'}), total=el('input',{inputmode:'numeric'});
+          const allocations=discountedLines.map(line=>({line, input:el('input',{inputmode:'numeric'})}));
+          body.append(el('details',{},el('summary',{text:'Review fixed discounts'}),
+            note('Amounts are in currency minor units. Review the delivered quantity and proposed total before confirming. Prior bills and deposits require separate Finance review.'),
+            ...allocations.map(({line,input})=>field(`${line.description} · ${line.fulfilled_atoms/1000000} ${line.unit} · ${line.unit_cents} ${line.currency} minor units per unit · original discount ${line.discount_cents}`,input)),
+            field('Reviewed invoice total including tax',total),field('Reason for this allocation',reason),act('Confirm allocation and create draft',async ()=>{
+              if (!/^[0-9]+$/.test(total.value.trim()) || allocations.some(({input})=>!/^[1-9][0-9]*$/.test(input.value.trim())) || !reason.value.trim())
+                throw new Error('Enter the reviewed total, each positive allocation and a reason.');
+              const result=await command(`/api/saas/finance/jobs/${order.billing_job_id}/draft-invoice`,{
+                action:'reconcile_invoice',revision:order.revision,reviewed_total_minor:Number(total.value),
+                reason:reason.value.trim(),allocations:allocations.map(({line,input})=>({line_id:line.id,discount_minor:Number(input.value)})),
+              });
+              render('finsales',result.invoice_id);
+            })));
+        }
         const remedyPath = '/api/saas/stock/remedy-cases';
         const remedy = el('details',{},el('summary',{text:tr('remedy','Local remedy and safety cases')}));
         const defect = el('textarea',{maxlength:'1000'}), outcome = el('textarea',{maxlength:'500'}), notes = el('textarea',{maxlength:'4000'});
@@ -373,7 +437,7 @@
             const migrated = row.source === 'migration';
             revisions.append(el('section',{},el('h4',{text:(migrated
               ? tr('remedyMigrated','Migrated snapshot') : tr('remedyAuthored','Authored revision'))+' · '+row.revision}),
-              el('p',{text:tr('remedyActor','Recorded by')+' · '+(migrated ? tr('remedyMigrationActor','System migration') : row.recorded_by)}),
+              el('p',{text:tr('remedyActor','Recorded by')+' · '+(migrated ? tr('remedyMigrationActor','System migration') : row.actor_name || row.recorded_by)}),
               el('time',{datetime:row.recorded_at,text:row.recorded_at}),
               ...[['defect','Reported defect',row.reported_defect],['outcome','Requested outcome',row.requested_outcome],
                 ['privateNotes','Private notes',row.private_notes]].map(([key,label,value])=>el('p',{text:tr(key,label)+' · '+value}))));
@@ -410,6 +474,13 @@
       const docTax = d.seller?.country && d.seller.country !== 'AU' ? (d.seller.tax_label || 'Tax') : 'GST';
       const act = (text, fn, primary = false) => el('button', { type: 'button', class: 'portal-button' + (primary ? ' primary' : ''), text, onclick: (e) => busy(e.target, fn) });
       const acts = el('div', { class: 'pl-actions' });
+      if (d.abandon_order_revision && d.stored_status === 'draft') acts.append(act('Abandon draft', async () => {
+        const reason = window.prompt('Give a reason to abandon this unissued draft. Its original lines and history will be kept.');
+        if (!reason?.trim()) return;
+        await command(`/api/saas/finance/documents/${id}/cancel`,{action:'abandon_draft',revision:d.revision,
+          order_revision:d.abandon_order_revision,reason:reason.trim()});
+        say('Draft abandoned. The order remains available for invoicing.'); refresh();
+      }));
       const editable = !d.consolidated && ['draft', 'approved'].includes(d.stored_status) && d.kind !== 'credit_note';
       if (d.stored_status === 'draft' && d.kind !== 'credit_note') acts.append(act(d.consolidated ? ct('approveInvoice','Approve invoice') : 'Approve', async () => { await (d.consolidated ? command(`/api/saas/finance/documents/${id}/approve`,d.revision) : post(`/api/saas/finance/documents/${id}/approve`,{revision:d.revision})); say(d.consolidated ? ct('invoiceApproved','Invoice approved. Issue it when ready.') : 'Approved. Issue it when ready.'); refresh(); }, true));
       if (d.stored_status === 'approved') acts.append(act(['quote', 'estimate'].includes(d.kind) ? 'Mark as sent' : d.consolidated ? ct('issueInvoice','Issue invoice') : 'Issue', async () => { await (d.consolidated ? command(`/api/saas/finance/documents/${id}/issue`,d.revision) : post(`/api/saas/finance/documents/${id}/issue`)); say(['quote', 'estimate'].includes(d.kind) ? 'Marked as sent.' : d.consolidated ? ct('invoiceIssued','Invoice issued locally.') : 'Issued.'); refresh(); }, true));

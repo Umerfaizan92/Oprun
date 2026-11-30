@@ -36,7 +36,7 @@ function roundCost(atoms) {
 
 // Local evidence calculation only. Invoice and ledger writes have their own
 // idempotency, tax and permissions requirements.
-export function readC02BillingEvidence(db, org, orderId, currentRuleset, currentInvoiceId = null) {
+export function readC02BillingEvidence(db, org, orderId, currentRuleset, currentInvoiceId = null, discounts = null) {
   if (!db.inTransaction) throw new Error('C02 billing readiness requires a guarded transaction');
   const order = db.prepare(`SELECT o.*,j.id AS job_id,j.product_order_id,j.start_at,j.completed_at,j.status AS job_status
     FROM c02_orders o JOIN work_orders j ON j.organisation_id=o.organisation_id AND j.id=o.billing_job_id AND j.customer_id=o.customer_id
@@ -64,7 +64,7 @@ export function readC02BillingEvidence(db, org, orderId, currentRuleset, current
   for (const line of lines) {
     if (!line.frozen_at) refuse('C02_BILLING_EVIDENCE_REQUIRED');
     if (!currentRuleset || line.ruleset_id !== currentRuleset) refuse('C02_FINANCE_RECONCILIATION_REQUIRED','sales_rules_changed');
-    if (line.discount_cents > 0) refuse('C02_FINANCE_RECONCILIATION_REQUIRED','fixed_discount');
+
     let delivered = 0n;
     for (const row of evidence(db, org, line)) {
       if (line.kind === 'product') costAtoms += productMovementCost(row, line.stock_item_id);
@@ -74,8 +74,17 @@ export function readC02BillingEvidence(db, org, orderId, currentRuleset, current
     }
     if (order.billing_anchor_kind === 'product_fulfilment' && line.kind !== 'product') refuse('C02_BILLING_EVIDENCE_REQUIRED');
     if (delivered + BigInt(line.cancelled_atoms) !== BigInt(line.qty_atoms)) refuse('C02_BILLING_EVIDENCE_REQUIRED');
-    if (delivered > 0n) billable.push({ line_id: line.id, delivered_atoms: String(delivered), source: line });
+    if (delivered === 0n) continue;
+    const discount = discounts?.get(line.id) || 0;
+    const gross = (delivered * BigInt(line.unit_cents) + atomScale / 2n) / atomScale;
+    if ((line.discount_cents > 0 && !discount) || !Number.isSafeInteger(discount) || discount < 0 ||
+        discount > line.discount_cents || BigInt(discount) > gross ||
+        (delivered === BigInt(line.qty_atoms) && discount !== line.discount_cents)) {
+      refuse('C02_FINANCE_RECONCILIATION_REQUIRED','fixed_discount');
+    }
+    billable.push({ line_id: line.id, delivered_atoms: String(delivered), source: line, discount });
   }
+  if (discounts && billable.filter(item=>item.discount>0).length !== discounts.size) refuse('C02_FINANCE_RECONCILIATION_REQUIRED','fixed_discount');
   if (!billable.length) refuse('C02_BILLING_EVIDENCE_REQUIRED');
   return { work_order_id: order.job_id, billable, product_cost_cents: roundCost(costAtoms) };
 }

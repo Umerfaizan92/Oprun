@@ -176,3 +176,36 @@ export function cancelC02Remainder(db, context, { orderId, lineId, expectedRevis
   const body = { order_id: orderId, state, revision: expectedRevision + 1 };
   return { status: 200, body, audit: { entityType: 'c02_order', entityId: orderId, details: { ...body, cancelled_line_ids: affected.map(line => line.id) } } };
 }
+
+export function linkC02Correction(db, context, payload) {
+  if (!db.inTransaction) throw new Error('C02 correction requires a guarded transaction');
+  const { organisationId:org, actorId, commandKey } = context;
+  const { orderId, replacementId, expectedRevision, replacementRevision, reason, mappings } = payload;
+  const load = db.prepare(`SELECT o.*,q.issued_at,q.acceptance_evidence FROM c02_orders o
+    JOIN tenant_documents q ON q.organisation_id=o.organisation_id AND q.id=o.quote_id AND q.kind='quote' AND q.customer_id=o.customer_id
+      AND q.revision=o.accepted_quote_revision
+    WHERE o.organisation_id=? AND o.id=?`);
+  const original=load.get(org,orderId), replacement=load.get(org,replacementId);
+  if (original?.revision!==expectedRevision || replacement?.revision!==replacementRevision) refuse('C02_ORDER_CHANGED');
+  if (!original.issued_at || !original.acceptance_evidence || !replacement.issued_at || !replacement.acceptance_evidence ||
+      !mappings.length || db.prepare(`SELECT 1 FROM c02_fulfilments f JOIN c02_lines l
+      ON l.organisation_id=f.organisation_id AND l.id=f.line_id WHERE l.organisation_id=? AND l.order_id=? LIMIT 1`).get(org,replacementId)) {
+    refuse('C02_CORRECTION_REVIEW_REQUIRED');
+  }
+  const at=new Date().toISOString();
+  try {
+    db.prepare('INSERT INTO c02_order_corrections VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .run(org,orderId,replacementId,original.customer_id,expectedRevision,replacementRevision,reason,commandKey,actorId,at);
+    const add=db.prepare('INSERT INTO c02_order_correction_lines VALUES (?,?,?,?,?,?)');
+    for (const mapping of mappings) add.run(org,orderId,replacementId,mapping.originalLineId,mapping.replacementLineId,mapping.atoms);
+    // Deferred foreign keys are not suitable for ordinary business refusal.
+    if (db.pragma('foreign_key_check(c02_order_correction_lines)').length) refuse('C02_CORRECTION_REVIEW_REQUIRED');
+  } catch (error) {
+    if (!error.code?.startsWith('SQLITE_CONSTRAINT')) throw error;
+    refuse('C02_CORRECTION_REVIEW_REQUIRED');
+  }
+  db.prepare('UPDATE c02_orders SET revision=revision+1,updated_at=? WHERE organisation_id=? AND id IN (?,?)')
+    .run(at,org,orderId,replacementId);
+  const body={order_id:orderId,replacement_order_id:replacementId,revision:expectedRevision+1,replacement_revision:replacementRevision+1};
+  return {status:201,body,audit:{entityType:'c02_order',entityId:orderId,details:body}};
+}
