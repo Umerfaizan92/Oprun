@@ -1,0 +1,32 @@
+n2222 adaptive exit=1 # tests 84 # pass 83 # fail 1 
+n2222 backend exit=0 # tests 59 # pass 59 # fail 0 
+n2222 finance exit=0 # tests 53 # pass 53 # fail 0 
+n2222 foundation exit=0 # tests 15 # pass 15 # fail 0 
+n2222 queue exit=0 # tests 22 # pass 22 # fail 0 
+n2222 restore exit=0 # tests 4 # pass 4 # fail 0 
+n2222 c02-active exit=0 # tests 26 # pass 26 # fail 0 
+n2222 reviewer-applicable exit=1 # tests 5 # pass 4 # fail 1 
+n2222 reviewer-unchanged exit=1 # tests 7 # pass 4 # fail 3 
+n2222 claude-v5-successor exit=0 # tests 7 # pass 7 # fail 0 
+n2222 claude-v5-independent exit=0 # tests 6 # pass 6 # fail 0 
+n2222 done
+n2235 adaptive exit=1 # tests 84 # pass 83 # fail 1 
+n2235 backend exit=0 # tests 59 # pass 59 # fail 0 
+n2235 finance exit=0 # tests 53 # pass 53 # fail 0 
+n2235 foundation exit=0 # tests 15 # pass 15 # fail 0 
+n2235 queue exit=0 # tests 22 # pass 22 # fail 0 
+n2235 restore exit=0 # tests 4 # pass 4 # fail 0 
+n2235 c02-active exit=0 # tests 26 # pass 26 # fail 0 
+n2235 reviewer-applicable exit=1 # tests 5 # pass 4 # fail 1 
+n2235 reviewer-unchanged exit=1 # tests 7 # pass 4 # fail 3 
+n2235 claude-v5-successor exit=0 # tests 7 # pass 7 # fail 0 
+n2235 claude-v5-independent exit=0 # tests 6 # pass 6 # fail 0 
+n2235 done
+cp068-n2222 adaptive exit=1 # tests 90 # pass 89 # fail 1 
+cp068-n2222 backend exit=0 # tests 59 # pass 59 # fail 0 
+cp068-n2222 finance exit=0 # tests 53 # pass 53 # fail 0 
+cp068-n2222 foundation exit=0 # tests 15 # pass 15 # fail 0 
+cp068-n2222 queue exit=0 # tests 22 # pass 22 # fail 0 
+cp068-n2222 restore exit=0 # tests 4 # pass 4 # fail 0 
+cp068-n2222 cp068-focused exit=0 # tests 8 # pass 8 # fail 0 
+cp068-n2222 done

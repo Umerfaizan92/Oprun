@@ -1,0 +1,57 @@
+{
+ "c02-active": {
+  "executions": 26,
+  "overlapping": 18,
+  "unique_to_focus": [
+   "a quote is sent only when approved, current, and to a channel the customer and business can use",
+   "the preview shows the exact text and changes nothing",
+   "sending queues approved text and email with one private link, and a resend retires the old link",
+   "accepting online records evidence, books the proposed time and tells the owner; it cannot happen twi",
+   "without a proposed time, accepting does not book; the owner is asked to choose a time",
+   "a quote changed after sending, an expired link, a declined quote and a bad token are all refused saf",
+   "a review request needs a completed job and a reachable customer, and sends one private link",
+   "feedback is stored once, the owner is told (urgently for low ratings), and every customer sees the p"
+  ]
+ },
+ "reviewer-applicable": {
+  "executions": 5,
+  "overlapping": 0,
+  "unique_to_focus": [
+   "Successor route assertion: every historical route is preserved and the only additions are the six au",
+   "Authenticated owner operations: draft, confirmation with stable line identity and attribution, multi",
+   "Application security on the six routes and the changed Finance routes: owner only, explicit Finance ",
+   "Inventory: competing holds from independent processes, legacy writes respect reservations, physical ",
+   "Purchase-cost evidence: deliveries at mixed receipt costs (1.01 then 1.25 per kg, 0.4 kg each) recor"
+  ]
+ },
+ "claude-v5-successor": {
+  "executions": 7,
+  "overlapping": 0,
+  "unique_to_focus": [
+   "Successor route assertion: every historical route is preserved and the only additions are the six au",
+   "Authenticated owner operations: draft, confirmation with stable line identity and attribution, multi",
+   "Application security on the six routes and the changed Finance routes: owner only, explicit Finance ",
+   "Inventory: competing holds from independent processes, legacy writes respect reservations, physical ",
+   "Version 4 identity: invalid INSERT, UPDATE, DELETE, REPLACE and UPSERT are refused under the writer ",
+   "Remedy, export, restore and startup fence: owner-only create, read, review, escalate and resolve wit",
+   "Purchase-cost evidence: deliveries at mixed receipt costs (1.01 then 1.25 per kg, 0.4 kg each) recor"
+  ]
+ },
+ "claude-v5-independent": {
+  "executions": 6,
+  "overlapping": 0,
+  "unique_to_focus": [
+   "B1 reacceptance: issued quotes enter C02 through authenticated business-hub acceptance and an author",
+   "B2 reacceptance: product-only confirmation commits frozen lines, reservations, an unscheduled recipr",
+   "E6 version 5 schema: exact STRICT tenant-qualified history with immutable rows; a genuine version 4 ",
+   "Remedy authority and privacy: owner-only routes revalidate membership, entitlement, session and tena",
+   "Finance and reporting: consolidated drafting, approval and local issue bill delivered quantities onl",
+   "Service-path acceptance: product anchors stay out of work-order lists, worker eligibility and offers"
+  ]
+ },
+ "cp068-focused": {
+  "executions": 8,
+  "overlapping": 8,
+  "unique_to_focus": []
+ }
+}

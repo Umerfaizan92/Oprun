@@ -1,0 +1,19 @@
+// Demonstrates the consequence of a port collision in scripts/test-server.mjs (not its frequency).
+// freePort() releases the port before the child binds it. If another live test server holds that port, the
+// health loop succeeds against the other server, and the caller then opens a database the child never created.
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+const TREE = process.argv[2];
+const { startServer } = await import(path.join(TREE, 'scripts/test-server.mjs'));
+const Database = (await import(path.join(TREE, 'node_modules/better-sqlite3/lib/index.js'))).default;
+const a = await startServer();
+const port = new URL(a.base).port;
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'c70-collide-')), dbPath = path.join(temp, 'db.sqlite');
+const child = spawn(process.execPath, ['src/server.js'], { cwd: TREE, stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH, HOME: temp, SUPERPRO_SKIP_DOTENV: '1', PORT: port, NODE_ENV: 'test', PUBLIC_BASE_URL: a.base, ALLOWED_ORIGINS: a.base, DATABASE_PATH: dbPath, UPLOAD_DIR: path.join(temp, 'u'), ADMIN_API_KEY: 'k', SESSION_SECRET: randomBytes(24).toString('hex'), SAAS_SESSION_SECRET: randomBytes(24).toString('hex'), ADMIN_SESSION_SECRET: randomBytes(24).toString('hex'), INTEGRATION_ENCRYPTION_KEY: randomBytes(32).toString('hex'), FREE_AI_MODE: '0', MARKETING_SEND_WINDOW: 'off' } });
+let log = ''; child.stdout.on('data', (b) => { log += b; }); child.stderr.on('data', (b) => { log += b; });
+const healthy = (await fetch(a.base + '/healthz')).ok; // the same check test-server.mjs makes for the second server
+await new Promise((r) => setTimeout(r, 4000));
+let schema;
+try { const db = new Database(dbPath); schema = db.prepare("SELECT COUNT(*) n FROM sqlite_schema WHERE name='organisations'").get().n; db.close(); } catch (e) { schema = 'open failed: ' + e.message; }
+console.log(JSON.stringify({ second_server_health_check_passed: healthy, second_child_exit_code: child.exitCode, eaddrinuse: /EADDRINUSE/.test(log), second_database_has_organisations_table: schema }));
+child.kill(); await a.stop(); fs.rmSync(temp, { recursive: true, force: true });

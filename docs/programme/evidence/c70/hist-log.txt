@@ -1,0 +1,9 @@
+cand130 v22.22.0 independent exit=0
+cand130 v22.22.0 characterisation exit=1
+cand93b v22.22.0 independent exit=1
+cand93b v22.22.0 characterisation exit=1
+cand130 v22.23.5 independent exit=0
+cand130 v22.23.5 characterisation exit=1
+cand93b v22.23.5 independent exit=1
+cand93b v22.23.5 characterisation exit=1
+done

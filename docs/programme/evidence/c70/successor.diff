@@ -1,0 +1,36 @@
+1,5c1,9
+< // Claude independent PRG-05C-C02 bounded operational acceptance (Checkpoint 067). Mandatory tests on the exact
+< // candidate. They drive the six new owner routes and the changed Finance routes through authenticated HTTP rather
+< // than internal callbacks. Where the application provides no route to reach a precondition (an accepted quote that
+< // has also been issued, finding B1), the test seeds exactly that state and says so. Synthetic local data only.
+< // Environment: NODE_ENV and OPRUN_TEST_STRIPE_COMPAT unset; LITESTREAM_BIN (v0.3.13); OPRUN_C01_DEFECTIVE_TREE
+---
+> // Claude independent successor (Checkpoint 070) to qa/programme/c02-bounded-independent.test.mjs (Checkpoint 067).
+> // The historical file is unchanged and still asserts C02 schema version 4. On the version 5 candidate it fails
+> // in three tests, only at those five literal version assertions. The CP068 executable passes it 7/7. This
+> // successor is the historical file byte for byte apart from this header and the five version literals
+> // (4 -> 5, at the same assertions). It therefore re-verifies the complete original operational, security,
+> // inventory, identity, remedy/export/restore and cost-evidence invariants under version 5. Version 5 keeps the
+> // version 4 identity triggers, and test 5 still exercises them. The original B1 fixture (seeded sent ->
+> // accepted quote state) is retained deliberately, so the invariant is unchanged. Checkpoint 070's
+> // c02-v5-independent.test.mjs covers the real acceptance paths.
+116c120
+<   assert.equal(verifyC02Schema(A.db), 4);
+---
+>   assert.equal(verifyC02Schema(A.db), 5);
+428c432
+<       assert.equal(installC02Schema(db), 4);
+---
+>       assert.equal(installC02Schema(db), 5);
+435c439
+<     assert.equal(installC02Schema(db), 4);
+---
+>     assert.equal(installC02Schema(db), 5);
+470c474
+<     assert.equal(verifyC02Schema(db), 4);
+---
+>     assert.equal(verifyC02Schema(db), 5);
+535c539
+<     assert.equal(verifyC02Schema(restored), 4);
+---
+>     assert.equal(verifyC02Schema(restored), 5);

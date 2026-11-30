@@ -1,0 +1,20 @@
+116c116
+<   assert.equal(verifyC02Schema(A.db), 4);
+---
+>   assert.equal(verifyC02Schema(A.db), 5);
+428c428
+<       assert.equal(installC02Schema(db), 4);
+---
+>       assert.equal(installC02Schema(db), 5);
+435c435
+<     assert.equal(installC02Schema(db), 4);
+---
+>     assert.equal(installC02Schema(db), 5);
+470c470
+<     assert.equal(verifyC02Schema(db), 4);
+---
+>     assert.equal(verifyC02Schema(db), 5);
+535c535
+<     assert.equal(verifyC02Schema(restored), 4);
+---
+>     assert.equal(verifyC02Schema(restored), 5);

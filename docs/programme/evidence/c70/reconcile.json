@@ -1,0 +1,144 @@
+{
+ "cp068-n2222": {
+  "executable": "130e7ec Node 22.22.0",
+  "per_group": {
+   "adaptive": {
+    "executions": 90,
+    "pass": 89
+   },
+   "backend": {
+    "executions": 59,
+    "pass": 59
+   },
+   "finance": {
+    "executions": 53,
+    "pass": 53
+   },
+   "foundation": {
+    "executions": 15,
+    "pass": 15
+   },
+   "queue": {
+    "executions": 22,
+    "pass": 22
+   },
+   "restore": {
+    "executions": 4,
+    "pass": 4
+   }
+  },
+  "executions": 243,
+  "unique": 237,
+  "pass": 242,
+  "failures": [
+   "O1: refusals name only a tenant-local identifier, never labels, private or foreign data, in responses or server logs; guidance in four languages covers interview removal, clean rollback and support; no new route, editor or override"
+  ],
+  "duplicated_identities": [
+   "answers are saved one by one, corrected, resumed and finished; nothing in the workspace changes",
+   "declining changes nothing",
+   "every question has text in English, Hindi, Urdu and Arabic, and the page loads the interview",
+   "five industries get a fitting proposal from plain answers",
+   "nothing changes until the owner approves with consent; the consent is recorded",
+   "proposal helpers"
+  ]
+ },
+ "n2222": {
+  "executable": "93b52c4 Node 22.22.0",
+  "per_group": {
+   "adaptive": {
+    "executions": 84,
+    "pass": 83
+   },
+   "backend": {
+    "executions": 59,
+    "pass": 59
+   },
+   "finance": {
+    "executions": 53,
+    "pass": 53
+   },
+   "foundation": {
+    "executions": 15,
+    "pass": 15
+   },
+   "queue": {
+    "executions": 22,
+    "pass": 22
+   },
+   "restore": {
+    "executions": 4,
+    "pass": 4
+   }
+  },
+  "executions": 237,
+  "unique": 231,
+  "pass": 236,
+  "failures": [
+   "O1: refusals name only a tenant-local identifier, never labels, private or foreign data, in responses or server logs; guidance in four languages covers interview removal, clean rollback and support; no new route, editor or override"
+  ],
+  "duplicated_identities": [
+   "answers are saved one by one, corrected, resumed and finished; nothing in the workspace changes",
+   "declining changes nothing",
+   "every question has text in English, Hindi, Urdu and Arabic, and the page loads the interview",
+   "five industries get a fitting proposal from plain answers",
+   "nothing changes until the owner approves with consent; the consent is recorded",
+   "proposal helpers"
+  ]
+ },
+ "n2235": {
+  "executable": "93b52c4 Node 22.23.5",
+  "per_group": {
+   "adaptive": {
+    "executions": 84,
+    "pass": 83
+   },
+   "backend": {
+    "executions": 59,
+    "pass": 59
+   },
+   "finance": {
+    "executions": 53,
+    "pass": 53
+   },
+   "foundation": {
+    "executions": 15,
+    "pass": 15
+   },
+   "queue": {
+    "executions": 22,
+    "pass": 22
+   },
+   "restore": {
+    "executions": 4,
+    "pass": 4
+   }
+  },
+  "executions": 237,
+  "unique": 231,
+  "pass": 236,
+  "failures": [
+   "O1: refusals name only a tenant-local identifier, never labels, private or foreign data, in responses or server logs; guidance in four languages covers interview removal, clean rollback and support; no new route, editor or override"
+  ],
+  "duplicated_identities": [
+   "answers are saved one by one, corrected, resumed and finished; nothing in the workspace changes",
+   "declining changes nothing",
+   "every question has text in English, Hindi, Urdu and Arabic, and the page loads the interview",
+   "five industries get a fitting proposal from plain answers",
+   "nothing changes until the owner approves with consent; the consent is recorded",
+   "proposal helpers"
+  ]
+ },
+ "removed_from_active_matrix (qa/programme/c02-bounded-independent.test.mjs)": [
+  "Application security on the six routes and the changed Finance routes: owner only, explicit Finance grants, revoked membership, revoked grants, expired entitlement, stale sessions, foreign tenant references and receipt keys, revalidation before replay, schema phase; no private data or side effects on refusal",
+  "Authenticated owner operations: draft, confirmation with stable line identity and attribution, multi-SKU-safe holds, partial product fulfilment, explicit remainder cancellation, product anchor, service binding and fulfilment, consolidated draft, approval and local issue; replay never duplicates stock or invoices; legacy Finance and Pipeline paths are refused; profit is withheld",
+  "Inventory: competing holds from independent processes, legacy writes respect reservations, physical observation blocks commitments, replenishment keeps the observation open, affected-order release then recount restores availability, other orders keep their holds, unit and archive protection, unenrolled legacy behaviour",
+  "Purchase-cost evidence: deliveries at mixed receipt costs (1.01 then 1.25 per kg, 0.4 kg each) record 90 cents of cost evidence, rounded once; the sales GST flag does not change it; issuance posts no expense, input credit or duplicate product cost",
+  "Remedy, export, restore and startup fence: owner-only create, read, review, escalate and resolve with private text kept out of receipts, audit and exports; safety escalation is a human action; no refund, communication or determination; Litestream restore keeps v4 identity, reservations, movements, the winning invoice receipt and mappings; the populated-schema fence still refuses startup",
+  "Successor route assertion: every historical route is preserved and the only additions are the six authorised C02 owner routes; each is owner-only, schema-phased and tenant-derived; C01 identity code and O1 guidance are unchanged",
+  "Version 4 identity: invalid INSERT, UPDATE, DELETE, REPLACE and UPSERT are refused under the writer pragmas; product, service and hybrid classification and frozen composition hold; the pinned version 3 executable reproduces the original defects; anomalous v3 data refuses upgrade without change; a clean v3 upgrade preserves valid associations"
+ ],
+ "added_to_active_matrix (qa/programme/c02-v5-migration.test.mjs)": [
+  "v5 snapshots the current v4 revision and rolls back an interrupted upgrade"
+ ],
+ "identical_identity_multisets_22.22.0_vs_22.23.5": true
+}
