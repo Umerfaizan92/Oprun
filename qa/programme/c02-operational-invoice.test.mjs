@@ -129,7 +129,7 @@ test('parallel consolidated invoice commands and populated Litestream restore re
     } finally {proc.kill('SIGTERM'); await exited;}
     const restored=open(target);
     try {
-      assert.equal(verifyC02Schema(restored),4);
+      assert.equal(verifyC02Schema(restored),5);
       const reopenedFinance=createFinance({db:restored});
       assert.deepEqual(reopenedFinance.draftC02Invoice(identity(keys[winningIndex]),{orderId:'product',expectedRevision:6},owned),winner);
       assert.equal(restored.prepare("SELECT COUNT(*) FROM tenant_documents WHERE kind='invoice'").pluck().get(),1);

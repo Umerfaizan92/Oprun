@@ -194,4 +194,12 @@ test('Issued quotes enter C02 through both acceptance routes and confirmation cr
   assert.equal(foreign.json.report.costing_status,undefined);
   const csv=await call('GET','/api/saas/finance/reports/gst.csv?from=2000-01-01&to=2100-01-01');
   assert.match(csv.text,/Purchase evidence,,purchase_tax_unresolved/);
+  const role=db.prepare("UPDATE memberships SET role=? WHERE organisation_id=? AND user_id=?");
+  role.run('admin',o.org,o.uid);
+  assert.equal((await read()).status,403);
+  assert.equal((await command(revision,key)).status,403);
+  role.run('owner',o.org,o.uid);
+  db.prepare("UPDATE user_sessions SET expires_at='2000-01-01T00:00:00.000Z' WHERE user_id=?").run(o.uid);
+  assert.equal((await read()).status,401);
+  assert.equal((await command(revision,key)).status,401);
 });
