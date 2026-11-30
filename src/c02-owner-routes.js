@@ -34,10 +34,20 @@ export function installC02OwnerRoutes(app, { db, requireSaasUser, requireSaasRol
   const phase = req => req.saas.role === 'owner' && db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_schema'").get() &&
     db.prepare('SELECT version FROM c02_schema WHERE component=?').pluck().get('c02') === 6;
   const owner = [requireSaasUser,requireSaasRole('owner')];
+  const quoteGuidance = {
+    accepted_without_issue:'Create and formally issue a new quotation, then obtain fresh acceptance.',
+    already_booked:'This quotation is already booked. Review the existing booking and its billing in Finance.',
+    expired:'This quotation has expired. Review its validity and obtain acceptance of a newly issued quotation.',
+    superseded:'Open the latest quotation revision and review its issue and acceptance history.',
+    withdrawn:'This quotation is no longer available. Review its history before issuing a replacement.',
+  };
   const send = (res,{status,body}) => res.status(status).json({
     ok:status<300,...body,
     ...(body.code === 'C02_QUOTE_REVIEW_REQUIRED' && {
-      error:'Review the quotation. If it was accepted before being formally issued, create and issue a new quotation and obtain fresh acceptance.',
+      error:quoteGuidance[body.reason] ?? 'Review the quotation’s issue and acceptance evidence in Finance.',
+    }),
+    ...(body.code === 'C02_CORRECTION_UNISSUED_INVOICE' && {
+      error:'An affected order has an unissued consolidated invoice. Issue it first, or abandon it if still an unapproved draft. Ask Finance to review an approval that cannot be issued.',
     }),
     ...(body.code === 'C02_BILLING_ANCHOR_REVIEW' && {
       error:'Review this order’s billing work order before recording delivery. Previously delivered orders without a billing work order require Finance review.',

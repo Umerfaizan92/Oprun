@@ -1,3 +1,5 @@
+import { organisationTimezone } from '../quote-acceptance.js';
+import { appendAuditLog } from '../db.js';
 // Phase 08: HTTP routes for subscriber finance (/api/saas/finance/...), subscriber plan changes, and platform finance in
 // the Founder Console (/api/operator/finance/...). The organisation always comes from the signed-in session.
 import { z } from 'zod';
@@ -33,6 +35,7 @@ export function installFinanceRoutes(app, { db, finance, platformFinance, requir
       existing_deposit: 'Review the issued deposit and its payment allocation with Finance before billing the remainder.',
       prior_invoice: 'Review existing invoice lines, billed quantities and payments with Finance before drafting another invoice.',
       sales_rules_changed: 'Compare the issued quotation ruleset and tax evidence against the current sales rules with Finance.',
+      reviewed_total_mismatch: 'The reviewed total differs from the calculated invoice total. Check the delivered quantities, entered discount and applicable sales tax before requesting a new draft.',
       fixed_discount: 'Finance must verify the original discount and its allocation to delivered quantities before drafting.',
     };
     const error = c02Guidance[result.body.code] ?? reasons[result.body.reason];
@@ -61,8 +64,38 @@ export function installFinanceRoutes(app, { db, finance, platformFinance, requir
     });
     res.json({ ok: true, ...finance.overview(o), jobs: jobs, customers: db.prepare('SELECT id,name,abn FROM tenant_customers WHERE organisation_id=? ORDER BY name LIMIT 500').all(o), tax_codes: TAX_CODES });
   }));
-  app.get('/api/saas/finance/settings', ...read, wrap((req, res) => res.json({ ok: true, settings: finance.settings(org(req)), seller: finance.seller(org(req)), locale: finance.locale(org(req)), rules: finance.orgRules(org(req)) })));
+  const timezoneOf = organisationId => {
+    const configured = db.prepare('SELECT timezone FROM organisations WHERE id=?').pluck().get(organisationId);
+    const confirmation = db.prepare(`SELECT json_extract(metadata_json,'$.timezone') FROM audit_logs
+      WHERE organisation_id=? AND entity_id=? AND action='finance.organisation_timezone_confirmed'
+      ORDER BY created_at DESC,rowid DESC LIMIT 1`).pluck().get(organisationId,organisationId);
+    return { configured, owner_confirmed: Boolean(configured && confirmation === configured) };
+  };
+  app.get('/api/saas/finance/settings', ...read, wrap((req, res) => {
+    const o = org(req);
+    res.json({ ok:true, settings:finance.settings(o), seller:finance.seller(o), locale:finance.locale(o),
+      rules:finance.orgRules(o), organisation_timezone:timezoneOf(o), can_confirm_timezone:req.saas.role==='owner' });
+  }));
   app.put('/api/saas/finance/settings', limiter, ...money, wrap((req, res) => {
+    if (req.body?.action === 'confirm_organisation_timezone') {
+      const input = P(z.object({ action:z.literal('confirm_organisation_timezone'), timezone:z.string().trim().max(100) }).strict(), req.body);
+      const timezone = organisationTimezone(input.timezone);
+      if (!timezone) return res.status(400).json({ ok:false, error:'Enter a valid IANA time zone such as Australia/Perth.' });
+      const o=org(req), actor=me(req);
+      const result=db.transaction(() => {
+        const membership=db.prepare("SELECT 1 FROM memberships WHERE organisation_id=? AND user_id=? AND role='owner' AND status='active'").get(o,actor);
+        if (req.saas.role!=='owner' || !membership) return null;
+        const previous=timezoneOf(o);
+        if (previous.configured===timezone && previous.owner_confirmed) return previous;
+        db.prepare('UPDATE organisations SET timezone=?,updated_at=? WHERE id=?').run(timezone,new Date().toISOString(),o);
+        appendAuditLog(db,{ organisation_id:o,user_id:actor,user_role:'owner',module:'finance',
+          action:'finance.organisation_timezone_confirmed',entity_type:'organisation',entity_id:o,
+          metadata:{ timezone, previous_timezone:previous.configured } });
+        return timezoneOf(o);
+      }).immediate();
+      if (!result) return res.status(403).json({ ok:false, error:'Only an active organisation owner can confirm its time zone.' });
+      return res.json({ ok:true, organisation_timezone:result });
+    }
     const b = P(z.object({ gst_registered: z.boolean(), prices_include_gst: z.boolean(), accounting_basis: z.enum(['cash', 'accrual']), bas_period: z.enum(['monthly', 'quarterly', 'annual']), quote_valid_days: z.number().int().min(1).max(365), deposit_percent: z.number().int().min(0).max(100), footer_note: z.string().max(600).nullable().optional(), tax_rate_percent: z.number().min(0).max(50).nullable().optional(), tax_number: z.string().trim().max(40).nullable().optional(), currency: z.string().regex(/^[A-Z]{3}$/).nullable().optional() }).strict(), req.body);
     const { tax_rate_percent, ...rest } = b, extra = {};
     if (tax_rate_percent !== undefined) extra.tax_rate = tax_rate_percent === null ? null : Math.round(tax_rate_percent * 1000) / 100000;

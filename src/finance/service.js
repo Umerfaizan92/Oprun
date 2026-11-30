@@ -270,7 +270,7 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
         readiness.billable.forEach((line, index) => mapLine.run(org, orderId, id, line.line_id, postedLines[index].id, BigInt(line.delivered_atoms)));
         if (reconciliation) {
           if (created.document.total_cents !== reconciliation.reviewed_total_minor)
-            throw new C02BusinessConflict('C02_FINANCE_RECONCILIATION_REQUIRED','fixed_discount');
+            throw new C02BusinessConflict('C02_FINANCE_RECONCILIATION_REQUIRED','reviewed_total_mismatch');
           const reconciliationId=uid(), recordedAt=now();
           const hash=crypto.createHash('sha256').update(JSON.stringify([orderId,expectedRevision,id,rules.id,settings.currency,
             readiness.billable.map(item=>[item.line_id,item.delivered_atoms,item.discount]),reconciliation.reviewed_total_minor])).digest('hex');

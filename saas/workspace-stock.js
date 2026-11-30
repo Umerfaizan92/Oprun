@@ -8,14 +8,28 @@
   const t = (key,fallback) => window.OprunLocale?.t?.('c02.stock.'+key,{}) ?? fallback;
   const counted = (atoms,unit) => atoms == null ? t('unknown','Unknown') : num(Number(atoms)/1000000)+' '+unit;
   const commandKeys=new WeakMap();
-  function commandOptions(element,body,scope='') {
-    const encoded=JSON.stringify(body), tag=scope+encoded;
-    let command=commandKeys.get(element);
-    if (command?.tag!==tag) {
-      command={tag,key:crypto.randomUUID()};
-      commandKeys.set(element,command);
+  function stockCommand(element, path, body) {
+    let entries=commandKeys.get(element);
+    if (!entries) commandKeys.set(element,entries=new Map());
+    const encoded=JSON.stringify(body), tag=path+'@'+encoded;
+    let command=entries.get(tag);
+    if (command?.pending) return command.pending;
+    if (!command) {
+      command={key:crypto.randomUUID(),pending:null};
+      entries.set(tag,command);
     }
-    return {method:'POST',headers:{'Idempotency-Key':command.key},body:encoded};
+    command.pending=Promise.resolve().then(() => api(path,{
+      method:'POST',headers:{'Idempotency-Key':command.key},body:encoded,
+    })).then(result => {
+      if (result?.ok!==true) throw new Error('The stock response could not be verified. Retry to check its outcome.');
+      entries.delete(tag);
+      return result;
+    }).catch(error => {
+      if (error.status===409 && error.payload?.ok===false && typeof error.payload.code==='string') entries.delete(tag);
+      else command.pending=null;
+      throw error;
+    });
+    return command.pending;
   }
   const num=v=>Number(v).toLocaleString('en-AU',{maximumFractionDigits:2});
 
@@ -54,9 +68,10 @@
         }
         if (revision) Object.assign(data,revision);
         const button=form.querySelector('button');
+        if (button.disabled) return;
         button.disabled=true;
         try {
-          await api(path,commandOptions(form,{action,...data}));
+          await stockCommand(form,path,{action,...data});
           dialog.close();
           await load();
         } catch (error) {note(error.message,true);}
@@ -94,7 +109,7 @@
 
   async function jobOptions(){try{return (await api('/api/saas/work-orders')).jobs}catch{return []}}
   async function move(item,presetJob){
-    const f=$('#stock-move-form');f.reset();commandKeys.delete(f);f.dataset.id=item.id;$('#stock-move-title').textContent='Update '+item.name;
+    const f=$('#stock-move-form');f.reset();f.dataset.id=item.id;$('#stock-move-title').textContent='Update '+item.name;
     const jobs=await jobOptions();f.elements.work_order_id.replaceChildren(el('option',{value:'',text:'Choose a job'}),...jobs.map(j=>el('option',{value:j.id,text:j.title,selected:j.id===presetJob?true:null})));
     f.elements.kind.value=presetJob?'use':'in';sync();$('#stock-move-dialog').showModal();
   }
@@ -103,7 +118,10 @@
   $('#stock-move-form')?.addEventListener('submit',async e=>{
     if(e.submitter?.value!=='save')return;e.preventDefault();
     const f=e.target,b=Object.fromEntries(new FormData(f));for(const k of ['unit_cost','work_order_id','note'])if(!b[k])delete b[k];
-    try{const r=await api(`/api/saas/stock/items/${f.dataset.id}/move`,commandOptions(f,b,f.dataset.id));$('#stock-move-dialog').close();note(r.on_hand===undefined?t('recorded','Stock movement recorded.'):`Saved. ${num(r.on_hand)} left.`);load()}catch(x){note(x.message,true)}
+    const button=e.submitter;
+    if (button.disabled) return;
+    button.disabled=true;
+    try{const r=await stockCommand(f,`/api/saas/stock/items/${f.dataset.id}/move`,b);$('#stock-move-dialog').close();note(r.on_hand===undefined?t('recorded','Stock movement recorded.'):`Saved. ${num(r.on_hand)} left.`);load()}catch(x){note(x.message,true)}finally{button.disabled=false}
   });
 
   // Field staff: "Materials used" on their own job (no costs or levels shown).
@@ -111,7 +129,7 @@
     const b=e.target.closest('[data-job-stock]');if(!b)return;
     let choices=[];try{choices=(await api('/api/saas/stock/choices')).items}catch{}
     if(!choices.length)return note('No stock items have been set up yet.',true);
-    const f=$('#stock-move-form');f.reset();commandKeys.delete(f);f.dataset.id='';$('#stock-move-title').textContent='Materials used on '+(b.dataset.jobTitle||'this job');
+    const f=$('#stock-move-form');f.reset();f.dataset.id='';$('#stock-move-title').textContent='Materials used on '+(b.dataset.jobTitle||'this job');
     const pick=el('select',{name:'item',required:true,'aria-label':'Item'},el('option',{value:'',text:'Choose an item'}),...choices.map(c=>el('option',{value:c.id,text:`${c.name} (${c.unit})`})));
     f.elements.kind.value='use';f.elements.kind.parentElement.hidden=true;
     f.elements.work_order_id.replaceChildren(el('option',{value:b.dataset.jobStock,text:b.dataset.jobTitle,selected:true}));

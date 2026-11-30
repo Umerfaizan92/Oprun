@@ -1,3 +1,15 @@
+// Intl validates IANA identifiers and aliases. Numeric offset identifiers
+// are not business timezones because they cannot represent daylight saving.
+export function organisationTimezone(value) {
+  if (typeof value !== 'string' || !/^(?:UTC|[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)+)$/.test(value)) return null;
+  try {
+    return new Intl.DateTimeFormat('en', { timeZone:value }).resolvedOptions().timeZone;
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    return null;
+  }
+}
+
 // An absent or invalid organisation timezone falls back to UTC.
 export function quoteLocalDate(db, organisationId, instant = Date.now()) {
   const timezone = db.prepare('SELECT timezone FROM organisations WHERE id=?').get(organisationId)?.timezone || 'UTC';

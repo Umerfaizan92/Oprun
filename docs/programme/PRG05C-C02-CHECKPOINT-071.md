@@ -28,3 +28,7 @@ The populated startup fence remains active. Any future reviewed readiness gate m
 F1 remains limited to the six documented additions. F2 clarification is append-only: the CP069 reviewer-applicable selection independently reproduced five executions, four passes and one historical version failure. The earlier receipt remains unchanged. F3 covers only the five historical version literals in the original independent file. The v5 successor and design tests run on the pinned v5 baseline. Current v6 tests are separately owned evidence and require independent review.
 
 No production migration, deployment or activation was performed.
+
+## Checkpoint 073 clarification
+
+The quotation's frozen `prices_include_gst` basis remains authoritative. Current GST registration and currency are checked against the applicable frozen evidence.

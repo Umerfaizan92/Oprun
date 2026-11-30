@@ -2,21 +2,30 @@ import { attachC02ProductAnchor } from './c02-billing-anchor.js';
 import { randomUUID } from 'node:crypto';
 import { C02BusinessConflict } from './c02-commands.js';
 import { resolveC02Attribution } from './c02-attribution.js';
+import { quoteLocalDate } from './quote-acceptance.js';
 import { legacyQuantityToAtoms } from './c02-quantity.js';
 import { c02OrderProgress, mutateC02ProductLine } from './c02-stock.js';
 
-const refuse = code => { throw new C02BusinessConflict(code); };
+const refuse = (code, reason) => { throw new C02BusinessConflict(code, reason); };
 
 // Create an operational draft for an already accepted Finance quote. The
 // quote remains authoritative and is never rewritten by this operation.
 export function createC02Draft(db, context, { quoteId, quoteRevision }) {
   if (!db.inTransaction) throw new Error('C02 draft requires a guarded transaction');
   const org = context.organisationId;
-  const quote = db.prepare(`SELECT q.customer_id FROM tenant_documents q JOIN tenant_customers c
+  const quote = db.prepare(`SELECT q.customer_id,q.status,q.revision,q.issued_at,q.ruleset_id,q.valid_until FROM tenant_documents q JOIN tenant_customers c
     ON c.organisation_id=q.organisation_id AND c.id=q.customer_id
-    WHERE q.organisation_id=? AND q.id=? AND q.kind='quote' AND q.status='accepted'
-      AND q.revision=? AND q.issued_at IS NOT NULL AND q.ruleset_id IS NOT NULL`).get(org, quoteId, quoteRevision);
+    WHERE q.organisation_id=? AND q.id=? AND q.kind='quote'`).get(org, quoteId);
   if (!quote) refuse('C02_QUOTE_REVIEW_REQUIRED');
+  if (quote.status === 'booked') refuse('C02_QUOTE_REVIEW_REQUIRED', 'already_booked');
+  if (['cancelled','withdrawn'].includes(quote.status)) refuse('C02_QUOTE_REVIEW_REQUIRED', 'withdrawn');
+  if (['superseded','converted'].includes(quote.status) || quote.revision !== quoteRevision)
+    refuse('C02_QUOTE_REVIEW_REQUIRED', 'superseded');
+  if (quote.status === 'accepted' && !quote.issued_at)
+    refuse('C02_QUOTE_REVIEW_REQUIRED', 'accepted_without_issue');
+  if (quote.status !== 'accepted' && quote.valid_until && quote.valid_until < quoteLocalDate(db, org))
+    refuse('C02_QUOTE_REVIEW_REQUIRED', 'expired');
+  if (quote.status !== 'accepted' || !quote.issued_at || !quote.ruleset_id) refuse('C02_QUOTE_REVIEW_REQUIRED');
   if (db.prepare('SELECT 1 FROM c02_orders WHERE organisation_id=? AND quote_id=?').get(org, quoteId)) {
     refuse('C02_QUOTE_ORDER_EXISTS');
   }
@@ -192,6 +201,13 @@ export function linkC02Correction(db, context, payload) {
       ON l.organisation_id=f.organisation_id AND l.id=f.line_id WHERE l.organisation_id=? AND l.order_id=? LIMIT 1`).get(org,replacementId)) {
     refuse('C02_CORRECTION_REVIEW_REQUIRED');
   }
+  // The command holds an immediate writer transaction. An approved invoice
+  // still depends on the current order revision until formal issuance.
+  const pendingInvoice = db.prepare(`SELECT 1 FROM c02_invoice_links l
+    LEFT JOIN tenant_documents d ON d.organisation_id=l.organisation_id AND d.id=l.invoice_id
+    WHERE l.organisation_id=? AND l.order_id IN (?,?) AND l.state='linked'
+      AND (d.id IS NULL OR d.issued_at IS NULL OR d.status IN ('draft','approved')) LIMIT 1`).get(org, orderId, replacementId);
+  if (pendingInvoice) refuse('C02_CORRECTION_UNISSUED_INVOICE');
   const at=new Date().toISOString();
   try {
     db.prepare('INSERT INTO c02_order_corrections VALUES (?,?,?,?,?,?,?,?,?,?)')

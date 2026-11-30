@@ -13,6 +13,7 @@
     let d = {}; try { d = await r.json(); } catch { /* not JSON */ }
     if (!r.ok || d?.ok === false) {
       const error = new Error(d?.error || `The server refused this action (${r.status}).`);
+      error.payload = d;
       error.definitiveRefusal = r.status === 409 && d?.ok === false && typeof d.code === 'string';
       throw error;
     }
@@ -96,6 +97,8 @@
         return result;
       }, error => {
         if (error.definitiveRefusal) receiptKeys.delete(signature);
+        if (error.payload?.code==='C02_CORRECTION_UNISSUED_INVOICE') error.message=ct('unissuedCorrection',error.message);
+        if (error.payload?.reason==='reviewed_total_mismatch') error.message=ct('reviewedTotalMismatch',error.message);
         else entry.pending = null;
         throw error;
       });
@@ -224,6 +227,21 @@
           field(isAu ? 'GST reporting basis' : 'Reporting basis', basis), isAu ? field('BAS period', per) : field('Reporting period', per), field('Quotations valid for (days)', valid), field('Usual deposit (%)', dep), field('Invoice footer (payment terms, bank details shown elsewhere)', foot),
           el('div', { class: 'pl-actions' }, el('button', { type: 'submit', class: 'portal-button primary', text: 'Save finance settings' })));
         b.append(section('Finance settings', form, note(isAu ? `ABN on your invoices: ${st.seller.abn || 'not set'} (change it in Setup > Brand & Settings).` : `Invoices are in ${L.currency || 'your currency'} and follow the general rules for ${L.country}. Oprun is not a tax adviser: confirm rates and invoice rules locally.`)));
+        if (st.can_confirm_timezone) {
+          const timezone = el('input', { id:nid(), value:st.organisation_timezone.configured, required:true, maxlength:100, dir:'ltr' });
+          const confirmed = st.organisation_timezone.owner_confirmed;
+          const timezoneForm = el('form', { class:'fx-form', onsubmit:event => {
+            event.preventDefault();
+            busy(event.submitter,async () => {
+              await post('/api/saas/finance/settings',{ action:'confirm_organisation_timezone',timezone:timezone.value.trim() },'PUT');
+              say('Organisation time zone confirmed.');
+              render('fincompliance');
+            });
+          } },field('IANA time zone',timezone,'For example, Australia/Sydney or America/New_York. This setting controls quotation validity dates.'),
+          note(confirmed ? 'Owner-confirmed time zone' : 'Configured time zone awaiting owner confirmation'),
+          el('button',{ type:'submit',class:'portal-button',text:'Confirm organisation time zone' }));
+          b.append(section('Organisation time zone',timezoneForm));
+        }
         b.append(section('Compliance review', el('ul', { class: 'fx-review' }, cr.items.map((i) => el('li', {}, chip(i.status, i.status === 'ok' ? 'OK' : i.status === 'action' ? 'Action needed' : 'Review'), el('b', { text: ' ' + i.area + ': ' }), i.text, i.fix ? el('small', { text: ' ' + i.fix }) : null))), note(cr.disclaimer),
           el('details', {}, el('summary', { text: `Rules used (ruleset ${cr.ruleset.id}, reviewed ${cr.ruleset.reviewed_at})` }), el('ul', { class: 'sx-list' }, cr.ruleset.sources.map((x) => el('li', {}, el('a', { href: x.url, target: '_blank', rel: 'noopener', text: x.topic })))), note(cr.ruleset.reviewed_by))));
         const flags = ins.flags.filter((f) => f.status === 'open');
@@ -270,6 +288,31 @@
     }
 
     const ct = (key, fallback) => window.OprunLocale?.t?.('c02.operations.' + key, {}) ?? fallback;
+    const exactScaled = (input, scale, allowedPlaces=scale) => {
+      const normalized=input.trim().replace(/[٠-٩]/g,digit=>String(digit.charCodeAt(0)-0x660))
+        .replace(/[۰-۹]/g,digit=>String(digit.charCodeAt(0)-0x6f0))
+        .replace(/[०-९]/g,digit=>String(digit.charCodeAt(0)-0x966)).replace('٫','.');
+      if (!/^\d+(?:\.\d+)?$/.test(normalized) || normalized.length>24) return null;
+      const [whole,fraction='']=normalized.split('.');
+      if (fraction.length>allowedPlaces || (fraction.length>scale && /[1-9]/.test(fraction.slice(scale)))) return null;
+      const result=BigInt(whole)*10n**BigInt(scale)+BigInt(fraction.slice(0,scale).padEnd(scale,'0') || '0');
+      return result<=BigInt(Number.MAX_SAFE_INTEGER) ? Number(result) : null;
+    };
+    const decimal = (value, scale, trim=false) => {
+      const digits=String(value).padStart(scale+1,'0');
+      if (!scale) return digits;
+      const fraction=trim ? digits.slice(-scale).replace(/0+$/,'') : digits.slice(-scale);
+      return digits.slice(0,-scale)+(fraction ? '.'+fraction : '');
+    };
+    const currencyPlaces = code => new Intl.NumberFormat('en',{ style:'currency',currency:code }).resolvedOptions().maximumFractionDigits;
+    // Finance stores hundredths. A currency with three decimal places can
+    // display the third digit, but this ledger cannot store nonzero mills.
+    const displayLedger = (value, code) => {
+      const places=currencyPlaces(code);
+      const amount=places===0 && BigInt(value)%100n===0n ? decimal(BigInt(value)/100n,0) : decimal(value,2)+(places===3?'0':'');
+      return amount+' '+code;
+    };
+
     function quoteOperations(doc, refresh, act, linkOut) {
       if (!doc.commercial) return null;
       const ops = '/api/saas/pipeline/commercial-operations';
@@ -367,29 +410,30 @@
           }
         }
         for (const link of correction) {
-          body.append(note(`Recorded correction · ${link.original_order_id} → ${link.replacement_order_id} · ${when(link.recorded_at)}`));
+          body.append(note(`${ct('correctionRecorded','Recorded correction')} · ${link.original_order_id} → ${link.replacement_order_id} · ${when(link.recorded_at)}`));
         }
         if (replacement_options.length) {
           const replacement = el('select',{},...replacement_options.map(item=>el('option',{value:item.id,text:item.title})));
           const preview = el('div');
-          body.append(field('Replacement order',replacement),act('Review replacement',async ()=>{
+          body.append(field(ct('replacementOrder','Replacement order'),replacement),act(ct('reviewReplacement','Review replacement'),async ()=>{
             const candidate=await api('/api/saas/pipeline/commercial-orders/'+encodeURIComponent(replacement.value));
-            const instructions=note('Link only cancelled quantities. Review both orders and enter exact quantities in millionths of the line unit.');
+            const instructions=note(ct('correctionInstructions','Link only cancelled quantities. Review both orders and enter each quantity in its displayed unit.'));
             const fields=lines.filter(line=>line.cancelled_atoms>0).map(line=>{
-              const select=el('select',{},el('option',{value:'',text:'Leave unlinked'}),...candidate.lines
+              const select=el('select',{},el('option',{value:'',text:ct('leaveUnlinked','Leave unlinked')}),...candidate.lines
                 .filter(other=>other.kind===line.kind && other.unit===line.unit && other.currency===line.currency)
-                .map(other=>el('option',{value:other.id,text:other.description+' · '+(other.qty_atoms-other.cancelled_atoms)+' atoms'})));
-              const atoms=el('input',{inputmode:'numeric'});
-              return {line,select,atoms,element:el('fieldset',{},el('legend',{text:line.description+' · '+line.cancelled_atoms+' cancelled atoms'}),
-                field('Replacement line',select),field('Corrected quantity in atoms',atoms))};
+                .map(other=>el('option',{value:other.id,text:other.description+' · '+decimal(BigInt(other.qty_atoms)-BigInt(other.cancelled_atoms),6,true)+' '+other.unit})));
+              const atoms=el('input',{inputmode:'decimal'});
+              return {line,select,atoms,element:el('fieldset',{},el('legend',{text:line.description+' · '+decimal(line.cancelled_atoms,6,true)+' '+line.unit+' · '+ct('cancelledQuantity','Cancelled quantity')}),
+                field(ct('replacementLine','Replacement line'),select),field(ct('correctedQuantity','Corrected quantity')+' ('+line.unit+')',atoms))};
             });
             const reason=el('input',{maxlength:'500'});
-            preview.replaceChildren(instructions,...fields.map(item=>item.element),field('Correction reason',reason),act('Record correction',async ()=>{
+            preview.replaceChildren(instructions,...fields.map(item=>item.element),field(ct('correctionReason','Correction reason'),reason),act(ct('recordCorrection','Record correction'),async ()=>{
               const mappings=fields.filter(item=>item.select.value).map(item=>{
-                if (!/^[1-9][0-9]*$/.test(item.atoms.value.trim())) throw new Error('Enter an exact positive quantity in atoms.');
-                return {originalLineId:item.line.id,replacementLineId:item.select.value,atoms:Number(item.atoms.value)};
+                const atoms=exactScaled(item.atoms.value,6);
+                if (!atoms || atoms>Number(item.line.cancelled_atoms)) throw new Error(ct('invalidQuantity','Enter a positive decimal quantity with up to six places.'));
+                return {originalLineId:item.line.id,replacementLineId:item.select.value,atoms};
               });
-              if (!mappings.length || !reason.value.trim()) throw new Error('Select at least one mapping and enter a reason.');
+              if (!mappings.length || !reason.value.trim()) throw new Error(ct('invalidCorrection','Select at least one mapping and enter a reason.'));
               await orderAction('link_correction',{orderId:order.id,replacementId:candidate.order.id,
                 replacementRevision:candidate.order.revision,mappings,reason:reason.value.trim()});
               refresh();
@@ -398,17 +442,21 @@
         }
         const discountedLines = lines.filter(line=>line.discount_cents>0 && line.fulfilled_atoms>0);
         if (order.billing_job_id && ['fulfilled','partially_fulfilled_remainder_cancelled'].includes(order.state) && discountedLines.length) {
-          const reason=el('input',{maxlength:'500'}), total=el('input',{inputmode:'numeric'});
-          const allocations=discountedLines.map(line=>({line, input:el('input',{inputmode:'numeric'})}));
-          body.append(el('details',{},el('summary',{text:'Review fixed discounts'}),
-            note('Amounts are in currency minor units. Review the delivered quantity and proposed total before confirming. Prior bills and deposits require separate Finance review.'),
-            ...allocations.map(({line,input})=>field(`${line.description} · ${line.fulfilled_atoms/1000000} ${line.unit} · ${line.unit_cents} ${line.currency} minor units per unit · original discount ${line.discount_cents}`,input)),
-            field('Reviewed invoice total including tax',total),field('Reason for this allocation',reason),act('Confirm allocation and create draft',async ()=>{
-              if (!/^[0-9]+$/.test(total.value.trim()) || allocations.some(({input})=>!/^[1-9][0-9]*$/.test(input.value.trim())) || !reason.value.trim())
-                throw new Error('Enter the reviewed total, each positive allocation and a reason.');
+          const currency=discountedLines[0].currency;
+          const places=currencyPlaces(currency);
+          const reason=el('input',{maxlength:'500'}), total=el('input',{inputmode:'decimal'});
+          const allocations=discountedLines.map(line=>({line, input:el('input',{inputmode:'decimal'})}));
+          body.append(el('details',{},el('summary',{text:ct('reviewFixedDiscounts','Review fixed discounts')}),
+            note(ct('allocationInstructions','Enter amounts in the displayed currency. Review the delivered quantity and total. Prior bills and deposits require separate Finance review.')),
+            ...allocations.map(({line,input})=>field(`${line.description} · ${decimal(line.fulfilled_atoms,6,true)} ${line.unit} · ${ct('unitPrice','Unit price')}: ${displayLedger(line.unit_cents,line.currency)} · ${ct('originalDiscount','Original discount')}: ${displayLedger(line.discount_cents,line.currency)} · ${ct('discountAllocation','Discount allocation')}`,input)),
+            field(ct('reviewedInvoiceTotal','Reviewed invoice total including tax')+' ('+currency+')',total),field(ct('allocationReason','Reason for this allocation'),reason),act(ct('confirmAllocation','Confirm allocation and create draft'),async ()=>{
+              const reviewed=exactScaled(total.value,2,places);
+              const reviewedAllocations=allocations.map(({line,input})=>({line_id:line.id,discount_minor:exactScaled(input.value,2,places)}));
+              if (reviewed===null || reviewedAllocations.some(item=>!item.discount_minor) || !reason.value.trim())
+                throw new Error(ct('invalidAllocation','Enter a valid total, each positive discount and a reason using the supported currency precision.'));
               const result=await command(`/api/saas/finance/jobs/${order.billing_job_id}/draft-invoice`,{
-                action:'reconcile_invoice',revision:order.revision,reviewed_total_minor:Number(total.value),
-                reason:reason.value.trim(),allocations:allocations.map(({line,input})=>({line_id:line.id,discount_minor:Number(input.value)})),
+                action:'reconcile_invoice',revision:order.revision,reviewed_total_minor:reviewed,
+                reason:reason.value.trim(),allocations:reviewedAllocations,
               });
               render('finsales',result.invoice_id);
             })));
@@ -474,12 +522,12 @@
       const docTax = d.seller?.country && d.seller.country !== 'AU' ? (d.seller.tax_label || 'Tax') : 'GST';
       const act = (text, fn, primary = false) => el('button', { type: 'button', class: 'portal-button' + (primary ? ' primary' : ''), text, onclick: (e) => busy(e.target, fn) });
       const acts = el('div', { class: 'pl-actions' });
-      if (d.abandon_order_revision && d.stored_status === 'draft') acts.append(act('Abandon draft', async () => {
-        const reason = window.prompt('Give a reason to abandon this unissued draft. Its original lines and history will be kept.');
+      if (d.abandon_order_revision && d.stored_status === 'draft') acts.append(act(ct('abandonDraft','Abandon draft'), async () => {
+        const reason = window.prompt(ct('abandonReason','Give a reason to abandon this unissued draft. Its original lines and history will be kept.'));
         if (!reason?.trim()) return;
         await command(`/api/saas/finance/documents/${id}/cancel`,{action:'abandon_draft',revision:d.revision,
           order_revision:d.abandon_order_revision,reason:reason.trim()});
-        say('Draft abandoned. The order remains available for invoicing.'); refresh();
+        say(ct('draftAbandoned','Draft abandoned. The order remains available for invoicing.')); refresh();
       }));
       const editable = !d.consolidated && ['draft', 'approved'].includes(d.stored_status) && d.kind !== 'credit_note';
       if (d.stored_status === 'draft' && d.kind !== 'credit_note') acts.append(act(d.consolidated ? ct('approveInvoice','Approve invoice') : 'Approve', async () => { await (d.consolidated ? command(`/api/saas/finance/documents/${id}/approve`,d.revision) : post(`/api/saas/finance/documents/${id}/approve`,{revision:d.revision})); say(d.consolidated ? ct('invoiceApproved','Invoice approved. Issue it when ready.') : 'Approved. Issue it when ready.'); refresh(); }, true));
