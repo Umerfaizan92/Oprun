@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { join } from 'node:path';
+import { readdirSync,readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { startServer } from '../../scripts/test-server.mjs';
 import { seedOwner } from '../../scripts/visual/session.mjs';
@@ -232,4 +234,19 @@ test('CP077-A16 independent SQLite processes serialize competing adjacent revisi
   const winner=results.find(item=>item.status===200);
   assert.equal((await post(winner.request,winner.key)).json.revision,2);
   assert.equal(db.prepare("SELECT count(*) FROM audit_logs WHERE module='c03'").pluck().get(),2);
+});
+
+test('CP077 adds exactly two named owner routes relative to CP076 and preserves C01/C02 route sources',()=>{
+  const root=fileURLToPath(new URL('../../',import.meta.url));
+  const baseline='5e991a92ed9e8af582b7d84df8c1f3968489c8ba';
+  const git=args=>execFileSync('git',args,{cwd:root,encoding:'utf8'});
+  const keys=source=>[...source.matchAll(/app\.(get|post|put|patch|delete)\(\s*([^,]+),/g)]
+    .map(match=>match[1]+' '+match[2].trim());
+  const before=git(['ls-tree','--name-only',baseline+':src']).trim().split('\n').filter(file=>file.endsWith('.js'))
+    .flatMap(file=>keys(git(['show',baseline+':src/'+file])));
+  const after=readdirSync(join(root,'src')).filter(file=>file.endsWith('.js'))
+    .flatMap(file=>keys(readFileSync(join(root,'src',file),'utf8')));
+  assert.deepEqual(after.sort(),[...before,"get '/api/saas/c03/evidence/:id'","post '/api/saas/c03/evidence'"].sort());
+  assert.equal(git(['diff',baseline,'--','src/c02-owner-routes.js','src/finance/routes.js','src/workspace-configuration.js',
+    'saas/workspace-interview.js','saas/workspace-interview-copy.js']), '');
 });
