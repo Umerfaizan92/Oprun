@@ -1,3 +1,4 @@
+import { hasC03Subject } from './c03-schema.js';
 import { hasUnresolvedC02ProductCost } from './c02-finance-readiness.js';
 import { C02BusinessConflict, executeC02Command } from './c02-commands.js';
 import { isC02StockEnrolled, moveC02Stock, readC02Stock } from './c02-stock.js';
@@ -178,7 +179,7 @@ export function installSaasPlatform(app, deps) {
     approvals: (o) => db.prepare(`SELECT * FROM workspace_approvals WHERE organisation_id=?`).all(o),
     comms_threads: (o) => db.prepare(`SELECT * FROM comms_threads WHERE organisation_id=?`).all(o),
     comms_messages: (o) => db.prepare(`SELECT * FROM comms_messages WHERE organisation_id=?`).all(o),
-    audit_logs: (o) => db.prepare(`SELECT * FROM audit_logs WHERE organisation_id=? ORDER BY created_at`).all(o),
+    audit_logs: (o) => db.prepare(`SELECT * FROM audit_logs WHERE organisation_id=? AND module<>'c03' ORDER BY created_at`).all(o),
     privacy_records: (o) => db.prepare(`SELECT * FROM privacy_governance WHERE organisation_id=?`).all(o),
     integrations: (o) => db.prepare(`SELECT provider,display_name,status,account_label,connected_at,updated_at FROM organisation_integrations WHERE organisation_id=?`).all(o)
   };
@@ -250,13 +251,16 @@ export function installSaasPlatform(app, deps) {
     }
     const docCols = db.prepare(`PRAGMA table_info(worker_documents)`).all().map((c) => c.name).filter((n) => /path/i.test(n));
     const files = docCols.length ? db.prepare(`SELECT ${docCols.join(',')} FROM worker_documents WHERE worker_id=?`).all(worker.id).flatMap((r) => Object.values(r)).filter(Boolean) : [];
-    db.transaction(() => {
+    const erased = db.transaction(() => {
+      if (hasC03Subject(db,org,worker.id)) return false;
       db.prepare(`UPDATE workers SET full_name='Erased worker',email=NULL,phone=NULL,user_id=NULL,visa_subclass=NULL,visa_expiry=NULL,work_restrictions=NULL,vevo_reference=NULL,vevo_conditions=NULL,status='inactive',approved_for_scheduling=0,updated_at=? WHERE id=? AND organisation_id=?`).run(now, worker.id, org);
       db.prepare(`DELETE FROM worker_documents WHERE worker_id=?`).run(worker.id);
       db.prepare(`DELETE FROM worker_onboarding_invites WHERE worker_id=? AND organisation_id=?`).run(worker.id, org);
       db.prepare(`UPDATE privacy_governance SET status='completed',completed_at=?,evidence_json=?,updated_at=? WHERE id=? AND organisation_id=?`).run(now, JSON.stringify({ method: 'anonymised', documents_deleted: files.length }), now, request.id, org);
       saasAudit(req, 'privacy.worker_erased', 'worker', worker.id, { method: 'anonymised', documents_deleted: files.length });
-    })();
+      return true;
+    }).immediate();
+    if (!erased) return fail(res,409,'Evidence retention review is required before worker erasure.');
     for (const f of files) { try { fs.rmSync(String(f), { force: true }); } catch { /* file already gone */ } }
     ok(res, { outcome: 'erased', message: 'Personal details were removed and documents deleted. Job history is kept without identifying the person.' });
   });

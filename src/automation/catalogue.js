@@ -73,7 +73,7 @@ export const ACTIONS = {
   summarise_events: { label: 'Daily summary of business events', capability: 1, level: 1, effect: 'output', feature: 'dashboard', triggers: ['schedule.daily', 'manual'], params: P,
     analyse(ctx) {
       const since = iso(Date.now() - DAY);
-      const byModule = ctx.db.prepare('SELECT module,COUNT(*) n FROM audit_logs WHERE organisation_id=? AND created_at>=? GROUP BY module ORDER BY n DESC LIMIT 8').all(ctx.org, since);
+      const byModule = ctx.db.prepare("SELECT module,COUNT(*) n FROM audit_logs WHERE organisation_id=? AND module<>'c03' AND created_at>=? GROUP BY module ORDER BY n DESC LIMIT 8").all(ctx.org, since);
       const docs = ctx.db.prepare('SELECT kind,COUNT(*) n FROM tenant_documents WHERE organisation_id=? AND created_at>=? GROUP BY kind').all(ctx.org, since);
       const lines = [...docs.map((d) => `${d.n} new ${d.kind}${d.n === 1 ? '' : 's'}`), ...byModule.map((m) => `${m.n} recorded ${m.module} actions`)];
       return { title: 'Yesterday in your business', lines: lines.length ? lines : ['No recorded activity in the last 24 hours.'] };

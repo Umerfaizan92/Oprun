@@ -88,7 +88,7 @@ export function createStaffAccess({db,audit}){
   });
   app.get('/api/saas/team-accounts/members/:id/activity',...owner,(req,res)=>{
    if(!db.prepare('SELECT 1 FROM memberships WHERE organisation_id=? AND user_id=?').get(req.saas.organisation_id,req.params.id))return res.status(404).json({ok:false,error:'Staff membership not found.'});
-   const rows=db.prepare('SELECT id,action,entity_type,entity_id,created_at,event_hash FROM audit_logs WHERE organisation_id=? AND user_id=? ORDER BY created_at DESC LIMIT 100').all(req.saas.organisation_id,req.params.id);
+   const rows=db.prepare("SELECT id,action,entity_type,entity_id,created_at,event_hash FROM audit_logs WHERE organisation_id=? AND module<>'c03' AND user_id=? ORDER BY created_at DESC LIMIT 100").all(req.saas.organisation_id,req.params.id);
    res.json({ok:true,activity:rows});
   });
  }

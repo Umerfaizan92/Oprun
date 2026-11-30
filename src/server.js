@@ -28,6 +28,8 @@ import { installOnboardingProposal } from './onboarding-proposal.js';
 import { installWorkspaceActivation } from './workspace-activation.js';
 import { installWorkspaceConfiguration } from './workspace-configuration.js';
 import { validateC02Startup } from './c02-schema.js';
+import { hasC03Subject, validateC03Startup } from './c03-schema.js';
+import { installC03EvidenceRoutes } from './c03-evidence.js';
 import { resolveC02BillingAnchor } from './c02-billing-anchor.js';
 import { createAgentRegistry } from './agents/registry.js';
 import { createSupervisor } from './agents/supervisor.js';
@@ -533,6 +535,7 @@ storagePlan.warnings.forEach(w => console.warn('[STORAGE]', w));
 const databasePath = storagePlan.databasePath;
 const db = createDb(databasePath);
 validateC02Startup(db);
+validateC03Startup(db);
 const staffAccess=createStaffAccess({db,audit:(...args)=>saasAudit(...args)});
 const founderIdentity=createFounderIdentity({db,audit:(...args)=>saasAudit(...args)});
 seedIsolatedPreview(db,env);
@@ -2753,6 +2756,7 @@ app.get('/api/saas/account/lifecycle',requireSaasUser,(req,res)=>{
 });
 app.post('/api/saas/account/deletion/start',requireSaasUser,async(req,res)=>{
   if(String(req.saas.role||'').toLowerCase()!=='owner')return res.status(403).json({ok:false,error:'Only the workspace owner can request deletion of the business account.'});
+  if(hasC03Subject(db,req.saas.organisation_id))return res.status(409).json({ok:false,error:'Evidence retention review is required before account deletion.'});
   const user=db.prepare(`SELECT * FROM users WHERE id=? AND status='active'`).get(req.saas.user_id);if(!user)return res.status(404).json({ok:false,error:'Account not found.'});
   db.prepare(`UPDATE account_deletion_requests SET status='cancelled',cancelled_at=? WHERE organisation_id=? AND status IN ('pending_verification','scheduled')`).run(new Date().toISOString(),req.saas.organisation_id);
   const id=crypto.randomUUID(),code=otpCode(),now=new Date(),expires=new Date(now.getTime()+10*60*1000);
@@ -2788,6 +2792,7 @@ function completeScheduledAccountDeletion(requestRow){
   const memberIds=db.prepare(`SELECT user_id FROM memberships WHERE organisation_id=?`).all(organisationId).map(row=>row.user_id);
   const completedAt=new Date().toISOString();
   db.transaction(()=>{
+    if (hasC03Subject(db,organisationId)) throw new Error('C03 retention review required');
     // Revoke all sessions belonging to users of this workspace before removing
     // tenant data. Users who also belong to another organisation are retained.
     for(const userId of memberIds)db.prepare(`DELETE FROM user_sessions WHERE user_id=?`).run(userId);
@@ -2872,7 +2877,7 @@ app.get('/api/saas/staff-chat',requireSaasUser,(req,res)=>{
   })});
 });
 app.post('/api/saas/staff-chat',requireSaasUser,(req,res)=>{const parsed=z.object({message:z.string().trim().min(1).max(4000)}).safeParse(req.body);if(!parsed.success)return res.status(400).json({ok:false,error:'Enter a staff message.'});const row={id:crypto.randomUUID(),organisation_id:req.saas.organisation_id,sender_user_id:req.saas.user_id,sender_name:req.saas.full_name||db.prepare('SELECT full_name FROM users WHERE id=?').get(req.saas.user_id)?.full_name||'Team member',sender_role:req.saas.role,message:parsed.data.message,created_at:new Date().toISOString()};db.prepare(`INSERT INTO staff_chat_messages (id,organisation_id,sender_user_id,sender_name,sender_role,message,created_at) VALUES (@id,@organisation_id,@sender_user_id,@sender_name,@sender_role,@message,@created_at)`).run(row);saasAudit(req,'staff_chat.message','staff_chat',row.id,{length:row.message.length});res.status(201).json({ok:true,message:{id:row.id,sender_name:row.sender_name,sender_role:row.sender_role,message:row.message,created_at:row.created_at,mine:true}})});
-app.get('/api/saas/live-activity',requireSaasUser,(req,res)=>{const rows=db.prepare(`SELECT id,action event_type,entity_type,created_at FROM audit_logs WHERE organisation_id=? AND (?='owner' OR user_id=?) ORDER BY created_at DESC LIMIT 30`).all(req.saas.organisation_id,req.saas.role,req.saas.user_id);res.json({ok:true,events:rows})});
+app.get('/api/saas/live-activity',requireSaasUser,(req,res)=>{const rows=db.prepare(`SELECT id,action event_type,entity_type,created_at FROM audit_logs WHERE organisation_id=? AND module<>'c03' AND (?='owner' OR user_id=?) ORDER BY created_at DESC LIMIT 30`).all(req.saas.organisation_id,req.saas.role,req.saas.user_id);res.json({ok:true,events:rows})});
 
 app.get('/api/saas/me',requireSaasUser,(req,res)=>res.json({ok:true,workspace_activation_views:workspaceActivation.navigation(req),modules_off:moduleRules.stateOf(req.saas.organisation_id).off_views,access:staffAccess.snapshot(req),channel_access:channelOperations.memberAccess(req),user:{id:req.saas.user_id,platform_owner:founderIdentity.isFounder(req),role_title:db.prepare("SELECT role_title FROM workers WHERE organisation_id=? AND user_id=? AND status!='archived' ORDER BY updated_at DESC LIMIT 1").get(req.saas.organisation_id,req.saas.user_id)?.role_title||'',email:req.saas.email,phone:req.saas.phone,full_name:req.saas.full_name,role:req.saas.role,mfa_enabled:Boolean(req.saas.mfa_enabled),email_verified:Boolean(req.saas.email_verified),phone_verified:Boolean(req.saas.phone_verified)},organisation:{id:req.saas.organisation_id,pipeline_stages:onboardingProposal.pipelineStages(req.saas.organisation_id),timezone:db.prepare('SELECT timezone FROM organisations WHERE id=?').get(req.saas.organisation_id)?.timezone||'Australia/Perth',name:req.saas.organisation_name,slug:req.saas.slug,abn:req.saas.abn,business_identifier_type:req.saas.business_identifier_type,business_identifier:req.saas.business_identifier,legal_name:req.saas.legal_name,abn_status:req.saas.abn_status,country:req.saas.country||'AU',verification_level:req.saas.verification_level||'business_verified',address:{unit:req.saas.address_unit||'',street_number:req.saas.address_street_number||'',street_name:req.saas.address_street_name||'',suburb:req.saas.address_suburb||'',state:req.saas.address_state||'',postcode:req.saas.address_postcode||'',formatted:req.saas.address_formatted||'',source:req.saas.address_source||''}},subscription_lifecycle:req.subscription_lifecycle}));
 // System branding is public; tenant branding is visible only to a signed-in member.
@@ -5717,7 +5722,7 @@ app.get('/api/saas/governance/overview',requireSaasUser,(req,res)=>{
   const policies=db.prepare(`SELECT p.*,CASE WHEN a.id IS NULL THEN 0 ELSE 1 END acknowledged FROM governance_policies p LEFT JOIN policy_acknowledgements a ON a.policy_id=p.id AND a.organisation_id=? AND a.user_id=? AND a.policy_version=p.version WHERE p.jurisdiction='AU' AND (p.industry='all' OR lower(p.industry)=lower(?)) AND (?=1 OR p.audience='all' OR p.audience='staff' OR lower(p.audience)=lower(?)) ORDER BY p.title`).all(req.saas.organisation_id,req.saas.user_id,industry,senior?1:0,req.saas.role);
   const caseCounts=senior?db.prepare(`SELECT status,severity,COUNT(*) count FROM support_cases WHERE organisation_id=? GROUP BY status,severity`).all(req.saas.organisation_id):[];
   const notifications=senior?db.prepare(`SELECT id,severity,notification_type,title,message,audience_role,status,related_entity_type,related_entity_id,created_at,read_at FROM security_notifications WHERE organisation_id=? AND (audience_role='senior' OR lower(audience_role)=lower(?)) ORDER BY created_at DESC LIMIT 20`).all(req.saas.organisation_id,req.saas.role):[];
-  const audit=senior?db.prepare(`SELECT id,action event_type,entity_type,entity_id,created_at,event_hash,prev_hash FROM audit_logs WHERE organisation_id=? AND (?='owner' OR user_id=?) ORDER BY created_at DESC LIMIT 30`).all(req.saas.organisation_id,req.saas.role,req.saas.user_id):[];
+  const audit=senior?db.prepare(`SELECT id,action event_type,entity_type,entity_id,created_at,event_hash,prev_hash FROM audit_logs WHERE organisation_id=? AND module<>'c03' AND (?='owner' OR user_id=?) ORDER BY created_at DESC LIMIT 30`).all(req.saas.organisation_id,req.saas.role,req.saas.user_id):[];
   const ledger=req.saas.role==='owner'?db.prepare(`SELECT id,event_type,entity_type,entity_id,payload_hash,prev_hash,event_hash,created_at FROM governance_ledger WHERE organisation_id=? ORDER BY created_at DESC LIMIT 20`).all(req.saas.organisation_id):[];
   res.json({ok:true,role:req.saas.role,senior_access:senior,industry,policies,case_counts:caseCounts,notifications,audit,ledger,controls:{tenant_isolation:true,append_only_ledger:true,mfa_available:true,privileged_audit_restricted:true,confidential_case_routing:true,legal_review_required:true}});
 });
@@ -6446,16 +6451,21 @@ reliabilityMiddleware=reliability.monitor.middleware();
 aiOutcomeHooks.add(o=>reliability.monitor.recordService('ai',o.ok,{ms:o.ms,detail:o.error||o.provider}));
 reliability.installRoutes(app,{platform:platformIdentity});
 if(process.env.NODE_ENV!=='test')reliability.start();
-function authorizeC02Request(req, { organisationId,actorId,role }, feature, action) {
+function authorizeActiveWorkspaceSession(req, { organisationId,actorId,role }) {
   if (organisationId !== req.saas.organisation_id || actorId !== req.saas.user_id) return false;
   const session = db.prepare(`SELECT s.created_at,m.role FROM user_sessions s JOIN users u ON u.id=s.user_id
     JOIN memberships m ON m.user_id=s.user_id AND m.organisation_id=? AND m.status='active'
     WHERE s.id=? AND s.user_id=? AND s.expires_at>? AND u.status='active'`)
     .get(organisationId,req.saas.session_id,actorId,new Date().toISOString());
-  const access = { saas:{ ...req.saas,role } };
   return Boolean(session && session.role === role && !sessionTooOld(session.created_at,env) &&
-    !entitlements.planOf(organisationId).locked && staffAccess.can(access,feature,'read') && staffAccess.can(access,feature,action));
+    !entitlements.planOf(organisationId).locked);
 }
+function authorizeC02Request(req, context, feature, action) {
+  const access = { saas:{ ...req.saas,role:context.role } };
+  return authorizeActiveWorkspaceSession(req,context) && staffAccess.can(access,feature,'read') && staffAccess.can(access,feature,action);
+}
+installC03EvidenceRoutes(app,{db,requireSaasUser,requireSaasRole,
+  authorizeC03:(req,context)=>context.role==='owner' && authorizeActiveWorkspaceSession(req,context)});
 const authorizeC02Finance=(req,context,action)=>['owner','admin','super_admin'].includes(context.role) &&
   authorizeC02Request(req,context,'finance',action);
 const authorizeC02Owner=(req,context,feature,action)=>context.role==='owner' &&

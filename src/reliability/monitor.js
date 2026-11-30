@@ -85,7 +85,7 @@ export function createMonitor({ db, env = process.env, queue = null, backups = n
     },
     database() {
       const t = (sql) => { const a = Date.now(); safe(() => db.prepare(sql).get()); return Date.now() - a; };
-      const ms = Math.max(t('SELECT COUNT(*) FROM audit_logs'), t('SELECT COUNT(*) FROM background_jobs'));
+      const ms = Math.max(t("SELECT COUNT(*) FROM audit_logs WHERE module<>'c03'"), t('SELECT COUNT(*) FROM background_jobs'));
       let size = null, wal = null; try { size = fs.statSync(databasePath).size; } catch { /* unknown */ } try { wal = fs.statSync(databasePath + '-wal').size; } catch { wal = 0; }
       const pages = safe(() => db.pragma('page_count', { simple: true }) * db.pragma('page_size', { simple: true }), null);
       return R(ms > 2000 ? 'fail' : ms > 250 || (wal || 0) > 512 * 1048576 ? 'warn' : 'ok', `Count queries took ${ms} ms. Database ${size ? Math.round(size / 1048576) + ' MB' : 'size unknown'}${wal ? `, write-ahead log ${Math.round(wal / 1048576)} MB` : ''}.`, { query_ms: ms, size_bytes: size ?? pages, wal_bytes: wal });
