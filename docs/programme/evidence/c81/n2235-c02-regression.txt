@@ -1,0 +1,95 @@
+TAP version 13
+# Subtest: Issued quotes enter C02 through both acceptance routes and confirmation creates a billable product anchor
+ok 1 - Issued quotes enter C02 through both acceptance routes and confirmation creates a billable product anchor
+  ---
+  duration_ms: 1653.835297
+  type: 'test'
+  ...
+# Subtest: v7 withdrawal is atomic, preserves evidence, prevents stale issue requests and replays through the owner route
+ok 2 - v7 withdrawal is atomic, preserves evidence, prevents stale issue requests and replays through the owner route
+  ---
+  duration_ms: 1485.165813
+  type: 'test'
+  ...
+# Subtest: pinned v6 B4 stale approval migrates without data changes and can be withdrawn, abandoned and redrafted
+ok 3 - pinned v6 B4 stale approval migrates without data changes and can be withdrawn, abandoned and redrafted
+  ---
+  duration_ms: 4333.672189
+  type: 'test'
+  ...
+# Subtest: independent SQLite processes serialize withdrawal against issue and duplicate withdrawal
+ok 4 - independent SQLite processes serialize withdrawal against issue and duplicate withdrawal
+  ---
+  duration_ms: 20861.581869
+  type: 'test'
+  ...
+# Subtest: withdrawal refuses contradictory and missing history and recovers without reverting changed sales settings
+ok 5 - withdrawal refuses contradictory and missing history and recovers without reverting changed sales settings
+  ---
+  duration_ms: 3197.506009
+  type: 'test'
+  ...
+# Subtest: changed applicable ruleset does not block withdrawal or abandonment
+ok 6 - changed applicable ruleset does not block withdrawal or abandonment
+  ---
+  duration_ms: 2903.897488
+  type: 'test'
+  ...
+# Subtest: C02 independent processes, crash recovery and populated Litestream replay
+ok 7 - C02 independent processes, crash recovery and populated Litestream replay
+  ---
+  duration_ms: 5586.971356
+  type: 'test'
+  ...
+# Subtest: C02 quantities preserve explicit quanta and fail closed on legacy residue and overflow
+ok 8 - C02 quantities preserve explicit quanta and fail closed on legacy residue and overflow
+  ---
+  duration_ms: 1.661808
+  type: 'test'
+  ...
+# Subtest: C02 installer preserves legacy data, validates exact schema, and restores an empty extension
+ok 9 - C02 installer preserves legacy data, validates exact schema, and restores an empty extension
+  ---
+  duration_ms: 3186.502601
+  type: 'test'
+  ...
+# Subtest: C02 installation refuses disabled settings, partial objects and rolls back a failed migration
+ok 10 - C02 installation refuses disabled settings, partial objects and rolls back a failed migration
+  ---
+  duration_ms: 7.656124
+  type: 'test'
+  ...
+# Subtest: C02 guarded commands commit or roll back evidence, holdings and receipts together
+ok 11 - C02 guarded commands commit or roll back evidence, holdings and receipts together
+  ---
+  duration_ms: 2600.533166
+  type: 'test'
+  ...
+# Subtest: the existing stock adapter revalidates tenant, entitlement and session before replay
+ok 12 - the existing stock adapter revalidates tenant, entitlement and session before replay
+  ---
+  duration_ms: 2717.921736
+  type: 'test'
+  ...
+# Subtest: C01: approved activity locations, stable identity, legacy settings, immutable revisions and synthetic recovery
+ok 13 - C01: approved activity locations, stable identity, legacy settings, immutable revisions and synthetic recovery
+  ---
+  duration_ms: 3970.185003
+  type: 'test'
+  ...
+# Subtest: C01: location declarations remain descriptive across supported and unresolved cases
+ok 14 - C01: location declarations remain descriptive across supported and unresolved cases
+  ---
+  duration_ms: 244.550264
+  type: 'test'
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 65279.131498
+exit=0

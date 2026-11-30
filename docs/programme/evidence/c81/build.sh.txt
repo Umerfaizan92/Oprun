@@ -1,0 +1,12 @@
+#!/bin/bash
+set -u
+base=/dev/shm/cp081-run
+version=$1
+cd "$base/build-$version" || exit
+export PATH="/tmp/$version/node_modules/node/bin:$PATH"
+export TMPDIR="$base/build-tmp-$version" HOME="$base/home-$version"
+export LITESTREAM_BIN=/tmp/oprun-restore-tool/litestream SUPERPRO_SKIP_DOTENV=1
+unset NODE_ENV OPRUN_TEST_STRIPE_COMPAT
+{ git rev-parse HEAD; node -v; npm -v; df -h /tmp "$TMPDIR"; } > "$base/$version-build-environment.txt"
+(npm test; echo "exit=$?") > "$base/$version-plain.log" 2>&1
+(npm test -- --manifest; echo "exit=$?") > "$base/$version-manifest.log" 2>&1

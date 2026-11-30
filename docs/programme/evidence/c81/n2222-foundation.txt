@@ -1,0 +1,116 @@
+TAP version 13
+# Subtest: O4: missing prerequisites fail with a clear diagnostic and change nothing
+ok 1 - O4: missing prerequisites fail with a clear diagnostic and change nothing
+  ---
+  duration_ms: 201.332458
+  type: 'test'
+  ...
+# Subtest: O4: foreign keys off fails closed before any write
+ok 2 - O4: foreign keys off fails closed before any write
+  ---
+  duration_ms: 146.024205
+  type: 'test'
+  ...
+# Subtest: O4: fresh initialisation is additive, marked, idempotent and preserves subscriber data
+ok 3 - O4: fresh initialisation is additive, marked, idempotent and preserves subscriber data
+  ---
+  duration_ms: 346.03573
+  type: 'test'
+  ...
+# Subtest: O4: a failure part-way through initialisation rolls back every created object
+ok 4 - O4: a failure part-way through initialisation rolls back every created object
+  ---
+  duration_ms: 135.637271
+  type: 'test'
+  ...
+# Subtest: O3: every missing or altered object and the marker are detected; startup refuses; nothing is rebuilt silently
+ok 5 - O3: every missing or altered object and the marker are detected; startup refuses; nothing is rebuilt silently
+  ---
+  duration_ms: 2109.689068
+  type: 'test'
+  ...
+# Subtest: O3: lost schema after a prior installation is not mistaken for a clean install
+ok 6 - O3: lost schema after a prior installation is not mistaken for a clean install
+  ---
+  duration_ms: 167.067117
+  type: 'test'
+  ...
+# Subtest: O3: legitimate tenant deletion does not trip the history guard
+ok 7 - O3: legitimate tenant deletion does not trip the history guard
+  ---
+  duration_ms: 135.248853
+  type: 'test'
+  ...
+# Subtest: O4/O3: a database created by the original e8ee522 server is adopted unchanged; drift fails closed; verified restore restarts
+not ok 8 - O4/O3: a database created by the original e8ee522 server is adopted unchanged; drift fails closed; verified restore restarts
+  ---
+  duration_ms: 1.022754
+  type: 'test'
+  location: '/dev/shm/oprun-cp079/tree/qa/programme/prg04-final-acceptance-independent.test.mjs:148:1'
+  failureType: 'testCodeFailure'
+  error: 'PRG04_ORIGINAL_TREE must point at an e8ee522 checkout (see header)'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/oprun-cp079/tree/qa/programme/prg04-final-acceptance-independent.test.mjs:150:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: O3 export: owner-only JSON and CSV, tenant-local, chronological, ancestry and attribution, no hashes or credentials; existing tables kept
+ok 9 - O3 export: owner-only JSON and CSV, tenant-local, chronological, ancestry and attribution, no hashes or credentials; existing tables kept
+  ---
+  duration_ms: 1860.159304
+  type: 'test'
+  ...
+# Subtest: O4: wrong installer ordering reports both prerequisites and leaves an existing tenant unchanged
+ok 10 - O4: wrong installer ordering reports both prerequisites and leaves an existing tenant unchanged
+  ---
+  duration_ms: 501.11184
+  type: 'test'
+  ...
+# Subtest: O3: drift guard refuses missing or altered protections and preserves revision data during verified recovery
+ok 11 - O3: drift guard refuses missing or altered protections and preserves revision data during verified recovery
+  ---
+  duration_ms: 761.338879
+  type: 'test'
+  ...
+# Subtest: O3: missing history stays missing after diagnostics repair and installer failure
+ok 12 - O3: missing history stays missing after diagnostics repair and installer failure
+  ---
+  duration_ms: 178.613028
+  type: 'test'
+  ...
+# Subtest: O4: real server fails closed on drift and restarts after restoring the verified trigger
+ok 13 - O4: real server fails closed on drift and restarts after restoring the verified trigger
+  ---
+  duration_ms: 3754.180416
+  type: 'test'
+  ...
+# Subtest: O3: owner export adds ordered tenant-local approval and rollback history in JSON and CSV
+ok 14 - O3: owner export adds ordered tenant-local approval and rollback history in JSON and CSV
+  ---
+  duration_ms: 2709.243409
+  type: 'test'
+  ...
+# Subtest: workspace configuration approval, isolated revisions and rollback through the real server
+ok 15 - workspace configuration approval, isolated revisions and rollback through the real server
+  ---
+  duration_ms: 3844.841854
+  type: 'test'
+  ...
+1..15
+# tests 15
+# suites 0
+# pass 14
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 26842.527662
+exit=1

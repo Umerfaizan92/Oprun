@@ -1,0 +1,77 @@
+TAP version 13
+# Subtest: Grant authority: only an active owner grants, to an active administrator or manager of the same tenant; owners, the grantor, staff, workers, contractors, invited, suspended, foreign users and the linked worker user cannot receive authority; organisation subjects, archived, inactive and foreign workers are refused; the scope binds one subject, candidate category, country, optional subdivision and the fixed manual_official method; reviewers cannot grant or delegate
+ok 1 - Grant authority: only an active owner grants, to an active administrator or manager of the same tenant; owners, the grantor, staff, workers, contractors, invited, suspended, foreign users and the linked worker user cannot receive authority; organisation subjects, archived, inactive and foreign workers are refused; the scope binds one subject, candidate category, country, optional subdivision and the fixed manual_official method; reviewers cannot grant or delegate
+  ---
+  duration_ms: 2221.742847
+  type: 'test'
+  ...
+# Subtest: Intervals: canonical UTC milliseconds only; effective intervals are half-open with an exact 366-day maximum in the service and the schema; overlapping current or future grants for the same tuple are refused while adjacent intervals and other tuples are allowed; a revision can only shorten or terminally revoke, never extend, reactivate or move the start, and must name the current revision
+ok 2 - Intervals: canonical UTC milliseconds only; effective intervals are half-open with an exact 366-day maximum in the service and the schema; overlapping current or future grants for the same tuple are refused while adjacent intervals and other tuples are allowed; a revision can only shorten or terminally revoke, never extend, reactivate or move the start, and must name the current revision
+  ---
+  duration_ms: 2439.699241
+  type: 'test'
+  ...
+# after revocation, a new grant identity for the same reviewer and tuple is permitted (no cooling-off or conflict memory)
+# Subtest: Current authority: every command, replay, inspection and recusal consults the live-session authorizer with the database role; a refused session, locked tenant, expired session, role change, membership removal, user deactivation or promotion to owner removes authority before any receipt lookup; grantor authority is not rechecked at use and a reviewer re-admitted as administrator or manager regains an unexpired grant (finding)
+ok 3 - Current authority: every command, replay, inspection and recusal consults the live-session authorizer with the database role; a refused session, locked tenant, expired session, role change, membership removal, user deactivation or promotion to owner removes authority before any receipt lookup; grantor authority is not rechecked at use and a reviewer re-admitted as administrator or manager regains an unexpired grant (finding)
+  ---
+  duration_ms: 2499.149651
+  type: 'test'
+  ...
+# role change and re-admission: inspection 200/200 after re-promotion/re-admission (grant not revoked on membership change)
+# inspection under a grant whose grantor is no longer an owner: 200
+# Subtest: Scoped inspection: only the exact current grant revision and the exact latest submitted evidence revision for the granted worker, category and declared jurisdiction are returned, with the allowlisted scope only and reviewAvailability source_applicability_required for every candidate category; stale, declared, foreign-subject, foreign-tenant, mismatched, unresolved, future, expired, revoked and archived targets reveal nothing
+ok 4 - Scoped inspection: only the exact current grant revision and the exact latest submitted evidence revision for the granted worker, category and declared jurisdiction are returned, with the allowlisted scope only and reviewAvailability source_applicability_required for every candidate category; stale, declared, foreign-subject, foreign-tenant, mismatched, unresolved, future, expired, revoked and archived targets reveal nothing
+  ---
+  duration_ms: 4071.625686
+  type: 'test'
+  ...
+# inspection reports the stored historical scope; it does not say whether the activity is still current
+# Subtest: Conflict and recusal: evidence authors, the linked worker user, the grantor and owners are excluded; recusal needs a structured reason and the exact current revisions, is immutable, creates no outcome and blocks later inspection of that evidence under any grant or later revision; a reassessment under a new evidence identity is not covered by the earlier recusal (finding); there is no owner override
+ok 5 - Conflict and recusal: evidence authors, the linked worker user, the grantor and owners are excluded; recusal needs a structured reason and the exact current revisions, is immutable, creates no outcome and blocks later inspection of that evidence under any grant or later revision; a reassessment under a new evidence identity is not covered by the earlier recusal (finding); there is no owner override
+  ---
+  duration_ms: 2067.309016
+  type: 'test'
+  ...
+# inspection of a reassessment identity by the reviewer who recused on the earlier identity: 200
+# Subtest: Official verification boundary and inventory: no decision writer, decision table, verified or exemption outcome, trusted URL, provider, attachment, AI ingestion or eligibility change; the review service is not imported by any runtime module and no route changed since the accepted Slice A executable; non-C03 sources are unchanged and only C03 modules and the retention guards read C03 tables
+ok 6 - Official verification boundary and inventory: no decision writer, decision table, verified or exemption outcome, trusted URL, provider, attachment, AI ingestion or eligibility change; the review service is not imported by any runtime module and no route changed since the accepted Slice A executable; non-C03 sources are unchanged and only C03 modules and the retention guards read C03 tables
+  ---
+  duration_ms: 1781.790709
+  type: 'test'
+  ...
+# Subtest: Receipts and audit: grant receipts replay the original result after later shortening and revocation and after a lost acknowledgement; conflicting payloads, malformed keys and another owner are refused; keys are tenant-scoped and separate from the recusal namespace; audit rows are owner or reviewer rows with counter-only metadata and an intact chain; failures injected at the revision, receipt, grant and recusal writes roll back every row and audit; an unrestricted external writer can still replace receipts (D1)
+ok 7 - Receipts and audit: grant receipts replay the original result after later shortening and revocation and after a lost acknowledgement; conflicting payloads, malformed keys and another owner are refused; keys are tenant-scoped and separate from the recusal namespace; audit rows are owner or reviewer rows with counter-only metadata and an intact chain; failures injected at the revision, receipt, grant and recusal writes roll back every row and audit; an unrestricted external writer can still replace receipts (D1)
+  ---
+  duration_ms: 3464.438042
+  type: 'test'
+  ...
+# Subtest: Contention in independent OS processes: overlapping grants, duplicate keys, concurrent shortening and revocation, concurrent recusal and inspection, and stale revisions resolve to exactly one durable outcome with an intact audit chain
+ok 8 - Contention in independent OS processes: overlapping grants, duplicate keys, concurrent shortening and revocation, concurrent recusal and inspection, and stale revisions resolve to exactly one durable outcome with an intact audit chain
+  ---
+  duration_ms: 9702.424042
+  type: 'test'
+  ...
+# Subtest: Privacy and visibility: grants, revisions, recusals, inspections and their audit rows stay out of ordinary and audit exports, live and team activity, governance, automation aggregates, search and workforce, compliance and allocation responses, which are otherwise unchanged
+ok 9 - Privacy and visibility: grants, revisions, recusals, inspections and their audit rows stay out of ordinary and audit exports, live and team activity, governance, automation aggregates, search and workforce, compliance and allocation responses, which are otherwise unchanged
+  ---
+  duration_ms: 2703.395053
+  type: 'test'
+  ...
+# Subtest: Schema v2, migration, startup, restore and retention: exact fresh install and v1-to-v2 migration preserving Slice A history, receipts and installation time; parent drift, unknown version, missing or altered triggers and indexes and injected failures leave nothing; old writers and the Slice A installer refuse v2; populated v1 and v2 and populated C02 refuse startup while empty v2 starts; SQLite backup and pinned Litestream restores keep every row, verify the chain and replay original results without writes; retention guards still apply
+ok 10 - Schema v2, migration, startup, restore and retention: exact fresh install and v1-to-v2 migration preserving Slice A history, receipts and installation time; parent drift, unknown version, missing or altered triggers and indexes and injected failures leave nothing; old writers and the Slice A installer refuse v2; populated v1 and v2 and populated C02 refuse startup while empty v2 starts; SQLite backup and pinned Litestream restores keep every row, verify the chain and replay original results without writes; retention guards still apply
+  ---
+  duration_ms: 10437.531063
+  type: 'test'
+  ...
+# Slice A tree not available: old-writer refusal not executed
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 44725.408355
+exit=0

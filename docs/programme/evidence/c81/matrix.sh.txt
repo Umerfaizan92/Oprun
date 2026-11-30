@@ -1,0 +1,33 @@
+#!/bin/bash
+set -u
+root=/dev/shm/cp081-run
+base=/dev/shm/oprun-cp079
+C=$base/tree
+R=/dev/shm/cp081-pin
+P75=$base/cp075
+. "$root/fixtures.sh"
+L=$1
+if [[ $L = n2222 ]]; then N=/tmp/oprun-node22220/node_modules/node/bin; else N=/tmp/oprun-node22/node_modules/node/bin; fi
+export PATH="$N:$PATH"
+export TMPDIR="$root/matrix-$L" SUPERPRO_SKIP_DOTENV=1 LITESTREAM_BIN=/tmp/oprun-restore-tool/litestream
+export PLAYWRIGHT_BROWSERS_PATH=/tmp/oprun-playwright
+unset NODE_ENV OPRUN_TEST_STRIPE_COMPAT
+mkdir -p "$TMPDIR"
+run() {
+ local checkout=$1 group=$2; shift 2
+ (cd "$checkout" && "$@"; echo "exit=$?") > "$root/$L-$group.log" 2>&1
+}
+run "$R" cp080 node --test --test-concurrency=1 qa/programme/c03-slice-b-independent.test.mjs
+run "$R" cp079 node --test --test-concurrency=1 qa/programme/c03-slice-b-foundation.test.mjs
+run "$base/cp078" f6 node --test qa/programme/c03-route-f6-successor.test.mjs
+run "$P75" route-cp075 node --test qa/programme/c02-route-preservation.test.mjs
+run "$P75" o1-cp075 node --test --test-name-pattern='^O1:' qa/programme/prg05c-c01-pack-identity-independent.test.mjs
+run "$C" c03-current node --test --test-concurrency=1 qa/programme/c03-slice-a.test.mjs qa/programme/c03-slice-a-independent.test.mjs
+while IFS= read -r line; do
+ eval "set -- ${line#  tap \$L \$N }"
+ tree=$1; group=$2; shift 2
+ case $group in adaptive|backend|finance|foundation|queue|restore|cp079-focus|c02-regression) ;;
+   *) continue ;; esac
+ run "$tree" "$group" node --test --test-concurrency=1 --test-reporter=tap "$@"
+done < <(sed -n '/^  tap \$L \$N /p' "$R/docs/programme/evidence/c80/final.sh" | sed 's/\$C/"$C"/;s/\$P75/"$P75"/;s/\$P78/"$base\/cp078"/;s/\$R/"$R"/')
+for suite in prg05c-c01-browser-n5 prg05c-c01-pack-identity-browser; do run "$C" "$suite" node "qa/programme/$suite.mjs"; done

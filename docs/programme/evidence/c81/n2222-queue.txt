@@ -1,0 +1,165 @@
+TAP version 13
+# Subtest: cross-tenant refusal is exactly 409, reveals no foreign details and changes no row
+ok 1 - cross-tenant refusal is exactly 409, reveals no foreign details and changes no row
+  ---
+  duration_ms: 8.507029
+  type: 'test'
+  ...
+# Subtest: same-tenant different-type refusal is exactly 409 and changes no row
+ok 2 - same-tenant different-type refusal is exactly 409 and changes no row
+  ---
+  duration_ms: 1.078337
+  type: 'test'
+  ...
+# Subtest: platform and tenant scopes reject each other in both directions
+ok 3 - platform and tenant scopes reject each other in both directions
+  ---
+  duration_ms: 1.372341
+  type: 'test'
+  ...
+# Subtest: propagated nested conflict rolls back all caller writes
+ok 4 - propagated nested conflict rolls back all caller writes
+  ---
+  duration_ms: 0.946288
+  type: 'test'
+  ...
+# Subtest: caught inner conflict preserves outer work; outer failure rolls back a successful enqueue
+ok 5 - caught inner conflict preserves outer work; outer failure rolls back a successful enqueue
+  ---
+  duration_ms: 1.169294
+  type: 'test'
+  ...
+# Error: This idempotency key is already used by a different job.
+#     at file:///dev/shm/oprun-cp079/tree/src/job-queue.js:55:27
+#     at sqliteTransaction (/workspace/Oprun-prg05/node_modules/better-sqlite3/lib/methods/transaction.js:65:24)
+#     at Object.enqueue (file:///dev/shm/oprun-cp079/tree/src/job-queue.js:56:7)
+#     at Object.enqueue (file:///dev/shm/oprun-cp079/tree/qa/programme/queue-independent-review.test.mjs:113:134)
+#     at file:///dev/shm/oprun-cp079/tree/src/studio-editor.js:32:221
+#     at sqliteTransaction (/workspace/Oprun-prg05/node_modules/better-sqlite3/lib/methods/transaction.js:65:24)
+#     at file:///dev/shm/oprun-cp079/tree/src/studio-editor.js:32:327
+#     at Layer.handle [as handle_request] (/workspace/Oprun-prg05/node_modules/express/lib/router/layer.js:95:5)
+#     at next (/workspace/Oprun-prg05/node_modules/express/lib/router/route.js:149:13)
+#     at file:///dev/shm/oprun-cp079/tree/qa/programme/queue-independent-review.test.mjs:114:168
+# Subtest: real studio route propagates generic HTTP 409 and rolls back its export on injected collision
+ok 6 - real studio route propagates generic HTTP 409 and rolls back its export on injected collision
+  ---
+  duration_ms: 63.58683
+  type: 'test'
+  ...
+# Subtest: worker deadlines distinguish readiness from completion
+ok 7 - worker deadlines distinguish readiness from completion
+  ---
+  duration_ms: 40.937887
+  type: 'test'
+  ...
+# Subtest: barrier-released independent worker writers: same-scope retries deduplicate
+ok 8 - barrier-released independent worker writers: same-scope retries deduplicate
+  ---
+  duration_ms: 275.743004
+  type: 'test'
+  ...
+# Subtest: barrier-released independent worker writers: foreign scope gets exact conflict
+ok 9 - barrier-released independent worker writers: foreign scope gets exact conflict
+  ---
+  duration_ms: 283.524554
+  type: 'test'
+  ...
+# Error: This idempotency key is already used by a different job.
+#     at file:///dev/shm/oprun-cp079/tree/src/job-queue.js:55:27
+#     at sqliteTransaction (/workspace/Oprun-prg05/node_modules/better-sqlite3/lib/methods/transaction.js:65:24)
+#     at Object.enqueue (file:///dev/shm/oprun-cp079/tree/src/job-queue.js:56:7)
+#     at Object.enqueue (file:///dev/shm/oprun-cp079/tree/qa/programme/queue-independent-review.test.mjs:236:22)
+#     at file:///dev/shm/oprun-cp079/tree/src/reel-maker.js:160:13
+#     at sqliteTransaction (/workspace/Oprun-prg05/node_modules/better-sqlite3/lib/methods/transaction.js:65:24)
+#     at file:///dev/shm/oprun-cp079/tree/src/reel-maker.js:161:7
+#     at Layer.handle [as handle_request] (/workspace/Oprun-prg05/node_modules/express/lib/router/layer.js:95:5)
+#     at next (/workspace/Oprun-prg05/node_modules/express/lib/router/route.js:149:13)
+#     at file:///dev/shm/oprun-cp079/tree/qa/programme/queue-independent-review.test.mjs:243:52
+# Subtest: Reel Maker returns a generic 409 and rolls back the reel on an injected queue conflict
+ok 10 - Reel Maker returns a generic 409 and rolls back the reel on an injected queue conflict
+  ---
+  duration_ms: 16.163275
+  type: 'test'
+  ...
+# Subtest: same tenant, same type, same key deduplicates to the original job and keeps its payload
+ok 11 - same tenant, same type, same key deduplicates to the original job and keeps its payload
+  ---
+  duration_ms: 191.065422
+  type: 'test'
+  ...
+# Subtest: another tenant reusing a key is refused exactly, learns nothing and changes nothing
+ok 12 - another tenant reusing a key is refused exactly, learns nothing and changes nothing
+  ---
+  duration_ms: 275.101566
+  type: 'test'
+  ...
+# Subtest: the same tenant reusing a key for a different job type is refused exactly
+ok 13 - the same tenant reusing a key for a different job type is refused exactly
+  ---
+  duration_ms: 196.637161
+  type: 'test'
+  ...
+# Subtest: a tenant is refused a platform job's key, exactly
+ok 14 - a tenant is refused a platform job's key, exactly
+  ---
+  duration_ms: 336.514406
+  type: 'test'
+  ...
+# Subtest: the platform scope (null and omitted organisation) is refused a tenant job's key, exactly
+ok 15 - the platform scope (null and omitted organisation) is refused a tenant job's key, exactly
+  ---
+  duration_ms: 443.295809
+  type: 'test'
+  ...
+# Subtest: platform scope deduplicates against itself, with null, omitted or undefined organisation alike
+ok 16 - platform scope deduplicates against itself, with null, omitted or undefined organisation alike
+  ---
+  duration_ms: 326.33345
+  type: 'test'
+  ...
+# Subtest: jobs without a key are never deduplicated and never collide
+ok 17 - jobs without a key are never deduplicated and never collide
+  ---
+  duration_ms: 470.295479
+  type: 'test'
+  ...
+# Subtest: after a refused collision the refused tenant can still enqueue its own new key
+ok 18 - after a refused collision the refused tenant can still enqueue its own new key
+  ---
+  duration_ms: 407.235754
+  type: 'test'
+  ...
+# Subtest: rows written before the fix are preserved exactly, dedupe for their own scope and are refused to others
+ok 19 - rows written before the fix are preserved exactly, dedupe for their own scope and are refused to others
+  ---
+  duration_ms: 332.889174
+  type: 'test'
+  ...
+# Subtest: two connections to one database file, called one after the other (sequential, not concurrent)
+ok 20 - two connections to one database file, called one after the other (sequential, not concurrent)
+  ---
+  duration_ms: 399.362501
+  type: 'test'
+  ...
+# Subtest: concurrent same-scope writers (4 threads, 3 rounds) create exactly one job and all others receive it
+ok 21 - concurrent same-scope writers (4 threads, 3 rounds) create exactly one job and all others receive it
+  ---
+  duration_ms: 1879.504505
+  type: 'test'
+  ...
+# Subtest: concurrent cross-tenant writers (4 tenants, 3 rounds): one wins, every other is refused exactly and sees nothing foreign
+ok 22 - concurrent cross-tenant writers (4 tenants, 3 rounds): one wins, every other is refused exactly and sees nothing foreign
+  ---
+  duration_ms: 1780.72918
+  type: 'test'
+  ...
+1..22
+# tests 22
+# suites 0
+# pass 22
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8128.78299
+exit=0

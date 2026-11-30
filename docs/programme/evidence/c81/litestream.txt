@@ -1,0 +1,12 @@
+bbd8b9baa5bd9ae35318bececace384247b71fed4269a3e3cb8a8ac3f6c957bb  /tmp/oprun-restore-tool/litestream
+2026/12/01 06:35:29 ERROR failed to run error="no matching backups found"
+2026/12/01 06:35:30 ERROR failed to run error="no matching backups found"
+2026/12/01 06:35:30 ERROR failed to run error="no matching backups found"
+2026/12/01 06:35:30 INFO restoring snapshot replica=file generation=c35bc5370d3c8d22 index=0 path=/dev/shm/cp081-run/replica.Bu71Fqrr/restore.sqlite.tmp
+2026/12/01 06:35:30 INFO restoring wal files replica=file generation=c35bc5370d3c8d22 index_min=0 index_max=0
+2026/12/01 06:35:30 INFO downloaded wal replica=file generation=c35bc5370d3c8d22 index=0 elapsed=257.048µs
+2026/12/01 06:35:30 INFO applied wal replica=file generation=c35bc5370d3c8d22 index=0 elapsed=2.535526ms
+2026/12/01 06:35:30 INFO renaming database from temporary location replica=file
+C03 v3 schema, immutable events and history, audit chain and populated startup refusal verified
+C03 v3 schema, immutable events and history, audit chain and populated startup refusal verified
+exit=0

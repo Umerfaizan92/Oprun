@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import Database from '/workspace/Oprun-c59/node_modules/better-sqlite3/lib/index.js';
+import { verifyC03Schema,validateC03Startup } from '/dev/shm/oprun-cp079/tree/src/c03-schema.js';
+import { verifyAuditChain } from '/dev/shm/oprun-cp079/tree/src/db.js';
+const open=file=>{
+  const db=new Database(file);
+  db.pragma('foreign_keys=ON');
+  db.pragma('recursive_triggers=ON');
+  return db;
+};
+const [source,restored]=process.argv.slice(2).map(open);
+assert.equal(verifyC03Schema(restored),3);
+for (const {name} of source.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND (name GLOB 'c03_*' OR name='audit_logs')").all()) {
+  assert.deepEqual(restored.prepare('SELECT * FROM '+name).all(),source.prepare('SELECT * FROM '+name).all());
+}
+for (const {organisation_id} of restored.prepare('SELECT DISTINCT organisation_id FROM c03_review_grants').all()) {
+  assert.equal(verifyAuditChain(restored,organisation_id).ok,true);
+}
+assert.throws(()=>validateC03Startup(restored),/populated data/);
+console.log('C03 v3 schema, immutable events and history, audit chain and populated startup refusal verified');

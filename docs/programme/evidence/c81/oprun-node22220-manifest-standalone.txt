@@ -1,0 +1,2 @@
+MANIFEST VERIFY PASSED: 1307 files.
+exit=0

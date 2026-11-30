@@ -1,0 +1,47 @@
+TAP version 13
+# Subtest: SB-1 and SB-2: authority transitions and reversals permanently invalidate only bound grants
+ok 1 - SB-1 and SB-2: authority transitions and reversals permanently invalidate only bound grants
+  ---
+  duration_ms: 200.641916
+  type: 'test'
+  ...
+# Subtest: SB-5: substantive continuity ignores label edits but detects removed and reused location scope
+ok 2 - SB-5: substantive continuity ignores label edits but detects removed and reused location scope
+  ---
+  duration_ms: 115.334094
+  type: 'test'
+  ...
+# Subtest: SB-3 and SB-6: immutable subject conflicts outlive reassessment and constrain regrant
+ok 3 - SB-3 and SB-6: immutable subject conflicts outlive reassessment and constrain regrant
+  ---
+  duration_ms: 459.454929
+  type: 'test'
+  ...
+# Subtest: v2 to v3 migration is atomic, preserves history and permits only freshly bound authority after restore
+ok 4 - v2 to v3 migration is atomic, preserves history and permits only freshly bound authority after restore
+  ---
+  duration_ms: 181.257412
+  type: 'test'
+  ...
+# Subtest: independent writer commits role reversal before inspection can use the grant
+ok 5 - independent writer commits role reversal before inspection can use the grant
+  ---
+  duration_ms: 468.449177
+  type: 'test'
+  ...
+# Subtest: an unrelated grantor remains valid and private receipts cannot cross actors or tenants
+ok 6 - an unrelated grantor remains valid and private receipts cannot cross actors or tenants
+  ---
+  duration_ms: 117.1534
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1750.814544
+exit=0
