@@ -24,3 +24,7 @@ The earlier `docs/programme/GROK-PRG06.md` remains the user-supplied transcripti
 | CP052 | `44e9951f362e50db722ef9d2f46a9c3c54153262` | Security findings and handover remain separate evidence. |
 
 Archive integrity does not establish regulatory validity, provider access or release approval. This publication affects documentation and evidence only. C03 and CP078 ownership are preserved.
+
+## GitHub readback
+
+Original archive preservation is complete. A fresh Git repository fetched publication commit `897106eadcb76712ce8bad662b19232448b82014` directly from GitHub. The retrieved ZIP matched the accepted 152,736-byte size and SHA-256. The readback passed ZIP integrity, matched all 19 extracted members to the retrieved ZIP and verified all 11 research document hashes and manifest records.
