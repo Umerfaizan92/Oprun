@@ -3850,3 +3850,7 @@ CP068 and the exact historical reviewer files remain available at their publishe
 - Recovery snapshot: not requested
 - Known errors: none
 - Next exact action: Stop for central coordinator review
+
+### PRG-05C-C02 checkpoint 071
+
+On `codex/prg05c-c02-ordinary-business-workflows-20261129`, executable `121979b1c90c277d9572202ae63ae6e2bc406844` implements the B3 retry lifecycle, C2 commercial correction links, bounded fixed-discount allocation, C5 draft abandonment and schema version 6. The [implementation report](../../docs/programme/PRG05C-C02-CHECKPOINT-071.md) and [verification receipt](../../docs/programme/PRG05C-C02-CHECKPOINT-071-VERIFICATION.md) preserve reviewer provenance, historical exceptions, verification results and release dependencies. Previous billing remains refused where immutable same-obligation evidence is unavailable. The populated startup fence remains active. Claude's independent reacceptance is pending.

@@ -1,4 +1,4 @@
-import {recordC02ServiceFulfilment} from '../../src/c02-commercial.js';
+import {linkC02Correction,recordC02ServiceFulfilment} from '../../src/c02-commercial.js';
 import {spawn,spawnSync} from 'node:child_process';
 import {once} from 'node:events';
 import {existsSync, readFileSync, writeFileSync} from 'node:fs';
@@ -60,6 +60,40 @@ function assignService(db, owner, id, workOrderId) {
 function anchor(db, owner, id) {
   return createC02ProductAnchor(db, { organisationId:owner.org, actorId:owner.uid, key:randomUUID() },
     { orderId:id, expectedRevision:1 }, context=>context.role==='owner');
+}
+async function contend(server, owner, operation, requests) {
+  const when = String(Date.now()+700);
+  const worker = `
+    import Database from 'better-sqlite3';
+    import {createFinance} from './src/finance/service.js';
+    import {executeC02Command} from './src/c02-commands.js';
+    import {linkC02Correction} from './src/c02-commercial.js';
+    const [file,organisationId,actorId,operation,requests,when]=process.argv.slice(1);
+    const request=JSON.parse(requests);
+    const {key,payload}=request;
+    const identity={organisationId,actorId,key};
+    const owned=c=>c.role==='owner';
+    const db=new Database(file,{timeout:5000});
+    db.pragma('foreign_keys=ON'); db.pragma('recursive_triggers=ON');
+    const finance=createFinance({db});
+    await new Promise(resolve=>setTimeout(resolve,Math.max(0,Number(when)-Date.now())));
+    const result=operation==='correction'
+      ? executeC02Command(db,{...identity,kind:'link_correction',payload},
+        {authorize:owned,apply:ctx=>linkC02Correction(db,ctx,payload)})
+      : request.phase==='abandon'
+        ? finance.abandonC02Invoice(identity,payload,owned)
+        : finance.transitionC02Invoice(identity,{...payload,phase:request.phase},owned);
+    console.log(JSON.stringify(result));
+    db.close();
+  `;
+  return Promise.all(requests.map(async request=>{
+    const proc=spawn(process.execPath,['--input-type=module','-e',worker,server.dbPath,owner.org,owner.uid,operation,JSON.stringify(request),when]);
+    let output='', error='';
+    proc.stdout.on('data',chunk=>output+=chunk);
+    proc.stderr.on('data',chunk=>error+=chunk);
+    assert.equal((await once(proc,'close'))[0],0,error);
+    return JSON.parse(output);
+  }));
 }
 test('parallel consolidated invoice commands and populated Litestream restore replay the winning draft', async () => {
   const {server,owner,db}=await makeFixture();
@@ -308,11 +342,32 @@ test('v6 fixed discount, abandoned draft, and preserved historical mappings thro
     assert.equal(db.prepare('SELECT state FROM c02_invoice_links WHERE invoice_id=?').pluck().get(invoice),'cancelled');
     assert.equal(db.prepare('SELECT billed_atoms FROM c02_invoice_lines WHERE invoice_id=?').pluck().get(invoice),800000);
     assert.equal(db.prepare('SELECT COUNT(*) FROM c02_reconciliation_allocations').pluck().get(),1);
-    const newDraft=await post(draftPath,{...review,revision:6});
+    const restoredFile=join(server.temp,'abandoned-backup.sqlite');
+    await db.backup(restoredFile);
+    const restored=open(restoredFile);
+    try {
+      const replay=createFinance({db:restored}).abandonC02Invoice({organisationId:org,actorId:owner.uid,key},
+        {invoiceId:invoice,expectedRevision:1,expectedOrderRevision:5,reason:cancel.reason},()=>true);
+      assert.equal(replay.status,200);
+      assert.equal(replay.body.order_revision,6);
+      assert.equal(verifyC02Schema(restored),6);
+    } finally { restored.close(); }
+    let newDraft=await post(draftPath,{...review,revision:6});
     assert.equal(newDraft.status,201,newDraft.text);
+    const [cancelRace,approveRace]=await contend(server,owner,'finance',[
+      {phase:'abandon',key:randomUUID(),payload:{invoiceId:newDraft.json.invoice_id,expectedRevision:1,expectedOrderRevision:6,reason:'Concurrent review'}},
+      {phase:'approve',key:randomUUID(),payload:{invoiceId:newDraft.json.invoice_id,expectedRevision:1}},
+    ]);
+    if (cancelRace.status===200) assert.equal(approveRace.status,404);
+    else assert.deepEqual([cancelRace.status,approveRace.status],[409,200]);
+    const orderRevision=cancelRace.status===200?7:6;
+    if (cancelRace.status===200) {
+      newDraft=await post(draftPath,{...review,revision:orderRevision});
+      assert.equal(newDraft.status,201,newDraft.text);
+      assert.equal((await post(`/api/saas/finance/documents/${newDraft.json.invoice_id}/approve`,{revision:1})).status,200);
+    }
     const newPath=`/api/saas/finance/documents/${newDraft.json.invoice_id}`;
-    assert.equal((await post(newPath+'/approve',{revision:1})).status,200);
-    assert.equal((await post(newPath+'/cancel',{...cancel,order_revision:6})).status,409);
+    assert.equal((await post(newPath+'/cancel',{...cancel,order_revision:orderRevision})).status,409);
     assert.equal((await post(newPath+'/issue',{revision:1})).status,200);
     assert.throws(()=>db.prepare(`INSERT INTO c02_reconciliation_allocations
       (organisation_id,reconciliation_id,order_id,ordinal,source_line_id,kind,discount_minor)
@@ -341,9 +396,21 @@ test('v6 links compatible independently frozen correction lines and replays the 
     const path='/api/saas/pipeline/commercial-operations';
     const send=(body,key=randomUUID())=>server.call('POST',path,{cookie:owner.cookie,body,headers:{'Idempotency-Key':key}});
     const key=randomUUID();
+    const [winning,replayed]=await contend(server,owner,'correction',[{key,payload:request},{key,payload:request}]);
+    assert.equal(winning.status,201,JSON.stringify(winning));
+    assert.deepEqual(replayed,winning);
     const first=await send(request,key);
     assert.equal(first.status,201,first.text);
-    assert.deepEqual((await send(request,key)).json,first.json);
+    assert.deepEqual(first.json,{ok:true,...winning.body,data:winning.body});
+    const restoredFile=join(server.temp,'correction-backup.sqlite');
+    await db.backup(restoredFile);
+    const restored=open(restoredFile);
+    try {
+      const restoredResult=executeC02Command(restored,{organisationId:owner.org,actorId:owner.uid,key,kind:'link_correction',payload:request},
+        {authorize:()=>true,apply:()=>assert.fail('receipt replay must not apply')});
+      assert.deepEqual(restoredResult,winning);
+      assert.equal(verifyC02Schema(restored),6);
+    } finally { restored.close(); }
     assert.equal((await send({...request,expectedRevision:2,replacementRevision:2})).status,409);
     assert.equal(db.prepare('SELECT COUNT(*) FROM c02_order_correction_lines').pluck().get(),1);
     assert.equal(db.prepare('SELECT COUNT(*) FROM stock_moves').pluck().get(),0);
