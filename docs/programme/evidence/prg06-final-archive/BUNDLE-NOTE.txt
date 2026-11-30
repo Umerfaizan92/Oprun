@@ -1,0 +1,5 @@
+prg06-docs-only.bundle is a reconstructed history containing only docs/programme files.
+Its commit IDs are not the original research commit IDs.
+Original commit IDs are in MANIFEST.tsv and GIT-HISTORY.txt.
+A bundle of the original branch was not included because those commits also contain the application tree.
+No credentials are included. .env.example was not exported.

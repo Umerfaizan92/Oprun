@@ -1,0 +1,16 @@
+R05 discrepancy
+
+The committed file and its reported checksum agree.
+
+File: docs/programme/GROK-PRG06-R05-2026-11-28.md
+Commit: 79c3cef0a3c170dbc6fbb288ba9bbe9dd02c7883
+Parent: fd15c5c9cc38ec2245c99cb6c387680fc5949c4a
+SHA-256 of the committed bytes: e105c1e9df6e22bb399a2736ec8eb911fb549103e66fd41da5549da0d58c95d4
+
+The committed file ends with this sentence:
+
+This is the only file this batch adds. Local commit follows. No GitHub write. Ready for PRG06-R06. Do not restart R01–R05 unless a named page changes.
+
+The chat handover pasted after the commit replaced that sentence with a version that inserted the commit, parent and checksum. That pasted text was not written back into the file. The checksum was calculated on the committed bytes, which still say "Local commit follows".
+
+If a preserved copy ends with the inserted identifiers, it is the chat transcription, not the original file. Do not alter the original to match the transcription. The bytes in this archive are the committed bytes.

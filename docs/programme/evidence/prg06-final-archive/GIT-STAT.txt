@@ -1,0 +1,100 @@
+commit 27a7e0f72dae4fb0cc5766cda8e4c5af543d3335
+Author: Oprun PRG-06 research <oprun-prg06@users.noreply.github.com>
+Date:   Sat Nov 28 02:17:44 2026 +0000
+
+    Record PRG-06 official-source industry research.
+    
+    Document what the baseline implements and the regulator gates for healthcare, NDIS, property, trades, retail and hospitality. No product code changes.
+
+ docs/programme/GROK-PRG06.md | 350 +++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 350 insertions(+)
+
+commit 8b18364baef8f98bc7d855ac6adb24b487fb4667
+Author: Oprun PRG-06 research <oprun-prg06@users.noreply.github.com>
+Date:   Sat Nov 28 02:39:01 2026 +0000
+
+    Record PRG-06 preservation and healthcare research addenda.
+    
+    Leave the original GROK-PRG06 report unchanged. Add local-only evidence for eligibility, billing and health-data gates.
+
+ .../GROK-PRG06-PRESERVATION-2026-11-28.md          |  39 ++++++
+ docs/programme/GROK-PRG06-R01-2026-11-28.md        | 144 +++++++++++++++++++++
+ docs/programme/GROK-PRG06-R02-2026-11-28.md        |  87 +++++++++++++
+ 3 files changed, 270 insertions(+)
+
+commit e3324a27aa92f16915b78f15c028d79f538ab653
+Author: Oprun PRG-06 research <oprun-prg06@users.noreply.github.com>
+Date:   Sat Nov 28 02:52:50 2026 +0000
+
+    Record PRG06-R03 NDIS registration and safeguards research.
+    
+    Leave the original report and earlier addenda unchanged.
+
+ docs/programme/GROK-PRG06-R03-2026-11-28.md | 140 ++++++++++++++++++++++++++++
+ 1 file changed, 140 insertions(+)
+
+commit fd15c5c9cc38ec2245c99cb6c387680fc5949c4a
+Author: Oprun PRG-06 research <oprun-prg06@users.noreply.github.com>
+Date:   Sat Nov 28 02:57:14 2026 +0000
+
+    Record PRG06-R04 Western Australian real estate research.
+    
+    Leave the original report and earlier addenda unchanged.
+
+ docs/programme/GROK-PRG06-R04-2026-11-28.md | 133 ++++++++++++++++++++++++++++
+ 1 file changed, 133 insertions(+)
+
+commit 79c3cef0a3c170dbc6fbb288ba9bbe9dd02c7883
+Author: Oprun PRG-06 research <oprun-prg06@users.noreply.github.com>
+Date:   Sat Nov 28 03:08:00 2026 +0000
+
+    Record PRG06-R05 Western Australian trades and automotive research.
+    
+    Leave the original report and earlier addenda unchanged.
+
+ docs/programme/GROK-PRG06-R05-2026-11-28.md | 138 ++++++++++++++++++++++++++++
+ 1 file changed, 138 insertions(+)
+
+commit 68c09d010460a23f1a69d33105152ec4e48683ab
+Author: Oprun PRG-06 research <oprun-prg06@users.noreply.github.com>
+Date:   Sat Nov 28 03:24:11 2026 +0000
+
+    Record PRG06-R06 retail, hospitality and delivery research.
+    
+    Leave the original report and earlier addenda unchanged.
+
+ docs/programme/GROK-PRG06-R06-2026-11-28.md | 122 ++++++++++++++++++++++++++++
+ 1 file changed, 122 insertions(+)
+
+commit c13b68433350da6057b3ebdd03c35589629c97ee
+Author: Oprun PRG-06 research <oprun-prg06@users.noreply.github.com>
+Date:   Sat Nov 28 03:27:55 2026 +0000
+
+    Record PRG06-R07 communications and marketing research.
+    
+    Leave the original report and earlier addenda unchanged.
+
+ docs/programme/GROK-PRG06-R07-2026-11-28.md | 111 ++++++++++++++++++++++++++++
+ 1 file changed, 111 insertions(+)
+
+commit 6fe9552d1b94171ce9f126462a74fb691fb51054
+Author: Oprun PRG-06 research <oprun-prg06@users.noreply.github.com>
+Date:   Sat Nov 28 03:34:46 2026 +0000
+
+    Record PRG06-R08 adaptive onboarding architecture research.
+    
+    Leave the original report and earlier addenda unchanged.
+
+ docs/programme/GROK-PRG06-R08-2026-11-28.md | 199 ++++++++++++++++++++++++++++
+ 1 file changed, 199 insertions(+)
+
+commit de68fbe9b30c56e120e51d9d464ade27bd5291b7
+Author: Oprun PRG-06 research <oprun-prg06@users.noreply.github.com>
+Date:   Sat Nov 28 03:45:20 2026 +0000
+
+    Record PRG06-R09 jurisdiction research and final handover.
+    
+    Leave the original report and earlier addenda unchanged.
+
+ docs/programme/GROK-PRG06-R09-2026-11-28.md | 168 ++++++++++++++++++++++++++++
+ 1 file changed, 168 insertions(+)
