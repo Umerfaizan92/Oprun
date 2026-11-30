@@ -1,0 +1,23 @@
+TAP version 13
+# Subtest: long AI video: clips planned, continued from the last frame, joined; own photos, camera video and own voice
+ok 1 - long AI video: clips planned, continued from the last frame, joined; own photos, camera video and own voice
+  ---
+  duration_ms: 63485.328242
+  type: 'test'
+  ...
+# Subtest: Finish during continuation frame preparation prevents the reserved job reaching the provider
+ok 2 - Finish during continuation frame preparation prevents the reserved job reaching the provider
+  ---
+  duration_ms: 6091.489716
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 73166.652531
+exit=0

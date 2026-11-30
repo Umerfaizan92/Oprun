@@ -1,0 +1,29 @@
+TAP version 13
+# Subtest: F1: both reproduced scenarios, retired manual and generated packs and empty-pack reuse are refused atomically on manual and adaptive paths; legitimate current packs, renames, reordering and exact rollback stay usable; no revision rewritten
+ok 1 - F1: both reproduced scenarios, retired manual and generated packs and empty-pack reuse are refused atomically on manual and adaptive paths; legitimate current packs, renames, reordering and exact rollback stay usable; no revision rewritten
+  ---
+  duration_ms: 2392.933849
+  type: 'test'
+  ...
+# Subtest: I9: the first nonempty activity group is the permanent anchor across empty packs, first binding, multiple originals, later sharers, staged sharing, temporarily empty packs, rebinding and rollback; a fresh pack is always available
+ok 2 - I9: the first nonempty activity group is the permanent anchor across empty packs, first binding, multiple originals, later sharers, staged sharing, temporarily empty packs, rebinding and rollback; a fresh pack is always available
+  ---
+  duration_ms: 1730.094843
+  type: 'test'
+  ...
+# Subtest: Legacy histories written by the defective executable: both F1 scenarios, staged sharing, empty-pack transition and ambiguous rollback are detected and quarantined on adaptive, operating-context, manual and rollback paths; clean snapshots recover; tenants stay isolated; two processes; restore keeps reservations and ambiguity; rows byte-for-byte
+ok 3 - Legacy histories written by the defective executable: both F1 scenarios, staged sharing, empty-pack transition and ambiguous rollback are detected and quarantined on adaptive, operating-context, manual and rollback paths; clean snapshots recover; tenants stay isolated; two processes; restore keeps reservations and ambiguity; rows byte-for-byte
+  ---
+  duration_ms: 14085.847404
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 18325.944756
+exit=0

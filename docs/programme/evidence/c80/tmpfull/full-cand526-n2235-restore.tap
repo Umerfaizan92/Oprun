@@ -1,0 +1,55 @@
+# mode=full df /tmp: tmpfs               2048  2048         0 100% /tmp
+# TMPDIR=/home/claude/evidence/c80/scratch-full-n2235
+TAP version 13
+# Subtest: combined: real pending refund, workspace rollback history and tenant-bound queue survive restore; no provider write on restart; exactly-once settlement; staff refused; exports tenant-pure
+ok 1 - combined: real pending refund, workspace rollback history and tenant-bound queue survive restore; no provider write on restart; exactly-once settlement; staff refused; exports tenant-pure
+  ---
+  duration_ms: 9234.594296
+  type: 'test'
+  ...
+# Subtest: combined: a subscriber database from the main baseline upgrades with data, payment configuration, queue rows and legacy industry preserved
+ok 2 - combined: a subscriber database from the main baseline upgrades with data, payment configuration, queue rows and legacy industry preserved
+  ---
+  duration_ms: 2256.247486
+  type: 'test'
+  ...
+# Subtest: combined synthetic file replica preserves two tenants, queued jobs, pending refunds and workspace audit history
+ok 3 - combined synthetic file replica preserves two tenants, queued jobs, pending refunds and workspace audit history
+  ---
+  duration_ms: 3702.003431
+  type: 'test'
+  ...
+# Subtest: a replicated database restores with integrity, audit chain and matching counts
+not ok 4 - a replicated database restores with integrity, audit chain and matching counts
+  ---
+  duration_ms: 4488.289727
+  type: 'test'
+  location: '/home/claude/cand526/scripts/restore-drill.test.mjs:15:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Result recorded for Founder Console > Storage & backups.
+    RESTORE DRILL FAILED: litestream restore exited with 1: 2026/11/30 19:11:17 INFO restoring snapshot replica=file generation=a7e4c3e26ebf889c index=0 path=/tmp/sp-restore-IHRUrV/restored.sqlite.tmp 2026/11/30 19:11:17 ERROR failed to run error="cannot restore snapshot: write /tmp/sp-restore-IHRUrV/restored.sqlite.tmp: no space left on device" 
+    
+    
+    1 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 1
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/claude/cand526/scripts/restore-drill.test.mjs:33:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 3
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 25869.707554
+exit=1

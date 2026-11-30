@@ -1,0 +1,5 @@
+v22.22.0
+11.19.1
+TMPDIR=unset
+/dev/vda       264212084 16608908  27479732  38% /
+NODE_ENV/OPRUN unset

@@ -1,0 +1,239 @@
+{
+ "n2222": {
+  "matrix": {
+   "executions": 240,
+   "pass": 239,
+   "fail": [
+    [
+     "qa/programme/prg05c-c01-pack-identity-independent.test.mjs",
+     "O1: refusals name only a tenant-local identifier, never labels, private or foreign data, i"
+    ]
+   ],
+   "distinct_identities": 234,
+   "distinct_titles": 234,
+   "repeated_titles": {
+    "answers are saved one by one, corrected, resumed and finished; nothing": 2,
+    "every question has text in English, Hindi, Urdu and Arabic, and the pa": 2,
+    "proposal helpers": 2,
+    "nothing changes until the owner approves with consent; the consent is ": 2,
+    "declining changes nothing": 2,
+    "five industries get a fitting proposal from plain answers": 2
+   }
+  },
+  "separate_rows": {
+   "o1-skip-scoped": {
+    "executions": 3,
+    "pass": 3,
+    "fail": [],
+    "overlap_with_matrix_identities": 3
+   },
+   "cp079-foundation": {
+    "executions": 3,
+    "pass": 3,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "cp079-focus": {
+    "executions": 27,
+    "pass": 27,
+    "fail": [],
+    "overlap_with_matrix_identities": 14
+   },
+   "c02-regression": {
+    "executions": 14,
+    "pass": 14,
+    "fail": [],
+    "overlap_with_matrix_identities": 9
+   },
+   "cp078-slice-a-on-current": {
+    "executions": 10,
+    "pass": 9,
+    "fail": [
+     "Visibility: C03 evidence and its audit rows stay out of ordinary JSON and CSV export, gene"
+    ],
+    "overlap_with_matrix_identities": 0
+   },
+   "f6-on-current": {
+    "executions": 1,
+    "pass": 0,
+    "fail": [
+     "F6 exact-route successor: relative to accepted C02 (e525cb8), src adds exactly POST /api/s"
+    ],
+    "overlap_with_matrix_identities": 0
+   },
+   "cp078-design-on-current": {
+    "executions": 2,
+    "pass": 2,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "f6-cp078-pin": {
+    "executions": 1,
+    "pass": 1,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "hist-route-cp075": {
+    "executions": 1,
+    "pass": 1,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "hist-o1-cp075": {
+    "executions": 1,
+    "pass": 0,
+    "fail": [
+     "O1: refusals name only a tenant-local identifier, never labels, private or foreign data, i"
+    ],
+    "overlap_with_matrix_identities": 1
+   },
+   "hist-route-on-current": {
+    "executions": 1,
+    "pass": 0,
+    "fail": [
+     "C02 adds only the six authorised owner routes and leaves C01 identity routes and copy unch"
+    ],
+    "overlap_with_matrix_identities": 0
+   },
+   "hist-o1-on-current": {
+    "executions": 1,
+    "pass": 0,
+    "fail": [
+     "O1: refusals name only a tenant-local identifier, never labels, private or foreign data, i"
+    ],
+    "overlap_with_matrix_identities": 1
+   },
+   "claude-slice-b-independent": {
+    "executions": 10,
+    "pass": 10,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "ai-video": {
+    "executions": 2,
+    "pass": 2,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   }
+  }
+ },
+ "n2235": {
+  "matrix": {
+   "executions": 240,
+   "pass": 239,
+   "fail": [
+    [
+     "qa/programme/prg05c-c01-pack-identity-independent.test.mjs",
+     "O1: refusals name only a tenant-local identifier, never labels, private or foreign data, i"
+    ]
+   ],
+   "distinct_identities": 234,
+   "distinct_titles": 234,
+   "repeated_titles": {
+    "answers are saved one by one, corrected, resumed and finished; nothing": 2,
+    "every question has text in English, Hindi, Urdu and Arabic, and the pa": 2,
+    "proposal helpers": 2,
+    "nothing changes until the owner approves with consent; the consent is ": 2,
+    "declining changes nothing": 2,
+    "five industries get a fitting proposal from plain answers": 2
+   }
+  },
+  "separate_rows": {
+   "o1-skip-scoped": {
+    "executions": 3,
+    "pass": 3,
+    "fail": [],
+    "overlap_with_matrix_identities": 3
+   },
+   "cp079-foundation": {
+    "executions": 3,
+    "pass": 3,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "cp079-focus": {
+    "executions": 27,
+    "pass": 27,
+    "fail": [],
+    "overlap_with_matrix_identities": 14
+   },
+   "c02-regression": {
+    "executions": 14,
+    "pass": 14,
+    "fail": [],
+    "overlap_with_matrix_identities": 9
+   },
+   "cp078-slice-a-on-current": {
+    "executions": 10,
+    "pass": 9,
+    "fail": [
+     "Visibility: C03 evidence and its audit rows stay out of ordinary JSON and CSV export, gene"
+    ],
+    "overlap_with_matrix_identities": 0
+   },
+   "f6-on-current": {
+    "executions": 1,
+    "pass": 0,
+    "fail": [
+     "F6 exact-route successor: relative to accepted C02 (e525cb8), src adds exactly POST /api/s"
+    ],
+    "overlap_with_matrix_identities": 0
+   },
+   "cp078-design-on-current": {
+    "executions": 2,
+    "pass": 2,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "f6-cp078-pin": {
+    "executions": 1,
+    "pass": 1,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "hist-route-cp075": {
+    "executions": 1,
+    "pass": 1,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "hist-o1-cp075": {
+    "executions": 1,
+    "pass": 0,
+    "fail": [
+     "O1: refusals name only a tenant-local identifier, never labels, private or foreign data, i"
+    ],
+    "overlap_with_matrix_identities": 1
+   },
+   "hist-route-on-current": {
+    "executions": 1,
+    "pass": 0,
+    "fail": [
+     "C02 adds only the six authorised owner routes and leaves C01 identity routes and copy unch"
+    ],
+    "overlap_with_matrix_identities": 0
+   },
+   "hist-o1-on-current": {
+    "executions": 1,
+    "pass": 0,
+    "fail": [
+     "O1: refusals name only a tenant-local identifier, never labels, private or foreign data, i"
+    ],
+    "overlap_with_matrix_identities": 1
+   },
+   "claude-slice-b-independent": {
+    "executions": 10,
+    "pass": 10,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "ai-video": {
+    "executions": 2,
+    "pass": 2,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   }
+  }
+ },
+ "identical_matrix_identities_across_runtimes": true
+}

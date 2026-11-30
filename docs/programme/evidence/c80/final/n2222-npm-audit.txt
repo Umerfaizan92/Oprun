@@ -1,0 +1,6 @@
+found 0 vulnerabilities
+
+real	0m0.630s
+user	0m0.455s
+sys	0m0.094s
+exit=0
