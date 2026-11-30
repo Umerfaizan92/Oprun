@@ -1,3 +1,4 @@
+import { C02_SCHEMA_VERSION } from '../c02-schema.js';
 import { organisationTimezone } from '../quote-acceptance.js';
 import { appendAuditLog } from '../db.js';
 // Phase 08: HTTP routes for subscriber finance (/api/saas/finance/...), subscriber plan changes, and platform finance in
@@ -24,6 +25,8 @@ export function installFinanceRoutes(app, { db, finance, platformFinance, requir
   const c02Identity = req => ({ organisationId:org(req), actorId:me(req), key:req.get('Idempotency-Key') });
   const c02Authority = (req,action) => context => authorizeC02Finance?.(req,context,action) === true;
   const c02Guidance = {
+    C02_APPROVAL_WITHDRAWAL_REVIEW: 'Refresh and review the invoice. Only the current approved invoice without issuance, payments or conflicting financial activity can be withdrawn.',
+    C02_APPROVAL_EVIDENCE_REVIEW: 'The original approval evidence could not be verified. Ask Finance to review the invoice history.',
     C02_DRAFT_ABANDONMENT_REVIEW: 'Only the current unapproved, unissued draft without dependent financial activity can be abandoned. Refresh the order and review the draft.',
     C02_SELLER_ABN_REQUIRED: 'Record a valid seller ABN in business settings before issuing this invoice.',
     C02_SELLER_TAX_STATUS_REQUIRED: 'Confirm your tax registration status in Finance settings before issuing this invoice.',
@@ -113,15 +116,16 @@ export function installFinanceRoutes(app, { db, finance, platformFinance, requir
     if (!d) return res.status(404).json({ ok: false, error: 'Document not found.' });
     if (d.kind === 'quote' && req.saas.role === 'owner' &&
         db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_schema'").get() &&
-        db.prepare("SELECT version FROM c02_schema WHERE component='c02'").pluck().get() === 6) {
+        db.prepare("SELECT version FROM c02_schema WHERE component='c02'").pluck().get() === C02_SCHEMA_VERSION) {
       d.commercial = { order_id: db.prepare('SELECT id FROM c02_orders WHERE organisation_id=? AND quote_id=?').pluck().get(o,d.id) ?? null };
     }
-    if (req.saas.role === 'owner' && d.consolidated && d.stored_status==='draft' &&
+    if (req.saas.role === 'owner' && d.consolidated && ['draft','approved'].includes(d.stored_status) && !d.issued_at &&
         db.prepare("SELECT 1 FROM sqlite_schema WHERE name='c02_schema'").get() &&
-        db.prepare("SELECT version FROM c02_schema WHERE component='c02'").pluck().get()===6) {
-      d.abandon_order_revision=db.prepare(`SELECT o.revision FROM c02_invoice_links l JOIN c02_orders o
+        db.prepare("SELECT version FROM c02_schema WHERE component='c02'").pluck().get()=== C02_SCHEMA_VERSION) {
+      const orderRevision=db.prepare(`SELECT o.revision FROM c02_invoice_links l JOIN c02_orders o
         ON o.organisation_id=l.organisation_id AND o.id=l.order_id WHERE l.organisation_id=? AND l.invoice_id=? AND l.state='linked'`)
         .pluck().get(o,d.id);
+      d[d.stored_status==='approved' ? 'withdraw_order_revision' : 'abandon_order_revision']=orderRevision;
     }
     res.json({ ok: true, document: d });
   }));
@@ -131,13 +135,15 @@ export function installFinanceRoutes(app, { db, finance, platformFinance, requir
   app.post('/api/saas/finance/documents/:id/issue', limiter, ...money, wrap((req, res) => linkedInvoice(req)
     ? c02Phase(req,res,'issue') : send(res,finance.issue(org(req),req.params.id,me(req)))));
   app.post('/api/saas/finance/documents/:id/cancel', limiter, ...money, wrap((req, res) => {
-    if (req.body?.action === 'abandon_draft' && req.saas.role === 'owner') {
-      const proof = P(z.object({ action:z.literal('abandon_draft'), revision:z.number().int().positive(),
+    if (['abandon_draft','withdraw_approval'].includes(req.body?.action)) {
+      if (req.saas.role !== 'owner') return c02Response(res,{status:403,body:{code:'C02_ACCESS_DENIED'}});
+      const proof = P(z.object({ action:z.enum(['abandon_draft','withdraw_approval']), revision:z.number().int().positive(),
         order_revision:z.number().int().positive(), reason:z.string().trim().min(3).max(300) }).strict(), req.body);
       if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='c02_schema'").get() ||
-          db.prepare("SELECT version FROM c02_schema WHERE component='c02'").pluck().get() !== 6)
+          db.prepare("SELECT version FROM c02_schema WHERE component='c02'").pluck().get() !== C02_SCHEMA_VERSION)
         return c02Response(res,{status:404,body:{code:'C02_TARGET_UNAVAILABLE'}});
-      return c02Response(res,finance.abandonC02Invoice(c02Identity(req),{invoiceId:req.params.id,
+      const command = proof.action==='withdraw_approval' ? finance.withdrawC02InvoiceApproval : finance.abandonC02Invoice;
+      return c02Response(res,command(c02Identity(req),{invoiceId:req.params.id,
         expectedRevision:proof.revision,expectedOrderRevision:proof.order_revision,reason:proof.reason},c02Authority(req,'edit')));
     }
     return send(res, finance.cancel(org(req), req.params.id, me(req), P(z.object({ reason: z.string().trim().min(3).max(300) }).strict(), req.body).reason));

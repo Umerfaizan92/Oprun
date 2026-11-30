@@ -65,10 +65,10 @@ test('C02 installer preserves legacy data, validates exact schema, and restores 
     db.prepare("INSERT INTO stock_moves(id,organisation_id,item_id,kind,qty,created_at) VALUES ('legacy-move',?,'legacy','in',?,'now')").run(tenant, 0.3 - 0.1);
     const stock = db.prepare('SELECT * FROM stock_moves').all();
     assert.equal(verifyC02Schema(db), undefined);
-    assert.equal(installC02Schema(db), 6);
+    assert.equal(installC02Schema(db), 7);
     const installed = schema(db);
     assert.equal(installed.filter(object => object.type === 'table').length, 17);
-    assert.equal(installC02Schema(db), 6);
+    assert.equal(installC02Schema(db), 7);
     assert.deepEqual(schema(db), installed);
     assert.deepEqual(db.prepare('SELECT * FROM organisations ORDER BY id').all(), organisations);
     assert.deepEqual(db.prepare('SELECT * FROM stock_moves').all(), stock);
@@ -79,7 +79,7 @@ test('C02 installer preserves legacy data, validates exact schema, and restores 
     const recovered = new Database(copy);
     try {
       configure(recovered);
-      assert.equal(verifyC02Schema(recovered), 6);
+      assert.equal(verifyC02Schema(recovered), 7);
       assert.deepEqual(schema(recovered), installed);
       assert.deepEqual(recovered.prepare('SELECT * FROM stock_moves').all(), stock);
       const prepare = recovered.prepare("INSERT INTO c02_stock_profiles VALUES (?,'legacy','each',1000000,'owner','now')");

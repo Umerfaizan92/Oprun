@@ -317,6 +317,66 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
     });
   }
 
+  function withdrawC02InvoiceApproval(identity, { invoiceId, expectedRevision, expectedOrderRevision, reason }, authorized) {
+    const org = identity.organisationId;
+    if (typeof reason !== 'string' || reason !== reason.trim() || reason.length < 3 || reason.length > 300) {
+      return { status:400, body:{ code:'C02_INVALID_COMMAND' } };
+    }
+    const association = () => db.prepare(`SELECT l.*,o.customer_id,o.billing_job_id,o.revision AS order_revision
+      FROM c02_invoice_links l JOIN c02_orders o ON o.organisation_id=l.organisation_id AND o.id=l.order_id
+      WHERE l.organisation_id=? AND l.invoice_id=?`).get(org,invoiceId);
+    return executeC02Command(db,{...identity,kind:'draft_invoice',payload:{
+      phase:'withdraw_approval',invoiceId,expectedRevision,expectedOrderRevision,reason,
+    }},{
+      authorize(context) { return context.role === 'owner' && Boolean(association()) && authorized(context); },
+      apply({actorId,commandKey}) {
+        const l=association(), d=doc(org,invoiceId), j=job(org,l.billing_job_id);
+        const refuse = () => { throw new C02BusinessConflict('C02_APPROVAL_WITHDRAWAL_REVIEW'); };
+        if (l.state!=='linked' || l.order_revision!==expectedOrderRevision || l.invoice_revision!==expectedRevision ||
+            d?.kind!=='invoice' || d.status!=='approved' || d.revision!==expectedRevision ||
+            d.approved_revision!==expectedRevision || !d.approved_by ||
+            d.customer_id!==l.customer_id || d.work_order_id!==l.billing_job_id || !j || j.customer_id!==l.customer_id ||
+            [d.issued_at,d.number,d.due_at,d.ruleset_id,d.compliance_json,d.seller_json,d.buyer_json,d.parent_id,
+              j.invoice_issued_at,j.paid_at].some(value=>value!=null) || j.paid_cents!==0 ||
+            db.prepare('SELECT 1 FROM job_payments WHERE organisation_id=? AND work_order_id=? LIMIT 1').get(org,j.id) ||
+            db.prepare("SELECT 1 FROM tenant_documents WHERE organisation_id=? AND parent_id=? AND status<>'cancelled' LIMIT 1").get(org,invoiceId) ||
+            db.prepare("SELECT 1 FROM audit_logs WHERE organisation_id=? AND entity_id=? AND action='finance.invoice_issued' LIMIT 1").get(org,invoiceId) ||
+            !Number.isSafeInteger(expectedRevision+1)) refuse();
+
+        const approvals=db.prepare(`SELECT * FROM audit_logs
+          WHERE organisation_id=? AND entity_id=? AND action='finance.invoice_approved'
+            AND json_extract(metadata_json,'$.revision')=? LIMIT 2`).all(org,invoiceId,expectedRevision);
+        const approval=approvals[0];
+        if (approvals.length!==1 || approval.user_id!==d.approved_by || approval.entity_type!=='invoice' ||
+            approval.module!=='finance' || !Number.isFinite(Date.parse(approval.created_at))) {
+          throw new C02BusinessConflict('C02_APPROVAL_EVIDENCE_REVIEW');
+        }
+        const hash=crypto.createHash('sha256').update([
+          org,approval.user_id,approval.action,approval.module,invoiceId,approval.metadata_json,
+          approval.prev_hash || '',approval.created_at,approval.id,
+        ].join('|')).digest('hex');
+        if (hash!==approval.event_hash || (approval.prev_hash && !db.prepare(
+          'SELECT 1 FROM audit_logs WHERE organisation_id=? AND event_hash=?',
+        ).get(org,approval.prev_hash))) throw new C02BusinessConflict('C02_APPROVAL_EVIDENCE_REVIEW');
+
+        const at=new Date().toISOString(), revision=expectedRevision+1;
+        const evidence=appendAuditLog(db,{organisation_id:org,user_id:actorId,user_role:'owner',module:'finance',
+          action:'finance.c02_approval_withdrawn',entity_type:'invoice',entity_id:invoiceId,metadata:{
+            invoice_id:invoiceId,order_id:l.order_id,order_revision:expectedOrderRevision,command_key:commandKey,reason,
+            approval_actor:approval.user_id,approval_revision:expectedRevision,approval_event_id:approval.id,
+            approval_event_hash:approval.event_hash,approval_timestamp:approval.created_at,
+            previous_document_revision:expectedRevision,document_revision:revision,withdrawal_actor:actorId,withdrawal_timestamp:at,
+          }});
+        db.prepare(`UPDATE tenant_documents SET status='draft',approved_revision=NULL,approved_by=NULL,revision=?,updated_at=?
+          WHERE organisation_id=? AND id=?`).run(revision,at,org,invoiceId);
+        db.prepare('UPDATE c02_invoice_links SET invoice_revision=? WHERE organisation_id=? AND invoice_id=?').run(revision,org,invoiceId);
+        const body={invoice_id:invoiceId,status:'draft',revision,order_revision:expectedOrderRevision};
+        return {status:200,body,audit:{entityType:'invoice',entityId:invoiceId,details:{...body,
+          phase:'withdraw_approval',withdrawal_event_id:evidence.id}}};
+      },
+    });
+  }
+
   function transitionC02Invoice(identity, { invoiceId, expectedRevision, phase }, authorized) {
     const org = identity.organisationId;
     if (!['approve','issue'].includes(phase)) return { status: 400, body: { code: 'C02_INVALID_COMMAND' } };
@@ -1174,5 +1234,5 @@ ${ein && !draft ? `<p><small>${esc(ein.text)}</small></p>` : ''}<p><small>Amount
     return { settings: settings(org), seller: seller(org), counts: { quotes_open: by('quote', ['draft', 'approved', 'sent']).length, estimates_open: by('estimate', ['draft', 'approved', 'sent']).length, invoices_draft: by('invoice', ['draft', 'approved']).length, invoices_unpaid: by('invoice', ['issued', 'part_paid', 'overdue']).length, overdue: [...by('invoice', ['overdue']), ...by('deposit', ['overdue'])].length, refunds_waiting: db.prepare("SELECT COUNT(*) n FROM fin_refunds WHERE organisation_id=? AND status IN ('pending_approval','awaiting_manual')").get(org).n, credit_notes_waiting: by('credit_note', ['pending_approval']).length, bank_unmatched: db.prepare("SELECT COUNT(*) n FROM fin_bank_lines WHERE organisation_id=? AND status='unmatched'").get(org).n, flags_open: db.prepare("SELECT COUNT(*) n FROM fin_flags WHERE organisation_id=? AND status='open'").get(org).n }, aged: aged(org).buckets, ruleset: rulesFor().id };
   }
 
-  return { abandonC02Invoice, draftC02Invoice, transitionC02Invoice, formaliseQuote, settings, saveSettings, seller, locale, orgRules, list, get, create, update, approve, issue, cancel, convert, paymentLink, receipts, requestCreditNote, creditProposal, sendProposal, requestSend, applyCreditNote, requestRefund, refundProposal, executeRefund, reconcileStripeRefund, stripeDiscrepancies, resolveStripeDiscrepancy, completeManualRefund, applyRefundTotal, refunds, importBank, bankLines, confirmMatch, undoMatch, reconciliation, discrepancies, followUps, scanFlags, resolveFlag, profitAndLoss, gstReport, aged, summary, csv, draftFromJob, complianceReview, auditTrail, render, renderReceipt, overview, categorise, rulesetById, syncRunStates };
+  return { abandonC02Invoice, withdrawC02InvoiceApproval, draftC02Invoice, transitionC02Invoice, formaliseQuote, settings, saveSettings, seller, locale, orgRules, list, get, create, update, approve, issue, cancel, convert, paymentLink, receipts, requestCreditNote, creditProposal, sendProposal, requestSend, applyCreditNote, requestRefund, refundProposal, executeRefund, reconcileStripeRefund, stripeDiscrepancies, resolveStripeDiscrepancy, completeManualRefund, applyRefundTotal, refunds, importBank, bankLines, confirmMatch, undoMatch, reconciliation, discrepancies, followUps, scanFlags, resolveFlag, profitAndLoss, gstReport, aged, summary, csv, draftFromJob, complianceReview, auditTrail, render, renderReceipt, overview, categorise, rulesetById, syncRunStates };
 }

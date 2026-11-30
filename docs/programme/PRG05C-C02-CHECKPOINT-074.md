@@ -1,0 +1,23 @@
+# Checkpoint 074 · C02 v7 approval withdrawal
+
+CP073 published base `04ea003c97011a44a8168cdf0bf9e9c6bdc5aaf2` contains executable `cba81a022c0696e6ba8689db7cf53ff57885a921` plus publication evidence. The CP072 review `e749efb9e99ca9b710fa3b901bea17971080578f` and C01 acceptance `581198f6641c0c710ee0a3c4cb49afa2825a664b` are ancestors. The historical v6 DDL, reviewer files and historical B4 and E15 assertions are retained.
+
+## Schema and write contract
+
+Version 7 replaces only the marker definition and `c02_invoice_link_update`. The exact additions are in `src/c02-invoice-withdrawal-v7.sql`. Private migration requires recognised v6, checks exact definitions, foreign keys and integrity, preserves `installed_at`, replaces the two schema objects in one immediate transaction and verifies the resulting contract before commit. Earlier supported installs converge through their existing exact definitions. The v6 validator refuses v7. The populated startup fence still rejects operational data.
+
+The existing Finance document cancel endpoint accepts the tagged `withdraw_approval` action. It uses the existing `draft_invoice` command kind with a distinct canonical payload phase and preserves old fingerprints and receipts. Tenant, authenticated session, membership, owner Finance rights and association visibility are revalidated before execution and receipt replay. The command separately validates the current order and document revision, actual draft approval, billing customer and job, absence of issuance snapshots or issue audit evidence, zero job paid balance, lack of payment records and child documents. It does not compare current tax or order settings with historical reconciliation fields before allowing recovery.
+
+The matching `finance.invoice_approved` event must be unique by invoice and revision and agree with the live approver and exact tenant. The command recomputes that event's content hash and checks the presence of its predecessor when applicable. The existing audit writer appends a linked withdrawal event with both actors, original approval ID, timestamp and hash, both document revisions, current order revision, reason and command key. The SQL trigger requires the reciprocal association, draft with cleared live pointers and absence of issuance snapshots, plus exact invoice, order, revision and audit evidence linkage. An arbitrary non-null hash does not satisfy the trigger. D1 remains necessary because audit hashes and database checks are not proof of external writer authority.
+
+The audit, document, link and receipt commit together. Withdrawal advances document and link revisions once and leaves order revision, lines, allocations and fulfilment intact. A subsequent legitimate abandonment cancels only the unissued link and releases its active allocation capacity. Reapproval requires current financial evidence and cannot resurrect an issue request with an older document revision. Issued or financially dependent documents remain review-only. No refund, tax entry, payment, stock reversal or credit is introduced.
+
+## Owner interface and preserved scope
+
+The approved document shows a localised withdrawal control and requires a reason. Returning to draft refreshes the existing Finance view and exposes abandonment without reloading the page. The control uses B3 key semantics. English, Hindi, Urdu and Arabic are supplied with English fallback. The CP073 correction guard, timezone confirmation, decimal input, stock retry and actionable refusal handling remain in place. Unconfirmed registration timezone defaults remain a separate onboarding follow-up.
+
+F1–F4 retain their exact scopes. Version-specific v6 reviewers belong to their pinned executable. V7 acceptance is separately owned. The active repository foundation build test now expects the current marker. No independent successor or broader assertion exception is approved by this checkpoint.
+
+## Future startup readiness
+
+A future approval must evaluate exact recognised schema, authorised writer identity, reciprocal invoice and order linkage, monotonic document and link revisions and auditable approval/withdrawal transitions. Classify stale, unissued approvals as candidates for explicit authorised recovery only when their identity, audit history and receipt linkage are coherent. Contradictory issue/payment evidence, orphaned allocations or invalid terminal links require review. Startup does not repair, withdraw or abandon records. D1 external writer fencing, D2 purchase-tax valuation, P1 retention and deletion, O4 scalability and E5 deferral remain. No production migration, activation or deployment is authorised.

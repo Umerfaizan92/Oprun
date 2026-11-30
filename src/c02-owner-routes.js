@@ -1,3 +1,4 @@
+import { C02_SCHEMA_VERSION } from './c02-schema.js';
 import { z } from 'zod';
 import { executeC02Command, C02BusinessConflict } from './c02-commands.js';
 import { countC02Stock, enrollC02Stock, isC02StockEnrolled, mutateC02ProductLine, readC02Stock } from './c02-stock.js';
@@ -32,7 +33,7 @@ const commercialInput = z.discriminatedUnion('action', [
 export function installC02OwnerRoutes(app, { db, requireSaasUser, requireSaasRole, authorizeC02Owner }) {
   const scope = req => ({organisationId:req.saas.organisation_id,actorId:req.saas.user_id,key:req.get('Idempotency-Key')});
   const phase = req => req.saas.role === 'owner' && db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_schema'").get() &&
-    db.prepare('SELECT version FROM c02_schema WHERE component=?').pluck().get('c02') === 6;
+    db.prepare('SELECT version FROM c02_schema WHERE component=?').pluck().get('c02') === C02_SCHEMA_VERSION;
   const owner = [requireSaasUser,requireSaasRole('owner')];
   const quoteGuidance = {
     accepted_without_issue:'This quotation was accepted without formal issuance. To continue, create and issue a new quotation and obtain fresh acceptance.',
@@ -47,7 +48,7 @@ export function installC02OwnerRoutes(app, { db, requireSaasUser, requireSaasRol
       error:quoteGuidance[body.reason] ?? 'Review the quotation’s issue and acceptance evidence in Finance.',
     }),
     ...(body.code === 'C02_CORRECTION_UNISSUED_INVOICE' && {
-      error:'An affected order has an unissued consolidated invoice. Issue it first, or abandon it if still an unapproved draft. Ask Finance to review an approval that cannot be issued.',
+      error:'An affected order has an unissued consolidated invoice. Issue it first or abandon the draft. If it is already approved and cannot be issued, withdraw approval before abandoning it.',
     }),
     ...(body.code === 'C02_BILLING_ANCHOR_REVIEW' && {
       error:'Review this order’s billing work order before recording delivery. Previously delivered orders without a billing work order require Finance review.',

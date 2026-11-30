@@ -98,6 +98,8 @@
       }, error => {
         if (error.definitiveRefusal) receiptKeys.delete(signature);
         if (error.payload?.code==='C02_CORRECTION_UNISSUED_INVOICE') error.message=ct('unissuedCorrection',error.message);
+        if (error.payload?.code==='C02_APPROVAL_WITHDRAWAL_REVIEW') error.message=ct('withdrawReview',error.message);
+        if (error.payload?.code==='C02_APPROVAL_EVIDENCE_REVIEW') error.message=ct('withdrawEvidence',error.message);
         if (error.payload?.reason==='reviewed_total_mismatch') error.message=ct('reviewedTotalMismatch',error.message);
         else entry.pending = null;
         throw error;
@@ -522,6 +524,23 @@
       const docTax = d.seller?.country && d.seller.country !== 'AU' ? (d.seller.tax_label || 'Tax') : 'GST';
       const act = (text, fn, primary = false) => el('button', { type: 'button', class: 'portal-button' + (primary ? ' primary' : ''), text, onclick: (e) => busy(e.target, fn) });
       const acts = el('div', { class: 'pl-actions' });
+      if (d.withdraw_order_revision && d.stored_status === 'approved') {
+        const reason=el('textarea',{id:nid(),required:true,minlength:3,maxlength:300,rows:2});
+        const form=el('form',{class:'fx-form',onsubmit:event=>{
+          event.preventDefault();
+          busy(event.submitter,async ()=>{
+            const value=reason.value.trim();
+            if (value.length<3) throw new Error(ct('withdrawReason','Enter a reason for withdrawal.'));
+            await command(`/api/saas/finance/documents/${id}/cancel`,{action:'withdraw_approval',revision:d.revision,
+              order_revision:d.withdraw_order_revision,reason:value});
+            say(ct('approvalWithdrawn','Approval withdrawn. You can now review or abandon the draft.'));
+            refresh();
+          });
+        }}, note(ct('withdrawDescription','Approved and unissued. Withdrawing returns the invoice to draft and preserves its lines and approval history.')),
+        field(ct('withdrawReason','Enter a reason for withdrawal.'),reason),
+        el('button',{type:'submit',class:'portal-button',text:ct('confirmWithdrawal','Confirm withdrawal')}));
+        acts.append(el('details',{},el('summary',{text:ct('withdrawApproval','Withdraw approval')}),form));
+      }
       if (d.abandon_order_revision && d.stored_status === 'draft') acts.append(act(ct('abandonDraft','Abandon draft'), async () => {
         const reason = window.prompt(ct('abandonReason','Give a reason to abandon this unissued draft. Its original lines and history will be kept.'));
         if (!reason?.trim()) return;
