@@ -159,7 +159,7 @@ test('v7 withdrawal is atomic, preserves evidence, prevents stale issue requests
   assert.equal(evidence.reason,motion.reason);
   assert.equal(auditCount(db),1);
   assert.equal(verifyAuditChain(db,owner.org).ok,true);
-  db.prepare("UPDATE memberships SET status='inactive' WHERE organisation_id=? AND user_id=?").run(owner.org,owner.uid);
+  db.prepare("UPDATE memberships SET status='suspended' WHERE organisation_id=? AND user_id=?").run(owner.org,owner.uid);
   try {
     const refused=await call('POST',invoice+'/cancel',motion,key);
     assert.ok([401,403,404].includes(refused.status),refused.text);
@@ -255,6 +255,8 @@ test('independent SQLite processes serialize withdrawal against issue and duplic
   const worker=`
     import Database from 'better-sqlite3';
     import {createFinance} from './src/finance/service.js';
+    import {linkC02Correction} from './src/c02-commercial.js';
+    import {executeC02Command} from './src/c02-commands.js';
     const [file,org,actor,key,phase,raw,at]=process.argv.slice(1);
     const db=new Database(file,{timeout:5000});
     db.pragma('foreign_keys=ON');
@@ -265,22 +267,27 @@ test('independent SQLite processes serialize withdrawal against issue and duplic
     await new Promise(resolve=>setTimeout(resolve,Math.max(0,Number(at)-Date.now())));
     const result=phase==='withdraw' ? finance.withdrawC02InvoiceApproval(identity,data,auth)
       : phase==='abandon' ? finance.abandonC02Invoice(identity,data,auth)
+      : phase==='draft' ? finance.draftC02Invoice(identity,data,auth)
+      : phase==='correction' ? executeC02Command(db,{...identity,kind:'link_correction',payload:data},
+        {authorize:auth,apply:ctx=>linkC02Correction(db,ctx,data)})
       : finance.transitionC02Invoice(identity,{...data,phase},auth);
     console.log(JSON.stringify(result));
     db.close();
   `;
-  for (const competitor of ['issue','withdraw','abandon','approve']) {
-    const {server,db,owner,invoice,invoiceId,call,payload}=await fixture(t);
-    assert.equal((await call('POST',invoice+'/approve',{revision:1})).status,200);
-    const data={invoiceId,expectedRevision:1,expectedOrderRevision:payload.expectedRevision,reason:'Concurrent owner review'};
+  const race=async({server,owner},...operations)=>{
     const at=String(Date.now()+500);
-    const launch=async(phase)=>{
+    return Promise.all(operations.map(async([phase,data])=>{
       const key=randomUUID();
       const {stdout}=await run(process.execPath,['--input-type=module','-e',worker,server.dbPath,
         owner.org,owner.uid,key,phase,JSON.stringify(data),at]);
       return {key,phase,...JSON.parse(stdout)};
-    };
-    const outcomes=await Promise.all([launch('withdraw'),launch(competitor)]);
+    }));
+  };
+  for (const competitor of ['issue','withdraw','abandon','approve']) {
+    const {server,db,owner,invoice,invoiceId,call,payload}=await fixture(t);
+    assert.equal((await call('POST',invoice+'/approve',{revision:1})).status,200);
+    const data={invoiceId,expectedRevision:1,expectedOrderRevision:payload.expectedRevision,reason:'Concurrent owner review'};
+    const outcomes=await race({server,owner},['withdraw',data],[competitor,data]);
     const winners=outcomes.filter(result=>result.status===200);
     assert.equal(winners.length,1,JSON.stringify(outcomes));
     if (winners[0].phase==='withdraw') {
@@ -297,6 +304,31 @@ test('independent SQLite processes serialize withdrawal against issue and duplic
       assert.equal(link(db,invoiceId).invoice_revision,1);
     }
   }
+  const draftData=({orderId,reviewed},expectedRevision)=>({orderId,expectedRevision,reconciliation:{
+    reason:reviewed.reason,allocations:reviewed.allocations,reviewed_total_minor:reviewed.reviewed_total_minor,
+  }});
+  const abandonment=await fixture(t);
+  const expected=abandonment.payload.expectedRevision;
+  const [cancel,newDraft]=await race(abandonment,
+    ['abandon',{invoiceId:abandonment.invoiceId,expectedRevision:1,expectedOrderRevision:expected,reason:'Concurrent replacement draft'}],
+    ['draft',draftData(abandonment,expected+1)]);
+  assert.equal(cancel.status,200);
+  assert.ok([201,409].includes(newDraft.status),JSON.stringify(newDraft));
+  assert.equal(link(abandonment.db,abandonment.invoiceId).state,'cancelled');
+  assert.equal(abandonment.db.prepare("SELECT count(*) FROM c02_invoice_links WHERE order_id=? AND state='linked'").pluck().get(abandonment.orderId),
+    newDraft.status===201 ? 1 : 0);
+
+  const correction=await fixture(t);
+  const revision=correction.payload.expectedRevision;
+  const abandoned=await correction.call('POST',correction.invoice+'/cancel',{
+    action:'abandon_draft',revision:1,order_revision:revision,reason:'Open the order for correction',
+  });
+  assert.equal(abandoned.status,200,abandoned.text);
+  const [linking,drafting]=await race(correction,
+    ['correction',{...correction.payload,expectedRevision:revision+1}],
+    ['draft',draftData(correction,revision+1)]);
+  assert.deepEqual([linking.status,drafting.status].sort(),[201,409]);
+
 });
 
 test('withdrawal refuses contradictory and missing history and recovers without reverting changed sales settings', async t => {
