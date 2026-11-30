@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { executeC02Command, C02BusinessConflict } from './c02-commands.js';
 import { countC02Stock, enrollC02Stock, isC02StockEnrolled, mutateC02ProductLine, readC02Stock } from './c02-stock.js';
-import { bindC02ServiceBooking, confirmC02Order, createC02Draft, recordC02ServiceFulfilment } from './c02-commercial.js';
+import { bindC02ServiceBooking, cancelC02Remainder, confirmC02Order, createC02Draft, recordC02ServiceFulfilment } from './c02-commercial.js';
 import { createC02ProductAnchor } from './c02-billing-anchor.js';
 import { executeC02Remedy } from './c02-remedy.js';
 
@@ -21,6 +21,7 @@ const commercialInput = z.discriminatedUnion('action', [
     bindings:z.array(z.object({lineId:id,itemId:id.optional(),kind:z.enum(['product','service']),attribution}).strict()).min(1).max(100)}).strict(),
   z.object({action:z.literal('anchor'),orderId:id,expectedRevision:revision}).strict(),
   z.object({action:z.literal('bind_service'),orderId:id,expectedRevision:revision,bookingId:id}).strict(),
+  z.object({action:z.literal('cancel_remainder'),orderId:id,lineId:id.optional(),expectedRevision:revision}).strict(),
   z.object({action:z.literal('fulfil_service'),lineId:id,expectedRevision:revision}).strict(),
   z.object({action:z.enum(['hold','release','fulfil_product','cancel']),lineId:id,expectedRevision:revision,quantity}).strict(),
 ]);
@@ -30,7 +31,15 @@ export function installC02OwnerRoutes(app, { db, requireSaasUser, requireSaasRol
   const phase = req => req.saas.role === 'owner' && db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_schema'").get() &&
     db.prepare('SELECT version FROM c02_schema WHERE component=?').pluck().get('c02') === 4;
   const owner = [requireSaasUser,requireSaasRole('owner')];
-  const send = (res,{status,body})=>res.status(status).json({ok:status<300,...body});
+  const send = (res,{status,body}) => res.status(status).json({
+    ok:status<300,...body,
+    ...(body.code === 'C02_QUOTE_REVIEW_REQUIRED' && {
+      error:'Review the quotation. If it was accepted before being formally issued, create and issue a new quotation and obtain fresh acceptance.',
+    }),
+    ...(body.code === 'C02_BILLING_ANCHOR_REVIEW' && {
+      error:'Review this order’s billing work order before recording delivery. Previously delivered orders without a billing work order require Finance review.',
+    }),
+  });
   const missing = res=>send(res,{status:404,body:{code:'C02_TARGET_UNAVAILABLE'}});
   const itemExists = (org,itemId)=> Boolean(db.prepare('SELECT 1 FROM stock_items WHERE organisation_id=? AND id=? AND active=1').get(org,itemId));
 
@@ -87,10 +96,15 @@ export function installC02OwnerRoutes(app, { db, requireSaasUser, requireSaasRol
     const authority=context=>authorizeC02Owner(req,context,'jobs','edit') &&
       authorizeC02Owner(req,context,'finance','read');
     if (payload.action==='anchor') return send(res,createC02ProductAnchor(db,identity,payload,authority));
-    const kind=['draft','confirm','bind_service'].includes(payload.action) ? 'confirm' : payload.action;
+    const kind=['draft','confirm','bind_service'].includes(payload.action) ? 'confirm' : payload.action === 'cancel_remainder' ? 'cancel' : payload.action;
     return send(res,executeC02Command(db,{...identity,kind,payload},{
       authorize(context) {
         if (!authority(context)) return false;
+        const editsStock = payload.bindings?.some(binding => binding.kind === 'product') ||
+          ['hold','release','fulfil_product','cancel'].includes(payload.action) ||
+          (payload.action === 'cancel_remainder' && !payload.lineId && db.prepare(
+            "SELECT 1 FROM c02_lines WHERE organisation_id=? AND order_id=? AND kind='product'").get(org,payload.orderId));
+        if (editsStock && !authorizeC02Owner(req,context,'stock','edit')) return false;
         if (payload.quoteId && payload.action==='draft') return Boolean(db.prepare('SELECT 1 FROM tenant_documents WHERE organisation_id=? AND id=?').get(org,payload.quoteId));
         if (payload.orderId) return Boolean(db.prepare('SELECT 1 FROM c02_orders WHERE organisation_id=? AND id=?').get(org,payload.orderId));
         return Boolean(db.prepare('SELECT 1 FROM c02_lines WHERE organisation_id=? AND id=?').get(org,payload.lineId));
@@ -99,6 +113,7 @@ export function installC02OwnerRoutes(app, { db, requireSaasUser, requireSaasRol
         if (payload.action==='draft') return createC02Draft(db,context,payload);
         if (payload.action==='confirm') return confirmC02Order(db,context,payload);
         if (payload.action==='bind_service') return bindC02ServiceBooking(db,context,payload);
+        if (payload.action==='cancel_remainder') return cancelC02Remainder(db,context,payload);
         if (payload.action==='fulfil_service') return recordC02ServiceFulfilment(db,context,payload);
         return mutateC02ProductLine(db,context,kind,payload);
       },
@@ -117,7 +132,10 @@ export function installC02OwnerRoutes(app, { db, requireSaasUser, requireSaasRol
           WHERE f.organisation_id=l.organisation_id AND f.line_id=l.id),0) fulfilled_atoms
         FROM c02_lines l LEFT JOIN c02_reservations r ON r.organisation_id=l.organisation_id AND r.line_id=l.id
         WHERE l.organisation_id=? AND l.order_id=? ORDER BY l.position`).all(org,order.id);
-      return { order,lines };
+      const hasUnanchoredDelivery = !order.billing_job_id && lines.some(line => line.kind === 'product' && line.fulfilled_atoms > 0);
+      const cases = db.prepare(`SELECT id,state,revision FROM c02_remedy_cases
+        WHERE organisation_id=? AND order_id=? ORDER BY created_at,id`).all(org,order.id);
+      return { order,lines,cases,...(hasUnanchoredDelivery && { billing_status:'billing_anchor_review' }) };
     })();
     return result ? send(res,{status:200,body:result}) : missing(res);
   });

@@ -1,3 +1,4 @@
+import { serviceWorkOrderPredicate } from '../c02-billing-anchor.js';
 // R-16 (T-136): what the AI receptionist knows, built from the business's own records (07_KNOWLEDGE_AUTOLOAD.md).
 // A build makes a draft revision; only an owner/admin approval makes it live. Facts never include another customer's
 // details, internal costs, prices from past quotes, private numbers or compliance documents. Prices come only from the
@@ -73,7 +74,7 @@ export function createReceptionistKnowledge({ db, audit = () => {}, clock = () =
     const legacy = has(db, 'tenant_receptionist_profiles') ? db.prepare("SELECT knowledge,hours FROM tenant_receptionist_profiles WHERE organisation_id=? AND status<>'draft'").get(org) : null;
     const cfg = db.prepare('SELECT * FROM receptionist_config WHERE organisation_id=?').get(org) || {};
     const since = new Date(clock() - 365 * 86400000).toISOString();
-    const jobs = db.prepare("SELECT title,address,estimated_hours FROM work_orders WHERE organisation_id=? AND created_at>=? AND status<>'cancelled'").all(org, since);
+    const jobs = db.prepare(`SELECT title,address,estimated_hours FROM work_orders WHERE organisation_id=? AND ${serviceWorkOrderPredicate(db)} AND created_at>=? AND status<>'cancelled'`).all(org, since);
     const count = (list) => { const m = new Map(); for (const x of list) if (x) m.set(x, (m.get(x) || 0) + 1); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
     const titles = count(jobs.map((j) => String(j.title || '').trim())).filter(([, n]) => n >= 3).slice(0, 10);
     // Suburb only, from the part of the address before the state: "1 Beach Rd, Fremantle WA 6160" -> "Fremantle".

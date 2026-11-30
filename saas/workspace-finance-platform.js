@@ -73,11 +73,14 @@
     const busy = async (btn, fn) => { if (btn) btn.disabled = true; try { await fn(); } catch (e) { say(e.message, true); } finally { if (btn && btn.isConnected) btn.disabled = false; } };
     const post = (p, b, m = 'POST') => api(p, { method: m, body: JSON.stringify(b || {}) });
     const receiptKeys = new Map();
-    async function command(path, revision) {
-      const signature=path+'@'+revision;
+    async function command(path, revisionOrBody) {
+      const payload = typeof revisionOrBody === 'number' ? { revision: revisionOrBody } : revisionOrBody;
+      const encoded = JSON.stringify(payload);
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(encoded));
+      const signature = path+'@'+Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2,'0')).join('');
       let key=receiptKeys.get(signature);
       if (!key) {key=crypto.randomUUID();receiptKeys.set(signature,key);}
-      const result=await api(path,{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify({revision})});
+      const result=await api(path,{method:'POST',headers:{'Idempotency-Key':key},body:encoded});
       receiptKeys.delete(signature);
       return result;
     }
@@ -176,8 +179,10 @@
         const p = pl.report;
         b.append(section('Profit and loss', table([['category', 'Income'], ['amount_cents', 'Amount', (v) => $(v)]], p.income, 'No income recorded.'), table([['category', 'Expenses'], ['amount_cents', 'Amount', (v) => $(v)]], p.expenses, 'No expenses recorded.'), el('p', { class: 'fx-total' }, `Income ${$(p.total_income_cents)} · Expenses ${$(p.total_expenses_cents)} · ${p.profit_cents === null ? (window.OprunLocale?.t?.('c02.costing.unresolved',{}) ?? 'Profit unavailable: purchase-tax treatment is unresolved.') : (p.profit_cents >= 0 ? 'Profit ' : 'Loss ') + $(Math.abs(p.profit_cents))}`), note(p.note), el('p', { class: 'pl-actions' }, el('a', { class: 'portal-button', href: '/api/saas/finance/reports/pl.csv' + q, text: 'Download CSV' }))));
         const g = gst.report, auReport = !g.tax_label, TXL = g.tax_label || 'GST';
-        if (!auReport) b.append(section(`${TXL} summary`, g.registered ? table([['k', 'Label'], ['v', 'Amount', (v) => $(v)]], [{ k: `Sales (inc ${TXL})`, v: g.total_sales_cents }, { k: `${TXL} on sales`, v: g.tax_on_sales_cents }, { k: `${TXL} on purchases`, v: g.tax_on_purchases_cents }, { k: `Net ${TXL}`, v: g.net_tax_cents }]) : el('p', { text: g.note }), g.registered ? note(g.note) : null));
-        else b.append(section('GST (BAS draft)', g.registered ? table([['k', 'Label'], ['v', 'Amount', (v) => $(v)]], [{ k: 'G1 Total sales (inc GST)', v: g.G1_total_sales_cents }, { k: 'G3 GST-free sales', v: g.G3_gst_free_sales_cents }, { k: '1A GST on sales', v: g['1A_gst_on_sales_cents'] }, { k: '1B GST on purchases', v: g['1B_gst_on_purchases_cents'] }, { k: 'Net GST (1A less 1B)', v: g.net_gst_cents }]) : el('p', { text: g.note }), g.registered ? note(`${g.basis === 'cash' ? 'Cash' : 'Accrual'} basis, ${g.counts.sales} sale(s), ${g.counts.purchases} purchase(s). ${g.note}`) : null));
+        if (!auReport) b.append(section(`${TXL} summary`, g.registered ? table([['k', 'Label'], ['v', 'Amount', (v) => v == null ? '—' : $(v)]], [{ k: `Sales (inc ${TXL})`, v: g.total_sales_cents }, { k: `${TXL} on sales`, v: g.tax_on_sales_cents }, { k: `${TXL} on purchases`, v: g.tax_on_purchases_cents }, { k: `Net ${TXL}`, v: g.net_tax_cents }]) : el('p', { text: g.note }), g.registered ? note(g.note) : null));
+        else b.append(section('GST summary', g.registered ? table([['k', 'Label'], ['v', 'Amount', (v) => v == null ? '—' : $(v)]], [{ k: 'G1 Total sales (inc GST)', v: g.G1_total_sales_cents }, { k: 'G3 GST-free sales', v: g.G3_gst_free_sales_cents }, { k: '1A GST on sales', v: g['1A_gst_on_sales_cents'] }, { k: '1B Posted GST on purchases', v: g['1B_gst_on_purchases_cents'] }, { k: 'Net GST (1A less 1B)', v: g.net_gst_cents }]) : el('p', { text: g.note }), g.registered ? note(`${g.basis === 'cash' ? 'Cash' : 'Accrual'} basis, ${g.counts.sales} sale(s), ${g.counts.purchases} purchase(s). ${g.note}`) : null));
+        if (g.costing_status) b.append(note(g.note));
+        b.append(el('a', { class: 'portal-button', href: '/api/saas/finance/reports/gst.csv' + q, text: 'Download tax CSV' }));
         b.append(section('Owed to you', table([['k', 'Age'], ['v', 'Owing', (v) => $(v)]], [{ k: 'Not yet due', v: aged.report.buckets.current }, { k: '1 to 30 days overdue', v: aged.report.buckets.d1_30 }, { k: '31 to 60 days', v: aged.report.buckets.d31_60 }, { k: '61 to 90 days', v: aged.report.buckets.d61_90 }, { k: 'Over 90 days', v: aged.report.buckets.d90_plus }]), el('p', { class: 'pl-actions' }, el('a', { class: 'portal-button', href: '/api/saas/finance/reports/aged.csv', text: 'Download CSV' }))));
         b.append(section('Overdue: suggested follow-ups', table([['number', 'Invoice'], ['customer', 'Customer'], ['days_overdue', 'Days overdue'], ['owing_cents', 'Owing', (v) => $(v)], ['reminders_sent', 'Reminders sent'], ['recommendation', 'Suggestion'], ['document_id', '', (id) => el('a', { class: 'portal-button', href: '#' + HASH.finsales, onclick: () => { pendingOpen = id; }, text: 'Open' })]], ins.follow_ups, 'Nothing is overdue.'), note('Oprun suggestions from your records. Automatic customer reminders are set in Money > Payment settings.')));
         if (ins.discrepancies.length) b.append(section('Discrepancies found', el('ul', { class: 'sx-list' }, ins.discrepancies.map((x) => el('li', {}, chip(x.severity), ' ', x.message)))));
@@ -247,6 +252,139 @@
       return section('Completed jobs without an invoice', el('form', { class: 'fx-inline', onsubmit: (e) => { e.preventDefault(); busy(e.submitter, async () => { const job=done.find(j=>j.id===sel.value), path=`/api/saas/finance/jobs/${sel.value}/draft-invoice`; const r=job.billing_kind?await command(path,job.commercial_revision):await post(path); say('Draft invoice prepared by Oprun. Check every line before approving.'); render('finsales', r.invoice_id || r.document.id); }); } }, field('Job', sel), el('button', { type: 'submit', class: 'portal-button', text: 'Prepare invoice draft' })), note('Oprun copies the quotation lines, or the hours, rate and materials on the job. You check and approve it.'));
     }
 
+    const ct = (key, fallback) => window.OprunLocale?.t?.('c02.operations.' + key, {}) ?? fallback;
+    function quoteOperations(doc, refresh, act, linkOut) {
+      if (!doc.commercial) return null;
+      const ops = '/api/saas/pipeline/commercial-operations';
+      const tr = ct;
+      const panel = section(tr('order', 'Commercial order'));
+      const controls = el('div', { class: 'pl-actions' });
+      panel.append(controls);
+      if (doc.stored_status === 'sent' && doc.issued_at) {
+        const evidence = el('textarea', { maxlength: '3000' });
+        panel.append(field(tr('acceptance', 'Customer acceptance evidence'), evidence));
+        controls.append(act(tr('accept', 'Record acceptance'), async () => {
+          await post(`/api/saas/business-hub/quote/${doc.id}/accept`, {revision:doc.revision,evidence:evidence.value});
+          refresh();
+        }), act(tr('localLink', 'Create local acceptance link'), async () => {
+          const result = await post(`/api/saas/pipeline/quotes/${doc.id}/send`, {revision:doc.revision,channels:[],local_only:true});
+          const url = new URL(result.url);
+          linkOut.replaceChildren(el('a', { href: url.href, text: url.href, target: '_blank', rel: 'noopener noreferrer' }));
+        }));
+      }
+      if (!doc.commercial.order_id && doc.stored_status === 'accepted') {
+        if (doc.issued_at) controls.append(act(tr('create', 'Create order draft'), async () => {
+          await command(ops,{action:'draft',quoteId:doc.id,quoteRevision:doc.revision});
+          refresh();
+        }));
+        else panel.append(note(tr('reissue', 'Create and issue a new quotation, then obtain fresh acceptance.')));
+      }
+      if (!doc.commercial.order_id) return panel;
+      controls.append(act(tr('open', 'Open order'), async () => {
+        const { order, lines, cases, billing_status } = await api('/api/saas/pipeline/commercial-orders/' + encodeURIComponent(doc.commercial.order_id));
+        const revision = {expectedRevision:order.revision};
+        const orderAction = (action, data = {}) => command(ops,{action,...revision,...data});
+        const body = el('div', { class: 'fx-panel' }, el('p', { text: tr('state.'+order.state, order.state.replaceAll('_',' ')) }));
+        if (billing_status) body.append(note(tr('anchorReview','Finance must review the missing billing work order.')));
+        if (order.state === 'draft') {
+          const [plan, stock] = await Promise.all([api('/api/saas/workspace-configuration'), api('/api/saas/stock')]);
+          const items = stock.items.filter(item => item.held_atoms !== undefined);
+          const activities = plan.configuration?.activities ?? [];
+          const select = options => el('select', {}, options.map(([v,text]) => el('option', {value:v,text})));
+          const inputs = doc.lines.filter(line => line.id).map(line => {
+            const type = select([['service',tr('service','Service')],['product',tr('product','Product')]]);
+            const activity = select([['',tr('choose','Choose')],...activities.map(a=>[a.key,a.label || a.key])]);
+            const item = select([['',tr('choose','Choose')],...items.map(i=>[i.id,i.name])]);
+            item.disabled = true;
+            type.addEventListener('change',()=>{item.disabled = type.value !== 'product';});
+            body.append(el('fieldset', {}, el('legend',{text:line.description}), field(tr('type','Line type'),type),
+              field(tr('activity','Approved activity'),activity),field(tr('stock','Enrolled stock item'),item)));
+            return {line,type,activity,item};
+          });
+          if (inputs.length && activities.length) body.append(act(tr('confirm','Confirm order and reserve stock'),async () => {
+            const bindings = inputs.map(({line,type,activity,item})=>{
+              const selected=activities.find(a=>a.key===activity.value);
+              if (!selected || (type.value==='product' && !item.value)) throw new Error(tr('selectBinding','Select an approved activity and enrolled stock for every product line.'));
+              return {lineId:line.id,kind:type.value,...(type.value==='product' && {itemId:item.value}),
+                attribution:{revision:plan.revision,activityId:selected.key,packId:selected.pack_key}};
+            });
+            await orderAction('confirm',{orderId:order.id,quoteRevision:doc.revision,bindings});
+            refresh();
+          },true));
+        } else {
+          const mutable = ['confirmed','reserved','partially_fulfilled'].includes(order.state);
+          if (mutable && !order.billing_job_id && lines.some(line=>line.kind==='service')) {
+            const booking = el('input',{maxlength:'128'});
+            body.append(field(tr('booking','Existing booking ID'),booking),act(tr('bind','Link service booking'),async () => {
+              await orderAction('bind_service',{orderId:order.id,bookingId:booking.value.trim()}); refresh();
+            }));
+          }
+          for (const line of lines) {
+            const row=el('fieldset',{},el('legend',{text:line.description}),
+              el('p',{text:line.kind==='product'?tr('product','Product'):tr('service','Service')}));
+            for (const [label,atoms] of [['ordered',line.qty_atoms],['reserved',line.held_atoms],['delivered',line.fulfilled_atoms],['cancelled',line.cancelled_atoms]]) {
+              row.append(el('p',{text:tr(label,label)+ ' · ' + String(atoms/1000000) + ' ' + line.unit}));
+            }
+            if (mutable && line.fulfilled_atoms+line.cancelled_atoms<line.qty_atoms) {
+              if (line.kind==='product') {
+                const qty=el('input',{inputmode:'decimal'});
+                row.append(field(tr('quantity','Quantity'),qty), ...[['hold','reserve','Reserve'],['fulfil_product','deliver','Record delivery'],['cancel','cancelQty','Cancel quantity']].map(([action,key,label])=>
+                  act(tr(key,label),async ()=>{await orderAction(action,{lineId:line.id,quantity:qty.value.trim()});refresh();})));
+              } else row.append(act(tr('serviceDone','Record completed service'),async ()=>{
+                await orderAction('fulfil_service',{lineId:line.id});refresh();
+              }),act(tr('cancelService','Cancel service remainder'),async ()=>{
+                await orderAction('cancel_remainder',{orderId:order.id,lineId:line.id});refresh();
+              }));
+            }
+            body.append(row);
+          }
+          if (mutable) body.append(act(tr('cancelRest','Cancel all remaining quantities'),async ()=>{
+            if (!window.confirm(tr('cancelConfirm','Cancel remaining quantities and release their reservations?'))) return;
+            await orderAction('cancel_remainder',{orderId:order.id});refresh();
+          }));
+          if (order.billing_job_id && ['fulfilled','partially_fulfilled_remainder_cancelled'].includes(order.state)) {
+            body.append(act(tr('draftInvoice','Prepare consolidated invoice'),async ()=>{
+              const result=await command(`/api/saas/finance/jobs/${order.billing_job_id}/draft-invoice`,order.revision);
+              render('finsales',result.invoice_id);
+            }));
+          }
+        }
+        const remedyPath = '/api/saas/stock/remedy-cases';
+        const remedy = el('details',{},el('summary',{text:tr('remedy','Local remedy and safety cases')}));
+        const defect = el('textarea',{maxlength:'1000'}), outcome = el('textarea',{maxlength:'500'}), notes = el('textarea',{maxlength:'4000'});
+        const concern = el('input',{type:'checkbox'});
+        remedy.append(field(tr('defect','Reported defect'),defect),field(tr('outcome','Requested outcome'),outcome),
+          field(tr('privateNotes','Private notes'),notes),field(tr('safety','Safety concern'),concern),
+          act(tr('createCase','Record local case'),async ()=>{
+            await command(remedyPath,{action:'create',orderId:order.id,lineId:null,defect:defect.value,
+              requestedOutcome:outcome.value,privateNotes:notes.value,safetyConcern:concern.checked});
+            refresh();
+          }));
+        for (const entry of cases ?? []) remedy.append(act(tr('openCase','Open case')+' · '+tr('state.'+entry.state,entry.state),async ()=>{
+          const {case:record}=await api(remedyPath+'/'+encodeURIComponent(entry.id));
+          const caseBox=el('div',{'data-c02-case':''}, ...[
+            ['defect','Reported defect',record.reported_defect],['outcome','Requested outcome',record.requested_outcome],
+            ['privateNotes','Private notes',record.private_notes],
+          ].map(([key,label,value])=>el('p',{text:tr(key,label)+' · '+value})));
+          if (record.state !== 'resolved') {
+            const action = (verb,extra = {}) => command(remedyPath,{action:verb,caseId:record.id,expectedRevision:record.revision,...extra});
+            if (record.state === 'open') caseBox.append(act(tr('reviewCase','Mark under review'),async ()=>{
+              await action('review',{defect:record.reported_defect,requestedOutcome:record.requested_outcome,privateNotes:record.private_notes});refresh();
+            }));
+            if (record.state !== 'escalated') caseBox.append(act(tr('escalate','Escalate safety concern'),async ()=>{await action('escalate');refresh();}));
+            if (record.state !== 'open') caseBox.append(act(tr('resolve','Resolve local case'),async ()=>{await action('resolve');refresh();}));
+          }
+          remedy.querySelector('[data-c02-case]')?.remove();
+          remedy.append(caseBox);
+        }));
+        body.append(remedy);
+        panel.querySelector('[data-c02-order]')?.remove();
+        body.dataset.c02Order = '';
+        panel.append(body);
+      }));
+      return panel;
+    }
+
     async function showDoc(id, box, o) {
       box.replaceChildren(el('p', { class: 'pl-meta', text: 'Loading…' }));
       let d; try { d = (await api('/api/saas/finance/documents/' + encodeURIComponent(id))).document; } catch (e) { box.replaceChildren(el('p', { class: 'portal-note', 'data-tone': 'bad', text: e.message })); return; }
@@ -255,8 +393,8 @@
       const act = (text, fn, primary = false) => el('button', { type: 'button', class: 'portal-button' + (primary ? ' primary' : ''), text, onclick: (e) => busy(e.target, fn) });
       const acts = el('div', { class: 'pl-actions' });
       const editable = !d.consolidated && ['draft', 'approved'].includes(d.stored_status) && d.kind !== 'credit_note';
-      if (d.stored_status === 'draft' && d.kind !== 'credit_note') acts.append(act('Approve', async () => { await (d.consolidated ? command(`/api/saas/finance/documents/${id}/approve`,d.revision) : post(`/api/saas/finance/documents/${id}/approve`,{revision:d.revision})); say('Approved. Issue it when ready.'); refresh(); }, true));
-      if (d.stored_status === 'approved') acts.append(act(['quote', 'estimate'].includes(d.kind) ? 'Mark as sent' : 'Issue', async () => { await (d.consolidated ? command(`/api/saas/finance/documents/${id}/issue`,d.revision) : post(`/api/saas/finance/documents/${id}/issue`)); say(['quote', 'estimate'].includes(d.kind) ? 'Marked as sent.' : 'Issued.'); refresh(); }, true));
+      if (d.stored_status === 'draft' && d.kind !== 'credit_note') acts.append(act(d.consolidated ? ct('approveInvoice','Approve invoice') : 'Approve', async () => { await (d.consolidated ? command(`/api/saas/finance/documents/${id}/approve`,d.revision) : post(`/api/saas/finance/documents/${id}/approve`,{revision:d.revision})); say(d.consolidated ? ct('invoiceApproved','Invoice approved. Issue it when ready.') : 'Approved. Issue it when ready.'); refresh(); }, true));
+      if (d.stored_status === 'approved') acts.append(act(['quote', 'estimate'].includes(d.kind) ? 'Mark as sent' : d.consolidated ? ct('issueInvoice','Issue invoice') : 'Issue', async () => { await (d.consolidated ? command(`/api/saas/finance/documents/${id}/issue`,d.revision) : post(`/api/saas/finance/documents/${id}/issue`)); say(['quote', 'estimate'].includes(d.kind) ? 'Marked as sent.' : d.consolidated ? ct('invoiceIssued','Invoice issued locally.') : 'Issued.'); refresh(); }, true));
       if (d.kind === 'estimate' && !['converted', 'cancelled'].includes(d.stored_status)) acts.append(act('Turn into a quotation', async () => { const r = await post(`/api/saas/finance/documents/${id}/convert`, { to: 'quote' }); say('Quotation created.'); render('finsales', r.document.id); }));
       if (d.kind === 'quote' && d.stored_status !== 'cancelled') { acts.append(act('Create deposit invoice', async () => { const r = await post(`/api/saas/finance/documents/${id}/convert`, { to: 'deposit' }); say('Deposit invoice drafted.'); render('finsales', r.document.id); }), act('Create invoice', async () => { const r = await post(`/api/saas/finance/documents/${id}/convert`, { to: 'invoice' }); say('Invoice drafted.'); render('finsales', r.document.id); })); }
       if (['invoice', 'deposit'].includes(d.kind) && ['issued', 'part_paid', 'overdue'].includes(d.status)) for (const [p, t] of [['stripe', 'Card payment link'], ['bank', 'Bank transfer details'], ['paypal', 'PayPal link']]) acts.append(act(t, async () => { const r = await post(`/api/saas/finance/documents/${id}/payment-link`, { provider: p }); linkOut.replaceChildren(r.payment?.checkout_url ? el('p', {}, 'Payment link: ', el('a', { href: r.payment.checkout_url, target: '_blank', rel: 'noopener', text: r.payment.checkout_url })) : r.bank ? el('p', { class: 'fx-pre', text: `${r.bank.details}\nReference: ${r.bank.reference}` }) : el('p', { text: 'Payment request created.' })); say('Payment request created.'); }));
@@ -281,7 +419,7 @@
         lines, el('p', { class: 'fx-total' }, `Ex ${docTax} ${$(d.ex_cents)} · ${docTax} ${$(d.gst_cents)} · Total ${$(d.total_cents)}`),
         m ? el('p', { text: `Paid ${$(Math.min(m.paid_cents, m.job_price_cents ?? m.total_cents))} · Owing ${$(m.owing_cents)}${m.credited_cents ? ' · Credited ' + $(m.credited_cents) : ''}` }) : null,
         cmp ? el('div', { class: 'fx-checks' }, el('h3', { text: cmp.ok ? 'Tax invoice checks pass' : 'Fix before issuing' }), el('ul', { class: 'sx-list' }, [...cmp.issues.map((x) => el('li', { class: 'fx-bad', text: x })), ...cmp.notes.map((x) => el('li', { text: x }))]), note(`Checked against ruleset ${cmp.ruleset}.`)) : null,
-        acts, linkOut, editor, credit, cancelForm, founder ? null : docFiles(id, el),
+        acts, linkOut, founder ? null : quoteOperations(d, refresh, act, linkOut), editor, credit, cancelForm, founder ? null : docFiles(id, el),
         d.credit_notes?.length ? [el('h3', { text: 'Adjustment notes' }), table([['number', 'Number', (v) => v || 'Not issued'], ['status', 'Status', (v) => chip(v)], ['total_cents', 'Amount', (v) => $(v)], ['reason', 'Reason']], d.credit_notes)] : null,
         d.refunds?.length ? [el('h3', { text: 'Refunds on this job' }), table([['created_at', 'Requested', day], ['amount_cents', 'Amount', (v) => $(v)], ['status', 'Status', (v) => chip(v)], ['reason', 'Reason']], d.refunds)] : null,
         m?.payments?.length ? [el('h3', { text: 'Payments' }), table([['created_at', 'Created', day], ['provider', 'How'], ['amount_cents', 'Amount', (v) => $(v)], ['status', 'Status', (v) => chip(v)], ['receipt_no', 'Receipt']], m.payments)] : null));

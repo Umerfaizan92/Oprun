@@ -161,6 +161,14 @@ test('C02 guarded commands commit or roll back evidence, holdings and receipts t
       unit_cents,discount_cents,ex_cents,gst_cents,inc_cents,currency,tax_code,ruleset_id,prices_include_gst,seller_gst_registered,frozen_at)
       VALUES (?,?,?,0,'product','sku','Equipment',2000000,'kg',100,0,200,0,200,'AUD','FRE','fixture',0,0,'now')`).run(org,id,id);
     db.prepare("UPDATE c02_orders SET state='confirmed',accepted_quote_revision=1,confirmed_at='now' WHERE organisation_id=? AND id=?").run(org,id);
+    // Fixture setup keeps the starting revision used by the contention tests.
+    db.transaction(() => {
+      const jobId = 'product-job-' + id;
+      db.prepare(`INSERT INTO work_orders (id,organisation_id,title,customer_id,required_workers,status,created_at,updated_at,product_order_id)
+        VALUES (?,?,'Product','customer',0,'product_fulfilment','now','now',?)`).run(jobId, org, id);
+      db.prepare("UPDATE c02_orders SET billing_job_id=?,billing_anchor_kind='product_fulfilment' WHERE organisation_id=? AND id=?")
+        .run(jobId, org, id);
+    })();
   }
 
   let visible = true;
@@ -317,7 +325,7 @@ test('C02 guarded commands commit or roll back evidence, holdings and receipts t
       VALUES (?,?,'Synthetic anchor','2030-01-01',?,'now','now')`).run(id, org, id === 'job' ? 'customer' : null);
   }
   const assign = db.prepare('UPDATE c02_orders SET billing_job_id=?,billing_anchor_kind=? WHERE organisation_id=? AND id=?');
-  assert.throws(() => assign.run('job', null, org, 'b'), /CHECK constraint|classification/);
+  assert.throws(() => assign.run('job', null, org, 'b'), /CHECK constraint|classification|Frozen C02 order/);
   assert.throws(() => assign.run('job-without-customer', 'product_fulfilment', org, 'b'), /Ineligible|classification/);
   assert.throws(() => assign.run('job', 'product_fulfilment', org, 'a'), /Ineligible|classification/);
   assert.throws(() => assign.run('job', 'product_fulfilment', org, 'b'), /classification/);

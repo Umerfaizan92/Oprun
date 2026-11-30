@@ -1,3 +1,4 @@
+import { serviceWorkOrderPredicate } from '../c02-billing-anchor.js';
 // R-04 (T-124) and R-07 (T-127): the internal API between the voice worker (oprun-voice) and oprun-web,
 // docs/ai-receptionist/00_CONTRACT.md §11 and 04_TOOLS.md. Two keys on every request: the service key (header
 // X-Voice-Service-Key) and a call token (HMAC, claims {org, call_control_id, exp <= 45 min}) issued by oprun-web. The
@@ -123,7 +124,7 @@ export function installReceptionistInternal(app, { db, env, pipeline, comms, boo
     const c = db.prepare("SELECT id,name,status,phone FROM tenant_customers WHERE organisation_id=? AND phone IS NOT NULL AND replace(replace(replace(phone,' ',''),'-',''),'+','') LIKE ?").all(org, `%${digits9(e164)}`).find((x) => normPhone(x.phone) === e164) || null;
     if (!c) return 'Caller not recognised.';
     const month = (d) => new Date(d).toLocaleString('en-AU', { month: 'long', timeZone: 'UTC' });
-    const jobs = db.prepare("SELECT title,start_at,created_at FROM work_orders WHERE organisation_id=? AND customer_id=? AND status<>'cancelled' ORDER BY COALESCE(start_at,created_at) DESC LIMIT 3").all(org, c.id).map((j) => `${j.title}, ${month(j.start_at || j.created_at)}`);
+    const jobs = db.prepare(`SELECT title,start_at,created_at FROM work_orders WHERE organisation_id=? AND ${serviceWorkOrderPredicate(db)} AND customer_id=? AND status<>'cancelled' ORDER BY COALESCE(start_at,created_at) DESC LIMIT 3`).all(org, c.id).map((j) => `${j.title}, ${month(j.start_at || j.created_at)}`);
     const enq = db.prepare("SELECT d.title,f.state FROM tenant_documents d LEFT JOIN receptionist_followups f ON f.enquiry_id=d.id WHERE d.organisation_id=? AND d.customer_id=? AND d.kind='enquiry' AND d.status IN ('open','quoted') ORDER BY d.created_at DESC LIMIT 1").get(org, c.id);
     const recent = db.prepare("SELECT m.summary FROM comms_thread_meta m JOIN comms_threads t ON t.id=m.thread_id WHERE m.organisation_id=? AND m.customer_id=? AND t.status<>'closed' AND t.last_message_at>=? AND m.summary IS NOT NULL ORDER BY t.last_message_at DESC LIMIT 2").all(org, c.id, new Date(clock() - 14 * 86400000).toISOString()).map((x) => String(x.summary).slice(0, 140));
     return [`First name: ${caller.first_name || ''}`, `Customer status: ${c.status}`, jobs.length ? `Recent jobs: ${jobs.join('; ')}` : '', enq ? `Open enquiry: ${enq.title}${enq.state ? ` (${enq.state.toLowerCase().replace(/_/g, ' ')})` : ''}` : '', caller.caller_note ? `Staff note: ${caller.caller_note}` : '', recent.length ? `Recent messages: ${recent.join(' | ')}` : ''].filter(Boolean).join('\n').slice(0, 1600);

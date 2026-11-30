@@ -19,10 +19,11 @@ function canonical(value) {
 }
 
 export class C02BusinessConflict extends Error {
-  constructor(code) {
+  constructor(code, reason = null) {
     if (!/^C02_[A-Z0-9_]+$/.test(code)) throw new TypeError('Invalid C02 business refusal code');
     super(code);
     this.code = code;
+    this.reason = reason;
   }
 }
 
@@ -50,7 +51,11 @@ export function executeC02Command(db, { organisationId, actorId, kind, key, payl
       .get(organisationId, kind, commandKey);
     if (prior) {
       if (prior.actor_id !== actorId || prior.fingerprint !== fingerprint) return genericConflict;
-      return { status: prior.result_status, body: JSON.parse(prior.result_json) };
+      const body = JSON.parse(prior.result_json);
+      if (['hold', 'release', 'fulfil_product', 'cancel'].includes(kind) &&
+          typeof body.revision === 'string' && /^[1-9][0-9]*$/.test(body.revision) &&
+          Number.isSafeInteger(Number(body.revision))) body.revision = Number(body.revision);
+      return { status: prior.result_status, body };
     }
 
     let result;
@@ -72,7 +77,7 @@ export function executeC02Command(db, { organisationId, actorId, kind, key, payl
     } catch (error) {
       if (!(error instanceof C02BusinessConflict)) throw error;
       db.exec('ROLLBACK TO c02_effect; RELEASE c02_effect');
-      result = { status: 409, body: { code: error.code } };
+      result = { status: 409, body: { code: error.code, ...(error.reason && { reason:error.reason }) } };
     }
     db.prepare('INSERT INTO c02_commands VALUES (?,?,?,?,?,?,?,?)')
       .run(organisationId, kind, commandKey, actorId, fingerprint, result.status, JSON.stringify(result.body), new Date().toISOString());

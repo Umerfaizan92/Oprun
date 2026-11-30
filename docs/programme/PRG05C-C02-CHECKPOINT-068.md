@@ -1,0 +1,42 @@
+# PRG-05C-C02 Checkpoint 068
+
+The accepted C01 baseline is `581198f6641c0c710ee0a3c4cb49afa2825a664b`. C02 review started from executable `e49572af8d727f6047d148c14209e3a247934bc6` and publication `4151755b585c548c6e23c46823f58d05a8085f96`. The implementation branch fast-forwarded to Claude's `9439df7b1e92f06e25235b3df2b6efe1c1d34726`, whose parent is that publication. The complete reviewer change was the independent report, the three named reviewer files, SHA256SUMS.txt, CHECKPOINTS.md, PROGRESS.md and SESSION_HANDOVER.md. Their exact contents remain available at the reviewer commit. No reviewer test was edited.
+
+## Operational correction
+
+- **B1.** Both quote acceptance paths check tenant, quote state and revision. Formally issued quotes require the matching approved revision, issue timestamp, validity date and seller, buyer and sales-ruleset snapshots. Acceptance leaves financial content and issue timestamp intact. Finance edit and issue use status and revision checks before dependent writes. The existing quote-send route accepts a local-only request for a formally issued quote. It binds a token to the customer and revision without queuing delivery. The token acceptance transaction rechecks supersession, use and expiry. Formally issued acceptance records the decision without auto-booking, dispatch or a service automation event. The old approved-quote flow remains available. Legacy accepted quotes without issuance evidence must be replaced by a new formal quote and fresh acceptance. Keep the old quote as evidence.
+- **B2.** Product-only confirmation freezes the lines, reserves stock, creates the unscheduled work order, binds its reciprocal association and commits the receipt and audit in one immediate command transaction. The explicit anchor operation can return an already-bound anchor at the current revision. Product delivery requires the validated billing association before stock is consumed. Hybrid product delivery requires a service billing anchor but can precede service completion. A historical delivery with no anchor receives billing review status. Record its original quote, order evidence, stock movement, customer, competing Finance documents and intended classification for independent reconciliation. Keep the historical facts intact and withhold billing until an independently reviewed reconciliation path exists.
+- **C1 and C2.** Owner controls in the existing Finance quotation detail use the existing six-route surface. They create orders, attribute and confirm quote lines, bind an existing service booking, record delivery or service evidence, reserve after reconciliation, cancel quantities and request consolidated billing. Local remedy controls create cases, read private details, start review, escalate and resolve. The new cancellation command on the existing commercial operations route releases only the order's remaining holds and preserves delivered quantities, recorded service and existing financial records. It refuses active prior billing and completed service without recorded evidence. Replacement orders are separate quoted transactions. A durable corrective relationship requires a separate design change.
+- **C3 and E4.** Finance preserves the conservative refusal and returns safe actionable reasons for an existing consolidated invoice, deposits, prior invoice evidence, changed rules and fixed discounts. Invoice issuance identifies missing seller ABN, tax registration status or other compliance evidence. Finance can correct current seller settings and retry with a new key after review. Allocation against issued deposits or progress invoices and discount or historic tax adjustments require an explicit authorised evidence contract. A future resolution should bind the source line, prior billing evidence, allocations and exact reviewed invoice draft in a single transaction, with independent financial acceptance before release. No override or inferred financial adjustment is offered.
+- **E1.** GST JSON and CSV distinguish recorded sales tax and posted purchase tax. Where unresolved product cost exists through the report end date, the verified net result is withheld and the incomplete purchase evidence is disclosed. A period ending before delivery and a separate tenant are unaffected. P&L retains its existing withholding policy. The 90-cent product cost remains evidence and never posts purchase tax or a new expense.
+- **E2.** Workspace search classifies linked product results as product orders and routes them to quotations. Service queries in receptionist context and knowledge exclude product anchors. Manual automation sampling excludes them for service job triggers. Execution-time guards still apply. The prior inventory and Finance protections remain in force. This checkpoint verifies the affected surfaces and does not certify an exhaustive service-path audit.
+- **E3.** Stock command revisions are safe integers. Replay maps canonical historical decimal-string revisions to a safe integer for the response, without writing the receipt. Amounts in atoms stay decimal strings.
+- **E5.** Product review requests remain deferred. No fabricated service completion or review dispatch.
+- **E7.** Owner operations have English, Hindi, Urdu and Arabic labels. Stock enrolment accepts decimal increments up to six places, converts through integer arithmetic, and retains server-side quantum validation. Existing API clients can still send integer atoms.
+
+## E6 candidate schema and migration, awaiting review
+
+The v4 remedy row stores the latest private fields only. This checkpoint does not add an unreviewed schema change. The new review UI can advance the case by carrying forward its current text. The existing v4 API's private-text overwrite behavior still requires closure.
+
+```sql
+CREATE TABLE c02_remedy_revisions (
+  organisation_id TEXT NOT NULL,
+  case_id TEXT NOT NULL,
+  revision INTEGER NOT NULL CHECK(revision>0),
+  recorded_by TEXT NOT NULL,
+  recorded_at TEXT NOT NULL,
+  reported_defect TEXT NOT NULL CHECK(length(reported_defect) BETWEEN 1 AND 1000),
+  requested_outcome TEXT NOT NULL CHECK(length(requested_outcome) BETWEEN 1 AND 500),
+  private_notes TEXT NOT NULL CHECK(length(private_notes)<=4000),
+  PRIMARY KEY(organisation_id,case_id,revision),
+  FOREIGN KEY(organisation_id,case_id) REFERENCES c02_remedy_cases(organisation_id,id)
+) STRICT;
+```
+
+Require immutable update and delete triggers, including recursive-trigger enforcement for replacement, and exact schema validation. In a versioned immediate migration preserve one snapshot of the current v4 row at its actual revision using an explicit migration actor. Do not infer missing historical text or author attribution. Append each subsequent text revision in the case command transaction and compare revisions before mutation. Return the history through the existing owner-only no-store case read. Keep snapshots out of exports, receipts, ordinary logs and AI inputs. P1 must approve retention and access during deletion and restore. The amendment and migration remain proposed.
+
+## F1 exception and startup conditions
+
+The six-route successor remains mandatory and the historical exact route assertion remains historical evidence. This change adds no route registrations. It extends the existing quote-send, commercial command and Finance reports routes. The unchanged reviewer browser file includes an assertion about the historical absence of UI. Run it against the reviewed tree. Run the separate positive browser suite against the corrected candidate. Preserve CP067's 235 executions, 229 unique, 234 passes and the historical failure, 58 focused executions, seven independent functional/security tests, one historical characterisation and seven browser checks. These sets overlap. The Arabic desktop timing flake remains in the record.
+
+Retain the populated startup refusal. A future readiness gate must validate exact v4 schema, writer pragmas, reciprocal billing classification, fulfilment evidence and every affected historical order. Refuse fulfilled product or hybrid quantities with a missing or invalid binding. Confirm accepted quote evidence and current write-path protection before any future activation. Do not auto-repair anomalous rows. Central review of that replacement is required. D1 external writer fencing, D2 verified purchase tax and valuation, PRG-08 P1 retention and deletion, and PRG-11/PRG-16 O4 history scalability remain release dependencies. C4 remains centrally gated.

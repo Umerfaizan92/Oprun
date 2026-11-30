@@ -1,3 +1,4 @@
+import { attachC02ProductAnchor } from './c02-billing-anchor.js';
 import { randomUUID } from 'node:crypto';
 import { C02BusinessConflict } from './c02-commands.js';
 import { resolveC02Attribution } from './c02-attribution.js';
@@ -85,7 +86,11 @@ export function confirmC02Order(db, context, { orderId, expectedRevision, quoteR
     revision += 1;
     state = effect.body.state;
   }
-  const body = { order_id: orderId, state, revision, quote_revision: quoteRevision };
+  const anchor = bindings.every(line => line.kind === 'product')
+    ? attachC02ProductAnchor(db, context, { orderId, expectedRevision: revision })
+    : null;
+  const body = { order_id: orderId, state, revision: anchor?.revision ?? revision, quote_revision: quoteRevision };
+  if (anchor) body.work_order_id = anchor.work_order_id;
   return { status: 200, body, audit: { entityType: 'c02_order', entityId: orderId, details: body } };
 }
 
@@ -137,4 +142,37 @@ export function bindC02ServiceBooking(db, context, { orderId, bookingId, expecte
     revision=revision+1,updated_at=? WHERE organisation_id=? AND id=?`).run(bookingId,row.job_id,new Date().toISOString(),org,orderId);
   const body={order_id:orderId,booking_id:bookingId,work_order_id:row.job_id,revision:expectedRevision+1};
   return {status:200,body,audit:{entityType:'c02_order',entityId:orderId,details:body}};
+}
+
+// Cancel only the undelivered remainder. Financial documents and completed
+// but unrecorded service work require review before this operation can proceed.
+export function cancelC02Remainder(db, context, { orderId, lineId, expectedRevision }) {
+  if (!db.inTransaction) throw new Error('C02 cancellation requires a guarded transaction');
+  const { organisationId: org } = context;
+  const order = db.prepare(`SELECT o.*,j.completed_at FROM c02_orders o
+    LEFT JOIN work_orders j ON j.organisation_id=o.organisation_id AND j.id=o.billing_job_id
+    WHERE o.organisation_id=? AND o.id=?`).get(org, orderId);
+  if (!order || order.revision !== expectedRevision ||
+      !['confirmed','reserved','partially_fulfilled'].includes(order.state)) refuse('C02_ORDER_CHANGED');
+  if (db.prepare(`SELECT 1 FROM c02_invoice_links WHERE organisation_id=? AND order_id=? AND state='linked'
+    UNION ALL SELECT 1 FROM tenant_documents WHERE organisation_id=? AND kind IN ('invoice','deposit')
+      AND status NOT IN ('cancelled','void') AND (work_order_id=? OR parent_id=? OR source_id=?) LIMIT 1`)
+    .get(org, orderId, org, order.billing_job_id, order.quote_id, order.quote_id)) refuse('C02_FINANCE_RECONCILIATION_REQUIRED');
+  const lines = db.prepare(`SELECT l.id,l.kind,l.frozen_at,l.qty_atoms-l.cancelled_atoms-COALESCE(
+      (SELECT SUM(f.qty_atoms) FROM c02_fulfilments f WHERE f.organisation_id=l.organisation_id AND f.line_id=l.id),0) AS remaining
+    FROM c02_lines l WHERE l.organisation_id=? AND l.order_id=? AND (? IS NULL OR (l.id=? AND l.kind='service'))`)
+    .all(org, orderId, lineId ?? null, lineId ?? null);
+  if (!lines.length || lines.some(line => !line.frozen_at || line.remaining < 0)) refuse('C02_ORDER_CHANGED');
+  const affected = lines.filter(line => line.remaining > 0);
+  if (!affected.length) refuse('C02_ORDER_CHANGED');
+  if (order.completed_at && affected.some(line => line.kind === 'service')) refuse('C02_SERVICE_EVIDENCE_REQUIRED');
+  const at = new Date().toISOString();
+  for (const line of affected) {
+    db.prepare('UPDATE c02_lines SET cancelled_atoms=cancelled_atoms+? WHERE organisation_id=? AND id=?').run(line.remaining, org, line.id);
+    db.prepare('UPDATE c02_reservations SET held_atoms=0,updated_at=? WHERE organisation_id=? AND line_id=?').run(at, org, line.id);
+  }
+  const state = c02OrderProgress(db, org, orderId);
+  db.prepare('UPDATE c02_orders SET state=?,revision=revision+1,updated_at=? WHERE organisation_id=? AND id=?').run(state, at, org, orderId);
+  const body = { order_id: orderId, state, revision: expectedRevision + 1 };
+  return { status: 200, body, audit: { entityType: 'c02_order', entityId: orderId, details: { ...body, cancelled_line_ids: affected.map(line => line.id) } } };
 }

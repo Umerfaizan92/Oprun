@@ -1,3 +1,4 @@
+import { serviceWorkOrderPredicate } from './c02-billing-anchor.js';
 // Phase 04: Offshore staff and the Automation overview for the subscriber workspace.
 // Offshore staff are team members who work from outside Australia (for example admin, inbox or content support).
 // They are recorded as workers with work_location='offshore', are never offered on-site jobs, and the business records
@@ -61,8 +62,16 @@ export function installBusinessOps(app, { db, env, requireSaasUser, requireSaasR
     for (const [kind, [feature, viewPath, label]] of Object.entries(kinds)) add(feature, () => db.prepare(`SELECT d.id,d.title,d.status,c.name customer FROM tenant_documents d LEFT JOIN tenant_customers c ON c.id=d.customer_id AND c.organisation_id=d.organisation_id WHERE d.organisation_id=? AND d.kind=? AND (d.title LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\') ORDER BY d.created_at DESC LIMIT 4`).all(org, kind, like, like)
       .map((d) => ({ type: kind, id: d.id, title: d.title, detail: [label, d.customer, d.status.replace(/_/g, ' ')].filter(Boolean).join(' \u00b7 '), view: viewPath })));
     if (!['worker', 'contractor'].includes(String(req.saas.role || '').toLowerCase())) {
-      add('jobs', () => db.prepare(`SELECT id,title,address,start_at FROM work_orders WHERE organisation_id=? AND (title LIKE ? ESCAPE '\\' OR address LIKE ? ESCAPE '\\') ORDER BY start_at DESC LIMIT 4`).all(org, like, like)
+      add('jobs', () => db.prepare(`SELECT id,title,address,start_at FROM work_orders WHERE organisation_id=? AND ${serviceWorkOrderPredicate(db)} AND (title LIKE ? ESCAPE '\\' OR address LIKE ? ESCAPE '\\') ORDER BY start_at DESC LIMIT 4`).all(org, like, like)
         .map((j) => ({ type: 'job', id: j.id, title: j.title, detail: ['Job', j.address, j.start_at ? new Date(j.start_at).toLocaleDateString('en-AU') : null].filter(Boolean).join(' \u00b7 '), view: 'work/jobs' })));
+      if (serviceWorkOrderPredicate(db) !== '1=1') {
+        add('jobs', () => db.prepare(`SELECT o.quote_id,j.title,o.state FROM c02_orders o
+          JOIN work_orders j ON j.organisation_id=o.organisation_id AND j.id=o.billing_job_id AND j.product_order_id=o.id
+          WHERE o.organisation_id=? AND o.billing_anchor_kind='product_fulfilment' AND instr(lower(j.title),lower(?))>0
+          ORDER BY o.created_at DESC LIMIT 4`).all(org, term)
+          .map(row => ({ type: 'product_order', id: row.quote_id, title: row.title,
+            detail: 'Product order · ' + row.state.replace(/_/g, ' '), view: 'work/quotes' })));
+      }
       add('workforce', () => db.prepare(`SELECT id,full_name,role_title,work_location FROM workers WHERE organisation_id=? AND (full_name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\') ORDER BY full_name LIMIT 4`).all(org, like, like)
         .map((w) => ({ type: 'worker', id: w.id, title: w.full_name, detail: [w.work_location === 'offshore' ? 'Offshore team' : 'Worker', w.role_title].filter(Boolean).join(' \u00b7 '), view: w.work_location === 'offshore' ? 'people/offshore' : 'people/workers' })));
     }

@@ -1,3 +1,4 @@
+import { canAcceptQuote } from './quote-acceptance.js';
 // New business features use tenant-bound records; legacy global data is never assigned implicitly.
 import crypto from "node:crypto";
 import { z } from "zod";
@@ -158,8 +159,7 @@ export function installBusinessHub(
       if (
         !p.success ||
         m.kind !== "quote" ||
-        m.status !== "approved" ||
-        m.revision !== p.data.revision
+        !canAcceptQuote(m, p.data.revision, at().slice(0, 10))
       )
         return res
           .status(409)
@@ -168,11 +168,12 @@ export function installBusinessHub(
             error:
               "An approved quote and customer acceptance evidence are required.",
           });
-      db.prepare(
-        "UPDATE tenant_documents SET status='accepted',acceptance_evidence=?,updated_at=? WHERE id=? AND organisation_id=?",
-      ).run(p.data.evidence, at(), m.id, req.saas.organisation_id);
+      const accepted = db.prepare(
+        "UPDATE tenant_documents SET status='accepted',acceptance_evidence=?,updated_at=? WHERE id=? AND organisation_id=? AND status=? AND revision=?",
+      ).run(p.data.evidence, at(), m.id, req.saas.organisation_id, m.status, m.revision);
+      if (!accepted.changes) return res.status(409).json({ ok: false, error: "The quote changed. Review it before recording acceptance." });
       saasAudit(req, "quote.acceptance_recorded", "quote", m.id, {});
-      hooks.emit?.(req.saas.organisation_id, "quote.accepted", { quote_id: m.id }, { key: m.id });
+      if (!m.issued_at) hooks.emit?.(req.saas.organisation_id, "quote.accepted", { quote_id: m.id }, { key: m.id });
       res.json({ ok: true });
     },
   );

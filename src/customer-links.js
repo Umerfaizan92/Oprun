@@ -1,3 +1,4 @@
+import { canAcceptQuote } from './quote-acceptance.js';
 // Customer links (T-144): a quote the customer can accept or decline online, and a review/feedback request.
 //
 // Rules:
@@ -100,16 +101,33 @@ export function createCustomerLinks({ db, pipeline, outbound, notify = async () 
   }
 
   // ---------- 1. send a quote ----------
-  const sendQuoteSchema = z.object({ revision: z.number().int().positive(), channels: z.array(z.enum(['sms', 'email'])).max(2), start_at: z.iso.datetime({ offset: true }).nullable().optional(), estimated_hours: z.number().positive().max(1000).nullable().optional(), note: z.string().trim().max(300).optional(), dry_run: z.boolean().optional() }).strict();
+  const sendQuoteSchema = z.object({ revision: z.number().int().positive(), channels: z.array(z.enum(['sms', 'email'])).max(2), start_at: z.iso.datetime({ offset: true }).nullable().optional(), estimated_hours: z.number().positive().max(1000).nullable().optional(), note: z.string().trim().max(300).optional(), dry_run: z.boolean().optional(), local_only: z.literal(true).optional() }).strict();
   function sendQuote(org, by, quoteId, input) {
     const p = sendQuoteSchema.safeParse(input);
     if (!p.success) return { ok: false, status: 400, error: 'Choose how to send it, and check the time and hours.' };
     const d = p.data, q = doc(org, quoteId, 'quote');
     if (!q) return { ok: false, status: 404, error: 'Quote not found.' };
-    if (q.status !== 'approved') return { ok: false, status: 409, error: 'Approve the quote before sending it to the customer.' };
+    if (!canAcceptQuote(q, d.revision, iso().slice(0, 10))) return { ok: false, status: 409, error: 'Approve the quote before sending it to the customer.' };
     if (q.revision !== d.revision) return { ok: false, status: 409, error: 'The quote changed. Reload it and check before sending.' };
     const channels = [...new Set(d.channels)];
     const c = customer(org, q.customer_id);
+    if (d.local_only) {
+      if (q.status !== 'sent' || !c || channels.length || d.dry_run ||
+          d.start_at !== undefined || d.estimated_hours !== undefined || d.note !== undefined) {
+        return { ok: false, status: 409, error: 'Create a local link for an issued quote without changing its details or selecting delivery channels.' };
+      }
+      const link = db.transaction(() => {
+        const current = doc(org, q.id, 'quote');
+        if (current?.status !== 'sent' || current.customer_id !== c.id ||
+            !canAcceptQuote(current, d.revision, iso().slice(0, 10))) return null;
+        return issue(org, {
+          kind: 'quote', documentId: current.id, customerId: c.id, revision: current.revision, channels: [], by, days: 30,
+        });
+      }).immediate();
+      if (!link) return { ok: false, status: 409, error: 'The quote changed. Reload it before creating a link.' };
+      return { ok: true, link_id: link.id, url: link.link, queued: [], local_only: true };
+    }
+    if (q.status !== 'approved') return { ok: false, status: 409, error: 'Use a local link for an issued quote.' };
     const problem = channelProblem(org, c, channels);
     if (problem) return { ok: false, status: 409, error: problem };
     if (d.start_at && Date.parse(d.start_at) < Date.now()) return { ok: false, status: 400, error: 'The proposed time is in the past.' };
@@ -167,16 +185,19 @@ export function createCustomerLinks({ db, pipeline, outbound, notify = async () 
     if (!agree) return { ok: false, error: 'Tick the box to confirm you accept the quote.', retry: true, link: l };
     const org = l.organisation_id, now = iso();
     const result = db.transaction(() => {
+      const current = db.prepare('SELECT * FROM customer_links WHERE id=? AND organisation_id=?').get(l.id, org);
+      if (!current || current.used_at || current.outcome || closedReason(current)) return { ok: false, error: 'This link is no longer available.' };
       const q = doc(org, l.document_id, 'quote');
-      if (!q || q.status !== 'approved' || q.revision !== l.revision) return { ok: false, error: 'This quote has changed or is no longer available. Please contact the business.' };
+      if (!canAcceptQuote(q, l.revision, now.slice(0, 10)) || q.customer_id !== l.customer_id) return { ok: false, error: 'This quote has changed or is no longer available. Please contact the business.' };
       const evidence = `Accepted online by "${who}" on ${now} using the quote link sent ${l.sent_at} by ${l.channels.replace(',', ' and ')} (link ${l.id}, IP ${String(ip || '').slice(0, 64)}, browser ${String(agent || '').slice(0, 160)}).`;
-      const moved = db.prepare("UPDATE tenant_documents SET status='accepted',acceptance_evidence=?,updated_at=? WHERE id=? AND organisation_id=? AND status='approved' AND revision=?").run(evidence, now, q.id, org, q.revision).changes;
+      const moved = db.prepare("UPDATE tenant_documents SET status='accepted',acceptance_evidence=?,updated_at=? WHERE id=? AND organisation_id=? AND status=? AND revision=?").run(evidence, now, q.id, org, q.status, q.revision).changes;
       if (moved !== 1) return { ok: false, error: 'This quote has changed or is no longer available. Please contact the business.' };
       db.prepare("UPDATE customer_links SET used_at=?,outcome='accepted',outcome_detail=? WHERE id=? AND used_at IS NULL").run(now, who, l.id);
       return { ok: true, quote: { ...q, status: 'accepted' } };
-    })();
+    }).immediate();
     if (!result.ok) return { ...result, link: l };
     const q = result.quote, b = business(org), ref = reference(org, q), c = customer(org, q.customer_id);
+    if (q.issued_at) return { ok: true, booked: false, business: b, reference: ref, local: true };
     emit(org, 'quote.accepted', { quote_id: q.id }, { key: q.id });
     let booked = null;
     if (q.start_at && Date.parse(q.start_at) > Date.now()) {
@@ -195,13 +216,16 @@ export function createCustomerLinks({ db, pipeline, outbound, notify = async () 
     const org = l.organisation_id, now = iso(), text = String(reason || '').trim().slice(0, 1000);
     const ok = db.transaction(() => {
       const q = doc(org, l.document_id, 'quote');
-      if (!q || q.status !== 'approved' || q.revision !== l.revision) return false;
-      db.prepare("UPDATE tenant_documents SET status='declined',acceptance_evidence=?,updated_at=? WHERE id=? AND organisation_id=? AND status='approved'").run(`Declined online on ${now}${text ? `: ${text}` : ''} (link ${l.id}).`, now, q.id, org);
+      const current = db.prepare('SELECT * FROM customer_links WHERE id=? AND organisation_id=?').get(l.id, org);
+      if (!current || current.used_at || current.outcome || closedReason(current) ||
+          !canAcceptQuote(q, l.revision, now.slice(0, 10)) || q.customer_id !== l.customer_id) return false;
+      db.prepare("UPDATE tenant_documents SET status='declined',acceptance_evidence=?,updated_at=? WHERE id=? AND organisation_id=? AND status=? AND revision=?").run(`Declined online on ${now}${text ? `: ${text}` : ''} (link ${l.id}).`, now, q.id, org, q.status, q.revision);
       db.prepare("UPDATE customer_links SET used_at=?,outcome='declined',outcome_detail=? WHERE id=? AND used_at IS NULL").run(now, text || null, l.id);
       return true;
-    })();
+    }).immediate();
     if (!ok) return { ok: false, error: 'This quote has changed or is no longer available. Please contact the business.', link: l };
     const q = doc(org, l.document_id, 'quote');
+    if (q.issued_at) return { ok: true, business: business(org), local: true };
     void notify(org, { kind: 'quote_declined', title: `Quote ${reference(org, q) || ''} declined`.replace(/\s+/g, ' '), body: text || 'No reason given.', link: '#work/quotes', urgent: false, dedupe: `quote-declined:${q.id}:${q.revision}` }).catch(() => {});
     return { ok: true, business: business(org) };
   }
@@ -243,7 +267,7 @@ export function createCustomerLinks({ db, pipeline, outbound, notify = async () 
     if (why) return { status: 410, html: page('Quote', b, `<p class="err">${esc(why)}</p>`) };
     if (l.outcome === 'accepted') return { status: 200, html: page('Quote accepted', b, `<p class="ok">You accepted this quote. Thank you!</p>${facts}`) };
     if (l.outcome) return { status: 200, html: page('Quote', b, `<p class="ok">Thank you, your answer was sent to ${esc(b.name)}.</p>`) };
-    if (q.status !== 'approved' || q.revision !== l.revision) return { status: 410, html: page('Quote', b, '<p class="err">This quote has changed or is no longer available. Please contact the business.</p>') };
+    if (!canAcceptQuote(q, l.revision, iso().slice(0, 10)) || q.customer_id !== l.customer_id) return { status: 410, html: page('Quote', b, '<p class="err">This quote has changed or is no longer available. Please contact the business.</p>') };
     const form = `<form method="post" action="/q/${esc(token)}"><input type="hidden" name="action" value="accept"><label for="n">Your full name</label><input type="text" id="n" name="name" maxlength="120" autocomplete="name" required value="${esc(c?.name || '')}"><label><input type="checkbox" name="agree" value="1" required> I accept this quote${q.start_at ? ' and the proposed time' : ''}.</label><button type="submit">Accept quote</button></form>
 <details><summary>Decline or ask for a change</summary><form method="post" action="/q/${esc(token)}"><input type="hidden" name="action" value="decline"><label for="r">Tell us why (optional)</label><textarea id="r" name="reason" rows="3" maxlength="1000"></textarea><button type="submit" class="ghost">Decline quote</button></form><p class="note">To change the time or the job, you can also reply to our message.</p></details>`;
     return { status: 200, html: page(`Quote ${ref || ''}`.trim(), b, `${message ? `<p class="err">${esc(message)}</p>` : ''}<p>Here is your quote. Please check it and accept below.</p>${facts}${form}` ) };
@@ -277,7 +301,7 @@ export function createCustomerLinks({ db, pipeline, outbound, notify = async () 
     app.post('/api/saas/pipeline/quotes/:id/send', requireSaasUser, can('approvals', 'approve'), (req, res) => {
       const r = sendQuote(req.saas.organisation_id, req.saas.user_id, req.params.id, req.body || {});
       if (!r.ok) return fail(res, r.status, r.error);
-      if (!r.preview) saasAudit(req, 'quote.sent_to_customer', 'quote', req.params.id, { channels: r.queued.map((x) => x.channel), link_id: r.link_id });
+      if (!r.preview) saasAudit(req, r.local_only ? 'quote.local_link_created' : 'quote.sent_to_customer', 'quote', req.params.id, { channels: r.queued.map((x) => x.channel), link_id: r.link_id });
       res.json(r);
     });
     app.post('/api/saas/pipeline/jobs/:id/review-request', requireSaasUser, can('customers', 'edit'), (req, res) => {
@@ -299,11 +323,11 @@ export function createCustomerLinks({ db, pipeline, outbound, notify = async () 
       if (b.action === 'decline') {
         const r = declineQuote(token, { reason: b.reason });
         if (!r.ok) return html(res, quotePage(token, r.error));
-        return html(res, { status: 200, html: page('Quote declined', r.business, `<p class="ok">Thank you. ${esc(r.business.name)} has been told you declined this quote.</p>`) });
+        return html(res, { status: 200, html: page('Quote declined', r.business, `<p class="ok">Thank you. ${r.local ? 'Your decision was recorded.' : esc(r.business.name) + ' has been told you declined this quote.'}</p>`) });
       }
       const r = acceptQuote(token, { name: b.name, agree: b.agree === '1' || b.agree === 'on', ip: req.ip, agent: req.get('user-agent') });
       if (!r.ok) return html(res, quotePage(token, r.error));
-      return html(res, { status: 200, html: page('Quote accepted', r.business, `<p class="ok">Thank you, your quote${r.reference ? ` ${esc(r.reference)}` : ''} is accepted.</p><p>${r.booked ? `You are booked for <b>${esc(when(r.start_at, r.business.timezone))}</b>. ${esc(r.business.name)} will confirm the details with you.` : `${esc(r.business.name)} will contact you to confirm a time.`}</p>`) });
+      return html(res, { status: 200, html: page('Quote accepted', r.business, `<p class="ok">Thank you, your quote${r.reference ? ` ${esc(r.reference)}` : ''} is accepted.</p>${r.local ? '' : '<p>' + (r.booked ? `You are booked for <b>${esc(when(r.start_at, r.business.timezone))}</b>. ${esc(r.business.name)} will confirm the details with you.` : `${esc(r.business.name)} will contact you to confirm a time.`) + '</p>'}`) });
     });
     app.get('/r/:token', viewLimit, (req, res) => html(res, reviewPage(req.params.token)));
     app.post('/r/:token', postLimit, (req, res) => {

@@ -147,7 +147,7 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
 
   // ---------------- lines ----------------
   function linesOf(d) {
-    const rows = db.prepare('SELECT description,quantity,unit_cents,discount_cents,tax_code,ex_cents,gst_cents,inc_cents FROM fin_lines WHERE document_id=? AND organisation_id=? ORDER BY position').all(d.id, d.organisation_id);
+    const rows = db.prepare('SELECT id,description,quantity,unit_cents,discount_cents,tax_code,ex_cents,gst_cents,inc_cents FROM fin_lines WHERE document_id=? AND organisation_id=? ORDER BY position').all(d.id, d.organisation_id);
     if (rows.length) return rows;
     // Documents created before Phase 08 have one amount; show them as one line so totals and checks still work.
     const code = d.gst_applies === 0 ? 'FRE' : 'GST';
@@ -307,6 +307,15 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
           tax += line.gst_cents;
         }
         if (ex !== d.amount_cents || tax !== d.gst_cents) refuse();
+        if (phase === 'issue') {
+          if (!s.gst_status_set) throw new C02BusinessConflict('C02_SELLER_TAX_STATUS_REQUIRED');
+          const compliance = precheck(org, d);
+          if (!compliance.ok) {
+            const code = compliance.issues.some(issue => /\bABN\b/i.test(issue))
+              ? 'C02_SELLER_ABN_REQUIRED' : 'C02_SELLER_COMPLIANCE_REQUIRED';
+            throw new C02BusinessConflict(code);
+          }
+        }
         const result = phase === 'approve'
           ? approve(org,invoiceId,actorId,expectedRevision,consolidatedDraftProof)
           : issue(org,invoiceId,actorId,consolidatedDraftProof);
@@ -339,12 +348,15 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
     if (isC02ManagedDocument(db, org, d)) return E(409, 'This order requires consolidated billing.');
     if (!['draft', 'approved'].includes(d.status)) return E(409, d.kind === 'invoice' || d.kind === 'deposit' ? 'An issued invoice cannot be changed. Issue an adjustment note instead.' : 'Only drafts can be changed.');
     if (customer_id && !buyer(org, customer_id).id) return E(400, 'That customer is not in this business.');
-    db.transaction(() => {
+    const changed = db.transaction(() => {
       // Any change after approval sends the document back to draft, so the approval always covers what is issued.
-      db.prepare(`UPDATE tenant_documents SET title=COALESCE(?,title),body=COALESCE(?,body),customer_id=COALESCE(?,customer_id),valid_until=COALESCE(?,valid_until),prices_include_gst=COALESCE(?,prices_include_gst),status='draft',revision=revision+1,approved_revision=NULL,approved_by=NULL,updated_at=? WHERE id=? AND organisation_id=?`)
-        .run(title ?? null, body ?? null, customer_id ?? null, valid_until ?? null, prices_include_gst === undefined || prices_include_gst === null ? null : prices_include_gst ? 1 : 0, now(), id, org);
+      const result = db.prepare(`UPDATE tenant_documents SET title=COALESCE(?,title),body=COALESCE(?,body),customer_id=COALESCE(?,customer_id),valid_until=COALESCE(?,valid_until),prices_include_gst=COALESCE(?,prices_include_gst),status='draft',revision=revision+1,approved_revision=NULL,approved_by=NULL,updated_at=? WHERE id=? AND organisation_id=? AND status=? AND revision=?`)
+        .run(title ?? null, body ?? null, customer_id ?? null, valid_until ?? null, prices_include_gst === undefined || prices_include_gst === null ? null : prices_include_gst ? 1 : 0, now(), id, org, d.status, d.revision);
+      if (!result.changes) return false;
       if (lines) writeLines(org, id, lines, lineOpts(org, doc(org, id)));
+      return true;
     })();
+    if (!changed) return E(409, 'The document changed. Reload it before editing.');
     audit(org, actor, `finance.${d.kind}_edited`, d.kind, id, { revision: d.revision + 1, was_approved: d.status === 'approved' });
     return { ok: true, document: get(org, id) };
   }
@@ -369,12 +381,15 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
     if (d.kind === 'invoice' && j && j.paid_cents > total) return E(409, 'More has already been paid on this job than this invoice total. Check the amounts first.');
     const terms = (() => { try { return db.prepare('SELECT terms_days FROM payment_settings WHERE organisation_id=?').get(org)?.terms_days || 7; } catch { return 7; } })();
     const number = d.number || nextNumber(org, d.kind), due = ['invoice', 'deposit'].includes(d.kind) ? iso(clock() + terms * DAY) : null;
-    db.transaction(() => {
-      db.prepare(`UPDATE tenant_documents SET status=?,number=?,issued_at=?,due_at=?,ruleset_id=?,compliance_json=?,seller_json=?,buyer_json=?,updated_at=? WHERE id=? AND organisation_id=? AND status='approved'`)
-        .run(['quote', 'estimate'].includes(d.kind) ? 'sent' : 'issued', number, at, due, check.ruleset, JSON.stringify(check), JSON.stringify({ ...s, prices_include_gst: lineOpts(org, d).includesGst }), JSON.stringify(buyer(org, d.customer_id)), at, id, org);
+    const issued = db.transaction(() => {
+      const result = db.prepare(`UPDATE tenant_documents SET status=?,number=?,issued_at=?,due_at=?,ruleset_id=?,compliance_json=?,seller_json=?,buyer_json=?,updated_at=? WHERE id=? AND organisation_id=? AND status='approved' AND revision=? AND approved_revision=revision`)
+        .run(['quote', 'estimate'].includes(d.kind) ? 'sent' : 'issued', number, at, due, check.ruleset, JSON.stringify(check), JSON.stringify({ ...s, prices_include_gst: lineOpts(org, d).includesGst }), JSON.stringify(buyer(org, d.customer_id)), at, id, org, d.revision);
+      if (!result.changes) return false;
       if (d.kind === 'invoice' && j) db.prepare('UPDATE work_orders SET price_cents=?,gst_applies=?,invoice_issued_at=COALESCE(invoice_issued_at,?),due_at=COALESCE(due_at,?),updated_at=? WHERE id=? AND organisation_id=?').run(total, d.gst_cents > 0 ? 1 : 0, at, due, at, j.id, org);
       if (d.kind === 'deposit' && j) db.prepare('UPDATE work_orders SET invoice_issued_at=COALESCE(invoice_issued_at,?),due_at=COALESCE(due_at,?),updated_at=? WHERE id=? AND organisation_id=?').run(at, due, at, j.id, org);
+      return true;
     })();
+    if (!issued) return E(409, 'The approved revision changed. Reload it before issuing.');
     if (d.kind === 'invoice' && j && proof !== consolidatedDraftProof) syncJobFinance(org, j.id, actor);
     audit(org, actor, `finance.${d.kind}_issued`, d.kind, id, { number, total_cents: total, gst_cents: d.gst_cents || 0, ruleset: check.ruleset });
     return { ok: true, document: get(org, id) };
@@ -920,6 +935,18 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
     return { period: p, basis: 'cash', gst_registered: reg, ...(incomplete && { costing_status:'purchase_tax_unresolved' }), income: income.map((r) => ({ category: r.category, amount_cents: ex(r) })), expenses: expenses.map((r) => ({ category: r.category, amount_cents: ex(r) })), total_income_cents: ti, total_expenses_cents: te, profit_cents: incomplete ? null : ti - te, note: incomplete ? 'Profit is unavailable while product purchase costs remain unresolved.' : reg ? 'Amounts exclude GST.' : 'You are not registered for GST, so amounts are as paid.' };
   }
   function gstReport(org, from, to) {
+    const report = postedTaxReport(org, from, to);
+    if (!hasUnresolvedC02ProductCost(db, org, { through: report.period.to })) return report;
+    return {
+      ...report,
+      costing_status: 'purchase_tax_unresolved',
+      purchase_tax_complete: false,
+      ...('net_tax_cents' in report && { net_tax_cents: null }),
+      ...('net_gst_cents' in report && { net_gst_cents: null }),
+      note: 'Purchase-tax evidence is incomplete. Purchase totals include posted entries only. A verified net tax amount is unavailable.',
+    };
+  }
+  function postedTaxReport(org, from, to) {
     const p = periodOf(from, to), s = settings(org), reg = seller(org).gst_registered;
     if (countryOf(org) !== 'AU') {
       // Outside Australia: a plain summary of tax charged and paid for the period, for the local return. Not a BAS.

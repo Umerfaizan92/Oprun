@@ -1,3 +1,4 @@
+import { serviceWorkOrderPredicate } from '../c02-billing-anchor.js';
 // Phase 05: HTTP routes for the automation engine (business workspace and Founder Console).
 // Every route authorises on the server: the business comes from the signed-in session, never from the request body.
 import crypto from 'node:crypto';
@@ -227,7 +228,7 @@ function platformApproval(a) { return { ...a, draft_payload: safe(a.draft_payloa
 function sample(db, org, trigger, recordId) {
   const one = (sql, ...a) => db.prepare(sql).get(...a);
   const pick = (kind) => (recordId ? one('SELECT id FROM tenant_documents WHERE id=? AND organisation_id=? AND kind=?', recordId, org, kind) : one('SELECT id FROM tenant_documents WHERE organisation_id=? AND kind=? ORDER BY created_at DESC LIMIT 1', org, kind));
-  const job = (extra = '') => (recordId ? one('SELECT id FROM work_orders WHERE id=? AND organisation_id=?', recordId, org) : one(`SELECT id FROM work_orders WHERE organisation_id=? ${extra} ORDER BY created_at DESC LIMIT 1`, org));
+  const job = (extra = '') => (recordId ? one(`SELECT id FROM work_orders WHERE id=? AND organisation_id=? AND ${serviceWorkOrderPredicate(db)}`, recordId, org) : one(`SELECT id FROM work_orders WHERE organisation_id=? AND ${serviceWorkOrderPredicate(db)} ${extra} ORDER BY created_at DESC LIMIT 1`, org));
   switch (trigger) {
     case 'enquiry.created': { const r = pick('enquiry'); return r ? { enquiry_id: r.id } : null; }
     case 'quote.approved': case 'quote.accepted': { const r = pick('quote'); return r ? { quote_id: r.id } : null; }

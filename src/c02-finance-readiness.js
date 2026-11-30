@@ -1,7 +1,7 @@
 import { C02BusinessConflict } from './c02-commands.js';
 import { legacyQuantityToAtoms } from './c02-quantity.js';
 
-const refuse = code => { throw new C02BusinessConflict(code); };
+const refuse = (code,reason) => { throw new C02BusinessConflict(code,reason); };
 const atomScale = 1000000n;
 const maxCents = BigInt(Number.MAX_SAFE_INTEGER);
 
@@ -49,18 +49,22 @@ export function readC02BillingEvidence(db, org, orderId, currentRuleset, current
   } else if (!order.completed_at || order.product_order_id !== null || order.job_status === 'cancelled') {
     refuse('C02_BILLING_EVIDENCE_REQUIRED');
   }
-  if (db.prepare(`SELECT 1 FROM c02_invoice_links WHERE organisation_id=? AND order_id=? AND state='linked' AND invoice_id IS NOT ?
-    UNION ALL SELECT 1 FROM tenant_documents WHERE organisation_id=? AND kind IN ('deposit','invoice')
-      AND status NOT IN ('cancelled','void') AND id IS NOT ? AND (work_order_id=? OR parent_id=? OR source_id=?) LIMIT 1`)
-    .get(org, order.id, currentInvoiceId, org, currentInvoiceId, order.job_id, order.quote_id, order.quote_id)) refuse('C02_FINANCE_RECONCILIATION_REQUIRED');
-
+  const linkedInvoice = db.prepare(`SELECT 1 FROM c02_invoice_links WHERE organisation_id=? AND order_id=? AND state='linked' AND invoice_id IS NOT ?`)
+    .get(org,order.id,currentInvoiceId);
+  if (linkedInvoice) refuse('C02_FINANCE_RECONCILIATION_REQUIRED','existing_consolidated_invoice');
+  const prior = db.prepare(`SELECT kind FROM tenant_documents WHERE organisation_id=? AND kind IN ('deposit','invoice')
+    AND status NOT IN ('cancelled','void') AND id IS NOT ? AND (work_order_id=? OR parent_id=? OR source_id=?)
+    ORDER BY CASE kind WHEN 'deposit' THEN 0 ELSE 1 END LIMIT 1`)
+    .get(org,currentInvoiceId,order.job_id,order.quote_id,order.quote_id);
+  if (prior) refuse('C02_FINANCE_RECONCILIATION_REQUIRED',prior.kind === 'deposit' ? 'existing_deposit' : 'prior_invoice');
   let costAtoms = 0n;
   const lines = db.prepare('SELECT * FROM c02_lines WHERE organisation_id=? AND order_id=? ORDER BY position').all(org, orderId);
   if (!lines.length) refuse('C02_BILLING_EVIDENCE_REQUIRED');
   const billable = [];
   for (const line of lines) {
     if (!line.frozen_at) refuse('C02_BILLING_EVIDENCE_REQUIRED');
-    if (!currentRuleset || line.ruleset_id !== currentRuleset || line.discount_cents > 0) refuse('C02_FINANCE_RECONCILIATION_REQUIRED');
+    if (!currentRuleset || line.ruleset_id !== currentRuleset) refuse('C02_FINANCE_RECONCILIATION_REQUIRED','sales_rules_changed');
+    if (line.discount_cents > 0) refuse('C02_FINANCE_RECONCILIATION_REQUIRED','fixed_discount');
     let delivered = 0n;
     for (const row of evidence(db, org, line)) {
       if (line.kind === 'product') costAtoms += productMovementCost(row, line.stock_item_id);

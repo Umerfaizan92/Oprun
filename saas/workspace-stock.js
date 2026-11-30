@@ -45,7 +45,13 @@
       form.onsubmit=async event=>{
         event.preventDefault();
         const data=Object.fromEntries(new FormData(form));
-        if (action==='enroll') Object.assign(data,{unit:item.unit,quantumAtoms:Number(data.quantumAtoms)});
+        if (action==='enroll') {
+          const parts=/^([01])(?:\.([0-9]{1,6}))?$|^\.([0-9]{1,6})$/.exec(data.increment.trim());
+          const atoms=parts ? BigInt(parts[1] || '0')*1000000n + BigInt((parts[2] || parts[3] || '').padEnd(6,'0')) : 0n;
+          if (atoms<1n || atoms>1000000n) return note(t('invalidIncrement','Enter an increment from 0.000001 to 1, with at most six decimal places.'),true);
+          delete data.increment;
+          Object.assign(data,{unit:item.unit,quantumAtoms:Number(atoms)});
+        }
         if (revision) Object.assign(data,revision);
         const button=form.querySelector('button');
         button.disabled=true;
@@ -58,7 +64,7 @@
       };
       dialog.append(form);
     }
-    if (!view) control(t('enrol','Enrol stock'),'enroll',[['quantumAtoms',t('increment','Increment in millionths of a unit')]]);
+    if (!view) control(t('enrol','Enrol stock'),'enroll',[['increment',t('increment','Quantity increment (for example, 0.25)')]]);
     else {
       const {stock,commitments}=view;
       const rows=[['available','Verified available',stock.available_atoms],['reserved','Reserved',stock.held_atoms],

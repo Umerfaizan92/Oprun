@@ -21,7 +21,22 @@ export function installFinanceRoutes(app, { db, finance, platformFinance, requir
   const send = (res, r, ok = 200) => (r.ok ? res.status(ok).json(r) : res.status(r.status || 400).json(r));
   const c02Identity = req => ({ organisationId:org(req), actorId:me(req), key:req.get('Idempotency-Key') });
   const c02Authority = (req,action) => context => authorizeC02Finance?.(req,context,action) === true;
-  const c02Response = (res,result) => res.status(result.status).json({ ok:result.status < 300,...result.body });
+  const c02Guidance = {
+    C02_SELLER_ABN_REQUIRED: 'Record a valid seller ABN in business settings before issuing this invoice.',
+    C02_SELLER_TAX_STATUS_REQUIRED: 'Confirm your tax registration status in Finance settings before issuing this invoice.',
+    C02_SELLER_COMPLIANCE_REQUIRED: 'Open the invoice compliance checks and review the seller, buyer and invoice requirements before issuing.',
+  };
+  const c02Response = (res,result) => {
+    const reasons = {
+      existing_consolidated_invoice: 'Find and review the existing consolidated invoice before requesting another draft.',
+      existing_deposit: 'Review the issued deposit and its payment allocation with Finance before billing the remainder.',
+      prior_invoice: 'Review existing invoice lines, billed quantities and payments with Finance before drafting another invoice.',
+      sales_rules_changed: 'Compare the issued quotation ruleset and tax evidence against the current sales rules with Finance.',
+      fixed_discount: 'Finance must verify the original discount and its allocation to delivered quantities before drafting.',
+    };
+    const error = c02Guidance[result.body.code] ?? reasons[result.body.reason];
+    return res.status(result.status).json({ ok:result.status < 300,...result.body,...(error && { error }) });
+  };
   const linkedInvoice = (req) => db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_invoice_links'").get() &&
     db.prepare("SELECT 1 FROM c02_invoice_links WHERE organisation_id=? AND invoice_id=? AND state='linked'").get(org(req),req.params.id);
   const phaseSchema = z.object({ revision:z.number().int().positive() }).strict();
@@ -59,7 +74,16 @@ export function installFinanceRoutes(app, { db, finance, platformFinance, requir
   // ---------------- documents ----------------
   app.get('/api/saas/finance/documents', ...read, wrap((req, res) => res.json({ ok: true, documents: finance.list(org(req), { kind: ['quote', 'estimate', 'invoice', 'deposit', 'credit_note'].includes(req.query.kind) ? req.query.kind : null, status: req.query.status ? String(req.query.status).slice(0, 30) : null, q: String(req.query.q || '').slice(0, 80) }) })));
   app.post('/api/saas/finance/documents', limiter, ...money, wrap((req, res) => { const b = P(docBody, req.body); send(res, finance.create(org(req), me(req), { ...b, lines: toLines(b.lines) }), 201); }));
-  app.get('/api/saas/finance/documents/:id', ...read, wrap((req, res) => { const d = finance.get(org(req), req.params.id); d ? res.json({ ok: true, document: d }) : res.status(404).json({ ok: false, error: 'Document not found.' }); }));
+  app.get('/api/saas/finance/documents/:id', ...read, wrap((req, res) => {
+    const o = org(req), d = finance.get(o, req.params.id);
+    if (!d) return res.status(404).json({ ok: false, error: 'Document not found.' });
+    if (d.kind === 'quote' && req.saas.role === 'owner' &&
+        db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_schema'").get() &&
+        db.prepare("SELECT version FROM c02_schema WHERE component='c02'").pluck().get() === 4) {
+      d.commercial = { order_id: db.prepare('SELECT id FROM c02_orders WHERE organisation_id=? AND quote_id=?').pluck().get(o,d.id) ?? null };
+    }
+    res.json({ ok: true, document: d });
+  }));
   app.put('/api/saas/finance/documents/:id', limiter, ...money, wrap((req, res) => { const b = P(docBody.omit({ kind: true, work_order_id: true }).partial(), req.body); send(res, finance.update(org(req), req.params.id, me(req), { ...b, lines: b.lines ? toLines(b.lines) : undefined })); }));
   app.post('/api/saas/finance/documents/:id/approve', limiter, ...money, wrap((req, res) => linkedInvoice(req)
     ? c02Phase(req,res,'approve') : send(res,finance.approve(org(req),req.params.id,me(req),P(phaseSchema,req.body).revision))));
@@ -129,6 +153,17 @@ export function installFinanceRoutes(app, { db, finance, platformFinance, requir
     const fmt = (c) => (Number(c || 0) / 100).toFixed(2);
     if (name === 'pl') return res.json({ ok: true, report: finance.profitAndLoss(o, from, to) });
     if (name === 'gst') return res.json({ ok: true, report: finance.gstReport(o, from, to) });
+    if (name === 'gst.csv') {
+      const r = finance.gstReport(o, from, to);
+      const rows = [
+        { label: 'Recorded sales tax', cents: r['1A_gst_on_sales_cents'] ?? r.tax_on_sales_cents },
+        { label: 'Posted purchase tax', cents: r['1B_gst_on_purchases_cents'] ?? r.tax_on_purchases_cents },
+        { label: 'Net tax', cents: r.net_gst_cents ?? r.net_tax_cents },
+        { label: 'Purchase evidence', status: r.costing_status ?? '' },
+      ];
+      res.type('text/csv').attachment(`tax-${from}-to-${to}.csv`);
+      return res.send(finance.csv(rows, [['label', 'Measure'], ['cents', 'Amount', v => v == null ? '' : fmt(v)], ['status', 'Status']]));
+    }
     if (name === 'aged') return res.json({ ok: true, report: finance.aged(o) });
     if (name === 'pl.csv') { const r = finance.profitAndLoss(o, from, to); res.type('text/csv').attachment(`profit-and-loss-${from}-to-${to}.csv`); return res.send(finance.csv([...r.income.map((x) => ({ ...x, type: 'Income' })), ...r.expenses.map((x) => ({ ...x, type: 'Expense' })), ...(r.costing_status ? [{type:'Status',category:'Purchase-tax treatment unresolved'}] : [])], [['type', 'Type'], ['category', 'Category'], ['amount_cents', 'Amount (AUD)', v => v == null ? '' : fmt(v)]])); }
     if (name === 'aged.csv') { res.type('text/csv').attachment('aged-receivables.csv'); return res.send(finance.csv(finance.aged(o).rows, [['number', 'Invoice'], ['customer', 'Customer'], ['due_at', 'Due', (v) => String(v || '').slice(0, 10)], ['days_overdue', 'Days overdue'], ['owing_cents', 'Owing (AUD)', fmt]])); }

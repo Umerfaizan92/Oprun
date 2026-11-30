@@ -56,7 +56,7 @@ export function mutateC02ProductLine(db, context, kind, { lineId, expectedRevisi
     LEFT JOIN c02_reservations r ON r.organisation_id=l.organisation_id AND r.line_id=l.id
     WHERE l.organisation_id=? AND l.id=? AND l.kind='product'`).safeIntegers().get(org, lineId);
   if (!line || !line.frozen_at || !['confirmed', 'reserved', 'partially_fulfilled'].includes(line.state) ||
-      !Number.isSafeInteger(expectedRevision) || line.revision !== BigInt(expectedRevision)) refuse('C02_ORDER_CHANGED');
+      !Number.isSafeInteger(expectedRevision) || line.revision !== BigInt(expectedRevision) || expectedRevision >= Number.MAX_SAFE_INTEGER) refuse('C02_ORDER_CHANGED');
   const item = stockItem(db, org, line.stock_item_id);
   if (item.unit !== line.unit) refuse('C02_STOCK_PRECISION_REVIEW');
   let atoms;
@@ -83,7 +83,7 @@ export function mutateC02ProductLine(db, context, kind, { lineId, expectedRevisi
       if (atoms > held) refuse('C02_HOLD_INSUFFICIENT');
       // The movement is linked through fulfilment evidence. Do not also
       // attach it to the legacy service materials aggregation.
-      if (line.billing_job_id !== null && !db.prepare(`SELECT 1 FROM work_orders j JOIN c02_orders o
+      if (!line.billing_job_id || !db.prepare(`SELECT 1 FROM work_orders j JOIN c02_orders o
         ON o.organisation_id=j.organisation_id AND o.billing_job_id=j.id
         WHERE j.organisation_id=? AND j.id=? AND o.id=? AND j.customer_id=o.customer_id
           AND ((o.billing_anchor_kind='product_fulfilment' AND j.product_order_id=o.id)
@@ -114,7 +114,7 @@ export function mutateC02ProductLine(db, context, kind, { lineId, expectedRevisi
   const state = c02OrderProgress(db, org, line.order_id);
   db.prepare('UPDATE c02_orders SET state=?,revision=revision+1,updated_at=? WHERE organisation_id=? AND id=?')
     .run(state, at, org, line.order_id);
-  const body = { line_id: lineId, state, held_atoms: held.toString(), revision: String(line.revision + 1n) };
+  const body = { line_id: lineId, state, held_atoms: held.toString(), revision: Number(line.revision + 1n) };
   if (movementId) body.movement_id = movementId;
   return { status: 200, body, audit: { entityType: 'c02_line', entityId: lineId, details: { atoms: atoms.toString(), ...body } } };
 }
