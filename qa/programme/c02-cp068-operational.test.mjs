@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import Database from 'better-sqlite3';
+import { ACTIONS } from '../../src/automation/catalogue.js';
 import { installC02Schema } from '../../src/c02-schema.js';
 import { startServer } from '../../scripts/test-server.mjs';
 import { seedOwner } from '../../scripts/visual/session.mjs';
@@ -88,6 +89,12 @@ test('Issued quotes enter C02 through both acceptance routes and confirmation cr
     assert.equal(search.status,200);
     assert.equal(search.json.results.some(result => result.type === 'job' && result.id === confirmed.json.work_order_id),false);
     assert.equal(search.json.results.some(result => result.type === 'product_order' && result.id === quoteId),true);
+    const action = ACTIONS.change_job_price;
+    const context = { db, org:o.org, actor:o.uid, params:{work_order_id:confirmed.json.work_order_id,new_price:25}, deps:{} };
+    assert.equal(action.analyse(context),null, 'manual analysis must omit a consolidated billing anchor');
+    assert.throws(() => action.execute(context,{work_order_id:confirmed.json.work_order_id,old_price_cents:0,new_price_cents:2500}),
+      /requires consolidated billing/, 'a queued draft cannot change a protected balance');
+    assert.equal(db.prepare('SELECT price_cents FROM work_orders WHERE organisation_id=? AND id=?').pluck().get(o.org,confirmed.json.work_order_id),0);
     const delivery = await cmd({ action: 'fulfil_product', lineId, expectedRevision: confirmed.json.revision, quantity: '1' });
     assert.equal(delivery.status, 200, JSON.stringify(delivery.json));
     assert.equal(typeof delivery.json.revision, 'number');
