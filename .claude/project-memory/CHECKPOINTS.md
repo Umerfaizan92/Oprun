@@ -3908,3 +3908,7 @@ The isolated v7 executable `e525cb8e4f9f59994247ba6eaf5220aae179f274` implements
 ### PRG-05C checkpoint 076
 
 C02 engineering is closed within its accepted scope at CP075 review `0901169648996c41f702e0b472a9c30bf316ea9f`. F5 is confined to the three exact v7 successors. C03 begins as design only on `codex/prg05c-c03-licence-workforce-evidence-20261201`. [Checkpoint 076](../../docs/programme/PRG05C-C03-CHECKPOINT-076.md) records the research inventory, source audit, metadata-only design, proposed DDL, acceptance gates and release dependencies. E19 blocks unrestricted release of affected legacy stock operations. The populated startup fence remains active. Await central architecture review before runtime implementation.
+
+### PRG-05C-C03 checkpoint 077
+
+Slice A executable `42f2a75decbac7312ae50a4ed7e7cda85bc1d9eb` implements separate version 1 metadata-only subject/evidence identities, initial immutable revisions and owner-scoped receipts on the accepted CP076 lineage. [Checkpoint 077](../../docs/programme/PRG05C-C03-CHECKPOINT-077.md) records the tested contracts, exact DDL, reviewer-grant proposal and release dependencies. No verified state, registry, provider, uploads or allocation path was enabled. The C02 v7 and C03 populated-data startup fences remain. C03 remains open for central review and Claude's independent acceptance.

@@ -58,3 +58,106 @@ The future authorisation transaction must recheck current grant, current members
 ## Release dependencies
 
 D1 external writer authentication/fencing, D2 purchase-tax/inventory valuation, P1 retention/deletion/legal holds, O4 scalability and E19 legacy-stock idempotency stay open. E5, E17, E18 and initial-registration timezone follow-ups remain. All earlier unsupported financial exclusions remain. The Urdu desktop onboarding finding remains intermittent with root cause unresolved. No runtime activation, third-party verification, regulated workflow, live operation or production migration is authorised. See the verification section appended after exact-candidate checks for the executable, inventory and test evidence.
+
+## Verification and publication
+
+Exact tested executable `42f2a75decbac7312ae50a4ed7e7cda85bc1d9eb`. The subsequent publication commit adds this receipt and the corresponding manifest and programme-memory entries. Its object ID is confirmed by remote branch readback and included in the handoff.
+
+Node 22.22.0 and 22.23.5 with npm 11.19.1 and locked installed dependencies. Node selected from the corresponding explicit `/tmp/oprun-node22220/node_modules/.bin` and `/tmp/oprun-node22/node_modules/.bin` paths. The parent `NODE_ENV` and `OPRUN_TEST_STRIPE_COMPAT` were unset. `SUPERPRO_SKIP_DOTENV=1` was used for full builds and focused programmes. Normal builds use isolated directories physically under `/tmp`; other verification uses disposable RAM-backed temporary files. Browser checks use `PLAYWRIGHT_BROWSERS_PATH=/tmp/oprun-playwright`. C02 restore uses the pinned `LITESTREAM_BIN=/tmp/oprun-restore-tool/litestream`. C03 uses a synthetic SQLite backup and reboot refusal test. No live provider or real records were used.
+
+```bash
+npm test
+npm test -- --manifest
+npm run verify:modules
+npm run smoke:test
+npm run check:site
+npm run verify:manifest
+npm run security:secrets
+npm run memory:validate
+npm audit --omit=dev
+node scripts/build-design-catalogue.mjs --check
+node scripts/release-audit.mjs --base 234f56d9818da0590d5dabf1a4fa7b7a8139a7dd --json /tmp/c77/verified/preservation.json
+node qa/programme/prg05c-c01-browser-n5.mjs
+node qa/programme/prg05c-c01-pack-identity-browser.mjs
+OPRUN_C02_DEFECTIVE_V6_TREE=/workspace/Oprun-c71-manifest node --test --test-concurrency=1 qa/programme/c03-slice-a.test.mjs qa/programme/c02-cp074.test.mjs scripts/workspace-activity-context.test.mjs
+node --test --test-skip-pattern='^O1:' qa/programme/prg05c-c01-pack-identity-independent.test.mjs
+# The last two commands run in an isolated checkout of accepted CP075.
+node --test qa/programme/c02-route-preservation.test.mjs
+OPRUN_C01_DEFECTIVE_TREE=/workspace/Oprun-c55-manifest node --test --test-name-pattern='^O1:' qa/programme/prg05c-c01-pack-identity-independent.test.mjs
+env OPRUN_C01_ACCEPTED_TREE=/workspace/Oprun-c57-manifest OPRUN_C02_V5_TREE=/workspace/Oprun-c68-modules OPRUN_C02_V3_TREE=/workspace/Oprun-c65-v3 OPRUN_C01_DEFECTIVE_TREE=/workspace/Oprun-c55-manifest OPRUN_C01_INDEPENDENT_BASELINE_TREE=/workspace/Oprun-c55-review-base OPRUN_C01_BASELINE_TREE=/workspace/Oprun-c55-c01-base OPRUN_NO_RENDERER_TREE=/workspace/Oprun-c66-no-renderer OPRUN_PRG05B_FOUNDATION_TREE=/workspace/Oprun-c42-manifest OPRUN_MAIN_TREE=/workspace/Oprun-c38-main OPRUN_PRG05A_ORIGINAL_TREE=/workspace/Oprun-c38-manifest-final node --test --test-concurrency=1 --test-name-pattern=\^\(\?\!O1:\) qa/programme/c02-cp068-operational.test.mjs qa/programme/c02-v6-migration-v7-successor.test.mjs qa/programme/c02-v4-acceptance-v7-successor.test.mjs qa/programme/c02-operational-invoice-v7-successor.test.mjs scripts/c02-foundation.test.mjs qa/programme/c02-durability-acceptance.test.mjs scripts/workspace-pack-identity.test.mjs scripts/workspace-c01-refinements.test.mjs scripts/workspace-activity-context.test.mjs scripts/workspace-broader-activation.test.mjs scripts/workspace-activation.test.mjs scripts/workspace-adaptive-corrections.test.mjs scripts/workspace-adaptive.test.mjs scripts/onboarding-questions.test.mjs scripts/onboarding-interview.test.mjs scripts/onboarding-proposal.test.mjs scripts/localization.test.mjs scripts/localization-live.test.mjs qa/programme/prg05a-independent.test.mjs qa/programme/prg05a-reacceptance-independent.test.mjs qa/programme/prg05b-independent.test.mjs qa/programme/prg05b-broader-independent.test.mjs qa/programme/prg05c-c01-independent.test.mjs qa/programme/prg05c-c01-corrections-independent.test.mjs qa/programme/prg05c-c01-pack-identity-independent.test.mjs
+node --test --test-concurrency=1 scripts/tenant-isolation.test.mjs scripts/integration-tenant.test.mjs scripts/release-security.test.mjs scripts/db-schema.test.mjs scripts/country-rules.test.mjs scripts/module-rules.test.mjs scripts/onboarding-interview.test.mjs scripts/onboarding-proposal.test.mjs
+node --test --test-concurrency=1 qa/programme/prg03-final-acceptance-independent.test.mjs qa/programme/prg03-closure-acceptance.test.mjs qa/programme/prg03-closure-independent.test.mjs scripts/finance.test.mjs scripts/programme-payment-currency.test.mjs
+env PRG04_ORIGINAL_TREE=/workspace/Oprun-c36-original node --test --test-concurrency=1 qa/programme/prg04-final-acceptance-independent.test.mjs scripts/workspace-configuration.test.mjs scripts/workspace-configuration-operability.test.mjs
+node --test --test-concurrency=1 qa/programme/queue-independent-review.test.mjs scripts/programme-queue-isolation.test.mjs
+env OPRUN_MAIN_TREE=/workspace/Oprun-c38-main node --test --test-concurrency=1 scripts/restore-drill.test.mjs qa/programme/combined-backend-restore.test.mjs qa/programme/combined-acceptance-independent.test.mjs
+bash -c node\ --version\ \&\&\ npm\ --version
+```
+
+| Check | Exit | Evidence |
+| --- | ---: | --- |
+| `adaptive-oprun-node22220` | 1 | 87 tests, 86 pass, 1 fail, 0 skipped, 0 todo |
+| `queue-oprun-node22220` | 0 | 22 tests, 22 pass, 0 fail, 0 skipped, 0 todo |
+| `finance-oprun-node22220` | 0 | 53 tests, 53 pass, 0 fail, 0 skipped, 0 todo |
+| `foundation-oprun-node22220` | 0 | 15 tests, 15 pass, 0 fail, 0 skipped, 0 todo |
+| `backend-oprun-node22220` | 0 | 59 tests, 59 pass, 0 fail, 0 skipped, 0 todo |
+| `restore-oprun-node22220` | 0 | 4 tests, 4 pass, 0 fail, 0 skipped, 0 todo |
+| `adaptive-oprun-node22` | 1 | 87 tests, 86 pass, 1 fail, 0 skipped, 0 todo |
+| `queue-oprun-node22` | 0 | 22 tests, 22 pass, 0 fail, 0 skipped, 0 todo |
+| `finance-oprun-node22` | 0 | 53 tests, 53 pass, 0 fail, 0 skipped, 0 todo |
+| `foundation-oprun-node22` | 0 | 15 tests, 15 pass, 0 fail, 0 skipped, 0 todo |
+| `backend-oprun-node22` | 0 | 59 tests, 59 pass, 0 fail, 0 skipped, 0 todo |
+| `restore-oprun-node22` | 0 | 4 tests, 4 pass, 0 fail, 0 skipped, 0 todo |
+
+- Node 22.22.0 initial matrix. 240 tests, 239 pass, 1 fail, 0 skipped, 0 todo. 234 distinct TAP titles.
+- Node 22.23.5 initial matrix. 240 tests, 239 pass, 1 fail, 0 skipped, 0 todo. 234 distinct TAP titles.
+
+The active adaptive matrix includes the exact three F5 v7 successors. Counts overlap the focused and historical selections and must be read separately. The old broad O1 title was incidentally selected by a Node name-pattern negation that also matched its parent. Its current-tree route assertion fails on the intentionally added C03 routes. A scoped re-execution used the explicit Node skip pattern and excludes that one historical title by selection, not an acceptance pass. The unmodified O1 test was also run on accepted CP075, where it reproduces the approved six-route F1 history. The prior C02 exact-route check is clean on that pin. The CP077 exact-route assertion verifies just the two approved C03 routes relative to CP076 and checks byte preservation of C01/C02 route source files. This records a version-specific incompatibility without broadening F1–F5 or editing their assertions.
+
+| Check | Exit | Evidence |
+| --- | ---: | --- |
+| `focus-oprun-node22220` | 0 | 11 tests, 11 pass, 0 fail, 0 skipped, 0 todo |
+| `scoped-c01-oprun-node22220` | 0 | 3 tests, 3 pass, 0 fail, 0 skipped, 0 todo |
+| `pinned-c02-route-oprun-node22220` | 0 | 1 tests, 1 pass, 0 fail, 0 skipped, 0 todo |
+| `pinned-o1-oprun-node22220` | 1 | 1 tests, 0 pass, 1 fail, 0 skipped, 0 todo |
+| `focus-oprun-node22` | 0 | 11 tests, 11 pass, 0 fail, 0 skipped, 0 todo |
+| `scoped-c01-oprun-node22` | 0 | 3 tests, 3 pass, 0 fail, 0 skipped, 0 todo |
+| `pinned-c02-route-oprun-node22` | 0 | 1 tests, 1 pass, 0 fail, 0 skipped, 0 todo |
+| `pinned-o1-oprun-node22` | 1 | 1 tests, 0 pass, 1 fail, 0 skipped, 0 todo |
+
+| Check | Exit | Evidence |
+| --- | ---: | --- |
+| `build-plain` | 0 | ALL CHECKS PASSED: 73/73 checks passed. |
+| `build-manifest` | 0 | ALL CHECKS PASSED: 74/74 checks passed. |
+| `modules` | 0 | 66 modules checked, 0 with problems. Details: qa/reports/modules.json |
+| `smoke` | 0 | See exit status |
+| `n5` | 0 | PRG-05C-C01 N5 SUCCESSOR BROWSER CHECKS PASSED: 6 |
+| `o1` | 0 | PRG-05C-C01 O1 GUIDANCE BROWSER CHECKS PASSED: 6 |
+| `manifest` | 0 | MANIFEST VERIFY PASSED: 1150 files. |
+| `secrets` | 0 | SECRET SCAN PASSED: 1131 tracked files checked for 13 kinds of credential. |
+| `memory` | 0 | PROJECT MEMORY VALID: all files present, handover complete, task statuses consistent, no secrets. |
+| `site` | 0 | Public pages up to date (23). |
+| `design` | 0 | Design catalogue up to date. |
+| `audit` | 0 | found 0 vulnerabilities |
+| `preservation` | 0 | See exit status |
+
+During development the initial staff audit exclusion used an incorrectly quoted SQL string. It was corrected before final verification. The first focused test harness also expected response headers in a helper that returns only a body, overwrote the race request with its result and seeded incomplete C01 export metadata. Those fixture errors were fixed. The early pre-inventory run intentionally exposed the old C02 route check's whole-tree mismatch and was stopped before the verification candidate changed. Its incomplete results are not used as final acceptance. CP075's intermittent Urdu desktop onboarding finding and evidence are preserved.
+
+The C03 focused assertions cover exact tenant and worker identity, explicit unresolved scope, changed and reused locations, historical revision reads and replay, wrong methods and protected fields, owner and suspended-authority check, independent-process contention, schema drift, recorded audit linkage and full rollback at injected stages, SQLite restore and real startup refusal. They also exercise metadata exclusion from ordinary audit export, search, activity and the automation event summary, and the retention refusal before account and worker erasure. No provider, file or allocation contract was activated. Independent acceptance remains pending.
+
+### Changed-file inventory
+
+```text
+M	SHA256SUMS.txt
+A	docs/programme/PRG05C-C03-CHECKPOINT-077.md
+A	qa/programme/c03-slice-a.test.mjs
+M	src/automation/catalogue.js
+A	src/c03-evidence.js
+A	src/c03-schema-v1.sql
+A	src/c03-schema.js
+M	src/reliability/monitor.js
+M	src/saas-platform.js
+M	src/server.js
+M	src/staff-access.js
+M .claude/project-memory/CHECKPOINTS.md
+M .claude/project-memory/PROGRESS.md
+```
