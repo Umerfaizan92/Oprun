@@ -16,7 +16,7 @@ export async function startServer(extraEnv = {}) {
   const readiness = randomBytes(32).toString('hex');
   const adminKey = 'admin-' + randomBytes(16).toString('hex');
   const child = spawn(process.execPath, ['src/server.js'], {
-    cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
+    cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     env: {
       PATH: process.env.PATH, HOME: temp, SUPERPRO_SKIP_DOTENV: '1', PORT: String(port), NODE_ENV: 'test', OPRUN_TEST_READINESS: readiness, PUBLIC_BASE_URL: base, ALLOWED_ORIGINS: base,
       DATABASE_PATH: dbPath, UPLOAD_DIR: path.join(temp, 'uploads'), ADMIN_API_KEY: adminKey,
@@ -27,16 +27,20 @@ export async function startServer(extraEnv = {}) {
   });
   let log = ''; child.stdout.on('data', (b) => { log += b; }); child.stderr.on('data', (b) => { log += b; });
   let up = false;
+  child.on('message', message => {
+    if (message?.type === 'oprun-test-listening' && message.readiness === readiness && message.port === port) up = true;
+  });
   for (let i = 0; i < 150 && !up; i++) {
-    if (child.exitCode !== null || child.signalCode !== null) throw new Error('server exited:\n' + log.slice(-1500));
-    try {
-      const response = await fetch(base + '/healthz', {signal: AbortSignal.timeout(500)});
-      up = response.ok && response.headers.get('x-oprun-test-instance') === readiness;
-      await response.body?.cancel();
-    } catch { /* wait for the child to bind */ }
-    if (!up) await sleep(150);
+    if (child.exitCode !== null || child.signalCode !== null) {
+      fs.rmSync(temp, {recursive:true,force:true});
+      throw new Error('server exited:\n' + log.slice(-1500));
+    }
+    await sleep(150);
   }
-  if (!up || child.exitCode !== null || child.signalCode !== null) { child.kill('SIGTERM'); throw new Error('server not healthy:\n' + log.slice(-1500)); }
+  if (!up || child.exitCode !== null || child.signalCode !== null) {
+    child.kill('SIGTERM');
+    throw new Error('server not healthy:\n' + log.slice(-1500));
+  }
   const call = async (method, url, { cookie, body, headers = {} } = {}) => {
     const r = await fetch(base + url, { method, redirect: 'manual', headers: { origin: base, ...(cookie ? { cookie } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
     const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch { /* not JSON */ }
