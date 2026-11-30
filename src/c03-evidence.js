@@ -65,7 +65,7 @@ function scopeFor(db, org, value) {
 }
 
 export function createC03EvidenceService(db) {
-  const ready = () => verifyC03Schema(db) === 1;
+  const ready = () => Boolean(verifyC03Schema(db));
   function owner(identity, authorize) {
     const { organisationId,actorId } = identity;
     const membership = db.prepare("SELECT 1 FROM memberships WHERE organisation_id=? AND user_id=? AND role='owner' AND status='active'").get(organisationId,actorId);

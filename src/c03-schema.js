@@ -1,11 +1,17 @@
 import { readFileSync } from 'node:fs';
+import { verifyWorkspaceConfigurationSchema } from './workspace-configuration-schema.js';
 
 const sql = readFileSync(new URL('./c03-schema-v1.sql', import.meta.url), 'utf8').trim();
-const definitions = new Map(sql.split(/\n(?=CREATE )/).map(statement => {
+const parse = sql => new Map(sql.split(/\n(?=CREATE )/).map(statement => {
   const definition = statement.trim().replace(/;$/, '');
   const [, name] = /^CREATE (?:TABLE|TRIGGER|(?:UNIQUE )?INDEX) (\w+)\b/.exec(definition);
   return [name, definition];
 }));
+
+const definitions = parse(sql);
+const reviewSql = readFileSync(new URL('./c03-schema-v2.sql', import.meta.url), 'utf8').trim();
+const markerV2 = definitions.get('c03_schema').replace('version=1', 'version=2');
+const definitionsV2 = new Map([...definitions, ...parse(reviewSql), ['c03_schema', markerV2]]);
 
 export function requireC03Writer(db) {
   for (const pragma of ['foreign_keys', 'recursive_triggers']) {
@@ -29,18 +35,37 @@ function verifyParents(db) {
   }
 }
 
+function verifyReviewParents(db) {
+  verifyWorkspaceConfigurationSchema(db);
+  const required = {
+    users:{columns:['id','status'],key:['id']},
+    memberships:{columns:['organisation_id','user_id','role','status'],key:['organisation_id','user_id']},
+    workers:{columns:['user_id','status'],key:['id']},
+  };
+  for (const [table, {columns,key}] of Object.entries(required)) {
+    const info = db.pragma('table_info(' + table + ')');
+    const actual = info.filter(column => column.pk).sort((a,b)=>a.pk-b.pk).map(column=>column.name);
+    if (actual.join() !== key.join() || columns.some(name => !info.some(column => column.name === name))) {
+      throw new Error('C03 incompatible review parent schema: ' + table);
+    }
+  }
+}
+
 export function verifyC03Schema(db) {
   requireC03Writer(db);
   const rows = db.prepare("SELECT name,sql FROM sqlite_schema WHERE name GLOB 'c03_*'").all();
   if (!rows.length) return undefined;
   verifyParents(db);
-  if (rows.length !== definitions.size || rows.some(row => definitions.get(row.name) !== row.sql)) {
+  const shape = rows.length === definitions.size ? definitions : definitionsV2;
+  const version = shape === definitions ? 1 : 2;
+  if (rows.length !== shape.size || rows.some(row => shape.get(row.name) !== row.sql)) {
     throw new Error('C03 schema drift');
   }
+  if (version === 2) verifyReviewParents(db);
   const marker = db.prepare('SELECT component,version,installed_at FROM c03_schema').all();
-  if (marker.length !== 1 || marker[0].component !== 'c03' || marker[0].version !== 1 ||
+  if (marker.length !== 1 || marker[0].component !== 'c03' || marker[0].version !== version ||
       !Number.isFinite(Date.parse(marker[0].installed_at))) throw new Error('C03 incompatible marker');
-  return 1;
+  return version;
 }
 
 // Explicit private installer. Application startup deliberately never invokes it.
@@ -48,7 +73,9 @@ export function installC03Schema(db, observe = () => {}) {
   requireC03Writer(db);
   if (db.inTransaction) throw new Error('C03 installation requires its own immediate transaction');
   return db.transaction(() => {
-    if (!verifyC03Schema(db)) {
+    const version = verifyC03Schema(db);
+    if (version === 2) throw new Error('C03 Slice A installer refuses version 2');
+    if (!version) {
       verifyParents(db);
       observe('before-create');
       db.exec(sql);
@@ -65,8 +92,11 @@ export function installC03Schema(db, observe = () => {}) {
 }
 
 export function validateC03Startup(db) {
-  if (!verifyC03Schema(db)) return;
-  for (const name of ['c03_subjects','c03_evidence','c03_evidence_revisions','c03_commands']) {
+  const version = verifyC03Schema(db);
+  if (!version) return;
+  const tables = ['c03_subjects','c03_evidence','c03_evidence_revisions','c03_commands'];
+  if (version === 2) tables.push('c03_review_grants','c03_review_grant_revisions','c03_review_commands','c03_review_recusals');
+  for (const name of tables) {
     if (db.prepare('SELECT 1 FROM ' + name + ' LIMIT 1').get()) {
       throw new Error('C03 populated data requires approved writer cutover');
     }
@@ -77,4 +107,32 @@ export function hasC03Subject(db, organisationId, workerId = null) {
   if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c03_subjects'").get()) return false;
   return Boolean(db.prepare('SELECT 1 FROM c03_subjects WHERE organisation_id=? AND (? IS NULL OR worker_id=?) LIMIT 1')
     .get(organisationId,workerId,workerId));
+}
+
+// Run only on an authorised private connection. Startup never invokes the installer.
+export function installC03ReviewSchema(db, observe = () => {}) {
+  requireC03Writer(db);
+  if (db.inTransaction) throw new Error('C03 installation requires its own immediate transaction');
+  return db.transaction(() => {
+    const version = verifyC03Schema(db);
+    const installedAt = version
+      ? db.prepare('SELECT installed_at FROM c03_schema').pluck().get()
+      : new Date().toISOString();
+    if (version !== 2) {
+      verifyParents(db);
+      verifyReviewParents(db);
+      observe('before-create');
+      if (!version) db.exec(sql);
+      db.exec(reviewSql);
+      observe('created');
+      db.exec('DROP TABLE c03_schema; ' + markerV2);
+      db.prepare("INSERT INTO c03_schema VALUES ('c03',2,?)").run(installedAt);
+      observe('before-verify');
+    }
+    if (verifyC03Schema(db) !== 2 || db.pragma('foreign_key_check').length ||
+        db.pragma('integrity_check',{simple:true}) !== 'ok') {
+      throw new Error('C03 database integrity check failed');
+    }
+    return 2;
+  }).immediate();
 }
