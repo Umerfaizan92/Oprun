@@ -1,0 +1,11 @@
+#!/bin/bash
+# rerun.sh: targeted reruns after final.sh, sequential. The PRG-05A reacceptance browser failed once in final.sh
+# (n2222). It is rerun unchanged on the exact executable (both runtimes) and on the pinned v6 executable (121979b).
+E=/home/claude/evidence/c75; O=$E/final; . $E/env.sh
+for spec in "cande52 /home/claude/node2222/node_modules/.bin n2222" "cande52 /opt/node22/bin n2235" "cand121 /home/claude/node2222/node_modules/.bin n2222"; do
+ set -- $spec; cd /home/claude/$1
+ ( PATH=$2:/usr/bin:/bin node qa/programme/prg05a-reacceptance-browser.mjs; echo exit=$? ) > $O/rerun-$3-$1-prg05a-reacceptance-browser.txt 2>&1
+ echo "rerun $3 $1 prg05a-reacceptance-browser $(grep -E '^exit=' $O/rerun-$3-$1-prg05a-reacceptance-browser.txt) $(grep -E 'PASSED|^FAIL' $O/rerun-$3-$1-prg05a-reacceptance-browser.txt)" >> $E/final.log
+ git checkout -q -- qa/reports 2>/dev/null
+done
+echo done > $E/rerun-done

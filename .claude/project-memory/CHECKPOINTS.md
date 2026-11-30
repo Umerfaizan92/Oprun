@@ -3876,3 +3876,31 @@ The bounded prevention candidate `cba81a022c0696e6ba8689db7cf53ff57885a921` bloc
 ### PRG-05C-C02 checkpoint 074
 
 The isolated v7 executable `e525cb8e4f9f59994247ba6eaf5220aae179f274` implements authorised approval withdrawal, monotonic invoice and link revisions and recovery of the pinned historical B4 state. The [implementation report](../../docs/programme/PRG05C-C02-CHECKPOINT-074.md) and [verification receipt](../../docs/programme/PRG05C-C02-CHECKPOINT-074-VERIFICATION.md) describe the contract, exact tests and historical exceptions. The populated startup fence remains active. D1, D2, P1, O4 and E5 retain their earlier dispositions. Claude's bounded independent reacceptance is pending.
+
+## CP-270 2026-11-30T13:41:48+00:00 no task
+- Phase: PRG-05C-C02 version 7 final bounded independent acceptance (Checkpoint 075)
+- Task: not set
+- Completed steps: Provenance and code review of CP073/CP074; independent v7 tests (9) and browser checks (Parts 0-3) pass in development; three v7 successors created for removed v6 files
+- Incomplete steps: Immutable final sequential regression on Node 22.22.0 and 22.23.5; TAP reconciliation; report CLAUDE-PRG05C-C02-V7-FINAL-ACCEPTANCE.md; commit and push
+- Files modified (uncommitted at checkpoint): qa/programme/c02-operational-invoice-v7-successor.test.mjs; qa/programme/c02-v4-acceptance-v7-successor.test.mjs; qa/programme/c02-v6-migration-v7-successor.test.mjs; qa/programme/c02-v7-browser-independent.mjs; qa/programme/c02-v7-independent.test.mjs
+- Tests executed: none
+- Test results: none
+- Git branch: claude/prg05c-c02-v7-final-acceptance-20261130
+- Commit: 177243c ([skip render] Publish C02 checkpoint 074 recovery verification); branch not on remote
+- Recovery snapshot: refs/recovery/claude/prg05c-c02-v7-final-acceptance-20261130/20261130T134148Z (c06ebc3)
+- Known errors: none
+- Next exact action: Write /home/claude/evidence/c75/final.sh and run it
+
+## CP-271 2026-11-30T15:08:32+00:00 no task
+- Phase: PRG-05C-C02 version 7 final bounded independent acceptance (Checkpoint 075)
+- Task: not set
+- Completed steps: Independent v7 review of e525cb8: 9 independent tests, 10 browser checks, three v7 successors, counted matrix and builds on Node 22.22.0 and 22.23.5; report and evidence published
+- Incomplete steps: Central: accept C02 engineering closure and decide proposed F5 successor exception. Follow-ups: E17 Etc/GMT offsets, E18 timezone control localisation, E19 legacy stock idempotency, intermittent PRG-05A reacceptance browser (ur 1280)
+- Files modified (uncommitted at checkpoint): .claude/project-memory/CHECKPOINTS.md; .claude/project-memory/PROGRESS.md; .claude/project-memory/SESSION_HANDOVER.md; docs/programme/CLAUDE-PRG05C-C02-V7-FINAL-ACCEPTANCE.md; docs/programme/evidence/c75/c02-operational-invoice-v7-successor.diff; docs/programme/evidence/c75/c02-v4-acceptance-v7-successor.diff; docs/programme/evidence/c75/c02-v6-migration-v7-successor.diff; docs/programme/evidence/c75/diagnostics.txt; docs/programme/evidence/c75/env-build.txt; docs/programme/evidence/c75/env.sh.txt; docs/programme/evidence/c75/final-log.txt; docs/programme/evidence/c75/final.sh.txt; docs/programme/evidence/c75/post.sh.txt; docs/programme/evidence/c75/prg05a-reacceptance-failure-and-reruns.txt; docs/programme/evidence/c75/probe-log.txt; docs/programme/evidence/c75/probe.sh.txt; docs/programme/evidence/c75/reconcile.json; docs/programme/evidence/c75/reconcile.py.txt; docs/programme/evidence/c75/rerun.sh.txt; qa/programme/c02-operational-invoice-v7-successor.test.mjs; qa/programme/c02-v4-acceptance-v7-successor.test.mjs; qa/programme/c02-v6-migration-v7-successor.test.mjs; qa/programme/c02-v7-browser-independent.mjs; qa/programme/c02-v7-independent.test.mjs
+- Tests executed: none
+- Test results: none
+- Git branch: claude/prg05c-c02-v7-final-acceptance-20261130
+- Commit: 177243c ([skip render] Publish C02 checkpoint 074 recovery verification); branch not on remote
+- Recovery snapshot: not requested
+- Known errors: none
+- Next exact action: Stop for central coordinator review

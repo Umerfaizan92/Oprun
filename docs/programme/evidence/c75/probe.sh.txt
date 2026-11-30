@@ -1,0 +1,9 @@
+#!/bin/bash
+# probe.sh: removed v6 files, unchanged on pinned v6 (121979b) and on v7, and literal-only v7 probes (development).
+E=/home/claude/evidence/c75; . $E/env.sh; P=$E/probe; N=/home/claude/node2222/node_modules/.bin
+for f in c02-v6-migration c02-v4-acceptance c02-operational-invoice; do
+ for tree in cand121 c75; do cd /home/claude/$tree; ( PATH=$N:/usr/bin:/bin node --test --test-concurrency=1 --test-reporter=tap qa/programme/$f.test.mjs; echo exit=$? ) > $P/$tree-$f.tap 2>&1; git checkout -q -- qa/reports 2>/dev/null
+  echo "$tree unchanged $f $(grep -E '^exit=' $P/$tree-$f.tap) $(grep -E '^# (pass|fail) ' $P/$tree-$f.tap | tr '\n' ' ')" >> $P/probe.log; done
+ cd /home/claude/c75; ( PATH=$N:/usr/bin:/bin node --test --test-concurrency=1 --test-reporter=tap qa/programme/zz-c75-probe-$f.test.mjs; echo exit=$? ) > $P/c75-literal-$f.tap 2>&1; git checkout -q -- qa/reports 2>/dev/null
+ echo "c75 literal-probe $f $(grep -E '^exit=' $P/c75-literal-$f.tap) $(grep -E '^# (pass|fail) ' $P/c75-literal-$f.tap | tr '\n' ' ')" >> $P/probe.log
+done

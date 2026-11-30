@@ -1,0 +1,16 @@
+0a1,3
+> // Claude-owned version 7 successor of c02-operational-invoice.test.mjs (Checkpoint 075). The historical file is unchanged and runs on its
+> // pinned version 6 executable. This copy changes only the version 6 literals asserted by installC02Schema,
+> // verifyC02Schema and the c02_schema marker to 7; every other line is byte-identical. Requires central approval (F5).
+166c169
+<       assert.equal(verifyC02Schema(restored),6);
+---
+>       assert.equal(verifyC02Schema(restored),7);
+353c356
+<       assert.equal(verifyC02Schema(restored),6);
+---
+>       assert.equal(verifyC02Schema(restored),7);
+412c415
+<       assert.equal(verifyC02Schema(restored),6);
+---
+>       assert.equal(verifyC02Schema(restored),7);

@@ -1,0 +1,16 @@
+0a1,3
+> // Claude-owned version 7 successor of c02-v6-migration.test.mjs (Checkpoint 075). The historical file is unchanged and runs on its
+> // pinned version 6 executable. This copy changes only the version 6 literals asserted by installC02Schema,
+> // verifyC02Schema and the c02_schema marker to 7; every other line is byte-identical. Requires central approval (F5).
+40,42c43,45
+<   assert.equal(installC02Schema(db),6);
+<   assert.equal(installC02Schema(db),6);
+<   assert.equal(verifyC02Schema(db),6);
+---
+>   assert.equal(installC02Schema(db),7);
+>   assert.equal(installC02Schema(db),7);
+>   assert.equal(verifyC02Schema(db),7);
+44c47
+<   assert.deepEqual(after.c02_schema,[{...before.c02_schema[0],version:6}]);
+---
+>   assert.deepEqual(after.c02_schema,[{...before.c02_schema[0],version:7}]);

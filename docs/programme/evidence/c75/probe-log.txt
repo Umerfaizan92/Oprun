@@ -1,0 +1,9 @@
+cand121 unchanged c02-v6-migration exit=0 # pass 3 # fail 0 
+c75 unchanged c02-v6-migration exit=1 # pass 2 # fail 1 
+c75 literal-probe c02-v6-migration exit=0 # pass 3 # fail 0 
+cand121 unchanged c02-v4-acceptance exit=0 # pass 5 # fail 0 
+c75 unchanged c02-v4-acceptance exit=1 # pass 3 # fail 2 
+c75 literal-probe c02-v4-acceptance exit=0 # pass 5 # fail 0 
+cand121 unchanged c02-operational-invoice exit=0 # pass 6 # fail 0 
+c75 unchanged c02-operational-invoice exit=1 # pass 3 # fail 3 
+c75 literal-probe c02-operational-invoice exit=0 # pass 6 # fail 0 

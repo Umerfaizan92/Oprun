@@ -1,0 +1,8 @@
+#!/bin/bash
+# post.sh: after final.sh. The unchanged CP072 browser reviewer's version-independent parts (0 translations, 3 B3 command
+# key cases A-I, 4 E7 decimal enrolment) on the version 7 review tree, both runtimes, sequential.
+E=/home/claude/evidence/c75; O=$E/final; . $E/env.sh; cd /home/claude/c75
+for N in /home/claude/node2222/node_modules/.bin /opt/node22/bin; do L=$([ $N = /opt/node22/bin ] && echo n2235 || echo n2222)
+( C72_PARTS=0,3,4 PATH=$N:/usr/bin:/bin node qa/programme/c02-v6-browser-independent.mjs; echo exit=$? ) > $O/$L-cp072-browser-parts034-on-v7.txt 2>&1
+echo "$L cp072-browser-parts034-on-v7 $(grep -E '^exit=' $O/$L-cp072-browser-parts034-on-v7.txt) $(grep -E 'PASSED' $O/$L-cp072-browser-parts034-on-v7.txt)" >> $E/final.log; git checkout -q -- qa/reports; done
+echo done > $E/post-done
