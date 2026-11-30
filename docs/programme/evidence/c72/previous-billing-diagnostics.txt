@@ -1,0 +1,6 @@
+# legacy invoice on the C02 billing job: 409 {"ok":false,"status":409,"error":"This order requires consolidated billing."}
+# legacy conversion of the accepted quote to an invoice: 409 {"ok":false,"status":409,"error":"Book the job from this quotation first, so the invoice is linked to the job and its pa
+# legacy invoice from a booked accepted quote: 201 {"ok":true,"document":{"id":"c51e2ea0-13a3-4e3c-b69d-42ee7dc8842e","kind":"invoice","number":null,"title":"Booked, invoi
+# control, booked only: book 201, C02 draft 409 C02_QUOTE_REVIEW_REQUIRED
+# quotation after legacy conversion: {"status":"booked","revision":1}
+# C02 order draft after the legacy invoice: 409 {"ok":false,"code":"C02_QUOTE_REVIEW_REQUIRED","error":"Review the quotation. If it was accepted before being formally issued, create and issue a new quotation and obtain fresh acceptance."}

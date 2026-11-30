@@ -1,0 +1,114 @@
+diff --git a/home/claude/c70/qa/programme/c02-v5-independent.test.mjs b/qa/programme/c02-v5-independent-v6-successor.test.mjs
+index 4419f83..ecf1b73 100644
+--- a/home/claude/c70/qa/programme/c02-v5-independent.test.mjs
++++ b/qa/programme/c02-v5-independent-v6-successor.test.mjs
+@@ -1,3 +1,10 @@
++// Claude independent version 6 successor (Checkpoint 072) to qa/programme/c02-v5-independent.test.mjs (Checkpoint 070).
++// The historical file is unchanged and runs on its pinned version 5 executable. On version 6 it fails. This file
++// changes eleven version literals from 5 to 6 and, in test 3 only, adapts three intentional version 6 corrections:
++// the marker definition is skipped in the definition comparison, and the current-case direct-change, REPLACE and
++// forged-history blocks now expect the version 6 guards (the forged write is wrapped in one transaction; two
++// verify-equals-6 assertions are added). Adapted lines are marked [v6 successor]. Every other line is byte-identical. See docs/programme/CLAUDE-PRG05C-C02-V6-FINAL-ACCEPTANCE.md, section K.
++// Original header follows.
+ // Claude independent PRG-05C-C02 version 5 reacceptance (Checkpoint 070). Tests run on the exact candidate.
+ // They use authenticated application routes. No accepted-quote state is seeded. A database fixture is used
+ // only where a route cannot produce the state, and each one says so: historical stranded deliveries,
+@@ -67,7 +74,7 @@ async function tenant(s, email, { label = 'A', abn = '51824753556', install = tr
+   const item = (await call('POST', '/api/saas/stock/items', { name: `Copper fittings ${label}`, unit, cost: 1.01 })).json.id;
+   assert.ok((await call('POST', `/api/saas/stock/items/${item}/move`, { kind: 'in', qty: stock, unit_cost: 1.01 })).status < 300);
+   if (install) {
+-    assert.equal(installC02Schema(db), 5);
++    assert.equal(installC02Schema(db), 6);
+     const e = await call('POST', `/api/saas/stock/items/${item}/operations`, { action: 'enroll', unit, quantumAtoms: 100000 }, o, { 'Idempotency-Key': randomUUID() });
+     assert.equal(e.status, 201, e.text);
+   }
+@@ -361,7 +368,7 @@ test('B2 reacceptance: product-only confirmation commits frozen lines, reservati
+   const target = await litestreamCopy(s.dbPath, dir);
+   const R = open(target);
+   try {
+-    assert.equal(verifyC02Schema(R), 5);
++    assert.equal(verifyC02Schema(R), 6);
+     assert.equal(R.pragma('integrity_check', { simple: true }), 'ok');
+     assert.deepEqual(R.pragma('foreign_key_check'), []);
+     assert.equal(R.prepare('SELECT product_order_id FROM work_orders WHERE id=?').pluck().get(job[0].id), orderId);
+@@ -430,13 +437,14 @@ test('E6 version 5 schema: exact STRICT tenant-qualified history with immutable
+     assert.throws(() => installC02Schema(d), /explicit migration review/); assert.deepEqual(objects(d), before); d.close(); }
+   // Successful upgrade.
+   const t0 = at();
+-  assert.equal(installC02Schema(db), 5);
++  assert.equal(installC02Schema(db), 6);
+   const t1 = at();
+   assert.equal(db.pragma('foreign_keys', { simple: true }), 1);
+   assert.equal(db.pragma('recursive_triggers', { simple: true }), 1);
+   assert.equal(db.prepare('SELECT installed_at FROM c02_schema').pluck().get(), installedAt, 'original installation time preserved');
+   const defs = v5Definitions();
+   for (const sql of defs) {
++    if (sql.startsWith('CREATE TABLE c02_schema ')) continue; // [v6 successor] version 6 redefines the marker as CHECK(version=6)
+     const name = /^CREATE (?:TABLE|TRIGGER) (\w+)/.exec(sql)[1];
+     assert.equal(db.prepare('SELECT sql FROM sqlite_schema WHERE name=?').pluck().get(name), sql, 'exact definition ' + name);
+   }
+@@ -456,8 +464,8 @@ test('E6 version 5 schema: exact STRICT tenant-qualified history with immutable
+   }
+   assert.equal(db.prepare('SELECT revision FROM c02_remedy_revisions WHERE case_id=?').pluck().get(reviewed), 3);
+   assert.equal(db.prepare("SELECT COUNT(*) FROM c02_remedy_revisions WHERE reported_defect IN ('First defect text','Second defect text')").pluck().get(), 0, 'missing earlier text is not invented');
+-  assert.equal(verifyC02Schema(db), 5);
+-  assert.equal(installC02Schema(db), 5, 'reinstall is a verified no-op');
++  assert.equal(verifyC02Schema(db), 6);
++  assert.equal(installC02Schema(db), 6, 'reinstall is a verified no-op');
+   assert.equal(db.prepare('SELECT COUNT(*) FROM c02_remedy_revisions').pluck().get(), 2);
+ 
+   // Direct writes to history, with the writer pragmas.
+@@ -479,29 +487,32 @@ test('E6 version 5 schema: exact STRICT tenant-qualified history with immutable
+   refused('INSERT OR REPLACE INTO c02_remedy_revisions SELECT * FROM c02_remedy_revisions WHERE case_id=?', fresh);
+   db.pragma('foreign_keys = ON'); db.pragma('recursive_triggers = ON');
+   assert.deepEqual(db.prepare('SELECT * FROM c02_remedy_revisions ORDER BY case_id').all(), hist);
+-  // The current case row has no guard of its own. A direct text change (UPDATE or same-key REPLACE) is accepted
+-  // by SQLite. Schema verification and the startup gate then detect it.
++  // [v6 successor] Version 6 adds current-case guards: the direct text change (UPDATE or same-key REPLACE), which
++  // version 5 accepted and only detected, is now refused.
+   { const d = fixture('bypass'); v4.installC02Schema(d); seedOrder(d); v4Case(d, 'Bypass defect', []); installC02Schema(d);
+-    d.prepare("UPDATE c02_remedy_cases SET private_notes='silently changed'").run();
+-    assert.throws(() => verifyC02Schema(d), /remedy history requires explicit review/);
++    assert.throws(() => d.prepare("UPDATE c02_remedy_cases SET private_notes='silently changed'").run(), /revision is invalid|FOREIGN KEY/);
++    assert.throws(() => d.prepare("UPDATE c02_remedy_cases SET private_notes='silently changed',revision=revision+1").run(), /FOREIGN KEY/);
++    assert.equal(verifyC02Schema(d), 6);
+     d.close(); }
+   { const d = fixture('replace'); v4.installC02Schema(d); seedOrder(d); v4Case(d, 'Replace defect', []); installC02Schema(d);
+     const row = d.prepare('SELECT * FROM c02_remedy_cases').get();
+-    d.prepare(`INSERT OR REPLACE INTO c02_remedy_cases VALUES (${Object.keys(row).map(() => '?').join(',')})`).run(...Object.values({ ...row, reported_defect: 'Replaced through REPLACE' }));
+-    assert.equal(d.prepare('SELECT reported_defect FROM c02_remedy_cases').pluck().get(), 'Replaced through REPLACE', 'REPLACE on the current case is not prevented');
+-    assert.throws(() => verifyC02Schema(d), /remedy history requires explicit review/);
++    assert.throws(() => d.prepare(`INSERT OR REPLACE INTO c02_remedy_cases VALUES (${Object.keys(row).map(() => '?').join(',')})`).run(...Object.values({ ...row, reported_defect: 'Replaced through REPLACE' })), /cannot be replaced/);
++    assert.equal(d.prepare('SELECT reported_defect FROM c02_remedy_cases').pluck().get(), 'Replace defect', '[v6 successor] REPLACE on the current case is prevented');
++    assert.equal(verifyC02Schema(d), 6);
+     // A writer that changes the case and appends a matching row with an arbitrary actor is indistinguishable from the application.
+     const r2 = d.prepare('SELECT * FROM c02_remedy_cases').get();
+-    d.prepare("UPDATE c02_remedy_cases SET reported_defect='Forged text',revision=revision+1").run();
+-    d.prepare("INSERT INTO c02_remedy_revisions VALUES (?,?,?,'forged-actor','2000-01-01',?,?,?)").run(r2.organisation_id, r2.id, r2.revision + 1, 'Forged text', r2.requested_outcome, r2.private_notes);
+-    assert.equal(verifyC02Schema(d), 5, 'consistent forged history passes verification (external writer, D1)');
++    d.transaction(() => { // [v6 successor] the deferred obligation requires both writes in one transaction
++      d.prepare("UPDATE c02_remedy_cases SET reported_defect='Forged text',revision=revision+1").run();
++      d.prepare("INSERT INTO c02_remedy_revisions VALUES (?,?,?,'forged-actor','2000-01-01',?,?,?)").run(r2.organisation_id, r2.id, r2.revision + 1, 'Forged text', r2.requested_outcome, r2.private_notes);
++    })();
++    assert.equal(verifyC02Schema(d), 6, 'consistent forged history passes verification (external writer, D1)');
+     d.close(); }
+   // Version 3 upgrades through 4 and 5 in one transaction.
+   { const v3 = await legacyInstaller('OPRUN_C02_V3_TREE'); const d = fixture('v3'); v3.installC02Schema(d);
+     assert.equal(d.prepare('SELECT version FROM c02_schema').pluck().get(), 3);
+-    assert.equal(installC02Schema(d), 5); assert.equal(verifyC02Schema(d), 5); d.close(); }
++    assert.equal(installC02Schema(d), 6); assert.equal(verifyC02Schema(d), 6); d.close(); }
+   // An installation from nothing reaches version 5 directly.
+-  { const d = fixture('new'); assert.equal(installC02Schema(d), 5); assert.equal(d.prepare('SELECT version FROM c02_schema').pluck().get(), 5); d.close(); }
++  { const d = fixture('new'); assert.equal(installC02Schema(d), 6); assert.equal(d.prepare("SELECT version FROM c02_schema").pluck().get(), 6); d.close(); }
+   // Through the owner route, the migrated case shows the migration actor and the unavailable earlier history.
+   db.close();
+   { const live = open(s.dbPath); v4.installC02Schema(live); seedOrder(live); const id = v4Case(live, 'Route defect', ['Route defect revised']); installC02Schema(live); live.close();
+@@ -619,7 +630,7 @@ test('Remedy authority and privacy: owner-only routes revalidate membership, ent
+   const target = await litestreamCopy(s.dbPath, dir);
+   const R = open(target);
+   try {
+-    assert.equal(verifyC02Schema(R), 5);
++    assert.equal(verifyC02Schema(R), 6);
+     assert.deepEqual(R.prepare('SELECT revision,recorded_by,reported_defect,requested_outcome,private_notes FROM c02_remedy_revisions WHERE case_id=? ORDER BY revision').all(id), history(id));
+     assert.throws(() => validateC02Startup(R), /completed writer cutover/);
+   } finally { R.close(); fs.rmSync(dir, { recursive: true, force: true }); }

@@ -1,0 +1,6 @@
+#!/bin/bash
+# pb.sh: counted runs of the supplemental previous-billing refusal file, both runtimes, sequential.
+E=/home/claude/evidence/c72; . $E/env.sh; cd /home/claude/c72
+for N in /home/claude/node2222/node_modules/.bin /opt/node22/bin; do L=$([ $N = /opt/node22/bin ] && echo n2235 || echo n2222)
+( PATH=$N:/usr/bin:/bin node --test --test-concurrency=1 --test-reporter=tap qa/programme/c02-v6-previous-billing-refusal.test.mjs; echo exit=$? ) > $E/final/$L-claude-previous-billing.tap 2>&1
+echo "$L claude-previous-billing $(grep -E '^exit=' $E/final/$L-claude-previous-billing.tap) $(grep -E '^# (tests|pass|fail) ' $E/final/$L-claude-previous-billing.tap | tr '\n' ' ')" >> $E/final.log; git checkout -q -- qa/reports; done

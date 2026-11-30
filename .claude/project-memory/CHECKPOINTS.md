@@ -3854,3 +3854,17 @@ CP068 and the exact historical reviewer files remain available at their publishe
 ### PRG-05C-C02 checkpoint 071
 
 On `codex/prg05c-c02-ordinary-business-workflows-20261129`, executable `121979b1c90c277d9572202ae63ae6e2bc406844` implements the B3 retry lifecycle, C2 commercial correction links, bounded fixed-discount allocation, C5 draft abandonment and schema version 6. The [implementation report](../../docs/programme/PRG05C-C02-CHECKPOINT-071.md) and [verification receipt](../../docs/programme/PRG05C-C02-CHECKPOINT-071-VERIFICATION.md) preserve reviewer provenance, historical exceptions, verification results and release dependencies. Previous billing remains refused where immutable same-obligation evidence is unavailable. The populated startup fence remains active. Claude's independent reacceptance is pending.
+
+## CP-269 2026-11-30T10:34:00+00:00 no task
+- Phase: PRG-05C-C02 version 6 final independent reacceptance (Checkpoint 072)
+- Task: not set
+- Completed steps: Independent v6 review of 121979b: 7+1 independent tests, 15 browser checks, two v6 successors, counted matrix and builds on Node 22.22.0 and 22.23.5; report and evidence published
+- Incomplete steps: Codex: correct B4 (refuse link_correction while the original has an unissued linked invoice and/or add bounded withdraw_approval). Minor: E13 timezone, E14 v6 copy, E15 stock dialog key, E16 booked-quote guidance
+- Files modified (uncommitted at checkpoint): .claude/project-memory/PROGRESS.md; docs/programme/CLAUDE-PRG05C-C02-V6-FINAL-ACCEPTANCE.md; docs/programme/evidence/c72/b4-diagnostics.txt; docs/programme/evidence/c72/bounded-v6-successor.diff; docs/programme/evidence/c72/env-build.txt; docs/programme/evidence/c72/env.sh.txt; docs/programme/evidence/c72/final-log.txt; docs/programme/evidence/c72/final.sh.txt; docs/programme/evidence/c72/pb.sh.txt; docs/programme/evidence/c72/previous-billing-diagnostics.txt; docs/programme/evidence/c72/probe-log.txt; docs/programme/evidence/c72/reconcile.json; docs/programme/evidence/c72/reconcile.py.txt; docs/programme/evidence/c72/v5ind-successor.diff; qa/programme/c02-bounded-v6-successor.test.mjs; qa/programme/c02-v5-independent-v6-successor.test.mjs; qa/programme/c02-v6-browser-independent.mjs; qa/programme/c02-v6-independent.test.mjs; qa/programme/c02-v6-previous-billing-refusal.test.mjs
+- Tests executed: none
+- Test results: none
+- Git branch: claude/prg05c-c02-v6-final-acceptance-20261130
+- Commit: 284802c ([skip render] Publish C02 checkpoint 071 verification and handover); branch not on remote
+- Recovery snapshot: not requested
+- Known errors: none
+- Next exact action: Stop for central coordinator review

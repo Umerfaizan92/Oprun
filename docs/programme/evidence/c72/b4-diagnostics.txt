@@ -1,0 +1,6 @@
+# deposit conversion from an accepted issued quote refused: 409 {"ok":false,"status":409,"error":"Book the job from this quotation first, so the invoice is linked to the job and its payments."}
+# abandon/approve race winner: approved
+# dead end: issue 409 C02_FINANCE_RECONCILIATION_REQUIRED; abandon 409 C02_DRAFT_ABANDONMENT_REVIEW; new draft 409 existing_consolidated_invoice
+# deposit conversion from an accepted issued quote refused: 409 {"ok":false,"status":409,"error":"Book the job from this quotation first, so the invoice is linked to the job and its payments."}
+# abandon/approve race winner: cancelled
+# dead end: issue 409 C02_FINANCE_RECONCILIATION_REQUIRED; abandon 409 C02_DRAFT_ABANDONMENT_REVIEW; new draft 409 existing_consolidated_invoice

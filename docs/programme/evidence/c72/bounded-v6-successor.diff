@@ -1,0 +1,24 @@
+0a1,3
+> // Claude independent version 6 successor (Checkpoint 072) to qa/programme/c02-bounded-v5-successor.test.mjs (Checkpoint 070),
+> // itself the version 5 successor of the unchanged CP067 file. On version 6 the version 5 successor fails only at its five
+> // version literals (5); this file changes exactly those five to 6. Every other line is byte-identical.
+120c123
+<   assert.equal(verifyC02Schema(A.db), 5);
+---
+>   assert.equal(verifyC02Schema(A.db), 6);
+432c435
+<       assert.equal(installC02Schema(db), 5);
+---
+>       assert.equal(installC02Schema(db), 6);
+439c442
+<     assert.equal(installC02Schema(db), 5);
+---
+>     assert.equal(installC02Schema(db), 6);
+474c477
+<     assert.equal(verifyC02Schema(db), 5);
+---
+>     assert.equal(verifyC02Schema(db), 6);
+539c542
+<     assert.equal(verifyC02Schema(restored), 5);
+---
+>     assert.equal(verifyC02Schema(restored), 6);

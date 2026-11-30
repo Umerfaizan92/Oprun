@@ -1,0 +1,85 @@
+{
+ "n2222": {
+  "executions": 241,
+  "pass": 240,
+  "fail": [
+   [
+    "qa/programme/prg05c-c01-pack-identity-independent.test.mjs",
+    "O1: refusals name only a tenant-local identifier, never labels, private or foreign data, in response"
+   ]
+  ],
+  "distinct_titles": 235,
+  "repeated_titles": {
+   "answers are saved one by one, corrected, resumed and finished; nothing in the workspace ch": 2,
+   "every question has text in English, Hindi, Urdu and Arabic, and the page loads the intervi": 2,
+   "proposal helpers": 2,
+   "nothing changes until the owner approves with consent; the consent is recorded": 2,
+   "declining changes nothing": 2,
+   "five industries get a fitting proposal from plain answers": 2
+  },
+  "repeated_file_title": {
+   "? :: answers are saved one by one, corrected, resumed and finishe": 2,
+   "? :: every question has text in English, Hindi, Urdu and Arabic, ": 2,
+   "? :: proposal helpers": 2,
+   "? :: nothing changes until the owner approves with consent; the c": 2,
+   "? :: declining changes nothing": 2,
+   "? :: five industries get a fitting proposal from plain answers": 2
+  },
+  "focused": {
+   "tests": 30,
+   "pass": 30,
+   "overlap_with_matrix": 22
+  },
+  "supplemental": {
+   "tests": 2,
+   "pass": 2,
+   "overlap_with_matrix_titles": 2,
+   "names": [
+    "v6 links compatible independently frozen correction lines and replays the receipt without ",
+    "v6 fixed discount, abandoned draft, and preserved historical mappings through authenticate"
+   ]
+  }
+ },
+ "n2235": {
+  "executions": 241,
+  "pass": 240,
+  "fail": [
+   [
+    "qa/programme/prg05c-c01-pack-identity-independent.test.mjs",
+    "O1: refusals name only a tenant-local identifier, never labels, private or foreign data, in response"
+   ]
+  ],
+  "distinct_titles": 235,
+  "repeated_titles": {
+   "answers are saved one by one, corrected, resumed and finished; nothing in the workspace ch": 2,
+   "every question has text in English, Hindi, Urdu and Arabic, and the page loads the intervi": 2,
+   "proposal helpers": 2,
+   "nothing changes until the owner approves with consent; the consent is recorded": 2,
+   "declining changes nothing": 2,
+   "five industries get a fitting proposal from plain answers": 2
+  },
+  "repeated_file_title": {
+   "? :: answers are saved one by one, corrected, resumed and finishe": 2,
+   "? :: every question has text in English, Hindi, Urdu and Arabic, ": 2,
+   "? :: proposal helpers": 2,
+   "? :: nothing changes until the owner approves with consent; the c": 2,
+   "? :: declining changes nothing": 2,
+   "? :: five industries get a fitting proposal from plain answers": 2
+  },
+  "focused": {
+   "tests": 30,
+   "pass": 30,
+   "overlap_with_matrix": 22
+  },
+  "supplemental": {
+   "tests": 2,
+   "pass": 2,
+   "overlap_with_matrix_titles": 2,
+   "names": [
+    "v6 links compatible independently frozen correction lines and replays the receipt without ",
+    "v6 fixed discount, abandoned draft, and preserved historical mappings through authenticate"
+   ]
+  }
+ },
+ "identical_identity_across_runtimes": true
+}

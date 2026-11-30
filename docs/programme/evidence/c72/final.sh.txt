@@ -1,0 +1,54 @@
+#!/bin/bash
+# final.sh: counted verification for Checkpoint 072, strictly sequential.
+# Tested executable: /home/claude/cand121 (121979b). Review tree: /home/claude/c72 (284802c, runtime identical).
+E=/home/claude/evidence/c72; O=$E/final; mkdir -p $O; LOG=$E/final.log
+. $E/env.sh
+N22=/home/claude/node2222/node_modules/.bin; N35=/opt/node22/bin
+C=/home/claude/cand121; R=/home/claude/c72; P=/home/claude/c70; H=/home/claude/cande49; V4=/home/claude/cand130
+sum(){ echo "$1 $(grep -E '^exit=' $2) $(grep -hE '^# (tests|pass|fail) |PASSED|checks passed|modules checked|vulnerabilities|FAIL' $2 | tail -4 | tr '\n' ' ' | cut -c1-220)" >> $LOG; }
+one(){ L=$1; N=$2; T=$3; name=$4; shift 4; cd $T; ( time PATH=$N:/usr/local/bin:/usr/bin:/bin "$@"; echo exit=$? ) > $O/$L-$name.txt 2>&1; sum "$L $name" $O/$L-$name.txt; git -C $T checkout -q -- qa/reports 2>/dev/null; }
+tap(){ L=$1; N=$2; T=$3; name=$4; shift 4; cd $T; ( PATH=$N:/usr/local/bin:/usr/bin:/bin node --test --test-concurrency=1 --test-reporter=tap "$@"; echo exit=$? ) > $O/$L-$name.tap 2>&1; sum "$L $name" $O/$L-$name.tap; git -C $T checkout -q -- qa/reports 2>/dev/null; }
+for L in n2222 n2235; do N=$([ $L = n2222 ] && echo $N22 || echo $N35)
+  # CP071 counted matrix on the exact tested executable.
+  tap $L $N $C adaptive qa/programme/c02-v6-migration.test.mjs qa/programme/c02-cp068-operational.test.mjs scripts/c02-foundation.test.mjs qa/programme/c02-durability-acceptance.test.mjs qa/programme/c02-v4-acceptance.test.mjs qa/programme/c02-operational-invoice.test.mjs qa/programme/c02-route-preservation.test.mjs scripts/workspace-pack-identity.test.mjs scripts/workspace-c01-refinements.test.mjs scripts/workspace-activity-context.test.mjs scripts/workspace-broader-activation.test.mjs scripts/workspace-activation.test.mjs scripts/workspace-adaptive-corrections.test.mjs scripts/workspace-adaptive.test.mjs scripts/onboarding-questions.test.mjs scripts/onboarding-interview.test.mjs scripts/onboarding-proposal.test.mjs scripts/localization.test.mjs scripts/localization-live.test.mjs qa/programme/prg05a-independent.test.mjs qa/programme/prg05a-reacceptance-independent.test.mjs qa/programme/prg05b-independent.test.mjs qa/programme/prg05b-broader-independent.test.mjs qa/programme/prg05c-c01-independent.test.mjs qa/programme/prg05c-c01-corrections-independent.test.mjs qa/programme/prg05c-c01-pack-identity-independent.test.mjs
+  tap $L $N $C backend scripts/tenant-isolation.test.mjs scripts/integration-tenant.test.mjs scripts/release-security.test.mjs scripts/db-schema.test.mjs scripts/country-rules.test.mjs scripts/module-rules.test.mjs scripts/onboarding-interview.test.mjs scripts/onboarding-proposal.test.mjs
+  tap $L $N $C finance qa/programme/prg03-final-acceptance-independent.test.mjs qa/programme/prg03-closure-acceptance.test.mjs qa/programme/prg03-closure-independent.test.mjs scripts/finance.test.mjs scripts/programme-payment-currency.test.mjs
+  tap $L $N $C foundation qa/programme/prg04-final-acceptance-independent.test.mjs scripts/workspace-configuration.test.mjs scripts/workspace-configuration-operability.test.mjs
+  tap $L $N $C queue qa/programme/queue-independent-review.test.mjs scripts/programme-queue-isolation.test.mjs
+  tap $L $N $C restore scripts/restore-drill.test.mjs qa/programme/combined-backend-restore.test.mjs qa/programme/combined-acceptance-independent.test.mjs
+  tap $L $N $C focused scripts/customer-links.test.mjs scripts/c02-foundation.test.mjs qa/programme/c02-v6-migration.test.mjs qa/programme/c02-cp068-operational.test.mjs qa/programme/c02-v4-acceptance.test.mjs qa/programme/c02-route-preservation.test.mjs qa/programme/c02-durability-acceptance.test.mjs qa/programme/c02-operational-invoice.test.mjs
+  tap $L $N $R supplemental --test-name-pattern='v6 fixed discount|v6 links compatible' qa/programme/c02-operational-invoice.test.mjs
+  # Independent v6 reviewer files (review tree, runtime identical to the tested executable).
+  tap $L $N $R claude-v6-independent qa/programme/c02-v6-independent.test.mjs
+  tap $L $N $R claude-bounded-v6-successor qa/programme/c02-bounded-v6-successor.test.mjs
+  tap $L $N $R claude-v5-independent-v6-successor qa/programme/c02-v5-independent-v6-successor.test.mjs
+  # Pinned v5 baseline (6de651c) and historical CP067 files on their pinned executables.
+  tap $L $N $P pinned-design qa/programme/c02-c2c3-design-review.test.mjs
+  tap $L $N $P pinned-v5-independent qa/programme/c02-v5-independent.test.mjs
+  tap $L $N $P pinned-v5-successor qa/programme/c02-bounded-v5-successor.test.mjs
+  one $L $N $P pinned-v5-browser node qa/programme/c02-v5-browser.mjs
+  tap $L $N $V4 hist-independent-130e7ec qa/programme/c02-bounded-independent.test.mjs
+  tap $L $N $V4 hist-characterisation-130e7ec qa/programme/c02-bounded-characterisation.test.mjs
+  cp $V4/qa/programme/c02-bounded-characterisation.test.mjs $V4/qa/programme/c02-bounded-browser.mjs $H/qa/programme/
+  tap $L $N $H hist-characterisation-e49572a qa/programme/c02-bounded-characterisation.test.mjs
+  one $L $N $H hist-bounded-browser-e49572a node qa/programme/c02-bounded-browser.mjs
+  rm -f $H/qa/programme/c02-bounded-characterisation.test.mjs $H/qa/programme/c02-bounded-browser.mjs
+  # Browsers.
+  one $L $N $C codex-v6-browser node qa/programme/c02-v6-browser.mjs
+  one $L $N $R codex-cp068-browser-supplemental node qa/programme/c02-cp068-browser.mjs
+  one $L $N $C n5-browser node qa/programme/prg05c-c01-browser-n5.mjs
+  one $L $N $C o1-browser node qa/programme/prg05c-c01-pack-identity-browser.mjs
+  one $L $N $R claude-v6-browser node qa/programme/c02-v6-browser-independent.mjs
+done
+cd $C; mkdir -p /tmp/oprun-c72-home; CLEAN="env -i PATH=$N22:/usr/local/bin:/usr/bin:/bin HOME=/tmp/oprun-c72-home SUPERPRO_SKIP_DOTENV=1 LITESTREAM_BIN=$LITESTREAM_BIN"
+$CLEAN sh -c 'node --version; npm --version; env | grep -E "^(NODE_ENV|OPRUN)" || echo "NODE_ENV/OPRUN unset"' > $O/env.txt 2>&1
+( time $CLEAN npm test; echo exit=$? ) > $O/npm-plain.txt 2>&1; sum build-plain $O/npm-plain.txt; git checkout -q -- qa/reports
+( time $CLEAN npm test -- --manifest; echo exit=$? ) > $O/npm-manifest.txt 2>&1; sum build-manifest $O/npm-manifest.txt; git checkout -q -- qa/reports
+for s in verify:modules check:site smoke:test verify:manifest security:secrets memory:validate test:ui test:finance-ui test:reel-maker-ui test:onboarding-ui; do one n2222 $N22 $C ${s//:/-} npm run -s $s; done
+for s in test:ui test:finance-ui test:onboarding-ui; do one n2235 $N35 $C ${s//:/-} npm run -s $s; done
+one n2222 $N22 $C preservation node scripts/release-audit.mjs --base 234f56d9818da0590d5dabf1a4fa7b7a8139a7dd --json $O/preservation.json
+one n2222 $N22 $C tenant-sweep node --test scripts/tenant-sweep.test.mjs
+one n2222 $N22 $C design-check node scripts/build-design-catalogue.mjs --check
+one n2222 $N22 $C npm-audit npm audit --omit=dev
+for f in prg05a-browser-independent prg05a-reacceptance-browser prg05b-browser-independent prg05b-broader-browser; do one n2222 $N22 $C $f node qa/programme/$f.mjs; done
+echo done > $E/final-done

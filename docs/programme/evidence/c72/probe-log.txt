@@ -1,0 +1,5 @@
+unchanged c02-v5-independent exit=1 # pass 0 # fail 6 
+unchanged c02-bounded-v5-successor exit=1 # pass 4 # fail 3 
+literal-probe zz-c72-probe-v5ind exit=1 # pass 5 # fail 1 
+literal-probe zz-c72-probe-v5succ exit=0 # pass 7 # fail 0 
+done2
