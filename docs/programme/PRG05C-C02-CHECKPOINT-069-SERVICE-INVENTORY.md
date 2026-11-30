@@ -34,3 +34,17 @@ Static direct-consumer inventory captured with `rg -n -i "\bwork_orders\b|resolv
 | `src/server.js` | Mixed; staffing, media, dashboard and Finance. Context-specific guards and invariants apply. | 31, 3655, 4140, 4158, 4188, 4193, 4195, 4201, 4203, 4332, 4335, 4345, 4346, 4358, 4366, 4375, 4383, 4890, 4891 |
 
 Relevant execution evidence comes from the C02 issued-quote, fulfilment and queued-price tests, the pinned independent work-order review, job lifecycle and automation regression, tenant checks and the broad builds. Finance and SEO/CRM commercial history intentionally retain legitimate product facts. Service campaigns exclude product anchors even when a product title would otherwise match a service keyword.
+
+## Frontend endpoints and remaining review surfaces
+
+| Source | Classification and handling |
+| --- | --- |
+| `saas/app.js:533,546,549,554` | Service suggestions, roster listing, create and offer. The server owns classification and rejects product workforce actions. |
+| `saas/workspace-pipeline.js:134,143` | Worker eligibility and offer use the guarded service endpoints. |
+| `saas/workspace-stock.js:95` and `saas/workspace-setup.js:23,36` | Service picker and setup progress rely on the guarded service collection. |
+| `saas/workspace-customers.js:21,51,56,59` | Mixed commercial history and service media. The media route refuses product anchors. The product treatment of old customer-history presentation remains in scope for independent review. |
+| `saas/workspace-exports.js:5` | Tenant-authorised commercial export. Product references remain useful for reconciliation. |
+| `saas/workspace-migration.js:8` | Service-record import requires an appointment start. |
+| `saas/workspace-finance-platform.js` | Mixed owner UI. Orders and private remedy history follow existing owner-scoped reads. Finance retains legitimate product work-order anchors. |
+
+The scan covered direct references. Independently verify indirect event producers, third-party integrations and out-of-process writers before any decision to replace the startup fence.

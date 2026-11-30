@@ -160,3 +160,7 @@ One line per notable change, newest last (written by `npm run memory:task -- pro
 ### C02 checkpoint 068 correction handover
 
 The bounded correction candidate and independent review provenance are documented in [Checkpoint 068](../../docs/programme/PRG05C-C02-CHECKPOINT-068.md) and its [verification receipt](../../docs/programme/PRG05C-C02-CHECKPOINT-068-VERIFICATION.md). B1 and B2 passed focused verification. E6 needs an append-only persistence decision, while C3 retains conservative refusals for allocation contracts requiring Finance review. The startup fence and separate release dependencies remain active.
+
+### C02 checkpoint 069 handover
+
+The [Checkpoint 069 design](../../docs/programme/PRG05C-C02-CHECKPOINT-069.md), [service-path inventory](../../docs/programme/PRG05C-C02-CHECKPOINT-069-SERVICE-INVENTORY.md) and [verification receipt](../../docs/programme/PRG05C-C02-CHECKPOINT-069-VERIFICATION.md) document remedy history, the proposed C2 and C3 contracts and the remaining release gates. No production activation was attempted. Independent reacceptance and central review remain open.

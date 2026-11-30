@@ -3832,3 +3832,7 @@ C01 is closed within its accepted engineering scope. The coordinator allocated C
 ## Checkpoint 068 clarification to CP-267
 
 Claude's independent review was published on its review branch at `9439df7b1e92f06e25235b3df2b6efe1c1d34726`. The historical review record above stays intact. Codex preserved the exact commit through a fast-forward before applying corrections. Executable `130e7ecdbdb755cbfc4c4e82f7f8c0470587b1da` carries the bounded C02 work and both mandatory blocker corrections. The verification receipt records the two Node matrices, the exact approved O1 historical exception, browser and build checks, and the remaining approval dependencies. The populated startup fence remains active. Claude owns independent reacceptance.
+
+## Checkpoint 069 C02 remedy history
+
+CP068 and the exact historical reviewer files remain available at their published SHAs. CP069 implements schema v5 remedy history on candidate `93b52c490c828955c865bf35af024ea31a06a466`. Version 4 migration retains the current case revision and its source marker. Restore and replay preserve private history. The C2 and C3 contracts remain proposals. The populated startup fence remains active. The verification receipt records the exact matrix and build retry evidence. Claude retains independent reacceptance.

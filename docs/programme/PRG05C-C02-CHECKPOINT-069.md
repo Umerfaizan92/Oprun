@@ -41,3 +41,56 @@ The command must take an immediate transaction, check authority, revisions, immu
 The work-order source inventory is in [the source review](PRG05C-C02-CHECKPOINT-069-SERVICE-INVENTORY.md). Service campaign segmentation now excludes product anchors for both recency and service titles. Preserve separation in receptionist context, job search, reminders and queued actions. Keep existing Finance and commercial-history access.
 
 Continue to refuse app startup with populated C02 data. A future version 5 readiness gate must prove exact definitions and writer pragmas, valid accepted quotation revisions and snapshots, reciprocal associations, reservation and fulfilment parity, no stranded orders, private case/history consistency, complete authority and service-path coverage, explicit incomplete cost and GST reporting, and synthetic restore and replay. Central review, D1 external writer fencing, D2 purchase valuation, P1 retention and deletion, and O4 scalability remain required. This checkpoint does not activate C02.
+
+### Proposed C3 allocation schema
+
+This schema is a proposal for independent financial design review. It intentionally stores integer minor units and exact line quantities. `c02_fin_payment_tenant_key` would be checked against the actual Finance migration before adoption. Tenant and derived order ownership are revalidated in the receipt transaction.
+
+```sql
+CREATE UNIQUE INDEX c02_fin_payment_tenant_key ON job_payments(organisation_id,id);
+CREATE TABLE c02_reconciliations (
+  organisation_id TEXT NOT NULL,
+  id TEXT NOT NULL,
+  order_id TEXT NOT NULL,
+  expected_order_revision INTEGER NOT NULL CHECK(expected_order_revision>0),
+  resolved_invoice_id TEXT NOT NULL,
+  recorded_by TEXT NOT NULL,
+  recorded_at TEXT NOT NULL,
+  reason TEXT NOT NULL CHECK(length(trim(reason)) BETWEEN 1 AND 500),
+  evidence_hash TEXT NOT NULL CHECK(length(evidence_hash)=64),
+  PRIMARY KEY(organisation_id,id),
+  UNIQUE(organisation_id,resolved_invoice_id),
+  FOREIGN KEY(organisation_id,order_id) REFERENCES c02_orders(organisation_id,id),
+  FOREIGN KEY(organisation_id,resolved_invoice_id) REFERENCES tenant_documents(organisation_id,id)
+) STRICT;
+CREATE TABLE c02_reconciliation_allocations (
+  organisation_id TEXT NOT NULL,
+  reconciliation_id TEXT NOT NULL,
+  ordinal INTEGER NOT NULL CHECK(ordinal>0),
+  source_line_id TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK(kind IN ('previous_billing','deposit','fixed_discount')),
+  prior_invoice_id TEXT,
+  prior_invoice_line_id TEXT,
+  prior_payment_id TEXT,
+  evidence_key TEXT NOT NULL,
+  allocated_atoms INTEGER NOT NULL CHECK(allocated_atoms>=0),
+  amount_minor INTEGER NOT NULL CHECK(amount_minor>=0),
+  discount_minor INTEGER NOT NULL CHECK(discount_minor>=0),
+  currency TEXT NOT NULL CHECK(currency GLOB '[A-Z][A-Z][A-Z]'),
+  ruleset_id TEXT NOT NULL,
+  effective_date TEXT NOT NULL,
+  PRIMARY KEY(organisation_id,reconciliation_id,ordinal),
+  UNIQUE(organisation_id,evidence_key),
+  FOREIGN KEY(organisation_id,reconciliation_id) REFERENCES c02_reconciliations(organisation_id,id),
+  FOREIGN KEY(organisation_id,source_line_id) REFERENCES c02_lines(organisation_id,id),
+  FOREIGN KEY(organisation_id,prior_invoice_id) REFERENCES tenant_documents(organisation_id,id),
+  FOREIGN KEY(organisation_id,prior_invoice_id,prior_invoice_line_id) REFERENCES fin_lines(organisation_id,document_id,id),
+  FOREIGN KEY(organisation_id,prior_payment_id) REFERENCES job_payments(organisation_id,id),
+  CHECK((kind='previous_billing' AND prior_invoice_id IS NOT NULL AND prior_invoice_line_id IS NOT NULL AND allocated_atoms>0)
+     OR (kind='deposit' AND prior_invoice_id IS NOT NULL AND prior_payment_id IS NOT NULL AND allocated_atoms=0 AND amount_minor>0)
+     OR (kind='fixed_discount' AND prior_invoice_id IS NULL AND prior_invoice_line_id IS NULL
+        AND prior_payment_id IS NULL AND discount_minor>0))
+) STRICT;
+```
+
+Each evidence key represents an exact independently approved allocation and includes the original source line, kind, exact financial evidence identity and a stable allocation ordinal. The transaction enforces line-to-order ownership, issued-document kind, posted payment association, currency, and cumulative caps with tenant-qualified reads. It writes immutable mappings and receipts with the reconciliation records. Insert conflict, update and delete protections are required on both tables. Repeated correction of settled or previously allocated evidence needs another explicitly approved contract. Finance currently reports payment facts via `job_payments` and `moneyOn` in `src/finance/service.js:165–175`. The existing C02 refusal boundaries are `src/c02-finance-readiness.js:55–67`. Verify schema, reference order and replay on a disposable restored database before approving implementation.
