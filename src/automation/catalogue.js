@@ -341,11 +341,23 @@ export const ACTIONS = {
     execute: (ctx, p) => sendMail(ctx, p, 'support'), verify: verifyMail },
 
   change_job_price: { label: 'Change a job price', capability: 9, level: 3, effect: 'internal_write', feature: 'finance', triggers: ['manual'], params: z.object({ work_order_id: z.string().uuid(), new_price: z.number().min(0).max(10000000) }).strict(),
-    analyse(ctx) { const j = ctx.db.prepare('SELECT id,title,price_cents FROM work_orders WHERE id=? AND organisation_id=?').get(ctx.params.work_order_id, ctx.org); return j ? { work_order_id: j.id, old_price_cents: j.price_cents, new_price_cents: Math.round(ctx.params.new_price * 100) } : null; },
+    analyse(ctx) { const j = ctx.db.prepare('SELECT id,title,price_cents FROM work_orders WHERE id=? AND organisation_id=?').get(ctx.params.work_order_id, ctx.org); return j && !resolveC02BillingAnchor(ctx.db,ctx.org,j.id) ? { work_order_id: j.id, old_price_cents: j.price_cents, new_price_cents: Math.round(ctx.params.new_price * 100) } : null; },
     schema: z.object({ work_order_id: z.string().uuid(), old_price_cents: z.number().int(), new_price_cents: z.number().int().min(0) }),
     preview: (ctx, p) => ({ description: 'Change a job price', data_involved: ['Job price'], expected_outcome: `${money(p.old_price_cents)} → ${money(p.new_price_cents)}`, cost_cents: p.new_price_cents - p.old_price_cents }),
-    execute(ctx, p) { const r = ctx.db.prepare('UPDATE work_orders SET price_cents=?,updated_at=? WHERE id=? AND organisation_id=? AND price_cents=?').run(p.new_price_cents, iso(), p.work_order_id, ctx.org, p.old_price_cents); if (!r.changes) throw Object.assign(new Error('The price changed since this was proposed. Propose it again.'), { permanent: true }); ctx.deps.syncJobFinance?.(ctx.org, p.work_order_id, ctx.actor); return { ref: p.work_order_id, summary: `Price set to ${money(p.new_price_cents)}` }; },
-    verify(ctx, p) { const j = ctx.db.prepare('SELECT price_cents FROM work_orders WHERE id=?').get(p.work_order_id); return j?.price_cents === p.new_price_cents ? { ok: true, detail: 'Job shows the new price.' } : { ok: false, detail: 'Price not updated.' }; } },
+    execute(ctx, p) {
+      const change = ctx.db.transaction(() => {
+        if (resolveC02BillingAnchor(ctx.db,ctx.org,p.work_order_id)) {
+          throw Object.assign(new Error('This commercial order requires consolidated billing.'), { permanent: true });
+        }
+        const result = ctx.db.prepare('UPDATE work_orders SET price_cents=?,updated_at=? WHERE id=? AND organisation_id=? AND price_cents=?')
+          .run(p.new_price_cents,iso(),p.work_order_id,ctx.org,p.old_price_cents);
+        if (!result.changes) throw Object.assign(new Error('The price changed since this was proposed. Propose it again.'), { permanent: true });
+      });
+      change.immediate();
+      ctx.deps.syncJobFinance?.(ctx.org,p.work_order_id,ctx.actor);
+      return { ref:p.work_order_id,summary:`Price set to ${money(p.new_price_cents)}` };
+    },
+    verify(ctx, p) { const j = ctx.db.prepare('SELECT price_cents FROM work_orders WHERE id=? AND organisation_id=?').get(p.work_order_id,ctx.org); return j?.price_cents === p.new_price_cents ? { ok: true, detail: 'Job shows the new price.' } : { ok: false, detail: 'Price not updated.' }; } },
 
   ...manual('refund_or_transfer', 'Refund or transfer money', 'finance', 'Make the refund or transfer in your bank or payment provider, then mark it done.'),
   ...manual('launch_campaign', 'Launch a new or changed marketing campaign', 'growth', 'Launch from your email or social tools; bulk sending is not automated.'),
