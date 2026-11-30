@@ -3904,3 +3904,7 @@ The isolated v7 executable `e525cb8e4f9f59994247ba6eaf5220aae179f274` implements
 - Recovery snapshot: not requested
 - Known errors: none
 - Next exact action: Stop for central coordinator review
+
+### PRG-05C checkpoint 076
+
+C02 engineering is closed within its accepted scope at CP075 review `0901169648996c41f702e0b472a9c30bf316ea9f`. F5 is confined to the three exact v7 successors. C03 begins as design only on `codex/prg05c-c03-licence-workforce-evidence-20261201`. [Checkpoint 076](../../docs/programme/PRG05C-C03-CHECKPOINT-076.md) records the research inventory, source audit, metadata-only design, proposed DDL, acceptance gates and release dependencies. E19 blocks unrestricted release of affected legacy stock operations. The populated startup fence remains active. Await central architecture review before runtime implementation.
