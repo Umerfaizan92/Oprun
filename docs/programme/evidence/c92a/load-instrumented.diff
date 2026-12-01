@@ -1,0 +1,45 @@
+4c4
+< import { mkdtempSync, rmSync } from 'node:fs';
+---
+> import { mkdtempSync, rmSync, openSync, readSync, closeSync, existsSync } from 'node:fs';
+14a15
+> const wall = t => performance.timeOrigin + t; // CP092A instrumentation: epoch-aligned timestamps
+31a33
+>   const stamps = {baseline:[], capture:[]}, phases = {baseline:wall(now())};
+33c35
+<     if (message === 'capture') phase = 'capture';
+---
+>     if (message === 'capture') { phase = 'capture'; phases.capture = wall(now()); }
+35c37
+<       clearInterval(timer);
+---
+>       clearInterval(timer); phases.stop = wall(now());
+37c39
+<       process.send({data, failures}, () => process.disconnect());
+---
+>       process.send({data, failures, stamps, phases}, () => process.disconnect());
+42,43c44,45
+<     try { update.run(); data[phase].push(now()-start); }
+<     catch (error) { failures[phase].push({elapsed:now()-start,code:error.code,message:error.message}); }
+---
+>     try { update.run(); data[phase].push(now()-start); stamps[phase].push([wall(start), now()-start]); }
+>     catch (error) { failures[phase].push({at:wall(start),elapsed:now()-start,code:error.code,errcode:error.errcode,errstr:error.errstr,message:error.message}); }
+86a89,91
+>     const trace={mutate:[],locks:[]}, walPath=path+'-wal';
+>     const salt=()=>{ if(!existsSync(walPath)) return null; const b=Buffer.alloc(8), fd=openSync(walPath,'r'); readSync(fd,b,0,8,16); closeSync(fd); return b.toString('hex'); };
+>     const captureStart=wall(now());
+97c102
+<           mutate.run(hash(['capture',i]));
+---
+>           { const m0=now(); mutate.run(hash(['capture',i])); trace.mutate.push([wall(m0), now()-m0]); }
+108c113
+<           if(before!==epoch()) { db.exec('ROLLBACK'); locked=false; hold.push(now()-acquired); continue; }
+---
+>           if(before!==epoch()) { db.exec('ROLLBACK'); locked=false; hold.push(now()-acquired); trace.locks.push({i,attempt,kind:'rollback',at:wall(acquired),hold:now()-acquired}); continue; }
+115a121
+>           trace.locks.push({i,attempt,kind:'commit',at:wall(acquired),hold:now()-acquired,commit:now()-committing,salt:salt()});
+150c156,157
+<       writes:writes && {baseline:summary(writes.data.baseline),capture:summary(writes.data.capture),failures:writes.failures}}));
+---
+>       writes:writes && {baseline:summary(writes.data.baseline),capture:summary(writes.data.capture),failures:writes.failures},
+>       instrumentation:{root:arg,captureStart,captureEnd:wall(now()),writerPhases:writes?.phases,writerStamps:writes?.stamps,trace}}));

@@ -1,0 +1,843 @@
+{
+ "runs/contention-ext4-22220/10000-10-FULL.jsonl": {
+  "node": "v22.22.0",
+  "size": 10000,
+  "rate": 10,
+  "sync": "FULL",
+  "root": "/tmp",
+  "captures": {
+   "ok": 200,
+   "unresolved": 0,
+   "retries": 70
+  },
+  "hold": {
+   "1": 50.672991999999795,
+   "n": 202,
+   "0.5": 21.939749000004667,
+   "0.95": 35.28554399999848,
+   "0.99": 39.74707699999999
+  },
+  "commitHoldOver50": 1,
+  "commitHoldOver33": 29,
+  "mutateMs": {
+   "p95": 7.770416999999725,
+   "max": 9.285859999999957
+  },
+  "writes": {
+   "baselineP95": 1.5222680000006221,
+   "captureP95": 34.15912599999865,
+   "addedP95": 32.63685799999803,
+   "captureMax": 38.2359269999979
+  },
+  "rates": {
+   "offered": 10,
+   "baseline": {
+    "seconds": 20.057,
+    "successful": 200,
+    "failed": 0,
+    "observedRate": 9.971,
+    "attemptRate": 9.971
+   },
+   "capture": {
+    "seconds": 20.047,
+    "successful": 200,
+    "failed": 0,
+    "observedRate": 9.977,
+    "attemptRate": 9.977
+   },
+   "captureWritesWhileCapturesActive": 199,
+   "captureWritesAfterLastCapture": 1
+  },
+  "checkpoint": {
+   "commits": 200,
+   "walRestarts": 66,
+   "slowCommitsOver2ms": 200,
+   "slowCommitFollowedByRestart": 66,
+   "slowCommitMs": [
+    18.23,
+    18.25,
+    18.62,
+    19.27,
+    19.66,
+    20.08
+   ],
+   "ordinaryCommitP95": null,
+   "rollbacksAfterFence": 2
+  },
+  "failures": [],
+  "slowCaptureWrites": {
+   "count": 70,
+   "overlappingIdentityLock": 70,
+   "withMutationOnly": 0,
+   "unexplained": 0
+  },
+  "busyHandlerClusters": {
+   "3": 15,
+   "8": 17,
+   "18": 31,
+   "33": 11
+  }
+ },
+ "runs/contention-ext4-22220/10000-50-NORMAL.jsonl": {
+  "node": "v22.22.0",
+  "size": 10000,
+  "rate": 50,
+  "sync": "NORMAL",
+  "root": "/tmp",
+  "captures": {
+   "ok": 189,
+   "unresolved": 11,
+   "retries": 186
+  },
+  "hold": {
+   "1": 40.29151000000002,
+   "n": 189,
+   "0.5": 18.866409000000203,
+   "0.95": 33.04675700000007,
+   "0.99": 36.184072000000015
+  },
+  "commitHoldOver50": 0,
+  "commitHoldOver33": 10,
+  "mutateMs": {
+   "p95": 8.43485099999998,
+   "max": 10.996987999999874
+  },
+  "writes": {
+   "baselineP95": 0.11266399999999521,
+   "captureP95": 18.887423000000126,
+   "addedP95": 18.77475900000013,
+   "captureMax": 50.817322999999305
+  },
+  "rates": {
+   "offered": 50,
+   "baseline": {
+    "seconds": 4.049,
+    "successful": 200,
+    "failed": 0,
+    "observedRate": 49.4,
+    "attemptRate": 49.4
+   },
+   "capture": {
+    "seconds": 9.17,
+    "successful": 446,
+    "failed": 0,
+    "observedRate": 48.635,
+    "attemptRate": 48.635
+   },
+   "captureWritesWhileCapturesActive": 446,
+   "captureWritesAfterLastCapture": 0
+  },
+  "checkpoint": {
+   "commits": 189,
+   "walRestarts": 57,
+   "slowCommitsOver2ms": 79,
+   "slowCommitFollowedByRestart": 57,
+   "slowCommitMs": [
+    17.26,
+    17.33,
+    17.81,
+    17.83,
+    18.15,
+    18.71
+   ],
+   "ordinaryCommitP95": 1.4367679999995744,
+   "rollbacksAfterFence": 0
+  },
+  "failures": [],
+  "slowCaptureWrites": {
+   "count": 191,
+   "overlappingIdentityLock": 186,
+   "withMutationOnly": 5,
+   "unexplained": 0
+  },
+  "busyHandlerClusters": {
+   "3": 0,
+   "8": 40,
+   "18": 136,
+   "33": 4
+  }
+ },
+ "runs/contention-ext4-22235/10000-10-FULL.jsonl": {
+  "node": "v22.23.5",
+  "size": 10000,
+  "rate": 10,
+  "sync": "FULL",
+  "root": "/tmp",
+  "captures": {
+   "ok": 200,
+   "unresolved": 0,
+   "retries": 29
+  },
+  "hold": {
+   "1": 49.09269299999869,
+   "n": 202,
+   "0.5": 20.05334700000094,
+   "0.95": 32.20493900000292,
+   "0.99": 41.738853999999264
+  },
+  "commitHoldOver50": 0,
+  "commitHoldOver33": 7,
+  "mutateMs": {
+   "p95": 9.480419999999867,
+   "max": 11.957800000000134
+  },
+  "writes": {
+   "baselineP95": 1.5196590000014112,
+   "captureP95": 22.17854499999885,
+   "addedP95": 20.658885999997437,
+   "captureMax": 62.94807099999889
+  },
+  "rates": {
+   "offered": 10,
+   "baseline": {
+    "seconds": 20.057,
+    "successful": 200,
+    "failed": 0,
+    "observedRate": 9.971,
+    "attemptRate": 9.971
+   },
+   "capture": {
+    "seconds": 20.054,
+    "successful": 200,
+    "failed": 0,
+    "observedRate": 9.973,
+    "attemptRate": 9.973
+   },
+   "captureWritesWhileCapturesActive": 198,
+   "captureWritesAfterLastCapture": 2
+  },
+  "checkpoint": {
+   "commits": 200,
+   "walRestarts": 66,
+   "slowCommitsOver2ms": 200,
+   "slowCommitFollowedByRestart": 66,
+   "slowCommitMs": [
+    18.49,
+    18.53,
+    18.97,
+    22.82,
+    23.46,
+    26.35
+   ],
+   "ordinaryCommitP95": null,
+   "rollbacksAfterFence": 2
+  },
+  "failures": [],
+  "slowCaptureWrites": {
+   "count": 50,
+   "overlappingIdentityLock": 50,
+   "withMutationOnly": 0,
+   "unexplained": 0
+  },
+  "busyHandlerClusters": {
+   "3": 11,
+   "8": 13,
+   "18": 19,
+   "33": 2
+  }
+ },
+ "runs/contention-ext4-22235/10000-50-NORMAL.jsonl": {
+  "node": "v22.23.5",
+  "size": 10000,
+  "rate": 50,
+  "sync": "NORMAL",
+  "root": "/tmp",
+  "captures": {
+   "ok": 197,
+   "unresolved": 3,
+   "retries": 180
+  },
+  "hold": {
+   "1": 62.46934599999986,
+   "n": 197,
+   "0.5": 15.932741000000533,
+   "0.95": 28.966459999999643,
+   "0.99": 38.601323000000775
+  },
+  "commitHoldOver50": 1,
+  "commitHoldOver33": 4,
+  "mutateMs": {
+   "p95": 8.210419000000911,
+   "max": 10.265171000000919
+  },
+  "writes": {
+   "baselineP95": 0.089098000000007,
+   "captureP95": 18.809755000000223,
+   "addedP95": 18.720657000000216,
+   "captureMax": 50.885317000000214
+  },
+  "rates": {
+   "offered": 50,
+   "baseline": {
+    "seconds": 4.033,
+    "successful": 200,
+    "failed": 0,
+    "observedRate": 49.596,
+    "attemptRate": 49.596
+   },
+   "capture": {
+    "seconds": 8.293,
+    "successful": 401,
+    "failed": 0,
+    "observedRate": 48.353,
+    "attemptRate": 48.353
+   },
+   "captureWritesWhileCapturesActive": 401,
+   "captureWritesAfterLastCapture": 0
+  },
+  "checkpoint": {
+   "commits": 197,
+   "walRestarts": 57,
+   "slowCommitsOver2ms": 84,
+   "slowCommitFollowedByRestart": 57,
+   "slowCommitMs": [
+    15.22,
+    15.29,
+    15.59,
+    15.64,
+    17.26,
+    48.58
+   ],
+   "ordinaryCommitP95": 1.6343260000012378,
+   "rollbacksAfterFence": 0
+  },
+  "failures": [],
+  "slowCaptureWrites": {
+   "count": 184,
+   "overlappingIdentityLock": 183,
+   "withMutationOnly": 1,
+   "unexplained": 0
+  },
+  "busyHandlerClusters": {
+   "3": 8,
+   "8": 78,
+   "18": 88,
+   "33": 10
+  }
+ },
+ "runs/contention-tmpfs-22220/10000-10-FULL.jsonl": {
+  "node": "v22.22.0",
+  "size": 10000,
+  "rate": 10,
+  "sync": "FULL",
+  "root": "/dev/shm",
+  "captures": {
+   "ok": 200,
+   "unresolved": 0,
+   "retries": 41
+  },
+  "hold": {
+   "1": 27.321881000003486,
+   "n": 200,
+   "0.5": 16.534512999998697,
+   "0.95": 21.390039000005345,
+   "0.99": 24.050279000002774
+  },
+  "commitHoldOver50": 0,
+  "commitHoldOver33": 0,
+  "mutateMs": {
+   "p95": 0.16758499999559717,
+   "max": 0.4699209999998857
+  },
+  "writes": {
+   "baselineP95": 0.09123200000021825,
+   "captureP95": 18.461018000001786,
+   "addedP95": 18.369786000001568,
+   "captureMax": 21.61111399999936
+  },
+  "rates": {
+   "offered": 10,
+   "baseline": {
+    "seconds": 20.052,
+    "successful": 200,
+    "failed": 0,
+    "observedRate": 9.974,
+    "attemptRate": 9.974
+   },
+   "capture": {
+    "seconds": 20.046,
+    "successful": 200,
+    "failed": 0,
+    "observedRate": 9.977,
+    "attemptRate": 9.977
+   },
+   "captureWritesWhileCapturesActive": 198,
+   "captureWritesAfterLastCapture": 2
+  },
+  "checkpoint": {
+   "commits": 200,
+   "walRestarts": 66,
+   "slowCommitsOver2ms": 67,
+   "slowCommitFollowedByRestart": 64,
+   "slowCommitMs": [
+    4.79,
+    4.89,
+    4.98,
+    5.18,
+    5.19,
+    5.58
+   ],
+   "ordinaryCommitP95": 1.063837000001513,
+   "rollbacksAfterFence": 0
+  },
+  "failures": [],
+  "slowCaptureWrites": {
+   "count": 79,
+   "overlappingIdentityLock": 79,
+   "withMutationOnly": 0,
+   "unexplained": 0
+  },
+  "busyHandlerClusters": {
+   "3": 10,
+   "8": 33,
+   "18": 44,
+   "33": 0
+  }
+ },
+ "runs/contention-tmpfs-22220/10000-50-NORMAL.jsonl": {
+  "node": "v22.22.0",
+  "size": 10000,
+  "rate": 50,
+  "sync": "NORMAL",
+  "root": "/dev/shm",
+  "captures": {
+   "ok": 197,
+   "unresolved": 3,
+   "retries": 221
+  },
+  "hold": {
+   "1": 31.329711999998835,
+   "n": 197,
+   "0.5": 16.1075720000008,
+   "0.95": 19.66910900000039,
+   "0.99": 28.514656000000286
+  },
+  "commitHoldOver50": 0,
+  "commitHoldOver33": 0,
+  "mutateMs": {
+   "p95": 0.12051299999984622,
+   "max": 1.1600840000000971
+  },
+  "writes": {
+   "baselineP95": 0.06871700000010605,
+   "captureP95": 18.550928999999087,
+   "addedP95": 18.48221199999898,
+   "captureMax": 33.52051399999982
+  },
+  "rates": {
+   "offered": 50,
+   "baseline": {
+    "seconds": 4.027,
+    "successful": 200,
+    "failed": 0,
+    "observedRate": 49.669,
+    "attemptRate": 49.669
+   },
+   "capture": {
+    "seconds": 7.29,
+    "successful": 350,
+    "failed": 4,
+    "observedRate": 48.012,
+    "attemptRate": 48.561
+   },
+   "captureWritesWhileCapturesActive": 350,
+   "captureWritesAfterLastCapture": 0
+  },
+  "checkpoint": {
+   "commits": 197,
+   "walRestarts": 65,
+   "slowCommitsOver2ms": 66,
+   "slowCommitFollowedByRestart": 65,
+   "slowCommitMs": [
+    4.37,
+    4.45,
+    4.48,
+    4.9,
+    5.74,
+    8.28
+   ],
+   "ordinaryCommitP95": 0.8952440000002753,
+   "rollbacksAfterFence": 0
+  },
+  "failures": [
+   {
+    "phase": "capture",
+    "elapsed": 50.79,
+    "errcode": 5,
+    "errstr": "database is locked",
+    "code": "ERR_SQLITE_ERROR",
+    "identityLocks": 2,
+    "maxOverlappingHoldMs": 24.55,
+    "lockKinds": [
+     "commit"
+    ],
+    "mutations": 1,
+    "lockStartedBeforeWrite": true
+   },
+   {
+    "phase": "capture",
+    "elapsed": 50.67,
+    "errcode": 5,
+    "errstr": "database is locked",
+    "code": "ERR_SQLITE_ERROR",
+    "identityLocks": 3,
+    "maxOverlappingHoldMs": 19.01,
+    "lockKinds": [
+     "commit"
+    ],
+    "mutations": 2,
+    "lockStartedBeforeWrite": true
+   },
+   {
+    "phase": "capture",
+    "elapsed": 50.7,
+    "errcode": 5,
+    "errstr": "database is locked",
+    "code": "ERR_SQLITE_ERROR",
+    "identityLocks": 3,
+    "maxOverlappingHoldMs": 19.1,
+    "lockKinds": [
+     "commit"
+    ],
+    "mutations": 2,
+    "lockStartedBeforeWrite": true
+   },
+   {
+    "phase": "capture",
+    "elapsed": 50.66,
+    "errcode": 5,
+    "errstr": "database is locked",
+    "code": "ERR_SQLITE_ERROR",
+    "identityLocks": 3,
+    "maxOverlappingHoldMs": 19.02,
+    "lockKinds": [
+     "commit"
+    ],
+    "mutations": 2,
+    "lockStartedBeforeWrite": true
+   }
+  ],
+  "slowCaptureWrites": {
+   "count": 182,
+   "overlappingIdentityLock": 182,
+   "withMutationOnly": 0,
+   "unexplained": 0
+  },
+  "busyHandlerClusters": {
+   "3": 8,
+   "8": 83,
+   "18": 92,
+   "33": 2
+  }
+ },
+ "runs/contention-tmpfs-22235/10000-10-FULL.jsonl": {
+  "node": "v22.23.5",
+  "size": 10000,
+  "rate": 10,
+  "sync": "FULL",
+  "root": "/dev/shm",
+  "captures": {
+   "ok": 200,
+   "unresolved": 0,
+   "retries": 36
+  },
+  "hold": {
+   "1": 29.426924999999756,
+   "n": 200,
+   "0.5": 14.859313000000839,
+   "0.95": 19.0443030000024,
+   "0.99": 22.575192999996943
+  },
+  "commitHoldOver50": 0,
+  "commitHoldOver33": 0,
+  "mutateMs": {
+   "p95": 0.2651159999986703,
+   "max": 1.2502669999994396
+  },
+  "writes": {
+   "baselineP95": 0.10356699999829289,
+   "captureP95": 18.699453999997786,
+   "addedP95": 18.595886999999493,
+   "captureMax": 33.74960099999953
+  },
+  "rates": {
+   "offered": 10,
+   "baseline": {
+    "seconds": 20.045,
+    "successful": 200,
+    "failed": 0,
+    "observedRate": 9.978,
+    "attemptRate": 9.978
+   },
+   "capture": {
+    "seconds": 20.052,
+    "successful": 200,
+    "failed": 0,
+    "observedRate": 9.974,
+    "attemptRate": 9.974
+   },
+   "captureWritesWhileCapturesActive": 198,
+   "captureWritesAfterLastCapture": 2
+  },
+  "checkpoint": {
+   "commits": 200,
+   "walRestarts": 66,
+   "slowCommitsOver2ms": 68,
+   "slowCommitFollowedByRestart": 66,
+   "slowCommitMs": [
+    5.24,
+    5.46,
+    5.66,
+    5.86,
+    6.22,
+    6.27
+   ],
+   "ordinaryCommitP95": 1.006584999999177,
+   "rollbacksAfterFence": 0
+  },
+  "failures": [],
+  "slowCaptureWrites": {
+   "count": 42,
+   "overlappingIdentityLock": 42,
+   "withMutationOnly": 0,
+   "unexplained": 0
+  },
+  "busyHandlerClusters": {
+   "3": 4,
+   "8": 9,
+   "18": 29,
+   "33": 3
+  }
+ },
+ "runs/contention-tmpfs-22235/10000-50-NORMAL.jsonl": {
+  "node": "v22.23.5",
+  "size": 10000,
+  "rate": 50,
+  "sync": "NORMAL",
+  "root": "/dev/shm",
+  "captures": {
+   "ok": 197,
+   "unresolved": 3,
+   "retries": 198
+  },
+  "hold": {
+   "1": 25.75940199999968,
+   "n": 197,
+   "0.5": 14.341067999999723,
+   "0.95": 18.630906999999752,
+   "0.99": 22.243058999999448
+  },
+  "commitHoldOver50": 0,
+  "commitHoldOver33": 0,
+  "mutateMs": {
+   "p95": 0.14183799999955227,
+   "max": 3.6284120000000257
+  },
+  "writes": {
+   "baselineP95": 0.08115399999996953,
+   "captureP95": 18.60392799999954,
+   "addedP95": 18.522773999999572,
+   "captureMax": 50.86441199999899
+  },
+  "rates": {
+   "offered": 50,
+   "baseline": {
+    "seconds": 4.04,
+    "successful": 200,
+    "failed": 0,
+    "observedRate": 49.502,
+    "attemptRate": 49.502
+   },
+   "capture": {
+    "seconds": 6.821,
+    "successful": 330,
+    "failed": 0,
+    "observedRate": 48.38,
+    "attemptRate": 48.38
+   },
+   "captureWritesWhileCapturesActive": 330,
+   "captureWritesAfterLastCapture": 0
+  },
+  "checkpoint": {
+   "commits": 197,
+   "walRestarts": 65,
+   "slowCommitsOver2ms": 66,
+   "slowCommitFollowedByRestart": 64,
+   "slowCommitMs": [
+    4.66,
+    4.9,
+    5.01,
+    5.33,
+    5.4,
+    5.57
+   ],
+   "ordinaryCommitP95": 1.0272780000013881,
+   "rollbacksAfterFence": 0
+  },
+  "failures": [],
+  "slowCaptureWrites": {
+   "count": 170,
+   "overlappingIdentityLock": 170,
+   "withMutationOnly": 0,
+   "unexplained": 0
+  },
+  "busyHandlerClusters": {
+   "3": 13,
+   "8": 90,
+   "18": 64,
+   "33": 7
+  }
+ },
+ "runs/trace-ext4-22220/200-10-NORMAL.jsonl": {
+  "node": "v22.22.0",
+  "size": 200,
+  "rate": 10,
+  "sync": "NORMAL",
+  "root": "/tmp",
+  "captures": {
+   "ok": 200,
+   "unresolved": 0,
+   "retries": 1
+  },
+  "hold": {
+   "1": 13.637625999999727,
+   "n": 200,
+   "0.5": 0.4520250000023225,
+   "0.95": 0.6815050000004703,
+   "0.99": 10.007827999997971
+  },
+  "commitHoldOver50": 0,
+  "commitHoldOver33": 0,
+  "mutateMs": {
+   "p95": 0.19702800000231946,
+   "max": 4.984156999998959
+  },
+  "writes": {
+   "baselineP95": 0.1521950000005745,
+   "captureP95": 0.11602299999867682,
+   "addedP95": -0.036172000001897686,
+   "captureMax": 1.2361280000004626
+  },
+  "rates": {
+   "offered": 10,
+   "baseline": {
+    "seconds": 20.065,
+    "successful": 200,
+    "failed": 0,
+    "observedRate": 9.968,
+    "attemptRate": 9.968
+   },
+   "capture": {
+    "seconds": 20.05,
+    "successful": 200,
+    "failed": 0,
+    "observedRate": 9.975,
+    "attemptRate": 9.975
+   },
+   "captureWritesWhileCapturesActive": 198,
+   "captureWritesAfterLastCapture": 2
+  },
+  "checkpoint": {
+   "commits": 200,
+   "walRestarts": 3,
+   "slowCommitsOver2ms": 3,
+   "slowCommitFollowedByRestart": 3,
+   "slowCommitMs": [
+    9.58,
+    12.49,
+    13.13
+   ],
+   "ordinaryCommitP95": 0.07849100000021281,
+   "rollbacksAfterFence": 0
+  },
+  "failures": [],
+  "slowCaptureWrites": {
+   "count": 0,
+   "overlappingIdentityLock": 0,
+   "withMutationOnly": 0,
+   "unexplained": 0
+  },
+  "busyHandlerClusters": {
+   "3": 0,
+   "8": 0,
+   "18": 0,
+   "33": 0
+  }
+ },
+ "runs/trace-ext4-22235/200-10-NORMAL.jsonl": {
+  "node": "v22.23.5",
+  "size": 200,
+  "rate": 10,
+  "sync": "NORMAL",
+  "root": "/tmp",
+  "captures": {
+   "ok": 200,
+   "unresolved": 0,
+   "retries": 2
+  },
+  "hold": {
+   "1": 13.773591999997734,
+   "n": 202,
+   "0.5": 0.37788999999975204,
+   "0.95": 0.49389700000028824,
+   "0.99": 10.278945999998541
+  },
+  "commitHoldOver50": 0,
+  "commitHoldOver33": 0,
+  "mutateMs": {
+   "p95": 0.1815019999994547,
+   "max": 5.2829989999991085
+  },
+  "writes": {
+   "baselineP95": 0.1294740000012098,
+   "captureP95": 0.10414699999819277,
+   "addedP95": -0.02532700000301702,
+   "captureMax": 1.6226329999990412
+  },
+  "rates": {
+   "offered": 10,
+   "baseline": {
+    "seconds": 20.056,
+    "successful": 200,
+    "failed": 0,
+    "observedRate": 9.972,
+    "attemptRate": 9.972
+   },
+   "capture": {
+    "seconds": 20.052,
+    "successful": 200,
+    "failed": 0,
+    "observedRate": 9.974,
+    "attemptRate": 9.974
+   },
+   "captureWritesWhileCapturesActive": 198,
+   "captureWritesAfterLastCapture": 2
+  },
+  "checkpoint": {
+   "commits": 200,
+   "walRestarts": 3,
+   "slowCommitsOver2ms": 3,
+   "slowCommitFollowedByRestart": 3,
+   "slowCommitMs": [
+    9.98,
+    13.08,
+    13.34
+   ],
+   "ordinaryCommitP95": 0.08676199999899836,
+   "rollbacksAfterFence": 2
+  },
+  "failures": [],
+  "slowCaptureWrites": {
+   "count": 0,
+   "overlappingIdentityLock": 0,
+   "withMutationOnly": 0,
+   "unexplained": 0
+  },
+  "busyHandlerClusters": {
+   "3": 0,
+   "8": 0,
+   "18": 0,
+   "33": 0
+  }
+ }
+}

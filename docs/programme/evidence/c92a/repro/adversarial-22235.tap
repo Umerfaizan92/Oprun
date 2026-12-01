@@ -1,0 +1,47 @@
+TAP version 13
+# \# CP092A-RESULTS {"decisionAfterAuthorityLossAccepted":true,"appointmentUpdateAccepted":true,"eligibleAfterExtension":true,"requesterSubstitutionAccepted":true,"historyReplace":{"replace":"refused: immutable history","upsert":"refused: immutable history","auditReplace":"refused: immutable history"},"wrongSuccessor":{"refused":1260,"accepted":0},"unanchoredTransitionsAccepted":3}
+# Subtest: A1 decision write after account authority loss (period ended)
+ok 1 - A1 decision write after account authority loss (period ended)
+  ---
+  duration_ms: 1.942657
+  type: 'test'
+  ...
+# Subtest: A2 appointment row mutable: expiry extension revives eligibility
+ok 2 - A2 appointment row mutable: expiry extension revives eligibility
+  ---
+  duration_ms: 0.934302
+  type: 'test'
+  ...
+# Subtest: A3 requester is not bound by canonical audit metadata
+ok 3 - A3 requester is not bound by canonical audit metadata
+  ---
+  duration_ms: 0.888964
+  type: 'test'
+  ...
+# Subtest: A4 INSERT OR REPLACE and UPSERT on decision history
+ok 4 - A4 INSERT OR REPLACE and UPSERT on decision history
+  ---
+  duration_ms: 0.909398
+  type: 'test'
+  ...
+# Subtest: L1 admitted key with wrong successor state is refused (full-tuple whitelist)
+ok 5 - L1 admitted key with wrong successor state is refused (full-tuple whitelist)
+  ---
+  duration_ms: 6.658029
+  type: 'test'
+  ...
+# Subtest: L2 transitions are not tied to a stored current state
+ok 6 - L2 transitions are not tied to a stored current state
+  ---
+  duration_ms: 0.450461
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 66.500004

@@ -1,0 +1,11 @@
+2026-12-01T06:17:00Z
+v22.22.0
+6.18.44-fc-v1045
+2
+MemTotal:        8216140 kB
+MemFree:         7539228 kB
+MemAvailable:    7774868 kB
+model name	: Intel(R) Xeon(R) Processor @ 2.10GHz
+tmpfs          tmpfs 8413327360 28672 8413298688   1% /dev/shm
+0.00 0.02 0.00 1/110 811
+e613aca6be7715cf11e0f5cc8d0f3d082bf7449810c5edaa0174c27f7a7b1c50  ./load-instrumented.mjs

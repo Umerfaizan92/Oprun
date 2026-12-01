@@ -1,0 +1,11 @@
+2026-12-01T06:16:20Z
+v22.23.5
+6.18.44-fc-v1045
+2
+MemTotal:        8216140 kB
+MemFree:         7532104 kB
+MemAvailable:    7767748 kB
+model name	: Intel(R) Xeon(R) Processor @ 2.10GHz
+/dev/vda       ext4 270553174016 17586835456 27559931904  39% /
+0.01 0.03 0.00 1/109 776
+e613aca6be7715cf11e0f5cc8d0f3d082bf7449810c5edaa0174c27f7a7b1c50  ./load-instrumented.mjs

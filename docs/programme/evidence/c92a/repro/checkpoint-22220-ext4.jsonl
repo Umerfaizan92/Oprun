@@ -1,0 +1,2 @@
+{"node":"v22.22.0","sqlite":"3.50.4","sync":"NORMAL","pinned":{"elapsedMs":21.721714,"busy":1,"log":6,"checkpointed":3},"released":{"elapsedMs":1.1346519999999956,"busy":0,"log":0,"checkpointed":0}}
+{"node":"v22.22.0","sqlite":"3.50.4","sync":"FULL","pinned":{"elapsedMs":20.977394000000004,"busy":1,"log":6,"checkpointed":3},"released":{"elapsedMs":1.5084560000000096,"busy":0,"log":0,"checkpointed":0}}
