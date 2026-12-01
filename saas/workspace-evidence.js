@@ -6,7 +6,7 @@
   const categories=['business_identity','licence','professional_registration','insurance','training','competency','work_eligibility','operating_condition'];
   const conditions=['scope_limited','supervision_reported','hours_limited','location_limited'];
   let epoch=0, active=false, available=false;
-  let page, cursor, nextCursor, detail, latest, message, busy, editor, pending;
+  let page, cursor, nextCursor, retryFirst=false, detail, latest, message, busy, editor, pending;
   const language=()=>String(window.OprunLocale?.locale||'en').split('-')[0];
   const t=key=>copy[key]?.[['en','hi','ur','ar'].indexOf(language())]??copy[key]?.[0]??'';
   const canUse=()=>role()==='owner'&&window.GDS_SESSION?.c03_owner_register===true;
@@ -31,30 +31,47 @@
   };
   function reset(){
     epoch++;
+    retryFirst=false;
     available=false;
     page=[];cursor=null;nextCursor=null;detail=null;latest=null;message=null;busy=false;editor=null;
     root.hidden=true;
     root.replaceChildren();
   }
   function unavailable(){
+    retryFirst=false;
     page=[];detail=null;latest=null;editor=null;pending=null;nextCursor=null;message='unavailable';
   }
   async function load(after=null){
     const token=++epoch;
     busy=true;message=null;render();
+    let recovered=false;
     try{
-      const data=await api(path+'?limit=10'+(after?'&cursor='+encodeURIComponent(after):''));
-      if(!alive(token))return;
-      if(!Array.isArray(data.items))throw new Error();
-      available=true;page=data.items;cursor=after;nextCursor=data.nextCursor;
-      return true;
-    }catch(error){
-      if(!alive(token))return;
-      const key=safeError(error);
-      if(key==='unavailable')unavailable();
-      else {
-        if(error.payload?.code==='C03_RETRY')available=true;
-        message=key;
+      for(;;){
+        try{
+          const data=await api(path+'?limit=10'+(after?'&cursor='+encodeURIComponent(after):''));
+          if(!alive(token))return;
+          if(!Array.isArray(data.items))throw new Error();
+          available=true;page=data.items;cursor=after;nextCursor=data.nextCursor;
+          retryFirst=false;
+          if(recovered)message='paginationRecovered';
+          return true;
+        }catch(error){
+          if(!alive(token))return;
+          const invalidPage=error.status===400&&error.payload?.code==='C03_INVALID_PAGE';
+          if(after&&invalidPage){
+            page=[];cursor=null;nextCursor=null;
+            after=null;recovered=true;retryFirst=true;
+            render();
+            continue;
+          }
+          const key=invalidPage?'failed':safeError(error);
+          if(key==='unavailable')unavailable();
+          else {
+            if(error.payload?.code==='C03_RETRY')available=true;
+            message=key;
+          }
+          return;
+        }
       }
     }finally{if(alive(token)){busy=false;render()}}
   }
@@ -200,7 +217,8 @@
       el('p',{role:message?'alert':'status',text:t(message||(busy?'loading':null)),hidden:!message&&!busy}),
       editor?form():detail?recordPanel():el('div',{},
         actions(button('add',beginCreate,busy,true),button('first',()=>load(),busy||!cursor),
-          button('next',()=>load(nextCursor),busy||!nextCursor)),
+          button('next',()=>load(nextCursor),busy||!nextCursor),
+          retryFirst&&button('retry',()=>load(),busy)),
         !page.length&&!busy&&el('p',{text:t('empty')}),
         el('div',{class:'record-list'},page.map(item=>el('article',{class:'row-card evidence-row'},
           el('div',{},el('strong',{text:t(item.category)}),
