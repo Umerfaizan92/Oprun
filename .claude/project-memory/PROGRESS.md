@@ -217,3 +217,7 @@ Slice A central acceptance and F6 are recorded in [Checkpoint 079](../../docs/pr
 
 Implemented isolated owner-only listing, metadata creation and revision history using the accepted C03 evidence service. The collection GET and discoverable UI are limited to authenticated synthetic application runs. The populated C03 startup fence remains binding. Reviewer-facing work, the licence registry, shadow eligibility and attachments/providers remain separate. CP105 independent acceptance is pending. See `docs/programme/PRG05C-C03-CHECKPOINT-104.md`.
 - 2026-12-01: CP105 independent C03 Slice C1 acceptance of CP104 (1040fa7): backend list, owner authorisation, cursor integrity, isolation, creation/revision/history, privacy and semantics accepted; verify-all 73/73 and 74/74 both runtimes; O1 45/46 classified historical supersession with named successors; one narrow UI correction C1-UI-01 (first-page invalid-cursor recovery and pagination message) returned
+
+## CP106 — C03 Slice C1 pagination recovery
+
+C1-UI-01 now clears a rejected list cursor, recovers once on page one and provides deliberate retry if recovery fails. Targeted independent CP107 acceptance is pending. P1-C03-EXPORT remains open under P1. Ordinary export returns 500 with populated C03 fixtures on CP103 and CP104. No sensitive evidence leakage was observed. It predates CP104 and requires an authorised solution before normal C03 deployment. See `docs/programme/PRG05C-C03-CHECKPOINT-106.md`.

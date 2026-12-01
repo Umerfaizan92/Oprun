@@ -1,0 +1,1 @@
+Earlier duplicate browser selections on the superseded test harness were interrupted after reproducing the logout assertion error. Use verification/ for final receipts.

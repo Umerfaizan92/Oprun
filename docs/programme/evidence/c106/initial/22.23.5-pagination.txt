@@ -1,0 +1,76 @@
+TAP version 13
+# Subtest: C1-UI-01 invalid cursor on page 1, recovery and subsequent pagination
+ok 1 - C1-UI-01 invalid cursor on page 1, recovery and subsequent pagination
+  ---
+  duration_ms: 15175.758211
+  type: 'test'
+  ...
+# Subtest: C1-UI-01 invalid cursor on page 2, recovery and subsequent pagination
+ok 2 - C1-UI-01 invalid cursor on page 2, recovery and subsequent pagination
+  ---
+  duration_ms: 20055.304641
+  type: 'test'
+  ...
+# Subtest: C1-UI-01 failed recovery makes exactly one first-page request and offers deliberate Retry
+ok 3 - C1-UI-01 failed recovery makes exactly one first-page request and offers deliberate Retry
+  ---
+  duration_ms: 10142.160016
+  type: 'test'
+  ...
+# Subtest: C1-UI-01 discards stale results on logout
+not ok 4 - C1-UI-01 discards stale results on logout
+  ---
+  duration_ms: 37623.574816
+  type: 'test'
+  location: '/dev/shm/c106/docs/programme/evidence/c106/pagination.test.mjs:108:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    page.waitForURL: Timeout 30000ms exceeded.
+    =========================== logs ===========================
+    waiting for navigation until "load"
+      navigated to "http://127.0.0.1:35297/"
+    ============================================================
+  code: 'ERR_TEST_FAILURE'
+  name: 'TimeoutError'
+  stack: |-
+    TestContext.<anonymous> (/dev/shm/c106/docs/programme/evidence/c106/pagination.test.mjs:154:37)
+  ...
+# Subtest: C1-UI-01 discards stale results on workspace
+ok 5 - C1-UI-01 discards stale results on workspace
+  ---
+  duration_ms: 16222.9576
+  type: 'test'
+  ...
+# Subtest: C1-UI-01 discards stale results on role
+ok 6 - C1-UI-01 discards stale results on role
+  ---
+  duration_ms: 23887.61916
+  type: 'test'
+  ...
+# Subtest: C1-UI-01 discards stale results on leave
+ok 7 - C1-UI-01 discards stale results on leave
+  ---
+  duration_ms: 24403.423558
+  type: 'test'
+  ...
+# Subtest: C1-UI-01 discards stale results on late-navigation
+ok 8 - C1-UI-01 discards stale results on late-navigation
+  ---
+  duration_ms: 26403.612617
+  type: 'test'
+  ...
+# Subtest: C1-UI-01 recovery copy in Hindi, Urdu, Arabic and English fallback
+ok 9 - C1-UI-01 recovery copy in Hindi, Urdu, Arabic and English fallback
+  ---
+  duration_ms: 62807.664484
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 8
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 241885.906965
