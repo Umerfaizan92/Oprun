@@ -47,8 +47,12 @@ function definitions(db) {
     const optional=table==='workers'?'data_ack_at data_ack_by data_ack_note work_location country engagement'.split(' ').filter(field=>cols.includes(field)):[];
     for (const action of ['INSERT','UPDATE','DELETE']) {
       const when=action==='UPDATE' && fields ? ' WHEN '+[...fields.split(' '),...optional].map(field=>`NEW.${field} IS NOT OLD.${field}`).join(' OR ') : '';
-      const affected=tenant && table!=='organisations' ?
-        ' WHERE tenant IN ('+(action==='UPDATE'?`OLD.${tenant},NEW.${tenant}`:`${action==='INSERT'?'NEW':'OLD'}.${tenant}`)+')' : '';
+      const keys=field=>action==='UPDATE'?`OLD.${field},NEW.${field}`:`${action==='INSERT'?'NEW':'OLD'}.${field}`;
+      let scope=tenant?keys(tenant):null;
+      if(table==='users')scope=`SELECT organisation_id FROM memberships WHERE user_id IN (${keys('id')})
+         UNION SELECT tenant FROM wi_period WHERE actor IN (${keys('id')})`;
+      if(table==='worker_documents')scope=`SELECT organisation_id FROM workers WHERE id IN (${keys('worker_id')})`;
+      const affected=' WHERE tenant IN ('+scope+')';
       let end='';
       if(action!=='INSERT' && ['users','memberships','organisations'].includes(table)) {
         const scope=table==='users'?'actor=OLD.id':table==='memberships'?

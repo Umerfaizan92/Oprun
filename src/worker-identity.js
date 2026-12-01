@@ -75,13 +75,12 @@ export function createWorkerIdentityService(db,{enabled=false,authenticatedConte
       action:'worker_identity.'+action,entity_type:'worker_identity',entity_id:id,metadata}).id;
   }
   const current=tenant=>get('SELECT * FROM wi_current WHERE tenant=?',tenant);
-  const workers=tenant=>all('SELECT id AS worker FROM workers WHERE organisation_id=? ORDER BY id LIMIT 201',tenant);
   function fullRoster(tenant) {
     requireState(!get('SELECT 1 FROM wi_privacy WHERE tenant=? LIMIT 1',tenant),'lawful roster uncertain after privacy restriction');
-    const rows=workers(tenant);
-    requireState(rows.length<=maximumRoster,'complete roster exceeds 200');
-    requireState(rows.length,'roster empty');
-    return rows;
+    const {n}=get('SELECT count(*) n FROM workers WHERE organisation_id=?',tenant);
+    requireState(n<=maximumRoster,'complete roster exceeds 200');
+    requireState(n>0,'roster empty');
+    return all('SELECT id AS worker FROM workers WHERE organisation_id=? ORDER BY id',tenant);
   }
   function reviewFor(context,id) {
     const row=get('SELECT * FROM wi_review WHERE (tenant,id)=(?,?)',context.tenant,id);

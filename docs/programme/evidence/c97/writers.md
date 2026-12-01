@@ -9,7 +9,7 @@ Source line numbers refer to accepted application baseline 8703ca4. A Node 22 Ac
 | business-ops.js:47 | Offshore acknowledgement is material where the optional worker columns exist. It is never used as proof of eligibility. |
 | saas-platform.js:256,257,288; db.js:2009 | Erasure and document deletion are privacy/deletion boundaries. Legacy work-rights metadata and retention stamps conservatively stale the roster. No new verification or legal-hold writer. |
 | saas-platform.js:860 | Contact and role label changes are non-material under the worker-ID roster and cannot establish identity continuity. |
-| server.js:3889,4000,4047,4104,4236,4284,4287,4314 | Compliance and document mutations are material. Document writes conservatively advance every installed review roster clock pending an independently approved narrower mapping. No document content or route is added. |
+| server.js:3889,4000,4047,4104,4236,4284,4287,4314 | Compliance and document mutations are material. Document writes advance the parent worker tenant clock. Worker deletion also advances the worker tenant clock if a cascaded child can no longer resolve its parent. No document content or route is added. |
 | c03-evidence.js:129,131,138 | Subject, evidence identity and evidence revision writes are material once the accepted C03 schema exists at installation. Later schema changes require revalidation. |
 | team-accounts.js:51,62,101,102 | Membership role/removal/admission are authority events. New users do not retroactively revive prior authority. |
 | server.js:2734,2742,2749,3169,3173,3179; team-accounts.js:87,106 | Authentication and contact verification metadata are not identity matching inputs. Live session/account checks remain separate. |

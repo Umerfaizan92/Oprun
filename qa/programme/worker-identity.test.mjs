@@ -47,6 +47,8 @@ test('staged publication refuses raw, partial, duplicate, cross-tenant and stale
  assert.throws(()=>service.publish({id:'a',expectedSequence:0}),/stale/);
  assert.equal(service.publish({id:'a',expectedSequence:1}),2);
  assert.equal(service.current().capture,'a');
+ db.exec("UPDATE workers SET status='active' WHERE id='foreign'; UPDATE organisations SET status='active' WHERE id='other'");
+ assert.equal(service.current().capture,'a');
  assert.throws(()=>db.exec("UPDATE wi_clock SET revision=1"),/sequence/);
  db.exec("UPDATE workers SET approved_for_scheduling=1 WHERE id='subject'");
  assert.equal(service.current().capture,'a');
