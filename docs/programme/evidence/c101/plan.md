@@ -1,0 +1,3 @@
+# CP101 pre-implementation correction plan
+
+Base: CP100 d83fde9c2ed61601c340b26da5a9f12cb577a8d5. Modify only worker-identity-schema.sql plus separately named regression evidence. Require case binding before finalisation, outcome intent before decision, and agreement of all supported peers for continuity, correction and reaffirmation. Preserve service, installation and availability boundaries. Test independently through the authorised SQL harness and actual service, retain untouched CP100 probes and record any corrected characterization separately. Run both required Node versions. Record the full and durable gates as unmeasured if physical scratch is inadequate. No activation, schema migration or threshold change.
