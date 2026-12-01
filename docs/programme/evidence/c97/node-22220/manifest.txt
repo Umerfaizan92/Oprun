@@ -1,0 +1,145 @@
+
+[syntax] Syntax validity across all files
+  PASS 660 JavaScript files parse (18.5s)
+  PASS JSON files parse
+  PASS inline <script> blocks in HTML parse
+  PASS local script/style references in HTML exist
+  PASS package.json: start/test scripts, Node 22, every referenced script exists
+  PASS render.yaml: Node 22, persistent disk at /var/data, health check, secrets generated not hard-coded
+  PASS no .env or secret files are committed to git (a local, git-ignored .env is fine and is never read)
+
+[storage] Database migrations, self-healing and persistent-storage fallback
+  PASS fresh database bootstraps and reopening is idempotent
+  PASS schema drift is detected, then patched without touching existing data
+  PASS audit log is append-only and the hash chain detects tampering
+  PASS an old database (pre-rebuild audit table) migrates and its audit chain still verifies
+  PASS writable persistent disk is used and reported as persistent
+  PASS unwritable disk falls back to local storage and says so
+  PASS REQUIRE_PERSISTENT_DISK stops the server instead of using fragile storage
+  PASS local development without /var/data uses ./data and still starts
+
+[suites] Contract tests, final validation, quality gate
+  FAIL 142 contract test files pass
+        Contract tests failed (exit 1):
+        # Subtest: only a validated synthetic preview reports intentional ephemeral storage as a warning
+        not ok 302 - only a validated synthetic preview reports intentional ephemeral storage as a warning
+          ---
+          duration_ms: 119.334767
+          type: 'test'
+          location: '/dev/shm/cp089a/scripts/preview-diagnostics.test.mjs:9:1'
+          failureType: 'testCodeFailure'
+          error: 'Isolated preview storage must stay under /tmp.'
+          code: 'ERR_TEST_FAILURE'
+          stack: |-
+            assertIsolatedPreview (file:///dev/shm/cp089a/src/preview-preflight.js:25:69)
+            prepareStorage (file:///dev/shm/cp089a/src/diagnostics.js:44:24)
+            TestContext.<anonymous> (file:///dev/shm/cp089a/scripts/preview-diagnostics.test.mjs:15:17)
+            Test.runInAsyncScope (node:async_hooks:214:14)
+            Test.run (node:internal/test_runner/test:1047:25)
+            Test.start (node:internal/test_runner/test:944:17)
+            startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+          ...
+        ---
+        # Subtest: preview rejects symlink escape from ephemeral storage
+        not ok 305 - preview rejects symlink escape from ephemeral storage
+          ---
+          duration_ms: 1.437369
+          type: 'test'
+          location: '/dev/shm/cp089a/scripts/preview-preflight.test.mjs:28:1'
+          failureType: 'testCodeFailure'
+          error: |-
+            The input did not match the regular expression /symlink/. Input:
+
+            'Error: Isolated preview storage must stay under /tmp.'
+
+          code: 'ERR_ASSERTION'
+          name: 'AssertionError'
+          expected:
+          actual:
+          error: 'Isolated preview storage must stay under /tmp.'
+          stack: |-
+            assertIsolatedPreview (file:///dev/shm/cp089a/src/preview-preflight.js:25:69)
+            file:///dev/shm/cp089a/scripts/preview-preflight.test.mjs:30:79
+            getActual (node:assert:609:5)
+            Function.throws (node:assert:757:24)
+            TestContext.<anonymous> (file:///dev/shm/cp089a/scripts/preview-preflight.test.mjs:30:66)
+            Test.runInAsyncScope (node:async_hooks:214:14)
+            Test.run (node:internal/test_runner/test:1047:25)
+            Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+            Test.postRun (node:internal/test_runner/test:1173:19)
+            Test.run (node:internal/test_runner/test:1101:12)
+          operator: 'throws'
+          stack: |-
+            TestContext.<anonymous> (file:///dev/shm/cp089a/scripts/preview-preflight.test.mjs:30:66)
+        ---
+        # Subtest: safe real preview starts on synthetic storage and serves health without providers
+        not ok 308 - safe real preview starts on synthetic storage and serves health without providers
+          ---
+          duration_ms: 153.036382
+          type: 'test'
+          location: '/dev/shm/cp089a/scripts/preview-preflight.test.mjs:59:1'
+          failureType: 'testCodeFailure'
+          error: |-
+  PASS final validation (22.1s)
+  PASS quality check
+  PASS quality ratchet
+  PASS file manifest matches
+
+[live] RBAC matrix and the end-to-end pipeline on a real server
+  PASS owner can register, verify and sign in (real flow)
+  PASS signed-out visitor is refused
+  PASS worker 403 / owner 200: tenant data export
+  PASS owner 200: tenant data export
+  PASS manager is not an owner: data export
+  PASS worker 403: finance ledger
+  PASS manager 403: finance ledger
+  PASS owner 200: finance ledger
+  PASS worker 403: create work order
+  PASS worker 403: omnichannel inbox
+  PASS manager 403: inbox needs owner assignment
+  PASS worker 403: migration dry run
+  PASS worker 403: channel settings
+  PASS manager 403: change channel address (owner only)
+  PASS worker 403: connections list
+  PASS worker 403: disconnect a social account
+  PASS manager 403: disconnect a social account (owner/admin only)
+  PASS manager 403: account setup is owner only
+  PASS worker 403: content studio renders
+  PASS worker 403: AI threads
+  PASS worker 403: referrals
+  PASS worker 403: billing providers
+  PASS worker gets no organisation-wide dashboard numbers
+  PASS worker 401/403: platform diagnostics
+  PASS owner 401/403: platform diagnostics need the operator key
+  PASS operator key 200: platform diagnostics
+  PASS 1 ingestion: signed inbound email reaches the right tenant inbox (and a bad signature does not)
+  PASS 2 work order: manager turns the enquiry into a job
+  PASS 3 AI draft: reply is drafted, staged for approval and NOT sent
+  PASS 4 human approval: worker cannot approve, other tenant cannot approve, manager can (with edits), once only
+  PASS 5 ledger: owner books the job revenue, tenant totals are correct and isolated
+  PASS 5b finance automation: paid job builds revenue, materials and labour; overheads count; other tenants and managers are blocked
+  PASS 5c media library: upload is private to the business, typed, and role-limited
+  PASS 5d customers: one record per customer, jobs and before/after evidence linked, missing photo needs a reason, workers locked out
+  PASS 5e stock: movements decide on-hand, use on a job feeds job profit, workers see names only
+  PASS 5f staff chat: sent -> delivered on the other person's fetch -> read only when they open it; other tenants see nothing
+  PASS 5g payments: secrets sealed, signed webhooks mark paid once, receipts logged, late fee applies once, workers locked out
+  PASS 5h subscribers register: operator only, business-level facts only; lifecycle emails and plan changes are recorded
+  PASS 5i growth engine: plans and a 30-day calendar are private, nothing is sent until an owner approves, unconnected channels fail safely
+  PASS 5j plan limits and platform activity: limits only stop new records, trials stay safe, activity is owner-only unless the owner allows someone
+  PASS 5k add-ons: requested by the owner, confirmed by the operator, raise limits for new items only, private to each business
+  PASS 5l operator billing: invoices are drafted, approved one by one, scheduled, paid and receipted; reminders and profile stay account-level
+  PASS 5m operator follow-up emails: drafted from account facts, edited, approved before sending, never leak workspace content
+  PASS 5n weekly search and AI-search check: operator only, reads only public pages, competitor list is safe, attention item appears
+  PASS 5o subscriber payments: private pay link, bank fallback, signed Stripe message settles once, wrong amount or signature never does, keys never echoed
+  PASS 5p two-step sign-in: setup shows a scannable code, starting setup never switches protection off, turning it off needs password and a live code
+  PASS 5q terms acceptance is recorded once per version and per person
+  PASS 5r tap to pay and receipts: QR for secure links only, receipts are finance-only and business-scoped, operator readiness lists every connection
+  PASS UI audit: no dead links, controls without handlers, or Cancel buttons that required fields can block
+  PASS 6 audit log: every step is recorded, in order, and the chain verifies
+  PASS 5s add-ons: usage packs carry the plan discount (25% Operations, 50% Scale, none on Starter)
+  PASS 5t hiring: owner/admin only, isolated, consent + safe uploads, AI drafts need approval
+  PASS diagnostics endpoint: healthy after the pipeline, secrets never echoed
+  PASS server log shows no unhandled errors
+
+VERIFICATION FAILED: 73/74 checks passed.
+  - [suites] 142 contract test files pass

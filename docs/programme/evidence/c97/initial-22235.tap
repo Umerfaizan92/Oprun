@@ -1,0 +1,38 @@
+TAP version 13
+# Subtest: installer stays opt-in, fresh and transactional
+not ok 1 - installer stays opt-in, fresh and transactional
+  ---
+  duration_ms: 124.940548
+  type: 'test'
+  location: '/dev/shm/cp089a/qa/programme/worker-identity.test.mjs:26:1'
+  failureType: 'testCodeFailure'
+  error: 'error in index idx_memberships_user_id_status after drop column: no such column: status'
+  code: 'SQLITE_ERROR'
+  ...
+# Subtest: staged publication refuses raw, partial, duplicate, cross-tenant and stale changes
+ok 2 - staged publication refuses raw, partial, duplicate, cross-tenant and stale changes
+  ---
+  duration_ms: 132.155937
+  type: 'test'
+  ...
+# Subtest: full roster boundary rejects 201 while ordinary inserts persist and TEMP drift denies identity
+ok 3 - full roster boundary rejects 201 while ordinary inserts persist and TEMP drift denies identity
+  ---
+  duration_ms: 115.778832
+  type: 'test'
+  ...
+# Subtest: typed accounting and replay bind live issuer and reviewer and preserve the audit chain
+ok 4 - typed accounting and replay bind live issuer and reviewer and preserve the audit chain
+  ---
+  duration_ms: 119.678796
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 3
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 585.95681

@@ -1,0 +1,57 @@
+TAP version 13
+# Subtest: installer stays opt-in, fresh and transactional
+ok 1 - installer stays opt-in, fresh and transactional
+  ---
+  duration_ms: 126.975482
+  type: 'test'
+  ...
+# Subtest: staged publication refuses raw, partial, duplicate, cross-tenant and stale changes
+ok 2 - staged publication refuses raw, partial, duplicate, cross-tenant and stale changes
+  ---
+  duration_ms: 116.716832
+  type: 'test'
+  ...
+# Subtest: full roster boundary rejects 201 while ordinary inserts persist and TEMP drift denies identity
+ok 3 - full roster boundary rejects 201 while ordinary inserts persist and TEMP drift denies identity
+  ---
+  duration_ms: 112.723456
+  type: 'test'
+  ...
+# Subtest: typed accounting and replay bind live issuer and reviewer and preserve the audit chain
+ok 4 - typed accounting and replay bind live issuer and reviewer and preserve the audit chain
+  ---
+  duration_ms: 120.799283
+  type: 'test'
+  ...
+# Subtest: lifecycle consumes a case-bound decision and preserves disputes after withdrawal
+ok 5 - lifecycle consumes a case-bound decision and preserves disputes after withdrawal
+  ---
+  duration_ms: 125.117719
+  type: 'test'
+  ...
+# Subtest: additive installer coexists with accepted schemas and rolls back after DDL
+not ok 6 - additive installer coexists with accepted schemas and rolls back after DDL
+  ---
+  duration_ms: 101.022642
+  type: 'test'
+  location: '/dev/shm/cp089a/qa/programme/worker-identity.test.mjs:137:1'
+  failureType: 'testCodeFailure'
+  error: 'C02 prerequisite schema missing: tenant_documents'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    Function.<anonymous> (file:///dev/shm/cp089a/src/c02-schema.js:257:65)
+    Function.sqliteTransaction (/workspace/Oprun-prg05/node_modules/better-sqlite3/lib/methods/transaction.js:65:24)
+    installC02Schema (file:///dev/shm/cp089a/src/c02-schema.js:300:8)
+    TestContext.<anonymous> (file:///dev/shm/cp089a/qa/programme/worker-identity.test.mjs:142:2)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 5
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 796.35523

@@ -1,0 +1,100 @@
+TAP version 13
+# Subtest: installer stays opt-in, fresh and transactional
+ok 1 - installer stays opt-in, fresh and transactional
+  ---
+  duration_ms: 106.412826
+  type: 'test'
+  ...
+# Subtest: staged publication refuses raw, partial, duplicate, cross-tenant and stale changes
+not ok 2 - staged publication refuses raw, partial, duplicate, cross-tenant and stale changes
+  ---
+  duration_ms: 94.611787
+  type: 'test'
+  location: '/dev/shm/cp089a/qa/programme/worker-identity.test.mjs:35:1'
+  failureType: 'testCodeFailure'
+  error: 'identity unsupported parent: workers'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    definitions (file:///dev/shm/cp089a/src/worker-identity-schema.js:40:13)
+    Function.<anonymous> (file:///dev/shm/cp089a/src/worker-identity-schema.js:81:24)
+    Function.sqliteTransaction (/workspace/Oprun-prg05/node_modules/better-sqlite3/lib/methods/transaction.js:65:24)
+    installWorkerIdentityTestSchema (file:///dev/shm/cp089a/src/worker-identity-schema.js:87:6)
+    fixture (file:///dev/shm/cp089a/qa/programme/worker-identity.test.mjs:9:2)
+    TestContext.<anonymous> (file:///dev/shm/cp089a/qa/programme/worker-identity.test.mjs:36:28)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+  ...
+# Subtest: full roster boundary rejects 201 while ordinary inserts persist and TEMP drift denies identity
+not ok 3 - full roster boundary rejects 201 while ordinary inserts persist and TEMP drift denies identity
+  ---
+  duration_ms: 96.240635
+  type: 'test'
+  location: '/dev/shm/cp089a/qa/programme/worker-identity.test.mjs:59:1'
+  failureType: 'testCodeFailure'
+  error: 'identity unsupported parent: workers'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    definitions (file:///dev/shm/cp089a/src/worker-identity-schema.js:40:13)
+    Function.<anonymous> (file:///dev/shm/cp089a/src/worker-identity-schema.js:81:24)
+    Function.sqliteTransaction (/workspace/Oprun-prg05/node_modules/better-sqlite3/lib/methods/transaction.js:65:24)
+    installWorkerIdentityTestSchema (file:///dev/shm/cp089a/src/worker-identity-schema.js:87:6)
+    fixture (file:///dev/shm/cp089a/qa/programme/worker-identity.test.mjs:9:2)
+    TestContext.<anonymous> (file:///dev/shm/cp089a/qa/programme/worker-identity.test.mjs:60:21)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+  ...
+# Subtest: typed accounting and replay bind live issuer and reviewer and preserve the audit chain
+not ok 4 - typed accounting and replay bind live issuer and reviewer and preserve the audit chain
+  ---
+  duration_ms: 92.765961
+  type: 'test'
+  location: '/dev/shm/cp089a/qa/programme/worker-identity.test.mjs:72:1'
+  failureType: 'testCodeFailure'
+  error: 'identity unsupported parent: workers'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    definitions (file:///dev/shm/cp089a/src/worker-identity-schema.js:40:13)
+    Function.<anonymous> (file:///dev/shm/cp089a/src/worker-identity-schema.js:81:24)
+    Function.sqliteTransaction (/workspace/Oprun-prg05/node_modules/better-sqlite3/lib/methods/transaction.js:65:24)
+    installWorkerIdentityTestSchema (file:///dev/shm/cp089a/src/worker-identity-schema.js:87:6)
+    fixture (file:///dev/shm/cp089a/qa/programme/worker-identity.test.mjs:9:2)
+    TestContext.<anonymous> (file:///dev/shm/cp089a/qa/programme/worker-identity.test.mjs:73:33)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+  ...
+# Subtest: lifecycle consumes a case-bound decision and preserves disputes after withdrawal
+not ok 5 - lifecycle consumes a case-bound decision and preserves disputes after withdrawal
+  ---
+  duration_ms: 95.898578
+  type: 'test'
+  location: '/dev/shm/cp089a/qa/programme/worker-identity.test.mjs:102:1'
+  failureType: 'testCodeFailure'
+  error: 'identity unsupported parent: workers'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    definitions (file:///dev/shm/cp089a/src/worker-identity-schema.js:40:13)
+    Function.<anonymous> (file:///dev/shm/cp089a/src/worker-identity-schema.js:81:24)
+    Function.sqliteTransaction (/workspace/Oprun-prg05/node_modules/better-sqlite3/lib/methods/transaction.js:65:24)
+    installWorkerIdentityTestSchema (file:///dev/shm/cp089a/src/worker-identity-schema.js:87:6)
+    fixture (file:///dev/shm/cp089a/qa/programme/worker-identity.test.mjs:9:2)
+    TestContext.<anonymous> (file:///dev/shm/cp089a/qa/programme/worker-identity.test.mjs:103:27)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 1
+# fail 4
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 566.392623

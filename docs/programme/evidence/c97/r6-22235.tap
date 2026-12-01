@@ -1,0 +1,56 @@
+TAP version 13
+# Subtest: installer stays opt-in, fresh and transactional
+ok 1 - installer stays opt-in, fresh and transactional
+  ---
+  duration_ms: 129.786429
+  type: 'test'
+  ...
+# Subtest: staged publication refuses raw, partial, duplicate, cross-tenant and stale changes
+ok 2 - staged publication refuses raw, partial, duplicate, cross-tenant and stale changes
+  ---
+  duration_ms: 139.479911
+  type: 'test'
+  ...
+# Subtest: full roster boundary rejects 201 while ordinary inserts persist and TEMP drift denies identity
+ok 3 - full roster boundary rejects 201 while ordinary inserts persist and TEMP drift denies identity
+  ---
+  duration_ms: 155.505146
+  type: 'test'
+  ...
+# Subtest: typed accounting and replay bind live issuer and reviewer and preserve the audit chain
+ok 4 - typed accounting and replay bind live issuer and reviewer and preserve the audit chain
+  ---
+  duration_ms: 158.473505
+  type: 'test'
+  ...
+# Subtest: lifecycle consumes a case-bound decision and preserves disputes after withdrawal
+ok 5 - lifecycle consumes a case-bound decision and preserves disputes after withdrawal
+  ---
+  duration_ms: 149.305454
+  type: 'test'
+  ...
+# Subtest: additive installer coexists with accepted schemas and rolls back after DDL
+not ok 6 - additive installer coexists with accepted schemas and rolls back after DDL
+  ---
+  duration_ms: 121.698257
+  type: 'test'
+  location: '/dev/shm/cp089a/qa/programme/worker-identity.test.mjs:137:1'
+  failureType: 'testCodeFailure'
+  error: 'Workspace configuration startup requires database bootstrap, module rules and onboarding proposal setup first. Missing: organisations.modules_json, onboarding_profiles.pipeline_stages_json'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    requirePrerequisites (file:///dev/shm/cp089a/src/workspace-configuration-schema.js:75:11)
+    initialiseWorkspaceConfigurationSchema (file:///dev/shm/cp089a/src/workspace-configuration-schema.js:81:3)
+    TestContext.<anonymous> (file:///dev/shm/cp089a/qa/programme/worker-identity.test.mjs:143:2)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 5
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 952.317968

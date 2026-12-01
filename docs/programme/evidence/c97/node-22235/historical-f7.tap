@@ -1,0 +1,16 @@
+TAP version 13
+# Subtest: Current inventory successor (proposed for SB-9) and fail-closed boundary: route declarations identical in multiset to the accepted Slice A executable; source changes since it limited to the C03 modules; since CP080 exactly three files; C03 tables read only by C03 modules; no runtime importer of the review service; no decision, verified outcome, applicability approval, clearance, provider, attachment, eligibility or AI path
+ok 1 - Current inventory successor (proposed for SB-9) and fail-closed boundary: route declarations identical in multiset to the accepted Slice A executable; source changes since it limited to the C03 modules; since CP080 exactly three files; C03 tables read only by C03 modules; no runtime importer of the review service; no decision, verified outcome, applicability approval, clearance, provider, attachment, eligibility or AI path
+  ---
+  duration_ms: 3348.191643
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4425.194731
