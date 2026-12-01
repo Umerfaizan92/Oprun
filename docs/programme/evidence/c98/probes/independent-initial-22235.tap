@@ -1,0 +1,124 @@
+TAP version 13
+# Subtest: F installer and disabled boundary
+ok 1 - F installer and disabled boundary
+  ---
+  duration_ms: 353.491625
+  type: 'test'
+  ...
+# Subtest: F drift: altered, missing and unexpected instrumentation fails identity closed; ordinary writes continue
+ok 2 - F drift: altered, missing and unexpected instrumentation fails identity closed; ordinary writes continue
+  ---
+  duration_ms: 770.736658
+  type: 'test'
+  ...
+# Subtest: G publication integrity (P1–P6, PB1–PB3) on the actual publisher
+ok 3 - G publication integrity (P1–P6, PB1–PB3) on the actual publisher
+  ---
+  duration_ms: 127.881396
+  type: 'test'
+  ...
+# Subtest: G SIGKILL inside staging and inside publication transactions on the actual service
+ok 4 - G SIGKILL inside staging and inside publication transactions on the actual service
+  ---
+  duration_ms: 777.367384
+  type: 'test'
+  ...
+# Subtest: G-race: a second process or connection cannot obtain the identity writer for an existing fixture (supported API)
+ok 5 - G-race: a second process or connection cannot obtain the identity writer for an existing fixture (supported API)
+  ---
+  duration_ms: 182.471069
+  type: 'test'
+  ...
+# \# CP098-RESULTS {"F":{"defaultDisabled":"refused: worker identity: disabled","enabledWithoutInstall":"refused: worker identity: disabled","noWiTablesInApplicationDb":0,"installWithoutFlag":"refused: identity isolated installation required","installNonEmpty":"refused: identity test database must start empty","installArbitraryExistingFile":"refused: identity isolated installation required","installWithAttached":"refused: identity isolated installation required","installWithTempObject":"refused: identity temporary instrumentation uncertain","installInsideTransaction":"refused: identity isolated installation required","secondInstallSameConnection":"refused: identity connection already installed","foreignKeyCheck":0,"integrity":"ok","verifyWithAttachedAfterInstall":"refused: identity attached database unsupported","scratchWithoutFlag":"refused: identity isolated scratch authorisation required"},"Fdrift":{"alteredTracking":{"identity":"refused: identity schema drift","ordinary":"accepted: 1","material":"refused: identity clock sequence"},"missingTracking":{"identity":"refused: identity schema drift","ordinary":"accepted: 1","material":"accepted: 1"},"unexpectedMainTrigger":{"identity":"refused: identity instrumentation uncertain","ordinary":"accepted: 1","material":"accepted: 1"},"tempTrigger":{"identity":"refused: identity instrumentation uncertain","ordinary":"accepted: 1","material":"accepted: 1"},"tempTable":{"identity":"refused: identity instrumentation uncertain","ordinary":"accepted: 1","material":"accepted: 1"},"indirectClockWriter":{"identity":"refused: identity instrumentation uncertain","ordinary":"accepted: 1","material":"accepted: 1"},"applicationColumnMigration":{"identity":"refused: identity schema drift","ordinary":"accepted: 1","material":"accepted: 1"}},"G":{"P1_partialPublish":"refused: worker identity: incomplete or substituted roster","P1_current":null,"P1_reviewOnUnpublished":"refused: worker identity: subject unavailable","P2_duplicate":"refused: UNIQUE constraint failed: wi_stage.tenant, wi_stage.capture, wi_stage.worker","P2_foreign":"refused: FOREIGN KEY constraint failed","P2_wrongRevision":"refused: FOREIGN KEY constraint failed","P3_nonMaterialBeforePublish":"accepted: 1","P3_materialBeforePublish":"refused: worker identity: stale capture or predecessor","noStaleFallbackCurrent":null,"P4_rawUpdateStaged":"refused: identity history immutable","P4_authorisedUpdateStaged":"refused: identity history immutable","P4_appendAfterPublication":"refused: identity capture published","PB1_appendClosedRoster":"refused: identity roster closed","PB2_clockRegress":"refused: identity clock sequence","PB2_clockSkip":"refused: identity clock sequence","PB2_clockDelete":"refused: identity clock immutable","PB3_rawPublicationMarker":"refused: identity trusted writer required","PB3_authorisedStaleMarker":"refused: identity publication sequence or membership","PB3_authorisedPartialMarker":"refused: identity publication sequence or membership","PB3_authorisedSkippedSequence":"refused: identity publication sequence or membership","publishAfterAll":"accepted: 2","currentAfter":"p3","omittedGuard_closeRosterWithFabricatedWorker":"accepted: {\\"name\\":\\":memory:\\",\\"open\\":true,\\"inTransaction\\":false,\\"readonly\\":false,\\"memory\\":true}","serviceRefusesFabricatedClosedRoster":"refused: worker identity: roster instrumentation mismatch","tenantOther_currentAsOtherOwner":"accepted: null","auditChain":true},"Ginterrupt":[{"mode":"stage","blockedAt":"stage","stagedRowsForCapture":0,"captureRow":0,"publications":1,"current":"seed","integrity":"ok","priorPublicationPreserved":"seed","writeLockFreeAfterKill":"accepted: 1"},{"mode":"publish","blockedAt":"publish","stagedRowsForCapture":200,"captureRow":1,"publications":1,"current":"seed","integrity":"ok","priorPublicationPreserved":"seed","writeLockFreeAfterKill":"accepted: 1"}],"Grace":{"secondConnectionInstall":"refused: identity isolated installation required","secondConnectionService":"refused: worker identity: disabled","secondConnectionRawIdentityInsert":"refused: no such function: wi_test_writer","secondProcessInstall":"refused: identity isolated installation required"},"I":{"foreignCandidate":"refused: FOREIGN KEY constraint failed","invalidVocabulary":"refused: CHECK constraint failed: result IN ('supported','refused','unresolved')","missingCandidate":"refused: identity incomplete review","unresolvedCandidate":"refused: identity incomplete review","successorBeforeFinal":"refused: worker identity: invalid review successor","finalise":"accepted: 1","postFinalServiceUpsert":"refused: identity review final","postFinalAuthorised_INSERT":"refused: identity review final","postFinalAuthorised_UPDATE":"refused: identity review final or association","postFinalAuthorised_DELETE":"refused: identity review final","postFinalAuthorised_REPLACE":"refused: identity review final","postFinalAuthorised_UPSERT":"refused: identity review final","postFinalAuthorised_finalDelete":"refused: identity history immutable","postFinalAuthorised_reviewUpdate":"refused: identity history immutable","successorSameReviewer":"refused: worker identity: invalid review successor","successorOtherSubject":"refused: worker identity: invalid review successor","successorValid":"accepted","successorPriorColumn":"r1","omittedGuard_successorOfUnfinalisedPrior":"accepted: {\\"name\\":\\":memory:\\",\\"open\\":true,\\"inTransaction\\":false,\\"readonly\\":false,\\"memory\\":true}","reviewAfterRosterGrows":"refused: worker identity: snapshot no longer current","dispositionForPostPublicationWorker":"refused: FOREIGN KEY constraint failed","finaliseAfterAuthorityLoss":"refused: worker identity: authenticated context required"},"J":{"representativeReceive":"refused: worker identity: linked requester required; representative access unavailable","inadmissible":"accepted: 2","withdrawIntake":"accepted: 2","withdrawOpen":"accepted: 3","withdrawByOther":"refused: worker identity: requester authority required","distinct":"accepted: 3","continuityUnanchored":"refused: worker identity: anchor unavailable","continuity":"accepted: 3","distinctWithoutReview":"refused: worker identity: exact supported review required","distinctY":"accepted: 3","disputeWrongTarget":"refused: worker identity: dispute target unavailable","dispute":"accepted: 2","receiveWhileDisputed":"refused: worker identity: join existing dispute instead","join":"accepted: 3","withdrawDisputed":"accepted: 4","holdSurvivesWithdrawal":1,"caseStatusAfterWithdrawal":"disputed","reaffirmByEstablishingAdjudicator":"refused: worker identity: previous adjudicator conflict","correctToExistingAnchor":"accepted: 5","releaseAfterOutcome":0,"correctDistinctNewIdentity":"accepted: 3","retireViaUnrelatedResolvedCase":"refused: identity retirement scope or dependency","retireViaOtherSubjectsEstablishment":"refused: identity retirement scope or dependency","retireCurrentHeadIdentity":"refused: identity retirement scope or dependency","retireByNonOutcomeReviewer":"refused: worker identity: retirement authority unavailable","retireCaseScoped":"accepted","retireAgainViaOtherScopedCase":"refused: UNIQUE constraint failed: wi_retirement.tenant, wi_retirement.identity","privacyByManager":"refused: worker identity: privacy restriction refused","privacyUnknownU":"accepted","establishUnderUnknown":"refused: worker identity: restrictive privacy","reviewUnderUnknownTenantWide":"refused: worker identity: subject unavailable","closeRosterAfterAnyPrivacyRow":"refused: worker identity: lawful roster uncertain after privacy restriction","privacySuppressedC":"accepted","privacyAfterSuppressed":"refused: identity privacy revision","disputeUnderSuppressed":"accepted: 2","reaffirmUnderSuppressed":"refused: worker identity: restrictive privacy","headsAfterPrivacy":{"w002":{"revision":2,"identity":"Y","status":"disputed"},"w003":null},"rawCaseEventByNonAdjudicator":"refused: identity case actor","auditChain":true},"K":{"singleCaseWhileOverlapping":"refused: worker identity: coordinated adjudication required","missingMember":"refused: worker identity: component changed","coordinatorWithoutAppointment":"refused: worker identity: appointment unavailable","establishingAdjudicatorResolves":"refused: worker identity: exact supported review required","newOverlapDuringPreparation":"refused: worker identity: component changed","staleMemberRollsBackBatch":"refused: worker identity: stale case predecessor","noPartialEffects":{"releases":0,"outcomes":4,"resolvedEvents":0},"resolve":"accepted: [3,3,3]","after":{"releases":3,"perCaseOutcomes":3,"independentHoldKept":1},"secondAdjudicatorAfterResolution":"refused: worker identity: component changed","rawReleaseWithoutOutcome":"refused: identity hold requires lifecycle outcome","noDeadlineColumns":0},"L":{"server.js:3994 worker insert":{"changes":1,"clockDelta":1},"saas-platform.js:860 contact (non-material)":{"changes":1,"clockDelta":0},"server.js:3942 work-rights status":{"changes":1,"clockDelta":1},"server.js:4281 self-onboarding (material)":{"changes":1,"clockDelta":1},"team-accounts.js:63 team removal":{"changes":1,"clockDelta":1},"team-accounts.js:103 invite acceptance link":{"changes":1,"clockDelta":1},"server.js:4000 document insert":{"changes":1,"clockDelta":1},"server.js:4104 document review":{"changes":1,"clockDelta":1},"server.js:3889 compliance insert":{"changes":1,"clockDelta":1},"server.js:4047 compliance update":{"changes":1,"clockDelta":1},"server.js:4284 compliance reset":{"changes":1,"clockDelta":1},"server.js:3572 organisation address (non-material)":{"changes":1,"clockDelta":0},"server.js:2734 password reset (non-material)":{"changes":1,"clockDelta":0},"server.js:3169 MFA reset (non-material)":{"changes":1,"clockDelta":0},"team-accounts.js:51 role change":{"changes":1,"clockDelta":1},"team-accounts.js:62 membership removal":{"changes":1,"clockDelta":1},"saas-platform.js:256 erasure":{"changes":1,"clockDelta":1},"saas-platform.js:257 document deletion":{"changes":1,"clockDelta":1},"business-ops.js:47 data acknowledgement (optional columns absent in core bootstrap)":{"error":"no such column: data_ack_at"},"server.js:2802 account deletion":{"changes":1,"clockDelta":2},"server.js:2799 organisation deletion":{"error":"FOREIGN KEY constraint failed"},"periodEnds":0},"M":{"199":{"close":"accepted: 1","stagedSubsetRefused":"refused: worker identity: incomplete or substituted roster","finaliseMissingOne":"refused: identity incomplete review","finaliseComplete":"accepted: 1","rosterCount":199,"inactiveIncluded":99,"ordinaryInsertAbove":"accepted: 1","ordinaryUpdateAbove":"accepted: 1","identityAbove":"accepted: 3"},"200":{"close":"accepted: 1","stagedSubsetRefused":"refused: worker identity: incomplete or substituted roster","finaliseMissingOne":"refused: identity incomplete review","finaliseComplete":"accepted: 1","rosterCount":200,"inactiveIncluded":100,"ordinaryInsertAbove":"accepted: 1","ordinaryUpdateAbove":"accepted: 1","identityAbove":"refused: worker identity: complete roster exceeds 200"},"201":{"close":"refused: worker identity: complete roster exceeds 200","ordinaryInsertAbove":"accepted: 1","ordinaryUpdateAbove":"accepted: 1","identityAbove":"refused: worker identity: complete roster exceeds 200"}}}
+# Subtest: H authority, sessions, incarnations, expiry, replay and typed decisions
+not ok 6 - H authority, sessions, incarnations, expiry, replay and typed decisions
+  ---
+  duration_ms: 367.187778
+  type: 'test'
+  location: '/home/claude/c98/docs/programme/evidence/c98/independent.test.mjs:217:1'
+  failureType: 'testCodeFailure'
+  error: 'worker identity: subject unavailable'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    requireState (file:///home/claude/c98/src/worker-identity.js:10:25)
+    file:///home/claude/c98/src/worker-identity.js:251:9
+    file:///home/claude/c98/src/worker-identity.js:40:14
+    Function.<anonymous> (file:///home/claude/c98/src/worker-identity-schema.js:106:20)
+    Function.sqliteTransaction (/home/claude/oprun/node_modules/better-sqlite3/lib/methods/transaction.js:65:24)
+    file:///home/claude/c98/src/worker-identity-schema.js:107:8
+    operation (file:///home/claude/c98/src/worker-identity.js:26:12)
+    Object.openReview (file:///home/claude/c98/src/worker-identity.js:247:14)
+    file:///home/claude/c98/docs/programme/evidence/c98/independent.test.mjs:57:13
+    as (file:///home/claude/c98/docs/programme/evidence/c98/independent.test.mjs:47:83)
+  ...
+# Subtest: I candidate accounting bound to the published roster
+ok 7 - I candidate accounting bound to the published roster
+  ---
+  duration_ms: 142.899569
+  type: 'test'
+  ...
+# Subtest: J lifecycle edges, case-scoped retirement, privacy across U/C/D and representative refusal
+ok 8 - J lifecycle edges, case-scoped retirement, privacy across U/C/D and representative refusal
+  ---
+  duration_ms: 203.894855
+  type: 'test'
+  ...
+# Subtest: K overlapping-case component resolution on the actual service
+not ok 9 - K overlapping-case component resolution on the actual service
+  ---
+  duration_ms: 200.367382
+  type: 'test'
+  location: '/home/claude/c98/docs/programme/evidence/c98/independent.test.mjs:411:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      {
+    +   outcomes: 4,
+    -   outcomes: 0,
+        releases: 0,
+        resolvedEvents: 0
+      }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    releases: 0
+    outcomes: 0
+    resolvedEvents: 0
+  actual:
+    releases: 0
+    outcomes: 4
+    resolvedEvents: 0
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/claude/c98/docs/programme/evidence/c98/independent.test.mjs:438:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: L verbatim application writer statements advance the identity clock only when material
+ok 10 - L verbatim application writer statements advance the identity clock only when material
+  ---
+  duration_ms: 135.17527
+  type: 'test'
+  ...
+# Subtest: M full roster boundary 199/200/201 with no truncation; ordinary operations continue above 200
+ok 11 - M full roster boundary 199/200/201 with no truncation; ordinary operations continue above 200
+  ---
+  duration_ms: 867.490785
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 9
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4247.044486

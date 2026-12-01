@@ -1,0 +1,47 @@
+TAP version 13
+# Subtest: F7 identity successor (CP098): F7 inventory and fail-closed C03 boundary with exactly the three CP097 identity files added; identity modules unimported by runtime, routes and scripts
+not ok 1 - F7 identity successor (CP098): F7 inventory and fail-closed C03 boundary with exactly the three CP097 identity files added; identity modules unimported by runtime, routes and scripts
+  ---
+  duration_ms: 1412.173888
+  type: 'test'
+  location: '/home/claude/c98/qa/programme/c03-f7-identity-successor.test.mjs:24:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    only the instrumentation map and its optional-table guard
+    + actual - expected
+    
+      [
+    -   'c03_',
+        'c03_evidence',
+        'c03_evidence_revisions',
+        'c03_subjects'
+      ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: 'c03_'
+    1: 'c03_evidence'
+    2: 'c03_evidence_revisions'
+    3: 'c03_subjects'
+  actual:
+    0: 'c03_evidence'
+    1: 'c03_evidence_revisions'
+    2: 'c03_subjects'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/claude/c98/qa/programme/c03-f7-identity-successor.test.mjs:49:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1476.677001

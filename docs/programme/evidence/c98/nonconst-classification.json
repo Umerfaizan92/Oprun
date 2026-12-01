@@ -1,0 +1,1555 @@
+{
+ "summary": {
+  "template: non-identity or other": 55,
+  "read-only template": 65,
+  "dynamic: no identity DML in surrounding source": 59,
+  "identity-table DDL (schema migration; instrumentation drift check)": 6,
+  "non-SQL (RegExp.exec)": 8
+ },
+ "rows": [
+  {
+   "file": "src/addons.js",
+   "line": 30,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE organisation_addons ADD COLUMN ${col}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/agents/registry.js",
+   "line": 191,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT ${pick} ${agentRuns} AND r.status IN ('received','queued','executing','approved','held') ORDER BY r.created_at`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/agents/registry.js",
+   "line": 192,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT ${pick},p.title,p.summary,p.risk_level,p.policy_level,p.expires_at,p.reference_code ${agentRuns.replace('WHERE', 'JOIN platform_approvals p ON p.id=r.ap",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/agents/registry.js",
+   "line": 193,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT ${pick} ${agentRuns} AND r.status IN ('failed','verification_failed','blocked') AND r.updated_at>=? ORDER BY r.updated_at DESC LIMIT 50`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/agents/supervisor.js",
+   "line": 31,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT id FROM automation_runs WHERE workflow_id=? AND id<>? AND dry_run=0 AND status IN (${ACTIVE.map(() => '?').join(',')}) AND (created_at<? OR (c",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/ai-video.js",
+   "line": 63,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE ai_video_jobs ADD COLUMN ${c} ${t}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/ai-video.js",
+   "line": 66,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE ai_video_projects ADD COLUMN ${c} ${t}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/ai-video.js",
+   "line": 69,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE ai_video_providers ADD COLUMN ${c} ${t}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/ai-video.js",
+   "line": 210,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`UPDATE ai_video_jobs SET ${Object.keys(fields).map((k) => `${k}=?`).join(',')},updated_at=? WHERE id=?`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/ai-video.js",
+   "line": 243,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`UPDATE ai_video_projects SET ${Object.keys(f).map((k) => `${k}=?`).join(',')},updated_at=? WHERE id=?`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/appointments.js",
+   "line": 42,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT 1 FROM ${t} LIMIT 1`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/appointments.js",
+   "line": 145,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`UPDATE meetings SET starts_at=?${d.status === 'cancelled' ? \",status='ended',ended_at=?\" : ''} WHERE id=? AND organisation_id=?`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/automation/agent-actions.js",
+   "line": 13,
+   "method": "prepare",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/automation/agent-actions.js",
+   "line": 14,
+   "method": "prepare",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/automation/catalogue.js",
+   "line": 127,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`UPDATE tenant_customers SET ${k === 'email' ? 'email' : 'phone'}=?,updated_at=? WHERE id=? AND organisation_id=? AND (${k === 'email' ? 'email' : 'phone'} IS N",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/automation/catalogue.js",
+   "line": 191,
+   "method": "prepare",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/automation/catalogue.js",
+   "line": 205,
+   "method": "prepare",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/automation/catalogue.js",
+   "line": 270,
+   "method": "prepare",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/automation/engine.js",
+   "line": 66,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`UPDATE automation_runs SET ${keys.map((k) => `${k}=@${k}`).join(',')},updated_at=@updated_at WHERE id=@id`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/automation/engine.js",
+   "line": 291,
+   "method": "prepare",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/automation/engine.js",
+   "line": 482,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT w.*,o.timezone FROM automation_workflows w LEFT JOIN organisations o ON o.id=w.organisation_id WHERE w.status='active' AND w.trigger_type IN (${SCHEDULE",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/automation/engine.js",
+   "line": 510,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT status,COUNT(*) n FROM automation_runs WHERE ${where} AND created_at>=? AND dry_run=0 GROUP BY status`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/automation/engine.js",
+   "line": 511,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT level,COUNT(*) n FROM automation_runs WHERE ${where} AND created_at>=? AND dry_run=0 AND level IS NOT NULL GROUP BY level`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/automation/engine.js",
+   "line": 512,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT action,COUNT(*) n,SUM(status IN ('completed','completed_warning')) completed,SUM(status IN ('failed','verification_failed')) failed FROM automation_runs",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/automation/engine.js",
+   "line": 513,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT COUNT(*) n FROM automation_runs WHERE ${where} AND created_at>=? AND suspicious=1`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/automation/engine.js",
+   "line": 562,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE workspace_approvals ADD COLUMN ${name} ${type}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/automation/engine.js",
+   "line": 564,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE tenant_documents ADD COLUMN ${name} ${type}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/automation/routes.js",
+   "line": 30,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT * FROM automation_runs WHERE ${where.join(' AND ')} ORDER BY created_at DESC LIMIT ?`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/automation/routes.js",
+   "line": 229,
+   "method": "prepare",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/business-hub.js",
+   "line": 19,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE tenant_receptionist_profiles ADD COLUMN ${name} ${type}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/business-ops.js",
+   "line": 15,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE workers ADD COLUMN ${name} ${type}`",
+   "cls": "identity-table DDL (schema migration; instrumentation drift check)"
+  },
+  {
+   "file": "src/business-ops.js",
+   "line": 65,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT id,title,address,start_at FROM work_orders WHERE organisation_id=? AND ${serviceWorkOrderPredicate(db)} AND (title LIKE ? ESCAPE '\\\\' OR address LIKE ? ",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/business-ops.js",
+   "line": 108,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`INSERT INTO payment_settings (organisation_id,${p.data.key},updated_by_user_id,updated_at) VALUES (?,?,?,?) ON CONFLICT(organisation_id) DO UPDATE SET ${p.data",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/c02-schema.js",
+   "line": 10,
+   "method": "exec",
+   "argType": "Identifier",
+   "source": "definition",
+   "cls": "non-SQL (RegExp.exec)"
+  },
+  {
+   "file": "src/c02-schema.js",
+   "line": 126,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`DROP ${v3.get(name).type.toUpperCase()} ${name}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/c02-schema.js",
+   "line": 129,
+   "method": "exec",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/c02-schema.js",
+   "line": 160,
+   "method": "exec",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/c02-schema.js",
+   "line": 179,
+   "method": "exec",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/c02-schema.js",
+   "line": 181,
+   "method": "exec",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/c02-schema.js",
+   "line": 196,
+   "method": "exec",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/c02-schema.js",
+   "line": 259,
+   "method": "exec",
+   "argType": "Identifier",
+   "source": "v2Sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/c02-schema.js",
+   "line": 272,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT ${keys} FROM ${name} ORDER BY ${keys}`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/c02-schema.js",
+   "line": 276,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`CREATE TEMP TABLE c02_original_work_orders AS SELECT ${copyColumns} FROM work_orders; DROP TRIGGER c02_anchor_validate_assignment;`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/c02-schema.js",
+   "line": 278,
+   "method": "exec",
+   "argType": "MemberExpression",
+   "source": "overlay.get('c02_order_anchor_reference').sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/c02-schema.js",
+   "line": 279,
+   "method": "exec",
+   "argType": "MemberExpression",
+   "source": "overlay.get('work_orders_new').sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/c02-schema.js",
+   "line": 280,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`INSERT INTO work_orders_new (${copyColumns}) SELECT ${copyColumns} FROM work_orders`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/c02-schema.js",
+   "line": 284,
+   "method": "exec",
+   "argType": "MemberExpression",
+   "source": "overlay.get(name).sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/c02-schema.js",
+   "line": 285,
+   "method": "exec",
+   "argType": "MemberExpression",
+   "source": "v2.get('c02_anchor_validate_assignment').sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/c02-schema.js",
+   "line": 287,
+   "method": "exec",
+   "argType": "MemberExpression",
+   "source": "overlay.get('c02_schema').sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/c02-schema.js",
+   "line": 290,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT ${copyColumns} FROM ${first} EXCEPT SELECT ${copyColumns} FROM ${second}`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/c02-schema.js",
+   "line": 312,
+   "method": "prepare",
+   "argType": "BinaryExpression",
+   "source": "'SELECT 1 FROM ' + name + ' LIMIT 1'",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/c03-schema.js",
+   "line": 7,
+   "method": "exec",
+   "argType": "Identifier",
+   "source": "definition",
+   "cls": "non-SQL (RegExp.exec)"
+  },
+  {
+   "file": "src/c03-schema.js",
+   "line": 85,
+   "method": "exec",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/c03-schema.js",
+   "line": 105,
+   "method": "prepare",
+   "argType": "BinaryExpression",
+   "source": "'SELECT 1 FROM ' + name + ' LIMIT 1'",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/c03-schema.js",
+   "line": 131,
+   "method": "exec",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/c03-schema.js",
+   "line": 132,
+   "method": "exec",
+   "argType": "Identifier",
+   "source": "reviewSql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/c03-schema.js",
+   "line": 134,
+   "method": "exec",
+   "argType": "BinaryExpression",
+   "source": "'DROP TABLE c03_schema; ' + markerV2",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/c03-schema.js",
+   "line": 161,
+   "method": "exec",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/c03-schema.js",
+   "line": 162,
+   "method": "exec",
+   "argType": "Identifier",
+   "source": "reviewSql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/c03-schema.js",
+   "line": 164,
+   "method": "exec",
+   "argType": "Identifier",
+   "source": "authoritySql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/c03-schema.js",
+   "line": 166,
+   "method": "exec",
+   "argType": "BinaryExpression",
+   "source": "'DROP TABLE c03_schema; ' + markerV3",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/comms/receptionist-followups.js",
+   "line": 38,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`UPDATE receptionist_followups SET ${Object.keys(sets).map((k) => `${k}=@${k}`).join(',')} WHERE id=@id`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/comms/receptionist-intake.js",
+   "line": 167,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE voice_calls ADD COLUMN ${name} ${type}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/comms/receptionist-internal.js",
+   "line": 127,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT title,start_at,created_at FROM work_orders WHERE organisation_id=? AND ${serviceWorkOrderPredicate(db)} AND customer_id=? AND status<>'cancelled' ORDER ",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/comms/receptionist-internal.js",
+   "line": 195,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`UPDATE tenant_customers SET ${cols.map((c) => `${c}=@${c},`).join('')}notes=@notes,updated_at=@now WHERE id=@id AND organisation_id=@org`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/comms/receptionist-internal.js",
+   "line": 267,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`UPDATE voice_calls SET outcome=CASE WHEN ?='completed' AND outcome IN ('message_taken','transferred') THEN outcome ELSE ? END,${a.reason === 'spam' ? 'spam_sco",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/comms/receptionist-knowledge.js",
+   "line": 77,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT title,address,estimated_hours FROM work_orders WHERE organisation_id=? AND ${serviceWorkOrderPredicate(db)} AND created_at>=? AND status<>'cancelled'`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/comms/receptionist-routes.js",
+   "line": 85,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`UPDATE receptionist_config SET ${Object.keys(sets).map((k) => `${k}=@${k}`).join(',')} WHERE organisation_id=@o`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/comms/receptionist-routes.js",
+   "line": 110,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT call_control_id id,from_number,started_at,duration_seconds,intent,outcome,language,voicemail,transferred_to_human,spam_score,summary_json,customer_id,en",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/comms/receptionist-store.js",
+   "line": 64,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`PRAGMA table_info(${t})`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/comms/receptionist-store.js",
+   "line": 67,
+   "method": "exec",
+   "argType": "Identifier",
+   "source": "TABLES",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/comms/receptionist-store.js",
+   "line": 68,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE voice_calls ADD COLUMN ${c} ${type}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/comms/receptionist-telnyx.js",
+   "line": 71,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`UPDATE receptionist_provider SET ${keys.map((k) => `${k}=@${k}`).join(',')},updated_at=@u WHERE organisation_id=@org`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/comms/service.js",
+   "line": 43,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT id,kind,original_name,mime_type FROM tenant_media WHERE organisation_id=? AND id IN (${ids.map(() => '?').join(',')})`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/comms/service.js",
+   "line": 116,
+   "method": "prepare",
+   "argType": "CallExpression",
+   "source": "`SELECT t.*, m.folder, m.category, m.sentiment, m.summary, m.lead_score, m.lead_band, m.escalation_level, m.customer_id, m.enquiry_id, m.invoice_id, m.campaign_",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/comms/service.js",
+   "line": 123,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT m.*, t.channel, t.contact_address, t.contact_name, t.subject, s.send_at, s.state sched_state, s.error sched_error FROM comms_messages m JOIN comms_threa",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/comms/service.js",
+   "line": 127,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT id,recipient,subject,body,status,scheduled_at,updated_at,category FROM portal_mail WHERE scope='business' AND owner_id=? AND ${mailStatus} ORDER BY upda",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/comms/service.js",
+   "line": 132,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT * FROM comms_campaigns WHERE owner_key=? AND ${cs} ORDER BY updated_at DESC LIMIT ?`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/comms/service.js",
+   "line": 139,
+   "method": "prepare",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/comms/service.js",
+   "line": 273,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT c.id customer_id, c.name, c.email, c.phone, c.address, c.status, c.source, c.created_at, (SELECT MAX(start_at) FROM work_orders w WHERE w.cust",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/comms/voice.js",
+   "line": 78,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`UPDATE voice_calls SET ${k.map((x) => `${x}=@${x}`).join(',')},updated_at=@u WHERE call_control_id=@id`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/customer-links.js",
+   "line": 41,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT COALESCE(display_name,name) name, timezone, brand_primary_color color${hasCountry ? ', country' : \", 'AU' country\"} FROM organisations WHERE id=?`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1029,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE users ADD COLUMN ${name} ${definition}`",
+   "cls": "identity-table DDL (schema migration; instrumentation drift check)"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1057,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE organisations ADD COLUMN ${name} ${definition}`",
+   "cls": "identity-table DDL (schema migration; instrumentation drift check)"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1077,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE pending_registrations ADD COLUMN ${name} ${definition}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1088,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE onboarding_profiles ADD COLUMN ${name} ${definition}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1099,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE channel_metrics ADD COLUMN ${name} ${definition}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1115,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE organisation_subscriptions ADD COLUMN ${name} ${definition}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1144,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE enquiries ADD COLUMN ${name} ${definition}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1152,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE conversations ADD COLUMN ${name} ${definition}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1161,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE quotes ADD COLUMN ${name} ${definition}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1218,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE receptionist_settings ADD COLUMN ${name} ${definition}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1282,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE organisations ADD COLUMN ${name} ${definition}`",
+   "cls": "identity-table DDL (schema migration; instrumentation drift check)"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1296,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE pending_registrations ADD COLUMN ${name} ${definition}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1371,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE onboarding_profiles ADD COLUMN ${name} ${definition}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1487,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE workers ADD COLUMN ${name} ${definition}`",
+   "cls": "identity-table DDL (schema migration; instrumentation drift check)"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1501,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE worker_skills ADD COLUMN ${name} ${definition}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1514,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE worker_documents ADD COLUMN ${name} ${definition}`",
+   "cls": "identity-table DDL (schema migration; instrumentation drift check)"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1661,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`PRAGMA table_info(${table})`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1665,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1671,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`PRAGMA index_list(${table})`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1672,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`PRAGMA index_info(${idx.name})`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1675,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`CREATE ${unique ? 'UNIQUE ' : ''}INDEX IF NOT EXISTS idx_${table}_${columns.join('_')} ON ${table}(${want})`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1868,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "` INSERT OR IGNORE INTO audit_logs (id,organisation_id,user_id,user_name,user_role,action,module,entity_type,entity_id,metadata_json,created_at,retention_",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1986,
+   "method": "exec",
+   "argType": "Identifier",
+   "source": "fixed",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1987,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`INSERT INTO ${t}__new SELECT * FROM ${t}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1988,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`DROP TABLE ${t}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/db.js",
+   "line": 1989,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE ${t}__new RENAME TO ${t}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/diagnostics.js",
+   "line": 93,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`PRAGMA table_info(\"${t.name}\")`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/diagnostics.js",
+   "line": 116,
+   "method": "exec",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/diagnostics.js",
+   "line": 121,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`PRAGMA table_info(\"${name}\")`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/entitlements.js",
+   "line": 39,
+   "method": "prepare",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/entitlements.js",
+   "line": 75,
+   "method": "exec",
+   "argType": "MemberExpression",
+   "source": "req.path",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/file-safety.js",
+   "line": 70,
+   "method": "exec",
+   "argType": "Identifier",
+   "source": "line",
+   "cls": "non-SQL (RegExp.exec)"
+  },
+  {
+   "file": "src/finance/service.js",
+   "line": 87,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`PRAGMA table_info(${t})`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/finance/service.js",
+   "line": 88,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE ${t} ADD COLUMN ${n} ${type}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/finance/service.js",
+   "line": 204,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT * FROM tenant_documents WHERE organisation_id=? AND kind IN (${kinds.map(() => '?').join(',')}) ORDER BY COALESCE(issued_at,created_at) DESC LIMIT 500`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/finance/service.js",
+   "line": 954,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT * FROM fin_bank_lines WHERE organisation_id=?${status ? ' AND status=?' : ''} ORDER BY posted_on DESC, rowid DESC LIMIT 1000`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/growth.js",
+   "line": 139,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT id,kind,original_name FROM tenant_media WHERE organisation_id=? AND id IN (${ids.map(() => '?').join(',')})`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/hiring.js",
+   "line": 208,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT a.*, r.title role_title, (SELECT COUNT(*) FROM hiring_documents d WHERE d.applicant_id=a.id) docs FROM hiring_applicants a JOIN hiring_roles r ON r.id=a",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/integration-security.js",
+   "line": 47,
+   "method": "exec",
+   "argType": "MemberExpression",
+   "source": "url.pathname",
+   "cls": "non-SQL (RegExp.exec)"
+  },
+  {
+   "file": "src/integration-webhooks.js",
+   "line": 41,
+   "method": "prepare",
+   "argType": "BinaryExpression",
+   "source": "'SELECT DISTINCT organisation_id,provider,message_id FROM integration_tenant_receipt_events e WHERE applied=0 AND ('+predicates.join(' OR ')+') LIMIT 100'",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/job-lifecycle.js",
+   "line": 53,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT COALESCE(display_name,name) name, timezone${hasCountry ? ', country' : ''} FROM organisations WHERE id=?`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/job-queue.js",
+   "line": 66,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT id,type FROM background_jobs WHERE type IN (${marks}) AND run_at<=? AND (status IN ('queued','failed') OR (status='running' AND locked_until<?)) ORDER B",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/mail-centre.js",
+   "line": 178,
+   "method": "prepare",
+   "argType": "BinaryExpression",
+   "source": "\"SELECT * FROM portal_mail WHERE scope=? AND owner_id=?\" + clause + \" ORDER BY created_at DESC LIMIT 100\"",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/notifications.js",
+   "line": 43,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT user_id FROM memberships WHERE organisation_id=? AND status='active' AND role IN (${roles.map(() => '?').join(',')})`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/notifications.js",
+   "line": 55,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`UPDATE user_notifications SET read_at=? WHERE user_id=? AND organisation_id=? AND read_at IS NULL${ids?' AND id IN ('+ids.map(()=>'?').join(',')+')':''}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/operator-console.js",
+   "line": 163,
+   "method": "prepare",
+   "argType": "BinaryExpression",
+   "source": "\"SELECT COUNT(*) count FROM \" + t",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/operator-console.js",
+   "line": 468,
+   "method": "prepare",
+   "argType": "MemberExpression",
+   "source": "queries[req.params.area]",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/operator-executive.js",
+   "line": 12,
+   "method": "prepare",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/operator-executive.js",
+   "line": 13,
+   "method": "prepare",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/payments.js",
+   "line": 289,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`UPDATE job_payments SET status='expired',updated_at=? WHERE status='pending' AND provider IN ('stripe','paypal') AND created_at<?${onlyOrg ? ' AND organisation",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/payments.js",
+   "line": 290,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT * FROM work_orders WHERE price_cents>0 AND invoice_issued_at IS NOT NULL AND price_cents+late_fee_cents-paid_cents>0${onlyOrg ? ' AND organisation_id=?'",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/payments.js",
+   "line": 481,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT p.*,w.title job_title,c.name customer_name FROM job_payments p JOIN work_orders w ON w.id=p.work_order_id LEFT JOIN tenant_customers c ON c.id=p.custome",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/payments.js",
+   "line": 505,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT w.id,w.title,w.price_cents,w.paid_cents,w.late_fee_cents,w.customer_id,c.name customer_name,c.email customer_email,c.phone customer_phone FROM work_orde",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/payments.js",
+   "line": 552,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT s.*,c.name customer_name FROM saved_cards s LEFT JOIN tenant_customers c ON c.id=s.customer_id AND c.organisation_id=s.organisation_id WHERE s.organisat",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/pipeline.js",
+   "line": 18,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE tenant_documents ADD COLUMN ${name} ${type}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/pipeline.js",
+   "line": 36,
+   "method": "prepare",
+   "argType": "BinaryExpression",
+   "source": "'SELECT * FROM tenant_documents WHERE id=? AND organisation_id=?' + (kind ? ' AND kind=?' : '')",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/pipeline.js",
+   "line": 110,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT id,work_order_id,provider,method,status,amount_cents,receipt_no,paid_at,created_at FROM job_payments WHERE organisation_id=? AND work_order_id IN (${job",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/pipeline.js",
+   "line": 111,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT action,entity_type,entity_id,user_name,created_at FROM audit_logs WHERE organisation_id=? AND entity_id IN (${[...ids, ...jobs].map(() => '?').join(',')",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/platform-assignments.js",
+   "line": 19,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE platform_records ADD COLUMN ${c} ${t}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/platform-assignments.js",
+   "line": 50,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT * FROM platform_records WHERE work_state IS NOT NULL AND kind IN (${kinds.map(() => '?').join(',')})${where} ${order} LIMIT 300`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/platform-assignments.js",
+   "line": 56,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT work_state,due_on FROM platform_records WHERE work_state IS NOT NULL AND kind IN (${kinds.map(() => '?').join(',')})`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/platform-assignments.js",
+   "line": 65,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT * FROM platform_records WHERE assigned_to=? AND work_state IS NOT NULL AND (work_state<>'accepted' OR reviewed_at>=?) ${order} LIMIT 200`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/platform-health.js",
+   "line": 13,
+   "method": "prepare",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/platform-health.js",
+   "line": 14,
+   "method": "prepare",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/reel-maker.js",
+   "line": 272,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT 1 FROM memberships WHERE organisation_id=? AND user_id=? AND status='active' AND role IN (${STAFF.map(() => '?').join(',')})`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/reliability/backup.js",
+   "line": 111,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT COUNT(*) n FROM \"${t}\"`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/reliability/backup.js",
+   "line": 169,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT COUNT(*) n FROM \"${t}\"`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/reliability/backup.js",
+   "line": 170,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT COUNT(*) n FROM \"${t}\"`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/reliability/backup.js",
+   "line": 188,
+   "method": "prepare",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/reliability/backup.js",
+   "line": 249,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT * FROM reliability_backups WHERE kind=?${st ? ' AND status=?' : ''} ORDER BY started_at DESC LIMIT 1`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/reliability/heal.js",
+   "line": 76,
+   "method": "prepare",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/reliability/index.js",
+   "line": 50,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT r.id,r.action,r.status,r.created_at,a.reference_code,a.status approval_status FROM automation_runs r LEFT JOIN platform_approvals a ON a.run_id=r.id WHE",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/reliability/monitor.js",
+   "line": 40,
+   "method": "prepare",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/reliability/monitor.js",
+   "line": 41,
+   "method": "prepare",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/reliability/monitor.js",
+   "line": 87,
+   "method": "prepare",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/saas-platform.js",
+   "line": 154,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT ${columns} FROM ${table} WHERE organisation_id=? ORDER BY id`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/saas-platform.js",
+   "line": 253,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT ${docCols.join(',')} FROM worker_documents WHERE worker_id=?`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/saas-platform.js",
+   "line": 513,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT COALESCE(SUM(amount_cents),0) a,COALESCE(SUM(tax_cents),0) t FROM organisation_finance_entries WHERE organisation_id=? AND substr(occurred_on,1,7)=? AND",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/saas-platform.js",
+   "line": 690,
+   "method": "prepare",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/saas-platform.js",
+   "line": 695,
+   "method": "prepare",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/seo-cluster.js",
+   "line": 173,
+   "method": "prepare",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/server.js",
+   "line": 2202,
+   "method": "exec",
+   "argType": "CallExpression",
+   "source": "String(token||'')",
+   "cls": "non-SQL (RegExp.exec)"
+  },
+  {
+   "file": "src/server.js",
+   "line": 2644,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`UPDATE pending_registrations SET ${parsed.data.channel==='email'?'email_code_hash':'sms_code_hash'}=?,expires_at=?,updated_at=? WHERE id=?`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/server.js",
+   "line": 2867,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`UPDATE staff_chat_receipts SET read_at=? WHERE user_id=? AND organisation_id=? AND read_at IS NULL AND message_id IN (${others.map(()=>'?').join(',')})`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/server.js",
+   "line": 2871,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT r.message_id,r.read_at,u.full_name FROM staff_chat_receipts r JOIN users u ON u.id=r.user_id WHERE r.organisation_id=? AND r.message_id IN (${mineIds.ma",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/server.js",
+   "line": 3701,
+   "method": "prepare",
+   "argType": "BinaryExpression",
+   "source": "base+mine+` ORDER BY a.requested_at DESC LIMIT 500`",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/server.js",
+   "line": 3703,
+   "method": "prepare",
+   "argType": "BinaryExpression",
+   "source": "base+mine+` AND a.status IN ('pending','clarification_requested') ORDER BY a.requested_at DESC LIMIT 500`",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/server.js",
+   "line": 3704,
+   "method": "prepare",
+   "argType": "BinaryExpression",
+   "source": "base+mine+` AND a.status=? ORDER BY a.requested_at DESC LIMIT 500`",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/server.js",
+   "line": 3705,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT SUM(status='pending') pending, SUM(status='clarification_requested') clarification, SUM(status='approved') approved, SUM(status='rejecte",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/server.js",
+   "line": 3988,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT * FROM workers WHERE organisation_id=? ${own?'AND user_id=?':''} ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END,full_name`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/server.js",
+   "line": 4025,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT * FROM workers WHERE id=? AND organisation_id=? ${own?'AND user_id=?':''}`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/server.js",
+   "line": 4079,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT id FROM workers WHERE id=? AND organisation_id=? ${own?'AND user_id=?':''}`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/server.js",
+   "line": 4086,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT id FROM workers WHERE id=? AND organisation_id=? ${own?'AND user_id=?':''}`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/server.js",
+   "line": 4145,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT w.*,(SELECT COUNT(*) FROM job_offers o WHERE o.work_order_id=w.id AND o.organisation_id=w.organisation_id AND o.status='accepted') accepted_workers FROM",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/server.js",
+   "line": 4663,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`UPDATE enquiries SET ${fields.map(field => `${field} = @${field}`).join(', ')} WHERE id = @id`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/server.js",
+   "line": 4737,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`${base} ORDER BY a.created_at DESC LIMIT 1000`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/server.js",
+   "line": 4737,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`${base} WHERE a.status=? ORDER BY a.created_at DESC LIMIT 1000`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/server.js",
+   "line": 4756,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`UPDATE customers SET ${fields.map(f=>`${f} = @${f}`).join(', ')} WHERE id=@id`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/server.js",
+   "line": 5018,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT COUNT(*) count FROM job_media WHERE id IN (${placeholders}) AND marketing_approved=1`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/server.js",
+   "line": 5110,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`UPDATE channel_metrics SET ${sql},last_synced_at=?,updated_at=? WHERE channel=?`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/server.js",
+   "line": 5114,
+   "method": "prepare",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/server.js",
+   "line": 6027,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`SELECT settings_json FROM organisation_integrations WHERE organisation_id<>? AND status='connected' AND provider IN (${family.map(()=>'?').join(',')})`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/website/edge.js",
+   "line": 145,
+   "method": "exec",
+   "argType": "Identifier",
+   "source": "path",
+   "cls": "non-SQL (RegExp.exec)"
+  },
+  {
+   "file": "src/website/generate.js",
+   "line": 176,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE seo_sites ADD COLUMN ${n} ${t}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/website/hub.js",
+   "line": 75,
+   "method": "exec",
+   "argType": "TemplateLiteral",
+   "source": "`ALTER TABLE website_domains ADD COLUMN ${n} ${t}`",
+   "cls": "template: non-identity or other"
+  },
+  {
+   "file": "src/workspace-activation.js",
+   "line": 47,
+   "method": "exec",
+   "argType": "Identifier",
+   "source": "sql",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/workspace-composition.js",
+   "line": 50,
+   "method": "exec",
+   "argType": "Identifier",
+   "source": "line",
+   "cls": "non-SQL (RegExp.exec)"
+  },
+  {
+   "file": "src/workspace-composition.js",
+   "line": 125,
+   "method": "exec",
+   "argType": "Identifier",
+   "source": "entry",
+   "cls": "non-SQL (RegExp.exec)"
+  },
+  {
+   "file": "src/workspace-configuration-schema.js",
+   "line": 71,
+   "method": "prepare",
+   "argType": "TemplateLiteral",
+   "source": "`PRAGMA table_info(${table})`",
+   "cls": "read-only template"
+  },
+  {
+   "file": "src/workspace-configuration-schema.js",
+   "line": 87,
+   "method": "exec",
+   "argType": "CallExpression",
+   "source": "definitions.join(';\\n')",
+   "cls": "dynamic: no identity DML in surrounding source"
+  },
+  {
+   "file": "src/workspace-configuration-schema.js",
+   "line": 88,
+   "method": "exec",
+   "argType": "CallExpression",
+   "source": "markerDefinition.replace('CREATE TABLE ', 'CREATE TABLE IF NOT EXISTS ')",
+   "cls": "dynamic: no identity DML in surrounding source"
+  }
+ ]
+}

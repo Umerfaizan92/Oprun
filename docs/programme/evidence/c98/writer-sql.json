@@ -1,0 +1,74 @@
+{
+ "src/team-accounts.js:63": [
+  "UPDATE workers SET status='inactive',approved_for_scheduling=0,updated_at=? WHERE organisation_id=? AND user_id=?"
+ ],
+ "src/team-accounts.js:51": [
+  "UPDATE memberships SET role=? WHERE organisation_id=? AND user_id=?"
+ ],
+ "src/team-accounts.js:62": [
+  "DELETE FROM memberships WHERE organisation_id=? AND user_id=?"
+ ],
+ "src/team-accounts.js:103": [
+  "UPDATE workers SET user_id=?,email=?,status='onboarding',approved_for_scheduling=0,updated_at=? WHERE id=? AND organisation_id=?"
+ ],
+ "src/server.js:3994": [
+  "INSERT INTO workers (id,organisation_id,full_name,email,phone,role_title,employment_type,worker_level,status,work_rights_status,declared_work_status,onboarding_progress,approved_for_scheduling,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,'review_required',?,0,0,?,?)"
+ ],
+ "src/server.js:3942": [
+  "UPDATE workers SET work_rights_status=?,onboarding_progress=?,approved_for_scheduling=?,status=?,work_rights_verified_at=CASE WHEN ?='verified' THEN COALESCE(work_rights_verified_at,?) ELSE NULL END,updated_at=? WHERE id=? AND organisation_id=?"
+ ],
+ "src/saas-platform.js:860": [
+  "UPDATE workers SET role_title=?,phone=COALESCE(?,phone),email=COALESCE(?,email),updated_at=? WHERE id=? AND organisation_id=?"
+ ],
+ "src/server.js:4000": [
+  "INSERT INTO worker_documents (id,worker_id,document_type,required,created_at,updated_at) VALUES (?,?,?,?,?,?)"
+ ],
+ "src/server.js:4104": [
+  "UPDATE worker_documents SET verification_status=?,evidence_reference=?,notes=?,issue_date=?,expiry_date=?,official_source_url=?,verified_by_user_id=?,verified_at=?,updated_at=? WHERE id=?"
+ ],
+ "src/server.js:3889": [
+  "INSERT OR IGNORE INTO worker_compliance_requirements\n    (id,organisation_id,worker_id,requirement_code,category,label,required,status,verification_method,official_source_name,official_source_url,condition_note,metadata_json,created_at,updated_at)\n    VALUES (?,?,?,?,?,?,1,'pending',?,?,?,?,?, ?,?)"
+ ],
+ "src/server.js:4047": [
+  "UPDATE worker_compliance_requirements SET status=?,evidence_reference=?,evidence_note=?,issue_date=?,expiry_date=?,verification_method=COALESCE(?,verification_method),verified_by_user_id=?,verified_at=?,last_checked_at=?,updated_at=? WHERE id=?"
+ ],
+ "src/server.js:4284": [
+  "DELETE FROM worker_compliance_requirements WHERE worker_id=? AND category IN ('identity','work_rights')"
+ ],
+ "src/server.js:3572": [
+  "UPDATE onboarding_profiles SET business_type=?,industry_code=?,workspace_modules_json=?,business_structure=?,team_mode=?,phone=?,website=?,service_area=?,services=?,custom_sections_json=?,ai_setup_mode=?,brand_voice=?,approval_mode=?,approval_rules_json=COALESCE(?,approval_rules_json),ai_instructions=?,completed_at=?,updated_at=? WHERE organisation_id=?",
+  "UPDATE organisations SET address_unit=?,address_street_number=?,address_street_name=?,address_suburb=?,address_state=?,address_postcode=?,address_formatted=?,address_source=?,updated_at=? WHERE id=?"
+ ],
+ "src/server.js:2734": [
+  "UPDATE users SET password_hash=?,password_salt=?,failed_login_attempts=0,locked_until=NULL,updated_at=? WHERE id=?",
+  "DELETE FROM user_sessions WHERE user_id=?",
+  "DELETE FROM account_recovery_challenges WHERE user_id=?"
+ ],
+ "src/server.js:3169": [
+  "UPDATE users SET mfa_secret=?,mfa_enabled=0,updated_at=? WHERE id=?"
+ ],
+ "src/c03-evidence.js:129": [
+  "INSERT INTO c03_subjects VALUES (?,?,?,?) ON CONFLICT(organisation_id,subject_id) DO NOTHING"
+ ],
+ "src/c03-evidence.js:131": [
+  "INSERT INTO c03_evidence VALUES (?,?,?,?,?,?,?,?,?,?)"
+ ],
+ "src/saas-platform.js:256": [
+  "UPDATE workers SET full_name='Erased worker',email=NULL,phone=NULL,user_id=NULL,visa_subclass=NULL,visa_expiry=NULL,work_restrictions=NULL,vevo_reference=NULL,vevo_conditions=NULL,status='inactive',approved_for_scheduling=0,updated_at=? WHERE id=? AND organisation_id=?"
+ ],
+ "src/saas-platform.js:257": [
+  "DELETE FROM worker_documents WHERE worker_id=?"
+ ],
+ "src/business-ops.js:47": [
+  "UPDATE workers SET data_ack_at=?,data_ack_by=?,data_ack_note=?,updated_at=? WHERE id=? AND organisation_id=?"
+ ],
+ "src/server.js:4281": [
+  "UPDATE workers SET full_name=?,email=?,phone=?,declared_work_status=?,visa_subclass=?,visa_expiry=?,work_restrictions=?,terms_accepted_at=?,privacy_accepted_at=?,updated_at=? WHERE id=? AND organisation_id=?"
+ ],
+ "src/server.js:2802": [
+  "DELETE FROM users WHERE id=?"
+ ],
+ "src/server.js:2799": [
+  "DELETE FROM organisations WHERE id=?"
+ ]
+}

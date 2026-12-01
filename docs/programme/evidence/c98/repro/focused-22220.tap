@@ -1,0 +1,64 @@
+TAP version 13
+# Subtest: installer stays opt-in, fresh and transactional
+ok 1 - installer stays opt-in, fresh and transactional
+  ---
+  duration_ms: 295.527859
+  type: 'test'
+  ...
+# Subtest: staged publication refuses raw, partial, duplicate, cross-tenant and stale changes
+ok 2 - staged publication refuses raw, partial, duplicate, cross-tenant and stale changes
+  ---
+  duration_ms: 131.537593
+  type: 'test'
+  ...
+# Subtest: full roster boundary rejects 201 while ordinary inserts persist and TEMP drift denies identity
+ok 3 - full roster boundary rejects 201 while ordinary inserts persist and TEMP drift denies identity
+  ---
+  duration_ms: 123.94819
+  type: 'test'
+  ...
+# Subtest: typed accounting and replay bind live issuer and reviewer and preserve the audit chain
+ok 4 - typed accounting and replay bind live issuer and reviewer and preserve the audit chain
+  ---
+  duration_ms: 138.448403
+  type: 'test'
+  ...
+# Subtest: lifecycle consumes a case-bound decision and preserves disputes after withdrawal
+ok 5 - lifecycle consumes a case-bound decision and preserves disputes after withdrawal
+  ---
+  duration_ms: 183.014445
+  type: 'test'
+  ...
+# Subtest: additive installer coexists with accepted schemas and rolls back after DDL
+ok 6 - additive installer coexists with accepted schemas and rolls back after DDL
+  ---
+  duration_ms: 288.622587
+  type: 'test'
+  ...
+# Subtest: an independent application writer fences staging on the actual service
+ok 7 - an independent application writer fences staging on the actual service
+  ---
+  duration_ms: 146.206298
+  type: 'test'
+  ...
+# Subtest: account loss records permanent authority end across tenant scopes
+ok 8 - account loss records permanent authority end across tenant scopes
+  ---
+  duration_ms: 114.398152
+  type: 'test'
+  ...
+# Subtest: overlap resolution checks stored component and rolls back all linked outcomes on stale member
+ok 9 - overlap resolution checks stored component and rolls back all linked outcomes on stale member
+  ---
+  duration_ms: 163.792067
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1766.223973
