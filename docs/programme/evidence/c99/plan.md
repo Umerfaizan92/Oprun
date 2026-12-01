@@ -1,0 +1,11 @@
+# CP099 targeted correction plan
+
+Base CP098 58acd072b16f5f8da0286ed65cff00020b909c11. Changes stay in the three worker-identity modules, focused identity tests, a separately named process helper if needed, and checkpoint evidence and records. Historical and independent probes remain intact.
+
+A1 uses an ephemeral capability for a scratch file created and enrolled by the existing isolated factory. It cannot install an arbitrary existing database. Additional test writers must validate the exact existing schema and scratch file provenance before registering their local guard. Race and interrupt actual service transactions.
+
+A2 validates worker tenant membership at capture insertion and the complete worker count at closure. History intentionally has no persistent worker foreign key. A3 independently checks finalisation, subject, reviewer, tenant and publication for successors.
+
+A4 vocabulary is unchanged. A candidate disposition of supported means the reviewer records a match to that candidate; refused means no match to that candidate; unresolved means accounting has not completed. The subject row participates in accounting and does not count as an existing peer match. The separate decision disposition supports or refuses the proposed outcome, not the existence of a match. Distinct and correction to new require no supported peer. Continuity and correction to existing require at least one eligible supported peer anchored to exactly the requested identity and no support for another or ineligible peer. Reaffirmation uses the disputed identity itself as the subject's historical basis and allows no conflicting peer support; zero supported peers can be valid where the subject is its only member. For case-bound positive decisions, pin the action, target and chosen anchor at finalisation and verify them again at outcome consumption. Unbound decisions may complete accounting but cannot drive lifecycle outcomes. Revalidate current publication, privacy, live authority and stored case/head.
+
+Run the focused suite on both pinned Node versions. Preserve historical F6/F7/CP079 pins and CP098 probes. Attempt full verification and report environment limits. Keep the 200-worker durable gate and all activation dependencies open if unmeasured. No new scale work.
