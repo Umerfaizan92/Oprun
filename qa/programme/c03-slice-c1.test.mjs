@@ -96,6 +96,7 @@ test('CP104 authorised summary pagination, immutable revision and replay through
 test('CP104 owner list cannot be used in the ordinary application harness',async t=>{
   const {request}=await fixture(t,false);
   assert.equal((await request()).status,404);
+  assert.equal((await request('/api/saas/me')).json.c03_owner_register,undefined);
 });
 
 test('CP104 actual owner browser create, revise and read history in responsive localised contexts',async t=>{

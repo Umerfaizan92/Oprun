@@ -15,8 +15,10 @@ test('CP104 successor allows only the isolated owner evidence list on the audite
   assert.deepEqual(routes(current(server)),routes(before(server)));
   assert.match(current(evidence),/if\(enableRegister\)app.get\('\/api\/saas\/c03\/evidence'/);
   for(const guard of ["env.NODE_ENV==='test'","process.connected","typeof process.send==='function'","env.OPRUN_TEST_READINESS","env.OPRUN_TEST_C03_REGISTER==='1'"]){
-    assert.ok(current(server).split('enableRegister:')[1]?.split('authorizeC03:')[0].includes(guard),guard);
+    assert.ok(current(server).split('const enableC03Register=')[1]?.split(';')[0].includes(guard),guard);
   }
+  assert.match(current(server),/enableRegister:enableC03Register,/);
+  assert.match(current(server),/enableC03Register && req.saas.role==='owner' \?/);
   assert.equal(current('src/c03-schema.js'),before('src/c03-schema.js'));
   assert.equal(current('src/worker-identity.js'),before('src/worker-identity.js'));
 });

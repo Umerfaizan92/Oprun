@@ -9,7 +9,8 @@
   let page, cursor, nextCursor, detail, latest, message, busy, editor, pending;
   const language=()=>String(window.OprunLocale?.locale||'en').split('-')[0];
   const t=key=>copy[key]?.[['en','hi','ur','ar'].indexOf(language())]??copy[key]?.[0]??'';
-  const alive=token=>active&&token===epoch&&role()==='owner';
+  const canUse=()=>role()==='owner'&&window.GDS_SESSION?.c03_owner_register===true;
+  const alive=token=>active&&token===epoch&&canUse();
   const button=(key,click,disabled=false,primary=false)=>el('button',{type:'button',
     class:primary?'primary-button':'secondary-button',text:t(key),onclick:click,disabled});
   const actions=(...nodes)=>el('div',{class:'evidence-actions'},nodes);
@@ -193,7 +194,7 @@
         current&&button('revise',beginRevise,busy,true),button('close',()=>{detail=null;latest=null;message=null;render()},busy)));
   }
   function render(){
-    if(!available||!active||role()!=='owner'){root.hidden=true;root.replaceChildren();return}
+    if(!available||!active||!canUse()){root.hidden=true;root.replaceChildren();return}
     root.hidden=false;root.dir=['ur','ar'].includes(language())?'rtl':'ltr';
     root.replaceChildren(el('h2',{text:t('title')}),el('p',{class:'muted',text:t('disclaimer')}),
       el('p',{role:message?'alert':'status',text:t(message||(busy?'loading':null)),hidden:!message&&!busy}),
@@ -209,10 +210,10 @@
   onView('workforce',{enter:async()=>{
     if(active)return;
     reset();active=true;
-    if(role()==='owner'&&await load()&&pending){editor=pending;pending=null;message='pending';render()}
+    if(canUse()&&await load()&&pending){editor=pending;pending=null;message='pending';render()}
   },leave:()=>{pending=editor?.command?editor:null;active=false;reset()}});
   for(const event of ['superpro:workspace-ready','superpro:access-changed']){
-    window.addEventListener(event,()=>{pending=null;reset();if(active&&role()==='owner')load()});
+    window.addEventListener(event,()=>{pending=null;reset();if(active&&canUse())load()});
   }
   window.addEventListener('oprun:locale-changed',render);
   document.getElementById('logout')?.addEventListener('click',()=>{pending=null;active=false;reset()},true);
