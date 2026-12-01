@@ -1,0 +1,49 @@
+src/business-ops.js:36 INSERT INTO workers
+src/business-ops.js:47 UPDATE workers
+src/c03-evidence.js:129 INSERT INTO c03_subjects
+src/c03-evidence.js:131 INSERT INTO c03_evidence
+src/c03-evidence.js:138 INSERT INTO c03_evidence_revisions
+src/db.js:2009 UPDATE workers
+src/module-rules.js:82 UPDATE organisations
+src/module-rules.js:87 UPDATE organisations
+src/onboarding-proposal.js:152 UPDATE organisations
+src/preview-seed.js:19 INSERT INTO organisations
+src/preview-seed.js:41 INSERT INTO users
+src/preview-seed.js:44 INSERT INTO memberships
+src/saas-platform.js:256 UPDATE workers
+src/saas-platform.js:257 DELETE FROM worker_documents
+src/saas-platform.js:288 UPDATE workers
+src/saas-platform.js:860 UPDATE workers
+src/server.js:2673 DELETE FROM pending_registrations
+src/server.js:2734 DELETE FROM account_recovery_challenges
+src/server.js:2742 UPDATE users
+src/server.js:2749 UPDATE users
+src/server.js:2799 DELETE FROM organisations
+src/server.js:2802 DELETE FROM users
+src/server.js:2971 UPDATE organisations
+src/server.js:3068 UPDATE organisations
+src/server.js:3169 UPDATE users
+src/server.js:3173 UPDATE users
+src/server.js:3179 UPDATE users
+src/server.js:3572 UPDATE organisations
+src/server.js:3889 INSERT OR IGNORE INTO worker_compliance_requirements
+src/server.js:3942 UPDATE workers
+src/server.js:3994 INSERT INTO workers
+src/server.js:4000 INSERT INTO worker_documents
+src/server.js:4047 UPDATE worker_compliance_requirements
+src/server.js:4104 UPDATE worker_documents
+src/server.js:4236 UPDATE worker_documents
+src/server.js:4281 UPDATE workers
+src/server.js:4284 DELETE FROM worker_compliance_requirements
+src/server.js:4287 UPDATE worker_compliance_requirements
+src/server.js:4314 UPDATE worker_documents
+src/server.js:4327 UPDATE workers
+src/team-accounts.js:51 UPDATE memberships
+src/team-accounts.js:62 DELETE FROM memberships
+src/team-accounts.js:63 UPDATE workers
+src/team-accounts.js:87 UPDATE users
+src/team-accounts.js:101 INSERT INTO users
+src/team-accounts.js:102 INSERT INTO memberships
+src/team-accounts.js:103 UPDATE workers
+src/team-accounts.js:106 UPDATE users
+src/workspace-activation.js:84 UPDATE organisations

@@ -1,0 +1,59 @@
+TAP version 13
+# \# CP096A-RESULTS {"PB1":{"appendToPublishedRevision":"accepted","currentStillServed":true,"currentMatchesRosterAtRevision":false,"clockUnchanged":true},"PB2":{"clockRegression":"accepted","publishOldRevisionAfterRegression":"accepted: 3","currentRevisionNow":1},"PB3":{"viaService":"refused: invalid roster","rawInsert":"accepted","currentServesSubstituted":true},"PB4":{"P1_partialPublish":"refused: invalid roster","P1_viewRows":0,"P2_duplicateRow":"refused: UNIQUE constraint failed: staged.tenant, staged.id, staged.worker","P4_editStagedBeforePublish":"refused: immutable","P6_interruptedPublish":"refused: interrupted","P6_viewRowsAfterInterrupt":0,"publishGood":"accepted: 1","P5_stalePublisher":"refused: stale publication","P3_currentAfterRosterChange":0,"P3_publishStaleCapture":"refused: stale publication","crossTenant":"refused: stale publication"},"AU":{"decisionWithoutAnyAuthority":"accepted","issuanceByNonOwnerWithMatchingAudit":"accepted","backdatedAuditTimestamp":"accepted","secondDecisionSameGenerationOtherSubject":"refused: UNIQUE constraint failed: decision.tenant, decision.generation","decisionColumns":["tenant","id","generation","details","audit"]},"LC":{"distinctUnderUnknownPrivacy":"refused: transition refused","continuityUnderSuppressedPrivacy":"refused: transition refused","directPrivacyRestore":"accepted","supersedeUnrelatedIdentityViaAnyResolvedCase":"accepted","rawLinkEventInsert":"refused: FOREIGN KEY constraint failed","headOfZAfterRawInsert":"k","staleHeadPredecessor":"refused: transition refused"},"OV":{"coordinatorRawResolve":"accepted"},"IN":{"tempTrigger":{"inventoryReady":true,"materialChangeAdvancedClock":false},"clockWriterOnOtherTable":{"inventoryReady":true,"clockAfterMaterialChange":1,"clockAfterUnrelatedWrite":0}}}
+# Subtest: PB1 DB: appending a row to an already-published roster revision leaves stale content as current
+ok 1 - PB1 DB: appending a row to an already-published roster revision leaves stale content as current
+  ---
+  duration_ms: 2.389525
+  type: 'test'
+  ...
+# Subtest: PB2 DB: tenant clock has no monotonic guard; regressing it re-admits an older revision for publication
+ok 2 - PB2 DB: tenant clock has no monotonic guard; regressing it re-admits an older revision for publication
+  ---
+  duration_ms: 1.508809
+  type: 'test'
+  ...
+# Subtest: PB3 DB: raw publication insert bypasses digest/roster checks (SQL guard checks sequence and revision only)
+ok 3 - PB3 DB: raw publication insert bypasses digest/roster checks (SQL guard checks sequence and revision only)
+  ---
+  duration_ms: 1.418024
+  type: 'test'
+  ...
+# Subtest: PB4 SERVICE: regression of CP094A P1–P6 against the corrected publisher
+ok 4 - PB4 SERVICE: regression of CP094A P1–P6 against the corrected publisher
+  ---
+  duration_ms: 1.795669
+  type: 'test'
+  ...
+# Subtest: AU DB: authority, issuance and clock are enforced by the trusted service, not by the database
+ok 5 - AU DB: authority, issuance and clock are enforced by the trusted service, not by the database
+  ---
+  duration_ms: 1.27158
+  type: 'test'
+  ...
+# Subtest: LC SERVICE+DB: privacy gating at establishment, supersession scope, raw link insertion
+ok 6 - LC SERVICE+DB: privacy gating at establishment, supersession scope, raw link insertion
+  ---
+  duration_ms: 4.739989
+  type: 'test'
+  ...
+# Subtest: OV DB: coordinator restriction is service-only (no role trigger on resolved/release)
+ok 7 - OV DB: coordinator restriction is service-only (no role trigger on resolved/release)
+  ---
+  duration_ms: 0.960379
+  type: 'test'
+  ...
+# Subtest: IN DB: inventory scope misses TEMP triggers and clock writers on other tables
+ok 8 - IN DB: inventory scope misses TEMP triggers and clock writers on other tables
+  ---
+  duration_ms: 1.065845
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 76.178203
