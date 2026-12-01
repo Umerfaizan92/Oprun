@@ -1,0 +1,32 @@
+# CP102 provenance 2026-12-01T12:57:45Z
+remote head: dc72d66d7de47457912f30437afdf8446128357b	refs/heads/codex/prg05c-c03-worker-identity-sql-correction-101
+HEAD: dc72d66d7de47457912f30437afdf8446128357b
+ancestor: d83fde9c2ed61601c340b26da5a9f12cb577a8d5 -> 79497f9ccb8b125e4013d79459350bcffed7a7b4
+ancestor: 79497f9ccb8b125e4013d79459350bcffed7a7b4 -> 8194202167174eeed49a52274353af42a0cab622
+ancestor: 8194202167174eeed49a52274353af42a0cab622 -> dc72d66d7de47457912f30437afdf8446128357b
+dc72d66d7de47457912f30437afdf8446128357b 2026-12-01T20:49:58+08:00 [skip render] Publish CP101 SQL integrity correction verification
+8194202167174eeed49a52274353af42a0cab622 2026-12-01T20:47:06+08:00 [skip render] Enforce A4 outcome integrity at the SQL boundary
+79497f9ccb8b125e4013d79459350bcffed7a7b4 2026-12-01T20:44:48+08:00 [skip render] Publish CP101 SQL correction plan
+plan commit 79497f9 changes:
+M	SHA256SUMS.txt
+A	docs/programme/evidence/c101/plan.md
+implementation commit 8194202 changes:
+M	SHA256SUMS.txt
+A	docs/programme/evidence/c101/a4-sql-successor.test.mjs
+M	src/worker-identity-schema.sql
+tested runtime vs publication (src qa scripts saas render.yaml package*):
+  identical
+d83fde9..dc72d66 name-status (c101 evidence summarised):
+M	.claude/project-memory/PROGRESS.md
+M	SHA256SUMS.txt
+A	docs/programme/PRG05C-C03-CHECKPOINT-101.md
+M	src/worker-identity-schema.sql
+  + 46 added files under docs/programme/evidence/c101/ (status: A )
+runtime files changed since CP100 (src):
+src/worker-identity-schema.sql
+installer, service, qa tests, historical and independent evidence, render.yaml unchanged since CP100:
+  identical
+importers of identity modules outside identity modules and identity QA:
+  none
+new migrations/startup/route/activation references to identity since CP100:
+  none

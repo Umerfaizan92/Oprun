@@ -1,0 +1,11 @@
+2026-12-01T12:54:10Z start 22220 plain free=26611941376
+2026-12-01T13:07:27Z end 22220 plain exit=0 status=1
+2026-12-01T13:07:28Z start 22220 manifest free=26600624128
+2026-12-01T13:20:03Z end 22220 manifest exit=0 status=1
+2026-12-01T13:20:03Z start 22235 plain free=26589433856
+2026-12-01T13:32:05Z end 22235 plain exit=1 status=1
+2026-12-01T13:32:05Z start 22235 manifest free=26578239488
+2026-12-01T13:44:12Z end 22235 manifest exit=0 status=1
+done
+2026-12-01T13:47:17Z start 22235 plain (repeat after harness EADDRINUSE: random port 34000-42000 inside ephemeral range 32768-60999) free=26567045120
+2026-12-01T13:59:13Z end 22235 plain exit=0 status=1

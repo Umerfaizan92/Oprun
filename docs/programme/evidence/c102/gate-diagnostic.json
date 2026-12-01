@@ -1,0 +1,221 @@
+[
+ {
+  "run": "gate/diagnostic/cp100/22220-d1",
+  "node": "v22.22.0",
+  "published": 200,
+  "holdP95": 9.0,
+  "holdMax": 18.5,
+  "callsOver50ms": [],
+  "addedP95": -0.06,
+  "unrelatedWriterFailures": 0,
+  "racerUpdates": 199,
+  "racerFailures": 0,
+  "racerFailuresAttributable": 0,
+  "invalidations": {
+   "roster_revision": 6
+  },
+  "gcPausesOver40ms": [],
+  "maxGcPauseMs": 10.37
+ },
+ {
+  "run": "gate/diagnostic/cp100/22220-d2",
+  "node": "v22.22.0",
+  "published": 200,
+  "holdP95": 10.07,
+  "holdMax": 19.32,
+  "callsOver50ms": [],
+  "addedP95": -0.05,
+  "unrelatedWriterFailures": 0,
+  "racerUpdates": 199,
+  "racerFailures": 0,
+  "racerFailuresAttributable": 0,
+  "invalidations": {
+   "roster_revision": 10
+  },
+  "gcPausesOver40ms": [],
+  "maxGcPauseMs": 8.87
+ },
+ {
+  "run": "gate/diagnostic/cp100/22220-d3",
+  "node": "v22.22.0",
+  "published": 200,
+  "holdP95": 9.82,
+  "holdMax": 24.53,
+  "callsOver50ms": [],
+  "addedP95": -0.04,
+  "unrelatedWriterFailures": 0,
+  "racerUpdates": 199,
+  "racerFailures": 0,
+  "racerFailuresAttributable": 0,
+  "invalidations": {
+   "roster_revision": 10
+  },
+  "gcPausesOver40ms": [],
+  "maxGcPauseMs": 9.78
+ },
+ {
+  "run": "gate/diagnostic/cp100/22235-d1",
+  "node": "v22.23.5",
+  "published": 200,
+  "holdP95": 9.72,
+  "holdMax": 18.76,
+  "callsOver50ms": [],
+  "addedP95": -0.04,
+  "unrelatedWriterFailures": 0,
+  "racerUpdates": 199,
+  "racerFailures": 0,
+  "racerFailuresAttributable": 0,
+  "invalidations": {
+   "roster_revision": 5
+  },
+  "gcPausesOver40ms": [],
+  "maxGcPauseMs": 9.59
+ },
+ {
+  "run": "gate/diagnostic/cp100/22235-d2",
+  "node": "v22.23.5",
+  "published": 200,
+  "holdP95": 9.44,
+  "holdMax": 19.63,
+  "callsOver50ms": [],
+  "addedP95": -0.05,
+  "unrelatedWriterFailures": 0,
+  "racerUpdates": 199,
+  "racerFailures": 0,
+  "racerFailuresAttributable": 0,
+  "invalidations": {
+   "roster_revision": 3
+  },
+  "gcPausesOver40ms": [],
+  "maxGcPauseMs": 9.08
+ },
+ {
+  "run": "gate/diagnostic/cp100/22235-d3",
+  "node": "v22.23.5",
+  "published": 200,
+  "holdP95": 10.53,
+  "holdMax": 100.19,
+  "callsOver50ms": [
+   100.2,
+   68.9
+  ],
+  "addedP95": 0.01,
+  "unrelatedWriterFailures": 0,
+  "racerUpdates": 199,
+  "racerFailures": 2,
+  "racerFailuresAttributable": 2,
+  "invalidations": {
+   "roster_revision": 4
+  },
+  "gcPausesOver40ms": [],
+  "maxGcPauseMs": 10.11
+ },
+ {
+  "run": "gate/diagnostic/cp101/22220-d1",
+  "node": "v22.22.0",
+  "published": 200,
+  "holdP95": 9.45,
+  "holdMax": 46.24,
+  "callsOver50ms": [],
+  "addedP95": -0.04,
+  "unrelatedWriterFailures": 0,
+  "racerUpdates": 199,
+  "racerFailures": 0,
+  "racerFailuresAttributable": 0,
+  "invalidations": {
+   "roster_revision": 1
+  },
+  "gcPausesOver40ms": [],
+  "maxGcPauseMs": 6.85
+ },
+ {
+  "run": "gate/diagnostic/cp101/22220-d2",
+  "node": "v22.22.0",
+  "published": 200,
+  "holdP95": 9.36,
+  "holdMax": 28.59,
+  "callsOver50ms": [],
+  "addedP95": -0.08,
+  "unrelatedWriterFailures": 0,
+  "racerUpdates": 199,
+  "racerFailures": 0,
+  "racerFailuresAttributable": 0,
+  "invalidations": {
+   "roster_revision": 2
+  },
+  "gcPausesOver40ms": [],
+  "maxGcPauseMs": 7.23
+ },
+ {
+  "run": "gate/diagnostic/cp101/22220-d3",
+  "node": "v22.22.0",
+  "published": 200,
+  "holdP95": 9.95,
+  "holdMax": 19.91,
+  "callsOver50ms": [],
+  "addedP95": -0.06,
+  "unrelatedWriterFailures": 0,
+  "racerUpdates": 199,
+  "racerFailures": 0,
+  "racerFailuresAttributable": 0,
+  "invalidations": {
+   "roster_revision": 3
+  },
+  "gcPausesOver40ms": [],
+  "maxGcPauseMs": 8.08
+ },
+ {
+  "run": "gate/diagnostic/cp101/22235-d1",
+  "node": "v22.23.5",
+  "published": 200,
+  "holdP95": 9.2,
+  "holdMax": 18.0,
+  "callsOver50ms": [],
+  "addedP95": -0.03,
+  "unrelatedWriterFailures": 0,
+  "racerUpdates": 199,
+  "racerFailures": 0,
+  "racerFailuresAttributable": 0,
+  "invalidations": {
+   "roster_revision": 2
+  },
+  "gcPausesOver40ms": [],
+  "maxGcPauseMs": 12.74
+ },
+ {
+  "run": "gate/diagnostic/cp101/22235-d2",
+  "node": "v22.23.5",
+  "published": 200,
+  "holdP95": 9.97,
+  "holdMax": 22.73,
+  "callsOver50ms": [],
+  "addedP95": -0.04,
+  "unrelatedWriterFailures": 0,
+  "racerUpdates": 199,
+  "racerFailures": 0,
+  "racerFailuresAttributable": 0,
+  "invalidations": {
+   "roster_revision": 2
+  },
+  "gcPausesOver40ms": [],
+  "maxGcPauseMs": 9.26
+ },
+ {
+  "run": "gate/diagnostic/cp101/22235-d3",
+  "node": "v22.23.5",
+  "published": 200,
+  "holdP95": 9.53,
+  "holdMax": 22.64,
+  "callsOver50ms": [],
+  "addedP95": -0.02,
+  "unrelatedWriterFailures": 0,
+  "racerUpdates": 199,
+  "racerFailures": 0,
+  "racerFailuresAttributable": 0,
+  "invalidations": {
+   "roster_revision": 2
+  },
+  "gcPausesOver40ms": [],
+  "maxGcPauseMs": 8.17
+ }
+]

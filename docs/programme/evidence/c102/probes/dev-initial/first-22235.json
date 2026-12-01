@@ -1,0 +1,129 @@
+{
+ "node": "v22.23.5",
+ "results": {
+  "SQL-01": {
+   "openReviewBindingControl": "accepted",
+   "serviceBindingBeforeFinal": {
+    "case_id": "cS",
+    "case_revision": 2
+   },
+   "afterFinalOnly": {
+    "INSERT": "identity case binding requires open review",
+    "INSERT_OR_REPLACE": "identity case binding requires open review",
+    "REPLACE": "identity case binding requires open review",
+    "INSERT_OR_IGNORE": "identity case binding requires open review",
+    "UPSERT_DO_NOTHING": "identity case binding requires open review",
+    "UPSERT_DO_UPDATE": "identity case binding requires open review",
+    "INSERT_SELECT": "identity case binding requires open review"
+   },
+   "afterRefusedDecision": {
+    "INSERT": "identity case binding requires open review",
+    "INSERT_OR_REPLACE": "identity case binding requires open review",
+    "REPLACE": "identity case binding requires open review",
+    "INSERT_OR_IGNORE": "identity case binding requires open review",
+    "UPSERT_DO_NOTHING": "identity case binding requires open review",
+    "UPSERT_DO_UPDATE": "identity case binding requires open review",
+    "INSERT_SELECT": "identity case binding requires open review"
+   },
+   "afterAccountingOnlySupportedDecision": {
+    "INSERT": "identity case binding requires open review",
+    "INSERT_OR_REPLACE": "identity case binding requires open review",
+    "REPLACE": "identity case binding requires open review",
+    "INSERT_OR_IGNORE": "identity case binding requires open review",
+    "UPSERT_DO_NOTHING": "identity case binding requires open review",
+    "UPSERT_DO_UPDATE": "identity case binding requires open review",
+    "INSERT_SELECT": "identity case binding requires open review"
+   },
+   "otherTenantSameIdOpenReviewBinding": "FOREIGN KEY constraint failed",
+   "otherTenantBindingsCreatedByService": [
+    {
+     "tenant": "other",
+     "review": "acc"
+    },
+    {
+     "tenant": "other",
+     "review": "fin"
+    }
+   ],
+   "tFreshBindingWhileOtherTenantFinalised": "accepted",
+   "bindingUpdate": "identity history immutable",
+   "bindingDelete": "identity history immutable",
+   "bindingReplaceExisting": "identity history immutable"
+  },
+  "SQL-02": {
+   "validIntentAfterFinalBeforeDecision": "accepted",
+   "intentBeforeFinal": "FOREIGN KEY constraint failed",
+   "afterDecision": {
+    "INSERT": "identity outcome intent requires undecided review",
+    "INSERT_OR_REPLACE": "identity outcome intent requires undecided review",
+    "INSERT_OR_IGNORE": "identity outcome intent requires undecided review",
+    "UPSERT_DO_NOTHING": "identity outcome intent requires undecided review",
+    "anchorFreeDistinctShape": "identity outcome intent requires undecided review"
+   },
+   "afterDecisionRowsUnchanged": 0,
+   "isolationControlUndecidedTwin": "accepted",
+   "otherTenantSameIdUndecided": "accepted",
+   "crossTenantIntentForTenantTReview": "FOREIGN KEY constraint failed",
+   "intentUpdate": "identity history immutable",
+   "intentDelete": "identity history immutable",
+   "intentReplace": "identity outcome intent requires undecided review",
+   "intentUpdateOutsideWriter": "identity history immutable"
+  },
+  "F": {
+   "lateBinding": "identity case binding requires open review",
+   "lateIntentAlone": "identity outcome intent requires undecided review",
+   "lateIntentThenBinding": "identity outcome intent requires undecided review",
+   "lateBindingThenIntent": "identity case binding requires open review",
+   "rawCaseOutcome": "identity outcome intent mismatch",
+   "serviceLifecycle": "worker identity: exact supported review required",
+   "serviceReplayWithOutcome": "worker identity: conflicting outcome replay",
+   "stateUnchanged": true,
+   "auditChain": true,
+   "headS": null,
+   "integrity": "ok",
+   "fk": 0,
+   "legitimateAfterwards": "accepted"
+  },
+  "SQL-03b": {
+   "continuity": "accepted",
+   "reaffirmAgreeing": "accepted",
+   "reaffirmNoPeer": "accepted",
+   "correctToExisting": "accepted",
+   "correctToNew": "accepted",
+   "distinct": "accepted",
+   "auditChain": true,
+   "integrity": "ok",
+   "fk": 0
+  },
+  "G": {
+   "freshVerify": "accepted",
+   "definitionMatchesSource.wi_case_review_before_final": true,
+   "definitionMatchesSource.wi_intent_before_decision": true,
+   "definitionMatchesSource.wi_intent_anchor": true,
+   "integrity": "ok",
+   "fk": 0,
+   "defaultDisabled": "worker identity: disabled",
+   "missing.wi_case_review_before_final.verify": "identity schema drift",
+   "missing.wi_case_review_before_final.service": "identity schema drift",
+   "missing.wi_case_review_before_final.ordinaryWrite": "accepted",
+   "altered.wi_case_review_before_final.verify": "identity schema drift",
+   "altered.wi_case_review_before_final.service": "identity schema drift",
+   "altered.wi_case_review_before_final.ordinaryWrite": "accepted",
+   "missing.wi_intent_before_decision.verify": "identity schema drift",
+   "missing.wi_intent_before_decision.service": "identity schema drift",
+   "missing.wi_intent_before_decision.ordinaryWrite": "accepted",
+   "altered.wi_intent_before_decision.verify": "identity schema drift",
+   "altered.wi_intent_before_decision.service": "identity schema drift",
+   "altered.wi_intent_before_decision.ordinaryWrite": "accepted",
+   "missing.wi_intent_anchor.verify": "identity schema drift",
+   "missing.wi_intent_anchor.service": "identity schema drift",
+   "missing.wi_intent_anchor.ordinaryWrite": "accepted",
+   "altered.wi_intent_anchor.verify": "identity schema drift",
+   "altered.wi_intent_anchor.service": "identity schema drift",
+   "altered.wi_intent_anchor.ordinaryWrite": "accepted",
+   "installInsideTransaction": "identity isolated installation required",
+   "installWithoutIsolatedFlag": "identity isolated installation required",
+   "noPartialSchemaAfterRefusal": 0
+  }
+ }
+}

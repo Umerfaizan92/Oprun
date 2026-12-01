@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: E enrolment: authorised child connects; forged, mismatched, replaced, tampered and arbitrary files are refused
+ok 1 - E enrolment: authorised child connects; forged, mismatched, replaced, tampered and arbitrary files are refused
+  ---
+  duration_ms: 1589.673713
+  type: 'test'
+  ...
+# Subtest: R1 two publisher processes compete for one publication position
+ok 2 - R1 two publisher processes compete for one publication position
+  ---
+  duration_ms: 525.04178
+  type: 'test'
+  ...
+# Subtest: R2 material workforce changes from an ordinary application process fence preparation across processes
+ok 3 - R2 material workforce changes from an ordinary application process fence preparation across processes
+  ---
+  duration_ms: 387.631209
+  type: 'test'
+  ...
+# Subtest: R3 two independently authorised adjudicator processes resolve the same overlapping component
+ok 4 - R3 two independently authorised adjudicator processes resolve the same overlapping component
+  ---
+  duration_ms: 452.215843
+  type: 'test'
+  ...
+# Subtest: R3b unforced simultaneous adjudicator release (5 fresh scratches): exactly one winner, three releases
+ok 5 - R3b unforced simultaneous adjudicator release (5 fresh scratches): exactly one winner, three releases
+  ---
+  duration_ms: 2149.156441
+  type: 'test'
+  ...
+# Subtest: R4 a newly overlapping case created by other processes during preparation refuses the stale component
+ok 6 - R4 a newly overlapping case created by other processes during preparation refuses the stale component
+  ---
+  duration_ms: 438.891989
+  type: 'test'
+  ...
+# Subtest: R5 SIGKILL inside closeRoster, stage, publish, finalise, lifecycle and adjudication transactions rolls back completely
+ok 7 - R5 SIGKILL inside closeRoster, stage, publish, finalise, lifecycle and adjudication transactions rolls back completely
+  ---
+  duration_ms: 746.86907
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6379.6838

@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: SQL-01 wi_case_review_before_final: binding before finalisation only, all insert paths, tenant-qualified, history preserved
+ok 1 - SQL-01 wi_case_review_before_final: binding before finalisation only, all insert paths, tenant-qualified, history preserved
+  ---
+  duration_ms: 323.587072
+  type: 'test'
+  ...
+# Subtest: SQL-02 wi_intent_before_decision: intent after finalisation and before decision only; isolated; tenant-qualified; immutable
+ok 2 - SQL-02 wi_intent_before_decision: intent after finalisation and before decision only; isolated; tenant-qualified; immutable
+  ---
+  duration_ms: 307.177574
+  type: 'test'
+  ...
+# Subtest: F accounting-only decision cannot retrospectively acquire lifecycle authority; actual service refuses; state unchanged
+ok 3 - F accounting-only decision cannot retrospectively acquire lifecycle authority; actual service refuses; state unchanged
+  ---
+  duration_ms: 220.383433
+  type: 'test'
+  ...
+# Subtest: SQL-03 wi_intent_anchor: valid chosen anchor cannot hide a disagreeing, unlinked, disputed, restricted or retired-identity peer
+ok 4 - SQL-03 wi_intent_anchor: valid chosen anchor cannot hide a disagreeing, unlinked, disputed, restricted or retired-identity peer
+  ---
+  duration_ms: 1781.503558
+  type: 'test'
+  ...
+# Subtest: SQL-03b actual-service positive lifecycle for every action still succeeds under the strengthened guard
+ok 5 - SQL-03b actual-service positive lifecycle for every action still succeeds under the strengthened guard
+  ---
+  duration_ms: 283.13475
+  type: 'test'
+  ...
+# Subtest: G schema integrity: fresh install, exact definitions, missing or altered trigger refusal, transactional install, default-disabled
+ok 6 - G schema integrity: fresh install, exact definitions, missing or altered trigger refusal, transactional install, default-disabled
+  ---
+  duration_ms: 921.19251
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3951.742299

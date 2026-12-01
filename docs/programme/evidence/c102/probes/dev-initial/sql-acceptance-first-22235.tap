@@ -1,0 +1,61 @@
+TAP version 13
+# Subtest: SQL-01 wi_case_review_before_final: binding before finalisation only, all insert paths, tenant-qualified, history preserved
+ok 1 - SQL-01 wi_case_review_before_final: binding before finalisation only, all insert paths, tenant-qualified, history preserved
+  ---
+  duration_ms: 475.170172
+  type: 'test'
+  ...
+# Subtest: SQL-02 wi_intent_before_decision: intent after finalisation and before decision only; isolated; tenant-qualified; immutable
+ok 2 - SQL-02 wi_intent_before_decision: intent after finalisation and before decision only; isolated; tenant-qualified; immutable
+  ---
+  duration_ms: 440.941024
+  type: 'test'
+  ...
+# Subtest: F accounting-only decision cannot retrospectively acquire lifecycle authority; actual service refuses; state unchanged
+ok 3 - F accounting-only decision cannot retrospectively acquire lifecycle authority; actual service refuses; state unchanged
+  ---
+  duration_ms: 307.500596
+  type: 'test'
+  ...
+# Subtest: SQL-03 wi_intent_anchor: valid chosen anchor cannot hide a disagreeing, unlinked, disputed, restricted or retired-identity peer
+not ok 4 - SQL-03 wi_intent_anchor: valid chosen anchor cannot hide a disagreeing, unlinked, disputed, restricted or retired-identity peer
+  ---
+  duration_ms: 1051.526854
+  type: 'test'
+  location: '/home/claude/c102/docs/programme/evidence/c102/sql-acceptance.test.mjs:167:1'
+  failureType: 'testCodeFailure'
+  error: 'worker identity: subject unavailable'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    requireState (file:///home/claude/c102/src/worker-identity.js:10:25)
+    file:///home/claude/c102/src/worker-identity.js:276:9
+    file:///home/claude/c102/src/worker-identity.js:40:14
+    Function.<anonymous> (file:///home/claude/c102/src/worker-identity-schema.js:110:26)
+    Function.sqliteTransaction (/home/claude/oprun/node_modules/better-sqlite3/lib/methods/transaction.js:65:24)
+    file:///home/claude/c102/src/worker-identity-schema.js:111:8
+    operation (file:///home/claude/c102/src/worker-identity.js:26:12)
+    Object.openReview (file:///home/claude/c102/src/worker-identity.js:272:14)
+    file:///home/claude/c102/docs/programme/evidence/c102/fixture-c102.mjs:39:7
+    as (file:///home/claude/c102/docs/programme/evidence/c102/fixture-c102.mjs:30:102)
+  ...
+# Subtest: SQL-03b actual-service positive lifecycle for every action still succeeds under the strengthened guard
+ok 5 - SQL-03b actual-service positive lifecycle for every action still succeeds under the strengthened guard
+  ---
+  duration_ms: 322.112839
+  type: 'test'
+  ...
+# Subtest: G schema integrity: fresh install, exact definitions, missing or altered trigger refusal, transactional install, default-disabled
+ok 6 - G schema integrity: fresh install, exact definitions, missing or altered trigger refusal, transactional install, default-disabled
+  ---
+  duration_ms: 1067.309662
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 5
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3803.339131
