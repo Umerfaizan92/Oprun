@@ -1,0 +1,17 @@
+file:///home/claude/c100/src/worker-identity.js:10
+  if (!condition) throw new Error('worker identity: '+message);
+                        ^
+
+Error: worker identity: review outcome predecessor changed
+    at requireState (file:///home/claude/c100/src/worker-identity.js:10:25)
+    at file:///home/claude/c100/src/worker-identity.js:371:11
+    at file:///home/claude/c100/src/worker-identity.js:40:14
+    at Function.<anonymous> (file:///home/claude/c100/src/worker-identity-schema.js:110:26)
+    at Function.sqliteTransaction (/home/claude/oprun/node_modules/better-sqlite3/lib/methods/transaction.js:65:24)
+    at file:///home/claude/c100/src/worker-identity-schema.js:111:8
+    at operation (file:///home/claude/c100/src/worker-identity.js:26:12)
+    at Object.finalise (file:///home/claude/c100/src/worker-identity.js:355:14)
+    at file:///home/claude/c100/docs/programme/evidence/c98/disposition-linkage.mjs:19:240
+    at as (file:///home/claude/c100/docs/programme/evidence/c98/disposition-linkage.mjs:15:65)
+
+Node.js v22.22.0

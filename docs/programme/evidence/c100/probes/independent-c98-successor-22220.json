@@ -1,0 +1,366 @@
+{
+ "node": "v22.22.0",
+ "results": {
+  "F": {
+   "defaultDisabled": "refused: worker identity: disabled",
+   "enabledWithoutInstall": "refused: worker identity: disabled",
+   "noWiTablesInApplicationDb": 0,
+   "installWithoutFlag": "refused: identity isolated installation required",
+   "installNonEmpty": "refused: identity test database must start empty",
+   "installArbitraryExistingFile": "refused: identity isolated installation required",
+   "installWithAttached": "refused: identity isolated installation required",
+   "installWithTempObject": "refused: identity temporary instrumentation uncertain",
+   "installInsideTransaction": "refused: identity isolated installation required",
+   "secondInstallSameConnection": "refused: identity connection already installed",
+   "foreignKeyCheck": 0,
+   "integrity": "ok",
+   "verifyWithAttachedAfterInstall": "refused: identity attached database unsupported",
+   "scratchWithoutFlag": "refused: identity isolated scratch authorisation required"
+  },
+  "Fdrift": {
+   "alteredTracking": {
+    "identity": "refused: identity schema drift",
+    "ordinary": "accepted: 1",
+    "material": "refused: identity clock sequence"
+   },
+   "missingTracking": {
+    "identity": "refused: identity schema drift",
+    "ordinary": "accepted: 1",
+    "material": "accepted: 1"
+   },
+   "unexpectedMainTrigger": {
+    "identity": "refused: identity instrumentation uncertain",
+    "ordinary": "accepted: 1",
+    "material": "accepted: 1"
+   },
+   "tempTrigger": {
+    "identity": "refused: identity instrumentation uncertain",
+    "ordinary": "accepted: 1",
+    "material": "accepted: 1"
+   },
+   "tempTable": {
+    "identity": "refused: identity instrumentation uncertain",
+    "ordinary": "accepted: 1",
+    "material": "accepted: 1"
+   },
+   "indirectClockWriter": {
+    "identity": "refused: identity instrumentation uncertain",
+    "ordinary": "accepted: 1",
+    "material": "accepted: 1"
+   },
+   "applicationColumnMigration": {
+    "identity": "refused: identity schema drift",
+    "ordinary": "accepted: 1",
+    "material": "accepted: 1"
+   }
+  },
+  "G": {
+   "P1_partialPublish": "refused: worker identity: incomplete or substituted roster",
+   "P1_current": null,
+   "P1_reviewOnUnpublished": "refused: worker identity: subject unavailable",
+   "P2_duplicate": "refused: UNIQUE constraint failed: wi_stage.tenant, wi_stage.capture, wi_stage.worker",
+   "P2_foreign": "refused: FOREIGN KEY constraint failed",
+   "P2_wrongRevision": "refused: FOREIGN KEY constraint failed",
+   "P3_nonMaterialBeforePublish": "accepted: 1",
+   "P3_materialBeforePublish": "refused: worker identity: stale capture or predecessor",
+   "noStaleFallbackCurrent": null,
+   "P4_rawUpdateStaged": "refused: identity history immutable",
+   "P4_authorisedUpdateStaged": "refused: identity history immutable",
+   "P4_appendAfterPublication": "refused: identity capture published",
+   "PB1_appendClosedRoster": "refused: identity roster closed or worker not current",
+   "PB2_clockRegress": "refused: identity clock sequence",
+   "PB2_clockSkip": "refused: identity clock sequence",
+   "PB2_clockDelete": "refused: identity clock immutable",
+   "PB3_rawPublicationMarker": "refused: identity trusted writer required",
+   "PB3_authorisedStaleMarker": "refused: identity publication sequence or membership",
+   "PB3_authorisedPartialMarker": "refused: identity publication sequence or membership",
+   "PB3_authorisedSkippedSequence": "refused: identity publication sequence or membership",
+   "publishAfterAll": "accepted: 2",
+   "currentAfter": "p3",
+   "omittedGuard_closeRosterWithFabricatedWorker": "refused: identity roster closed or worker not current",
+   "serviceRefusesFabricatedClosedRoster": "accepted: 3",
+   "tenantOther_currentAsOtherOwner": "accepted: null",
+   "auditChain": true
+  },
+  "Ginterrupt": [
+   {
+    "mode": "stage",
+    "blockedAt": "stage",
+    "stagedRowsForCapture": 0,
+    "captureRow": 0,
+    "publications": 1,
+    "current": "seed",
+    "integrity": "ok",
+    "priorPublicationPreserved": "seed",
+    "writeLockFreeAfterKill": "accepted: 1"
+   },
+   {
+    "mode": "publish",
+    "blockedAt": "publish",
+    "stagedRowsForCapture": 200,
+    "captureRow": 1,
+    "publications": 1,
+    "current": "seed",
+    "integrity": "ok",
+    "priorPublicationPreserved": "seed",
+    "writeLockFreeAfterKill": "accepted: 1"
+   }
+  ],
+  "Grace": {
+   "secondConnectionInstall": "refused: identity isolated installation required",
+   "secondConnectionService": "refused: worker identity: disabled",
+   "secondConnectionRawIdentityInsert": "refused: no such function: wi_test_writer",
+   "secondProcessInstall": "refused: identity isolated installation required"
+  },
+  "H": {
+   "foreignTenantContext": "refused: worker identity: authenticated context required",
+   "expiredSession": "refused: worker identity: authenticated context required",
+   "sessionOfAnotherUser": "refused: worker identity: authenticated context required",
+   "ancientSessionStillAccepted": "accepted: {\"tenant\":\"t\",\"seq\":1,\"capture\":\"c1\",\"revision\":1}",
+   "issuanceExtraTimeField": "refused: worker identity: unexpected issuance field",
+   "issuanceByManager": "refused: worker identity: issuance refused",
+   "issuanceToMember": "refused: worker identity: reviewer role required",
+   "issuanceToSelf": "refused: worker identity: issuance refused",
+   "issuanceDueAfterExpiry": "refused: worker identity: issuance refused",
+   "issuanceOverOneYear": "refused: worker identity: issuance refused",
+   "issuanceToAdmin": "accepted",
+   "reviewOwnLinkedSubject": "refused: worker identity: linked requester required",
+   "afterMembershipDelete": "refused: worker identity: authenticated context required",
+   "oldAppointmentAfterReinstatement": "refused: worker identity: authority incarnation ended",
+   "newAppointmentGeneration": 2,
+   "afterRoleChange": "refused: worker identity: authority incarnation ended",
+   "suspendedOrganisation": "refused: worker identity: authenticated context required",
+   "periodsEndedByOrganisation": true,
+   "oldAppointmentAfterOrgReactivation": "refused: worker identity: authority incarnation ended",
+   "expiredAppointment": "refused: worker identity: appointment unavailable",
+   "reviewDueBeforeExpiry": "refused: worker identity: appointment unavailable",
+   "decision1": 1,
+   "decisionOtherSubject": 1,
+   "decision2SameSubject": 2,
+   "replaySame": "accepted: 1",
+   "replayConflicting": "refused: worker identity: conflicting decision replay",
+   "decisionAllCandidatesRefusedButSupported": "accepted: 3",
+   "replayAfterAccountLoss": "refused: worker identity: authenticated context required",
+   "historicalDecisionSurvives": 1,
+   "sub_decisionWrongAuditAction": "refused: identity decision association",
+   "sub_decisionWrongReviewerGeneration": "refused: UNIQUE constraint failed: wi_decision.tenant, wi_decision.review",
+   "sub_decisionIssuerMismatch": "refused: UNIQUE constraint failed: wi_decision.tenant, wi_decision.review",
+   "sub_appointmentByNonOwner": "refused: identity appointment association",
+   "sub_appointmentReusedAudit": "refused: identity appointment association",
+   "sub_appointmentUpdateImmutable": "refused: identity history immutable",
+   "sub_backdatedAppointmentInsertViaAuthorised": "accepted",
+   "sub_reviewRequesterEqualsReviewer": "refused: CHECK constraint failed: requester<>reviewer",
+   "rawDecisionUpdate": "refused: identity history immutable",
+   "auditChain": true
+  },
+  "I": {
+   "foreignCandidate": "refused: FOREIGN KEY constraint failed",
+   "invalidVocabulary": "refused: CHECK constraint failed: result IN ('supported','refused','unresolved')",
+   "missingCandidate": "refused: identity incomplete review",
+   "unresolvedCandidate": "refused: identity incomplete review",
+   "successorBeforeFinal": "refused: worker identity: invalid review successor",
+   "finalise": "accepted: 1",
+   "postFinalServiceUpsert": "refused: identity review final",
+   "postFinalAuthorised_INSERT": "refused: identity review final",
+   "postFinalAuthorised_UPDATE": "refused: identity review final or association",
+   "postFinalAuthorised_DELETE": "refused: identity review final",
+   "postFinalAuthorised_REPLACE": "refused: identity review final",
+   "postFinalAuthorised_UPSERT": "refused: identity review final",
+   "postFinalAuthorised_finalDelete": "refused: identity history immutable",
+   "postFinalAuthorised_reviewUpdate": "refused: identity history immutable",
+   "successorSameReviewer": "refused: worker identity: invalid review successor",
+   "successorOtherSubject": "refused: worker identity: invalid review successor",
+   "successorValid": "accepted",
+   "successorPriorColumn": "r1",
+   "omittedGuard_successorOfUnfinalisedPrior": "refused: identity invalid review successor",
+   "reviewAfterRosterGrows": "refused: worker identity: snapshot no longer current",
+   "dispositionForPostPublicationWorker": "refused: FOREIGN KEY constraint failed",
+   "finaliseAfterAuthorityLoss": "refused: worker identity: authenticated context required"
+  },
+  "J": {
+   "representativeReceive": "refused: worker identity: linked requester required; representative access unavailable",
+   "inadmissible": "accepted: 2",
+   "withdrawIntake": "accepted: 2",
+   "withdrawOpen": "accepted: 3",
+   "withdrawByOther": "refused: worker identity: requester authority required",
+   "distinct": "accepted: 3",
+   "continuityUnanchored": "refused: worker identity: supported target anchor required",
+   "continuity": "accepted: 3",
+   "distinctWithoutReview": "refused: worker identity: exact supported review required",
+   "distinctY": "accepted: 3",
+   "disputeWrongTarget": "refused: worker identity: dispute target unavailable",
+   "dispute": "accepted: 2",
+   "receiveWhileDisputed": "refused: worker identity: join existing dispute instead",
+   "join": "accepted: 3",
+   "withdrawDisputed": "accepted: 4",
+   "holdSurvivesWithdrawal": 1,
+   "caseStatusAfterWithdrawal": "disputed",
+   "reaffirmByEstablishingAdjudicator": "refused: worker identity: previous adjudicator conflict",
+   "correctToExistingAnchor": "accepted: 5",
+   "releaseAfterOutcome": 0,
+   "correctDistinctNewIdentity": "accepted: 3",
+   "retireViaUnrelatedResolvedCase": "refused: identity retirement scope or dependency",
+   "retireViaOtherSubjectsEstablishment": "refused: identity retirement scope or dependency",
+   "retireCurrentHeadIdentity": "refused: identity retirement scope or dependency",
+   "retireByNonOutcomeReviewer": "refused: worker identity: retirement authority unavailable",
+   "retireCaseScoped": "accepted",
+   "retireAgainViaOtherScopedCase": "refused: UNIQUE constraint failed: wi_retirement.tenant, wi_retirement.identity",
+   "privacyByManager": "refused: worker identity: privacy restriction refused",
+   "privacyUnknownU": "accepted",
+   "establishUnderUnknown": "refused: worker identity: restrictive privacy",
+   "reviewUnderUnknownTenantWide": "refused: worker identity: subject unavailable",
+   "closeRosterAfterAnyPrivacyRow": "refused: worker identity: lawful roster uncertain after privacy restriction",
+   "privacySuppressedC": "accepted",
+   "privacyAfterSuppressed": "refused: identity privacy revision",
+   "disputeUnderSuppressed": "accepted: 2",
+   "reaffirmUnderSuppressed": "refused: worker identity: restrictive privacy",
+   "headsAfterPrivacy": {
+    "w002": {
+     "revision": 2,
+     "identity": "Y",
+     "status": "disputed"
+    },
+    "w003": null
+   },
+   "rawCaseEventByNonAdjudicator": "refused: identity case actor",
+   "auditChain": true
+  },
+  "K": {
+   "singleCaseWhileOverlapping": "refused: worker identity: coordinated adjudication required",
+   "missingMember": "refused: worker identity: component changed",
+   "coordinatorWithoutAppointment": "refused: worker identity: appointment unavailable",
+   "establishingAdjudicatorResolves": "refused: worker identity: exact supported review required",
+   "newOverlapDuringPreparation": "refused: worker identity: component changed",
+   "staleMemberRollsBackBatch": "refused: worker identity: stale case predecessor",
+   "noPartialEffects": {
+    "releases": 0,
+    "outcomes": 0,
+    "resolvedEvents": 0
+   },
+   "resolve": "accepted: [3,3,3]",
+   "after": {
+    "releases": 3,
+    "perCaseOutcomes": 3,
+    "independentHoldKept": 1
+   },
+   "secondAdjudicatorAfterResolution": "refused: worker identity: component changed",
+   "rawReleaseWithoutOutcome": "refused: identity hold requires lifecycle outcome",
+   "noDeadlineColumns": 0
+  },
+  "L": {
+   "server.js:3994 worker insert": {
+    "changes": 1,
+    "clockDelta": 1
+   },
+   "saas-platform.js:860 contact (non-material)": {
+    "changes": 1,
+    "clockDelta": 0
+   },
+   "server.js:3942 work-rights status": {
+    "changes": 1,
+    "clockDelta": 1
+   },
+   "server.js:4281 self-onboarding (material)": {
+    "changes": 1,
+    "clockDelta": 1
+   },
+   "team-accounts.js:63 team removal": {
+    "changes": 1,
+    "clockDelta": 1
+   },
+   "team-accounts.js:103 invite acceptance link": {
+    "changes": 1,
+    "clockDelta": 1
+   },
+   "server.js:4000 document insert": {
+    "changes": 1,
+    "clockDelta": 1
+   },
+   "server.js:4104 document review": {
+    "changes": 1,
+    "clockDelta": 1
+   },
+   "server.js:3889 compliance insert": {
+    "changes": 1,
+    "clockDelta": 1
+   },
+   "server.js:4047 compliance update": {
+    "changes": 1,
+    "clockDelta": 1
+   },
+   "server.js:4284 compliance reset": {
+    "changes": 1,
+    "clockDelta": 1
+   },
+   "server.js:3572 organisation address (non-material)": {
+    "changes": 1,
+    "clockDelta": 0
+   },
+   "server.js:2734 password reset (non-material)": {
+    "changes": 1,
+    "clockDelta": 0
+   },
+   "server.js:3169 MFA reset (non-material)": {
+    "changes": 1,
+    "clockDelta": 0
+   },
+   "team-accounts.js:51 role change": {
+    "changes": 1,
+    "clockDelta": 1
+   },
+   "team-accounts.js:62 membership removal": {
+    "changes": 1,
+    "clockDelta": 1
+   },
+   "saas-platform.js:256 erasure": {
+    "changes": 1,
+    "clockDelta": 1
+   },
+   "saas-platform.js:257 document deletion": {
+    "changes": 1,
+    "clockDelta": 1
+   },
+   "business-ops.js:47 data acknowledgement (optional columns absent in core bootstrap)": {
+    "error": "no such column: data_ack_at"
+   },
+   "server.js:2802 account deletion": {
+    "changes": 1,
+    "clockDelta": 2
+   },
+   "server.js:2799 organisation deletion": {
+    "error": "FOREIGN KEY constraint failed"
+   },
+   "periodEnds": 0
+  },
+  "M": {
+   "199": {
+    "close": "accepted: 1",
+    "stagedSubsetRefused": "refused: worker identity: incomplete or substituted roster",
+    "finaliseMissingOne": "refused: identity incomplete review",
+    "finaliseComplete": "accepted: 1",
+    "rosterCount": 199,
+    "inactiveIncluded": 99,
+    "ordinaryInsertAbove": "accepted: 1",
+    "ordinaryUpdateAbove": "accepted: 1",
+    "identityAbove": "accepted: 3"
+   },
+   "200": {
+    "close": "accepted: 1",
+    "stagedSubsetRefused": "refused: worker identity: incomplete or substituted roster",
+    "finaliseMissingOne": "refused: identity incomplete review",
+    "finaliseComplete": "accepted: 1",
+    "rosterCount": 200,
+    "inactiveIncluded": 100,
+    "ordinaryInsertAbove": "accepted: 1",
+    "ordinaryUpdateAbove": "accepted: 1",
+    "identityAbove": "refused: worker identity: complete roster exceeds 200"
+   },
+   "201": {
+    "close": "refused: worker identity: complete roster exceeds 200",
+    "ordinaryInsertAbove": "accepted: 1",
+    "ordinaryUpdateAbove": "accepted: 1",
+    "identityAbove": "refused: worker identity: complete roster exceeds 200"
+   }
+  }
+ }
+}

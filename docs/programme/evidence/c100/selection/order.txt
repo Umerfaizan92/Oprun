@@ -1,0 +1,41 @@
+2026-12-01T12:28:02Z start repro/focused-22220 (/home/claude/c100)
+2026-12-01T12:28:07Z end repro/focused-22220 exit=0
+2026-12-01T12:28:07Z start selection/current-22220 (/home/claude/c100)
+2026-12-01T12:29:46Z end selection/current-22220 exit=0
+2026-12-01T12:29:46Z start historical/pin-f6-cp078-22220 (/home/claude/c78)
+2026-12-01T12:29:47Z end historical/pin-f6-cp078-22220 exit=0
+2026-12-01T12:29:47Z start historical/pin-f7-baseline-22220 (/home/claude/c82)
+2026-12-01T12:29:48Z end historical/pin-f7-baseline-22220 exit=0
+2026-12-01T12:29:48Z start historical/pin-cp079-526df6f-22220 (/home/claude/cand526)
+2026-12-01T12:29:49Z end historical/pin-cp079-526df6f-22220 exit=0
+2026-12-01T12:29:49Z start historical/c98-independent-unchanged-22220 (/home/claude/c100/docs/programme/evidence/c98)
+2026-12-01T12:29:54Z end historical/c98-independent-unchanged-22220 exit=1
+2026-12-01T12:29:54Z start historical/c98-disposition-linkage-unchanged-22220
+2026-12-01T12:29:55Z start probes/independent-c98-successor-22220 (/home/claude/c100/docs/programme/evidence/c100)
+2026-12-01T12:30:00Z end probes/independent-c98-successor-22220 exit=0
+2026-12-01T12:30:00Z start probes/disposition-linkage-successor-22220
+2026-12-01T12:30:00Z start probes/a2-a3-a4-22220 (/home/claude/c100/docs/programme/evidence/c100)
+2026-12-01T12:30:07Z end probes/a2-a3-a4-22220 exit=0
+2026-12-01T12:30:07Z start probes/a1-concurrency-22220 (/home/claude/c100/docs/programme/evidence/c100)
+2026-12-01T12:30:15Z end probes/a1-concurrency-22220 exit=0
+2026-12-01T12:30:15Z start repro/focused-22235 (/home/claude/c100)
+2026-12-01T12:30:20Z end repro/focused-22235 exit=0
+2026-12-01T12:30:20Z start selection/current-22235 (/home/claude/c100)
+2026-12-01T12:31:55Z end selection/current-22235 exit=0
+2026-12-01T12:31:55Z start historical/pin-f6-cp078-22235 (/home/claude/c78)
+2026-12-01T12:31:56Z end historical/pin-f6-cp078-22235 exit=0
+2026-12-01T12:31:56Z start historical/pin-f7-baseline-22235 (/home/claude/c82)
+2026-12-01T12:31:57Z end historical/pin-f7-baseline-22235 exit=0
+2026-12-01T12:31:57Z start historical/pin-cp079-526df6f-22235 (/home/claude/cand526)
+2026-12-01T12:31:58Z end historical/pin-cp079-526df6f-22235 exit=0
+2026-12-01T12:31:58Z start historical/c98-independent-unchanged-22235 (/home/claude/c100/docs/programme/evidence/c98)
+2026-12-01T12:32:04Z end historical/c98-independent-unchanged-22235 exit=1
+2026-12-01T12:32:04Z start historical/c98-disposition-linkage-unchanged-22235
+2026-12-01T12:32:04Z start probes/independent-c98-successor-22235 (/home/claude/c100/docs/programme/evidence/c100)
+2026-12-01T12:32:10Z end probes/independent-c98-successor-22235 exit=0
+2026-12-01T12:32:10Z start probes/disposition-linkage-successor-22235
+2026-12-01T12:32:10Z start probes/a2-a3-a4-22235 (/home/claude/c100/docs/programme/evidence/c100)
+2026-12-01T12:32:17Z end probes/a2-a3-a4-22235 exit=0
+2026-12-01T12:32:17Z start probes/a1-concurrency-22235 (/home/claude/c100/docs/programme/evidence/c100)
+2026-12-01T12:32:25Z end probes/a1-concurrency-22235 exit=0
+2026-12-01T12:32:25Z done

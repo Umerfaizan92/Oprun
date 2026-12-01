@@ -1,0 +1,435 @@
+{
+ "node": "v22.23.5",
+ "root": "/tmp",
+ "results": {
+  "E": {
+   "noIpc": "identity scratch IPC required",
+   "authorised": "connected",
+   "wrongInode": "refused: identity scratch creator not authorised",
+   "wrongDevice": "refused: identity scratch creator not authorised",
+   "wrongSeal": "refused: identity scratch creator not authorised",
+   "ticketMismatch": "refused: identity scratch capability refused",
+   "arbitraryFile": "refused: identity scratch capability refused",
+   "forgedNoCreatorRecord": "refused: ENOENT: no such file or directory, open '/tmp/oprun-worker-identity-forged-dZ5pNu/creator.json'",
+   "forgedCreatorOnApplicationDb": "refused: identity schema drift",
+   "creatorPidNotParent": "refused: identity scratch creator not authorised",
+   "trustedParentForgesCopyOfIdentityScratch": "ACCEPTED",
+   "fileReplacedAfterCreation": "refused: identity scratch file changed",
+   "schemaTamperedAfterCreation": "refused: identity schema drift",
+   "extraConnectionInstaller": "refused: identity isolated installation required",
+   "extraConnectionService": "refused: worker identity: disabled",
+   "defaultDisabled": "refused: worker identity: disabled"
+  },
+  "R1": {
+   "heldWithinBusyWindow": {
+    "winner": {
+     "result": true,
+     "method": "publish",
+     "actor": "owner",
+     "started": 1796128339690,
+     "ended": 1796128339709,
+     "ok": true,
+     "value": 1
+    },
+    "loser": {
+     "result": true,
+     "method": "publish",
+     "actor": "owner",
+     "started": 1796128339695,
+     "ended": 1796128339716,
+     "ok": false,
+     "error": "worker identity: stale capture or predecessor"
+    },
+    "loserStartedBeforeWinnerEnded": true
+   },
+   "heldBeyondBusyWindow": {
+    "winner": {
+     "result": true,
+     "method": "publish",
+     "actor": "owner",
+     "started": 1796128339720,
+     "ended": 1796128339872,
+     "ok": true,
+     "value": 2
+    },
+    "loser": {
+     "result": true,
+     "method": "publish",
+     "actor": "owner",
+     "started": 1796128339722,
+     "ended": 1796128339774,
+     "ok": false,
+     "error": "database is locked"
+    },
+    "retry": {
+     "result": true,
+     "method": "publish",
+     "actor": "owner",
+     "started": 1796128339873,
+     "ended": 1796128339875,
+     "ok": false,
+     "error": "worker identity: stale capture or predecessor"
+    }
+   },
+   "simultaneousRounds": [
+    {
+     "ok": 1,
+     "errors": [
+      "worker identity: stale capture or predecessor"
+     ],
+     "overlap": true
+    },
+    {
+     "ok": 1,
+     "errors": [
+      "worker identity: stale capture or predecessor"
+     ],
+     "overlap": true
+    },
+    {
+     "ok": 1,
+     "errors": [
+      "worker identity: stale capture or predecessor"
+     ],
+     "overlap": true
+    },
+    {
+     "ok": 1,
+     "errors": [
+      "worker identity: stale capture or predecessor"
+     ],
+     "overlap": true
+    },
+    {
+     "ok": 1,
+     "errors": [
+      "worker identity: stale capture or predecessor"
+     ],
+     "overlap": true
+    },
+    {
+     "ok": 1,
+     "errors": [
+      "worker identity: stale capture or predecessor"
+     ],
+     "overlap": true
+    },
+    {
+     "ok": 1,
+     "errors": [
+      "worker identity: stale capture or predecessor"
+     ],
+     "overlap": true
+    },
+    {
+     "ok": 1,
+     "errors": [
+      "worker identity: stale capture or predecessor"
+     ],
+     "overlap": true
+    },
+    {
+     "ok": 1,
+     "errors": [
+      "worker identity: stale capture or predecessor"
+     ],
+     "overlap": false
+    },
+    {
+     "ok": 1,
+     "errors": [
+      "worker identity: stale capture or predecessor"
+     ],
+     "overlap": true
+    }
+   ],
+   "lockFreeMs": 0
+  },
+  "R2": {
+   "appHoldsThenPublish": {
+    "app": {
+     "result": true,
+     "ok": true,
+     "started": 1796128340231,
+     "ended": 1796128340249
+    },
+    "publish": {
+     "result": true,
+     "method": "publish",
+     "actor": "owner",
+     "started": 1796128340234,
+     "ended": 1796128340257,
+     "ok": false,
+     "error": "worker identity: stale capture or predecessor"
+    }
+   },
+   "publishHoldsThenApp": {
+    "publish": {
+     "result": true,
+     "method": "publish",
+     "actor": "owner",
+     "started": 1796128340262,
+     "ended": 1796128340279,
+     "ok": true,
+     "value": 2
+    },
+    "app": {
+     "result": true,
+     "ok": true,
+     "started": 1796128340264,
+     "ended": 1796128340283
+    },
+    "currentAfter": null
+   },
+   "stageHoldsThenAppThenPublish": {
+    "stage": {
+     "result": true,
+     "method": "stage",
+     "actor": "owner",
+     "started": 1796128340289,
+     "ended": 1796128340306,
+     "ok": true
+    },
+    "app": {
+     "result": true,
+     "ok": true,
+     "started": 1796128340291,
+     "ended": 1796128340310
+    },
+    "publish": {
+     "result": true,
+     "method": "publish",
+     "actor": "owner",
+     "started": 1796128340310,
+     "ended": 1796128340312,
+     "ok": false,
+     "error": "worker identity: stale capture or predecessor"
+    }
+   },
+   "closeHoldsThenInsert": {
+    "close": {
+     "result": true,
+     "method": "closeRoster",
+     "actor": "owner",
+     "started": 1796128340312,
+     "ended": 1796128340330,
+     "ok": true,
+     "value": 4
+    },
+    "app": {
+     "result": true,
+     "ok": true,
+     "started": 1796128340315,
+     "ended": 1796128340334
+    },
+    "closedCount": 6,
+    "workersNow": 7
+   },
+   "lockFreeMs": 0
+  },
+  "R3": {
+   "forced": {
+    "winner": {
+     "result": true,
+     "method": "resolveComponent",
+     "actor": "rv2",
+     "started": 1796128340878,
+     "ended": 1796128340903,
+     "ok": true,
+     "value": [
+      3,
+      3,
+      3
+     ]
+    },
+    "loser": {
+     "result": true,
+     "method": "resolveComponent",
+     "actor": "rv3",
+     "started": 1796128340889,
+     "ended": 1796128340911,
+     "ok": false,
+     "error": "worker identity: component changed"
+    },
+    "loserStartedBeforeWinnerEnded": true
+   },
+   "releases": [
+    {
+     "case_id": "d1",
+     "identity": "X"
+    },
+    {
+     "case_id": "d2",
+     "identity": "X"
+    },
+    {
+     "case_id": "dQ",
+     "identity": "X"
+    }
+   ],
+   "outcomes": [
+    {
+     "case_id": "d1",
+     "review": "rv2-d1"
+    },
+    {
+     "case_id": "d2",
+     "review": "rv2-d2"
+    },
+    {
+     "case_id": "dQ",
+     "review": "rv2-dQ"
+    }
+   ],
+   "outstanding": [
+    {
+     "case_id": "d4",
+     "identity": "W"
+    }
+   ],
+   "loserRetry": {
+    "result": true,
+    "method": "resolveComponent",
+    "actor": "rv3",
+    "started": 1796128340913,
+    "ended": 1796128340915,
+    "ok": false,
+    "error": "worker identity: component changed"
+   },
+   "lockFreeMs": 0
+  },
+  "R3b": [
+   {
+    "ok": 1,
+    "errors": [
+     "worker identity: component changed"
+    ],
+    "releases": 3,
+    "overlap": true
+   },
+   {
+    "ok": 1,
+    "errors": [
+     "worker identity: component changed"
+    ],
+    "releases": 3,
+    "overlap": true
+   },
+   {
+    "ok": 1,
+    "errors": [
+     "worker identity: component changed"
+    ],
+    "releases": 3,
+    "overlap": true
+   },
+   {
+    "ok": 1,
+    "errors": [
+     "worker identity: component changed"
+    ],
+    "releases": 3,
+    "overlap": true
+   },
+   {
+    "ok": 1,
+    "errors": [
+     "worker identity: component changed"
+    ],
+    "releases": 3,
+    "overlap": true
+   }
+  ],
+  "R4": {
+   "forced": {
+    "receive": {
+     "result": true,
+     "method": "receive",
+     "actor": "uQ",
+     "started": 1796128344070,
+     "ended": 1796128344074,
+     "ok": true,
+     "value": 1
+    },
+    "dispute": {
+     "result": true,
+     "method": "transition",
+     "actor": "rv1",
+     "started": 1796128344075,
+     "ended": 1796128344095,
+     "ok": true,
+     "value": 2
+    },
+    "resolve": {
+     "result": true,
+     "method": "resolveComponent",
+     "actor": "rv2",
+     "started": 1796128344080,
+     "ended": 1796128344102,
+     "ok": false,
+     "error": "worker identity: component changed"
+    },
+    "resolveStartedBeforeDisputeEnded": true
+   },
+   "reprepared": {
+    "result": true,
+    "method": "resolveComponent",
+    "actor": "rv2",
+    "started": 1796128344135,
+    "ended": 1796128344143,
+    "ok": true,
+    "value": [
+     3,
+     3,
+     3
+    ]
+   },
+   "lockFreeMs": 1
+  },
+  "R5": {
+   "closeRoster": {
+    "signal": "SIGKILL",
+    "unchanged": true,
+    "lockFreeMs": 0
+   },
+   "stage": {
+    "signal": "SIGKILL",
+    "unchanged": true,
+    "lockFreeMs": 0
+   },
+   "publish": {
+    "signal": "SIGKILL",
+    "unchanged": true,
+    "lockFreeMs": 0
+   },
+   "finalise": {
+    "signal": "SIGKILL",
+    "unchanged": true,
+    "lockFreeMs": 0
+   },
+   "lifecycle": {
+    "signal": "SIGKILL",
+    "unchanged": true,
+    "lockFreeMs": 0
+   },
+   "adjudication": {
+    "signal": "SIGKILL",
+    "unchanged": true,
+    "lockFreeMs": 0
+   },
+   "adjudicationAfterKill": {
+    "result": true,
+    "method": "resolveComponent",
+    "actor": "rv2",
+    "started": 1796128345080,
+    "ended": 1796128345088,
+    "ok": true,
+    "value": [
+     3,
+     3,
+     3
+    ]
+   }
+  }
+ }
+}

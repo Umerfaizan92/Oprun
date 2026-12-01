@@ -1,0 +1,106 @@
+TAP version 13
+# Subtest: F installer and disabled boundary
+ok 1 - F installer and disabled boundary
+  ---
+  duration_ms: 475.106001
+  type: 'test'
+  ...
+# Subtest: F drift: altered, missing and unexpected instrumentation fails identity closed; ordinary writes continue
+ok 2 - F drift: altered, missing and unexpected instrumentation fails identity closed; ordinary writes continue
+  ---
+  duration_ms: 1136.973294
+  type: 'test'
+  ...
+# Subtest: G publication integrity (P1–P6, PB1–PB3) on the actual publisher
+ok 3 - G publication integrity (P1–P6, PB1–PB3) on the actual publisher
+  ---
+  duration_ms: 217.538656
+  type: 'test'
+  ...
+# Subtest: G SIGKILL inside staging and inside publication transactions on the actual service
+ok 4 - G SIGKILL inside staging and inside publication transactions on the actual service
+  ---
+  duration_ms: 898.695704
+  type: 'test'
+  ...
+# Subtest: G-race: a second process or connection cannot obtain the identity writer for an existing fixture (supported API)
+ok 5 - G-race: a second process or connection cannot obtain the identity writer for an existing fixture (supported API)
+  ---
+  duration_ms: 222.580264
+  type: 'test'
+  ...
+# Subtest: H authority, sessions, incarnations, expiry, replay and typed decisions
+ok 6 - H authority, sessions, incarnations, expiry, replay and typed decisions
+  ---
+  duration_ms: 465.187835
+  type: 'test'
+  ...
+# Subtest: I candidate accounting bound to the published roster
+ok 7 - I candidate accounting bound to the published roster
+  ---
+  duration_ms: 261.118611
+  type: 'test'
+  ...
+# Subtest: J lifecycle edges, case-scoped retirement, privacy across U/C/D and representative refusal
+not ok 8 - J lifecycle edges, case-scoped retirement, privacy across U/C/D and representative refusal
+  ---
+  duration_ms: 247.687064
+  type: 'test'
+  location: '/home/claude/c100/docs/programme/evidence/c98/independent.test.mjs:338:1'
+  failureType: 'testCodeFailure'
+  error: 'worker identity: review outcome predecessor changed'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    requireState (file:///home/claude/c100/src/worker-identity.js:10:25)
+    file:///home/claude/c100/src/worker-identity.js:371:11
+    file:///home/claude/c100/src/worker-identity.js:40:14
+    Function.<anonymous> (file:///home/claude/c100/src/worker-identity-schema.js:110:26)
+    Function.sqliteTransaction (/home/claude/oprun/node_modules/better-sqlite3/lib/methods/transaction.js:65:24)
+    file:///home/claude/c100/src/worker-identity-schema.js:111:8
+    operation (file:///home/claude/c100/src/worker-identity.js:26:12)
+    Object.finalise (file:///home/claude/c100/src/worker-identity.js:355:14)
+    file:///home/claude/c100/docs/programme/evidence/c98/independent.test.mjs:59:20
+    as (file:///home/claude/c100/docs/programme/evidence/c98/independent.test.mjs:47:83)
+  ...
+# Subtest: K overlapping-case component resolution on the actual service
+not ok 9 - K overlapping-case component resolution on the actual service
+  ---
+  duration_ms: 156.487482
+  type: 'test'
+  location: '/home/claude/c100/docs/programme/evidence/c98/independent.test.mjs:412:1'
+  failureType: 'testCodeFailure'
+  error: 'worker identity: review outcome predecessor changed'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    requireState (file:///home/claude/c100/src/worker-identity.js:10:25)
+    file:///home/claude/c100/src/worker-identity.js:371:11
+    file:///home/claude/c100/src/worker-identity.js:40:14
+    Function.<anonymous> (file:///home/claude/c100/src/worker-identity-schema.js:110:26)
+    Function.sqliteTransaction (/home/claude/oprun/node_modules/better-sqlite3/lib/methods/transaction.js:65:24)
+    file:///home/claude/c100/src/worker-identity-schema.js:111:8
+    operation (file:///home/claude/c100/src/worker-identity.js:26:12)
+    Object.finalise (file:///home/claude/c100/src/worker-identity.js:355:14)
+    file:///home/claude/c100/docs/programme/evidence/c98/independent.test.mjs:59:20
+    as (file:///home/claude/c100/docs/programme/evidence/c98/independent.test.mjs:47:83)
+  ...
+# Subtest: L verbatim application writer statements advance the identity clock only when material
+ok 10 - L verbatim application writer statements advance the identity clock only when material
+  ---
+  duration_ms: 125.548913
+  type: 'test'
+  ...
+# Subtest: M full roster boundary 199/200/201 with no truncation; ordinary operations continue above 200
+ok 11 - M full roster boundary 199/200/201 with no truncation; ordinary operations continue above 200
+  ---
+  duration_ms: 1141.347035
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 9
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5447.759776

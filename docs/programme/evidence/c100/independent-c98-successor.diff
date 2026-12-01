@@ -1,0 +1,64 @@
+0a1
+> // Every original assertion is retained with the same expected verdict.
+22c23
+< const ROOT = process.env.C98_ROOT ?? '/tmp';
+---
+> const ROOT = process.env.C100_ROOT ?? '/tmp';
+56c57,58
+<   const decide = (reviewer, review, subject, appointment, caseId = null, result = 'supported', disposition = 'supported') => as(reviewer, () => {
+---
+>   // CP100 successor adaptation (A4 contract): optional explicit outcome intent and per-candidate support list.
+>   const decide = (reviewer, review, subject, appointment, caseId = null, result = 'supported', disposition = 'supported', outcome = null, support = null) => as(reviewer, () => {
+58,59c60,61
+<     for (const w of workers()) service.recordDisposition({ review, worker: w, result });
+<     return service.finalise({ review, disposition });
+---
+>     for (const w of workers()) service.recordDisposition({ review, worker: w, result: support ? (support.includes(w) ? 'supported' : 'refused') : result });
+>     return outcome ? service.finalise({ review, disposition, outcome }) : service.finalise({ review, disposition });
+178c180
+<     const child = fork(fileURLToPath(new URL('./interrupt-child.mjs', import.meta.url)), [ROOT, mode], { stdio: ['ignore', 'pipe', 'inherit', 'ipc'] });
+---
+>     const child = fork(fileURLToPath(new URL('../c98/interrupt-child.mjs', import.meta.url)), [ROOT, mode], { stdio: ['ignore', 'pipe', 'inherit', 'ipc'] });
+355c357
+<     decide(reviewer, 'rv-' + caseId, subject, reviewer === 'rev1' ? 'g1' : 'g2', caseId);
+---
+>     decide(reviewer, 'rv-' + caseId, subject, reviewer === 'rev1' ? 'g1' : 'g2', caseId, undefined, undefined, { action, target }, action === 'continuity' ? ['w000'] : []);
+359c361,364
+<   out.continuityUnanchored = (() => { as('req2', () => service.receive({ id: 'e2bad', subject: 'w002' })); tr('rev1', { caseId: 'e2bad', expected: 1, expectedHead: null, action: 'admit' }); decide('rev1', 'rv-e2bad', 'w002', 'g1', 'e2bad'); return tr('rev1', { caseId: 'e2bad', expected: 2, expectedHead: null, action: 'continuity', target: 'NOPE', review: 'rv-e2bad' }); })();
+---
+>   // CP100: an unanchored continuity intent is now refused at finalisation (no supported peer anchors NOPE); the
+>   // distinct-Y review is a separate review because intent pins one action and target.
+>   out.continuityUnanchored = (() => { as('req2', () => service.receive({ id: 'e2bad', subject: 'w002' })); tr('rev1', { caseId: 'e2bad', expected: 1, expectedHead: null, action: 'admit' }); return attempt(() => decide('rev1', 'rv-e2bad-cont', 'w002', 'g1', 'e2bad', undefined, undefined, { action: 'continuity', target: 'NOPE' }, [])); })();
+>   decide('rev1', 'rv-e2bad', 'w002', 'g1', 'e2bad', undefined, undefined, { action: 'distinct', target: 'Y' }, []);
+374c379
+<   decide('rev1', 'rv-d0', 'w000', 'g1', 'd0');
+---
+>   decide('rev1', 'rv-d0', 'w000', 'g1', 'd0', undefined, undefined, { action: 'reaffirm', target: 'X' }, []);
+376c381
+<   decide('rev2', 'rv2-d0', 'w000', 'g2', 'd0');
+---
+>   decide('rev2', 'rv2-d0', 'w000', 'g2', 'd0', undefined, undefined, { action: 'correct', target: 'Y' }, ['w002']);
+382c387
+<   decide('rev2', 'rv-d1', 'w001', 'g2', 'd1');
+---
+>   decide('rev2', 'rv-d1', 'w001', 'g2', 'd1', undefined, undefined, { action: 'correct_distinct', target: 'Z' }, []);
+416c421
+<   const establish = (req, subject, caseId, action, target) => { as(req, () => service.receive({ id: caseId, subject })); tr('rev1', { caseId, expected: 1, expectedHead: null, action: 'admit' }); decide('rev1', 'rv-' + caseId, subject, 'g1', caseId); return tr('rev1', { caseId, expected: 2, expectedHead: null, action, target, review: 'rv-' + caseId }); };
+---
+>   const establish = (req, subject, caseId, action, target) => { as(req, () => service.receive({ id: caseId, subject })); tr('rev1', { caseId, expected: 1, expectedHead: null, action: 'admit' }); decide('rev1', 'rv-' + caseId, subject, 'g1', caseId, undefined, undefined, { action, target }, action === 'continuity' ? ['w000'] : []); return tr('rev1', { caseId, expected: 2, expectedHead: null, action, target, review: 'rv-' + caseId }); };
+419c424
+<   for (const [s, c] of [['w000', 'd0'], ['w001', 'd1']]) decide('rev2', 'rv-' + c, s, 'g2', c);
+---
+>   for (const [s, c] of [['w000', 'd0'], ['w001', 'd1']]) decide('rev2', 'rv-' + c, s, 'g2', c, undefined, undefined, { action: 'reaffirm', target: 'X' }, []);
+428c433
+<   decide('rev2', 'rv-d2', 'w002', 'g2', 'd2');
+---
+>   decide('rev2', 'rv-d2', 'w002', 'g2', 'd2', undefined, undefined, { action: 'reaffirm', target: 'X' }, []);
+448c453
+<   const S = JSON.parse(readFileSync(new URL('./writer-sql.json', import.meta.url), 'utf8'));
+---
+>   const S = JSON.parse(readFileSync(new URL('../c98/writer-sql.json', import.meta.url), 'utf8'));
+511c516
+< test.after(() => { if (process.env.C98_RESULTS) writeFileSync(process.env.C98_RESULTS, JSON.stringify({ node: process.version, results: R }, null, 1)); });
+---
+> test.after(() => { if (process.env.C100_RESULTS) writeFileSync(process.env.C100_RESULTS, JSON.stringify({ node: process.version, results: R }, null, 1)); });

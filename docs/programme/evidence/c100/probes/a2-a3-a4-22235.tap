@@ -1,0 +1,124 @@
+TAP version 13
+# Subtest: A4-1 CP098 contradictions reproduced with the corrected (explicit-intent) contract are refused at finalisation
+ok 1 - A4-1 CP098 contradictions reproduced with the corrected (explicit-intent) contract are refused at finalisation
+  ---
+  duration_ms: 345.714388
+  type: 'test'
+  ...
+# Subtest: A4-2 valid distinct establishment; distinct to an existing identity refused; subject self-support is not peer evidence
+ok 2 - A4-2 valid distinct establishment; distinct to an existing identity refused; subject self-support is not peer evidence
+  ---
+  duration_ms: 292.22006
+  type: 'test'
+  ...
+# Subtest: A4-3 valid continuity pins the exact supported anchor and its relationship revision
+ok 3 - A4-3 valid continuity pins the exact supported anchor and its relationship revision
+  ---
+  duration_ms: 177.108883
+  type: 'test'
+  ...
+# Subtest: A4-4 wrong-target support, contradictory supported targets and unresolved evidence are refused
+ok 4 - A4-4 wrong-target support, contradictory supported targets and unresolved evidence are refused
+  ---
+  duration_ms: 193.042358
+  type: 'test'
+  ...
+# Subtest: A4-5 held, disputed, retired and privacy-restricted anchors are refused; anchor change after finalisation is refused
+ok 5 - A4-5 held, disputed, retired and privacy-restricted anchors are refused; anchor change after finalisation is refused
+  ---
+  duration_ms: 643.363408
+  type: 'test'
+  ...
+# Subtest: A4-6 reaffirmation: exact disputed predecessor required; zero supported peers valid; conflicting support refused
+ok 6 - A4-6 reaffirmation: exact disputed predecessor required; zero supported peers valid; conflicting support refused
+  ---
+  duration_ms: 280.23291
+  type: 'test'
+  ...
+# Subtest: A4-7 both correction variants: correct-to-existing needs agreeing supported anchor; correct-to-new needs no supported peer
+ok 7 - A4-7 both correction variants: correct-to-existing needs agreeing supported anchor; correct-to-new needs no supported peer
+  ---
+  duration_ms: 392.076167
+  type: 'test'
+  ...
+# Subtest: A4-8 stale case revision, stale publication and authority loss refuse finalisation and lifecycle
+ok 8 - A4-8 stale case revision, stale publication and authority loss refuse finalisation and lifecycle
+  ---
+  duration_ms: 1020.978674
+  type: 'test'
+  ...
+# Subtest: A4-9 replay and successor associations; accounting-only and refused decisions never acquire lifecycle authority (service)
+ok 9 - A4-9 replay and successor associations; accounting-only and refused decisions never acquire lifecycle authority (service)
+  ---
+  duration_ms: 259.223097
+  type: 'test'
+  ...
+# Subtest: A4-10 deterministic SQL guards on intent, decision and outcome, isolated from service checks
+ok 10 - A4-10 deterministic SQL guards on intent, decision and outcome, isolated from service checks
+  ---
+  duration_ms: 282.823009
+  type: 'test'
+  ...
+# Subtest: A4-11 SQL boundary: can an accounting-only decision acquire lifecycle authority by late binding? (trusted writer only)
+ok 11 - A4-11 SQL boundary: can an accounting-only decision acquire lifecycle authority by late binding? (trusted writer only)
+  ---
+  duration_ms: 286.819914
+  type: 'test'
+  ...
+# Subtest: A4-12 SQL boundary: supported-peer agreement for continuity and reaffirmation is enforced only in the service
+ok 12 - A4-12 SQL boundary: supported-peer agreement for continuity and reaffirmation is enforced only in the service
+  ---
+  duration_ms: 328.099469
+  type: 'test'
+  ...
+# Subtest: A2-1 database roster guards: fabricated, foreign, missing, duplicate, wrong count, stale revision (isolated)
+ok 13 - A2-1 database roster guards: fabricated, foreign, missing, duplicate, wrong count, stale revision (isolated)
+  ---
+  duration_ms: 206.339211
+  type: 'test'
+  ...
+# Subtest: A2-2 service roster: archived and inactive included; material change during preparation fences; history survives ordinary deletion
+ok 14 - A2-2 service roster: archived and inactive included; material change during preparation fences; history survives ordinary deletion
+  ---
+  duration_ms: 199.49292
+  type: 'test'
+  ...
+# Subtest: A2-3 deletion of a worker with an established relationship and case history is not obstructed
+ok 15 - A2-3 deletion of a worker with an established relationship and case history is not obstructed
+  ---
+  duration_ms: 216.164458
+  type: 'test'
+  ...
+# Subtest: A2-4 complete 199/200/201 boundary with no truncation; ordinary operations continue above 200
+ok 16 - A2-4 complete 199/200/201 boundary with no truncation; ordinary operations continue above 200
+  ---
+  duration_ms: 587.087392
+  type: 'test'
+  ...
+# Subtest: A3-1 successor SQL guard: each invalid condition isolated against a valid positive control
+ok 17 - A3-1 successor SQL guard: each invalid condition isolated against a valid positive control
+  ---
+  duration_ms: 374.178174
+  type: 'test'
+  ...
+# Subtest: A3-2 successor older than its predecessor (predecessor on a newer publication) is refused
+ok 18 - A3-2 successor older than its predecessor (predecessor on a newer publication) is refused
+  ---
+  duration_ms: 332.415725
+  type: 'test'
+  ...
+# Subtest: A3-3 service successor rules, valid successor, live authority loss and historical immutability
+ok 19 - A3-3 service successor rules, valid successor, live authority loss and historical immutability
+  ---
+  duration_ms: 348.38845
+  type: 'test'
+  ...
+1..19
+# tests 19
+# suites 0
+# pass 19
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6922.616248

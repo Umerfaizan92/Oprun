@@ -1,0 +1,11 @@
+2026-12-01T11:19:49Z start 22220 plain free=26900647936
+2026-12-01T11:32:56Z end 22220 plain exit=1 status=1
+2026-12-01T11:32:56Z start 22220 manifest free=26889134080
+2026-12-01T11:46:12Z end 22220 manifest exit=0 status=1
+2026-12-01T11:46:12Z start 22235 plain free=26877943808
+2026-12-01T11:59:13Z end 22235 plain exit=0 status=1
+2026-12-01T11:59:13Z start 22235 manifest free=26866753536
+2026-12-01T12:12:04Z end 22235 manifest exit=0 status=1
+done
+2026-12-01T12:12:56Z start 22220 plain (repeat after environmental EADDRINUSE; nothing else running) free=26855563264
+2026-12-01T12:26:15Z end 22220 plain exit=0 status=1

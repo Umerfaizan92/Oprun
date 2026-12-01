@@ -1,0 +1,55 @@
+# CP100 provenance 2026-12-01T11:31:49Z
+remote head codex/prg05c-c03-worker-identity-corrections-099: 94fc3ce388658e96fa349261ebed798aced491d2	refs/heads/codex/prg05c-c03-worker-identity-corrections-099
+HEAD: 94fc3ce388658e96fa349261ebed798aced491d2
+ancestor: 8703ca4d5c7355559cb2ebe08c4e19a1c2877bc3 -> 94a4ed3dc15e83d06171cbd76d0d405a5fc1337d
+ancestor: 94a4ed3dc15e83d06171cbd76d0d405a5fc1337d -> 58acd072b16f5f8da0286ed65cff00020b909c11
+ancestor: 58acd072b16f5f8da0286ed65cff00020b909c11 -> 2e0fd1f77e6a937093f8292c0b97c7f47cc8ba71
+ancestor: 2e0fd1f77e6a937093f8292c0b97c7f47cc8ba71 -> 9176133
+ancestor: 9176133 -> bd36fd2de8ee2e8b0e1f99286e081fddbd2286e0
+ancestor: bd36fd2de8ee2e8b0e1f99286e081fddbd2286e0 -> 94fc3ce388658e96fa349261ebed798aced491d2
+first-parent chain 58acd07..94fc3ce:
+94fc3ce388658e96fa349261ebed798aced491d2 2026-12-01T19:13:43+08:00 [skip render] Publish CP099 targeted identity correction evidence
+bd36fd2de8ee2e8b0e1f99286e081fddbd2286e0 2026-12-01T19:10:49+08:00 [skip render] Verify exact successor and historical anchor boundaries
+9176133593c4ee523e4b02675d6b6eb70edd67d1 2026-12-01T19:09:11+08:00 [skip render] Correct private worker identity publication and adjudication
+2e0fd1f77e6a937093f8292c0b97c7f47cc8ba71 2026-12-01T19:04:00+08:00 [skip render] Publish CP099 targeted correction plan
+plan commit 2e0fd1f changes:
+M	SHA256SUMS.txt
+A	docs/programme/evidence/c99/plan.md
+tree equality bd36fd2 vs 94fc3ce for src qa scripts saas render.yaml package.json package-lock.json:
+  identical
+bd36fd2..94fc3ce changes:
+     56 A
+      2 M
+.claude/project-memory/PROGRESS.md
+SHA256SUMS.txt
+docs/programme/PRG05C-C03-CHECKPOINT-099.md
+58acd07..94fc3ce full name-status (non-evidence):
+M	.claude/project-memory/PROGRESS.md
+M	SHA256SUMS.txt
+A	docs/programme/PRG05C-C03-CHECKPOINT-099.md
+A	qa/programme/worker-identity-cp099-child.mjs
+M	qa/programme/worker-identity.test.mjs
+M	src/worker-identity-schema.js
+M	src/worker-identity-schema.sql
+M	src/worker-identity.js
+c99 evidence files added: 56
+deleted or modified outside identity modules/tests/memory/manifest:
+  none
+since baseline 8703ca4, changed paths under src qa scripts saas render.yaml package*:
+A	qa/programme/c03-f7-identity-successor.test.mjs
+A	qa/programme/worker-identity-cp099-child.mjs
+A	qa/programme/worker-identity.test.mjs
+A	src/worker-identity-schema.js
+A	src/worker-identity-schema.sql
+A	src/worker-identity.js
+historical tests and independent evidence unchanged since 58acd07:
+  identical
+render.yaml unchanged since baseline:
+  identical
+importers of identity modules outside the identity modules and focused tests:
+  none
+qa/programme/c03-f7-identity-successor.test.mjs
+qa/programme/worker-identity-cp099-child.mjs
+qa/programme/worker-identity.test.mjs
+process.env / http / listen in identity modules:
+  none
