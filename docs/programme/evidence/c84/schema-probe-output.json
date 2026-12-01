@@ -1,0 +1,31 @@
+{
+ "w1 confirmed_distinct with new identity": "accepted",
+ "w2 continuity to I1": "accepted",
+ "w1 disputed": "accepted",
+ "w1 erased after dispute": "accepted",
+ "w3 continuity to I1 whose anchor w1 is now erased (w2 also linked)": "accepted",
+ "continuity to an identity whose only anchor is currently disputed": "accepted",
+ "re-confirm the same worker to its own earlier identity after dispute": "refused: Worker identity sequence refused",
+ "re-confirm distinct with a fresh identity after dispute": "accepted",
+ "unresolved -> disputed (nothing to dispute)": "accepted",
+ "disputed -> disputed": "accepted",
+ "erased directly from disputed without any reviewed decision": "accepted",
+ "confirmed -> confirmed without dispute": "refused: Worker identity sequence refused",
+ "cross-tenant identity reference": "refused: Worker identity sequence refused",
+ "requester and adjudicator are users of no tenant (no membership check)": "accepted",
+ "audit row with an unrelated action accepted as the decision audit": "accepted",
+ "identity created with no record ever bound (orphan identity)": "accepted",
+ "requester equals adjudicator": "refused: CHECK constraint failed: adjudicator_id IS NULL OR adjudicat",
+ "UPDATE review": "refused: Worker identity history is immutable",
+ "DELETE identity": "refused: Worker identity history is immutable",
+ "schema objects": [
+  "table:wi_identities",
+  "table:wi_record_reviews",
+  "trigger:wi_identities_no_delete",
+  "trigger:wi_identities_no_update",
+  "trigger:wi_review_sequence",
+  "trigger:wi_reviews_no_delete",
+  "trigger:wi_reviews_no_update"
+ ],
+ "timestamp or generation column present": false
+}
