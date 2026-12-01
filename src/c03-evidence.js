@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { appendAuditLog } from './db.js';
 import { isCountryCode } from './country-profile.js';
@@ -93,6 +93,38 @@ export function createC03EvidenceService(db) {
     })();
   }
 
+  const cursorKey=randomBytes(32);
+  const signature=(org,id)=>createHmac('sha256',cursorKey).update(JSON.stringify([1,org,id])).digest();
+  const invalidPage={status:400,body:{code:'C03_INVALID_PAGE'}};
+
+  function list(identity,query,authorize) {
+    return db.transaction(()=>{
+      if(!owner(identity,authorize)||!ready())return denied;
+      const {organisationId:org}=identity;
+      const {limit='20',cursor}=query;
+      if(Object.keys(query).some(key=>key!=='limit'&&key!=='cursor')||
+        typeof limit!=='string'||!/^(?:[1-9]|[1-4][0-9]|50)$/.test(limit))return invalidPage;
+      let after='';
+      if(cursor!==undefined){
+        if(typeof cursor!=='string'||!/^([a-f0-9-]{36})\.([a-f0-9]{64})$/.test(cursor))return invalidPage;
+        const [id,tag]=cursor.split('.');
+        if(!uuid.safeParse(id).success||!timingSafeEqual(signature(org,id),Buffer.from(tag,'hex')))return invalidPage;
+        after=id;
+      }
+      const pageSize=Number(limit);
+      const rows=db.prepare(`SELECT e.evidence_id,e.category,s.kind,r.status,r.revision
+        FROM c03_evidence e JOIN c03_subjects s ON (s.organisation_id,s.subject_id)=(e.organisation_id,e.subject_id)
+        JOIN c03_evidence_revisions r ON (r.organisation_id,r.evidence_id)=(e.organisation_id,e.evidence_id)
+        WHERE e.organisation_id=? AND e.evidence_id>? AND r.revision=(
+          SELECT max(n.revision) FROM c03_evidence_revisions n
+          WHERE (n.organisation_id,n.evidence_id)=(e.organisation_id,e.evidence_id))
+        ORDER BY e.evidence_id LIMIT ?`).all(org,after,pageSize+1);
+      const more=rows.length>pageSize, items=rows.slice(0,pageSize);
+      const id=items.at(-1)?.evidence_id;
+      return {status:200,body:{items,nextCursor:more?id+'.'+signature(org,id).toString('hex'):null}};
+    })();
+  }
+
   function execute(identity, key, payload, authorize) {
     const parsed=command.safeParse(payload), parsedKey=uuid.safeParse(key);
     if (!parsed.success || !parsedKey.success) return invalid;
@@ -148,10 +180,10 @@ export function createC03EvidenceService(db) {
     }
   }
 
-  return {read,execute};
+  return {read,execute,list};
 }
 
-export function installC03EvidenceRoutes(app,{db,requireSaasUser,requireSaasRole,authorizeC03}) {
+export function installC03EvidenceRoutes(app,{db,requireSaasUser,requireSaasRole,authorizeC03,enableRegister=false}) {
   const service=createC03EvidenceService(db);
   const scope=req=>({organisationId:req.saas.organisation_id,actorId:req.saas.user_id,role:req.saas.role});
   const owner=[requireSaasUser,requireSaasRole('owner')];
@@ -167,6 +199,10 @@ export function installC03EvidenceRoutes(app,{db,requireSaasUser,requireSaasRole
       respond({status:500,body:{code:'C03_RETRY'}});
     }
   };
+  if(enableRegister)app.get('/api/saas/c03/evidence',(req,res,next)=>{
+    res.set('Cache-Control','no-store');
+    next();
+  },...owner,handle((req,scope,authorize)=>service.list(scope,req.query,authorize)));
   app.post('/api/saas/c03/evidence',...owner,handle((req,scope,authorize)=>
     service.execute(scope,req.get('Idempotency-Key'),req.body,authorize)));
   app.get('/api/saas/c03/evidence/:id',...owner,handle((req,scope,authorize)=>{

@@ -6465,6 +6465,8 @@ function authorizeC02Request(req, context, feature, action) {
   return authorizeActiveWorkspaceSession(req,context) && staffAccess.can(access,feature,'read') && staffAccess.can(access,feature,action);
 }
 installC03EvidenceRoutes(app,{db,requireSaasUser,requireSaasRole,
+  enableRegister:env.NODE_ENV==='test' && process.connected && typeof process.send==='function' &&
+    /^[a-f0-9]{64}$/.test(env.OPRUN_TEST_READINESS||'') && env.OPRUN_TEST_C03_REGISTER==='1',
   authorizeC03:(req,context)=>context.role==='owner' && authorizeActiveWorkspaceSession(req,context)});
 const authorizeC02Finance=(req,context,action)=>['owner','admin','super_admin'].includes(context.role) &&
   authorizeC02Request(req,context,'finance',action);
