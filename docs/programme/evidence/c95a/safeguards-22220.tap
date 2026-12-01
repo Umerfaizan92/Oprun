@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: identity instrumentation drift fences identity only
+ok 1 - identity instrumentation drift fences identity only
+  ---
+  duration_ms: 5.67863
+  type: 'test'
+  ...
+# Subtest: stored overlap component fences stale and missing members before atomic concurrent resolution
+ok 2 - stored overlap component fences stale and missing members before atomic concurrent resolution
+  ---
+  duration_ms: 71.198664
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 200.938735

@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { open,digest } from './publication.mjs';
+test('identity instrumentation drift fences identity only',()=>{
+ const db=open(':memory:');
+ db.exec(`CREATE TABLE worker(id TEXT PRIMARY KEY, relevant INTEGER, schedule INTEGER);
+ CREATE TABLE account(id TEXT PRIMARY KEY, active INTEGER);
+ CREATE TABLE clock(n INTEGER);
+ INSERT INTO clock VALUES(0);
+ INSERT INTO worker VALUES('w',1,1);
+ INSERT INTO account VALUES('a',1);
+ CREATE TRIGGER worker_rev AFTER UPDATE ON worker WHEN NEW.relevant IS NOT OLD.relevant BEGIN UPDATE clock SET n=n+1; END;
+ CREATE TRIGGER account_rev AFTER UPDATE ON account WHEN NEW.active IS NOT OLD.active BEGIN UPDATE clock SET n=n+1; END;`);
+ const inventory=()=>digest(db.prepare("SELECT name,tbl_name,sql FROM sqlite_schema WHERE type='trigger' AND tbl_name IN ('worker','account') ORDER BY name").all());
+ const approved=inventory(), ready=()=>approved===inventory();
+ const clock=()=>db.prepare('SELECT n FROM clock').get().n;
+ db.exec('UPDATE worker SET schedule=2');assert.equal(clock(),0);
+ db.exec('UPDATE worker SET relevant=2; UPDATE account SET active=0');assert.equal(clock(),2);
+ db.exec('SAVEPOINT drift; DROP TRIGGER worker_rev');assert.equal(ready(),false);
+ assert.equal(db.prepare('UPDATE worker SET relevant=3').run().changes,1);
+ db.exec('ROLLBACK TO drift; RELEASE drift; SAVEPOINT drift; DROP TRIGGER worker_rev; CREATE TRIGGER worker_rev AFTER UPDATE ON worker BEGIN SELECT 1; END');
+ assert.equal(ready(),false);assert.equal(db.prepare('UPDATE worker SET schedule=5').run().changes,1);
+ db.exec('ROLLBACK TO drift; RELEASE drift; CREATE TRIGGER unexpected AFTER UPDATE ON account BEGIN SELECT 1; END');
+ assert.equal(ready(),false);assert.equal(db.prepare('UPDATE account SET active=1').run().changes,1);
+ db.close();
+});

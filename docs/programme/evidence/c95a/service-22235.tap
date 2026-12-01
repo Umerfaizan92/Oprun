@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: pinned accounting and reviewed successor survive finalisation mutation attempts
+ok 1 - pinned accounting and reviewed successor survive finalisation mutation attempts
+  ---
+  duration_ms: 3.635708
+  type: 'test'
+  ...
+# Subtest: trusted service issues explicitly and binds authority and immutable decision metadata
+ok 2 - trusted service issues explicitly and binds authority and immutable decision metadata
+  ---
+  duration_ms: 6.856818
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 135.66498

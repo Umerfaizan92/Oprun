@@ -1,0 +1,11 @@
+Linux 6.18.57 x86_64
+3
+model name	: AMD EPYC 9V74 80-Core Processor
+MemTotal:       10207480 kB
+MemFree:         7190444 kB
+200000 100000
+8589934592
+Filesystem     Type     1B-blocks       Used  Available Use% Mounted on
+shm            tmpfs   5226229760 1494532096 3731697664  29% /dev/shm
+overlay        overlay 8417406976 8180604928          0 100% /
+overlay        overlay 8417406976 8180604928          0 100% /
