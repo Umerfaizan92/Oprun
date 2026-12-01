@@ -108,6 +108,28 @@ export function createWorkerIdentityService(db,{enabled=false,authenticatedConte
   const anchor=(tenant,id,subject)=>all("SELECT subject FROM wi_head WHERE (tenant,identity,status)=(?,?,'confirmed') AND subject<>?",tenant,id,subject)
     .some(row=>!restricted(tenant,row.subject)) && !get('SELECT 1 FROM wi_retirement WHERE (tenant,identity)=(?,?)',tenant,id);
   const held=(tenant,id)=>get('SELECT 1 FROM wi_outstanding WHERE (tenant,identity)=(?,?)',tenant,id);
+  function candidateEvidence(row,action,target,pinned=null) {
+    requireState(['distinct','continuity','reaffirm','correct','correct_distinct'].includes(action),'outcome action required');
+    requireId(target);
+    const peers=all(`SELECT worker FROM wi_disposition WHERE (tenant,review,result)=(?,?,'supported')
+      AND worker<>? ORDER BY worker`,row.tenant,row.id,row.subject);
+    if(action==='distinct'||action==='correct_distinct'){
+      requireState(!peers.length,'distinct outcome conflicts with supported peers');
+      return null;
+    }
+    const anchors=peers.map(({worker})=>{
+      const h=head(row.tenant,worker);
+      requireState(h?.status==='confirmed' && h.identity===target && !restricted(row.tenant,worker) &&
+        !get('SELECT 1 FROM wi_retirement WHERE (tenant,identity)=(?,?)',row.tenant,target),
+      'supported peer is not a usable target');
+      return h;
+    });
+    if(action==='reaffirm')return null;
+    requireState(anchors.length && !held(row.tenant,target),'supported target anchor required');
+    const selected=pinned ? anchors.find(h=>h.subject===pinned.anchor && h.revision===pinned.anchor_revision) : anchors[0];
+    requireState(selected,'pinned target anchor changed');
+    return selected;
+  }
   function step(context,{caseId,expected,expectedHead,action,target,review,appointment},componentCases) {
     const {tenant,actor}=context;
     const c=caseRow(tenant,caseId);
@@ -133,6 +155,9 @@ export function createWorkerIdentityService(db,{enabled=false,authenticatedConte
         row.reviewer===actor && row.appointment===appointment && row.requester===c.requester &&
         row.requester_generation===c.requester_generation && row.publication===current(tenant)?.seq &&
         row.disposition==='supported','exact supported review required');
+      const intent=get('SELECT * FROM wi_intent WHERE (tenant,review)=(?,?)',tenant,review);
+      requireState(intent?.action===action && intent.target===target,'exact review outcome required');
+      candidateEvidence({tenant,id:review,subject:c.subject},action,target,intent);
       outcome=row.review;
     };
     switch(action) {
@@ -326,16 +351,31 @@ export function createWorkerIdentityService(db,{enabled=false,authenticatedConte
         run('UPDATE wi_clock SET revision=revision+1 WHERE tenant=?',tenant);
       },{restrictive:true});
     },
-    finalise({review,disposition}) {
+    finalise({review,disposition,outcome=null}) {
       return operation(context=>{
         const {row,approval}=reviewFor(context,review),tenant=row.tenant;
         requireState(outcomes.includes(disposition),'invalid disposition');
         const replay=get('SELECT * FROM wi_decision WHERE (tenant,review)=(?,?)',tenant,review);
         if(replay){
+          const intent=get('SELECT * FROM wi_intent WHERE (tenant,review)=(?,?)',tenant,review);
+          requireState((intent ? outcome?.action===intent.action && outcome?.target===intent.target : outcome===null),'conflicting outcome replay');
           requireState(replay.disposition===disposition,'conflicting decision replay');
           return replay.generation;
         }
         run('INSERT INTO wi_final VALUES(?,?)',tenant,review);
+        const bound=get('SELECT * FROM wi_case_review WHERE (tenant,review)=(?,?)',tenant,review);
+        if(bound && disposition==='supported'){
+          const c=caseRow(tenant,bound.case_id),h=head(tenant,row.subject);
+          const isInitial=['distinct','continuity'].includes(outcome?.action);
+          requireState(c?.revision===bound.case_revision && (isInitial ? c.status==='open' && !h :
+            c.status==='disputed' && h?.case_id===c.id && h.status==='disputed'),'review outcome predecessor changed');
+          const same=outcome?.action==='reaffirm';
+          requireState(outcome && (isInitial || (same ? outcome.target===h?.identity : outcome.target!==h?.identity)),'invalid outcome target');
+          if(['distinct','correct_distinct'].includes(outcome.action))
+            requireState(!get('SELECT 1 FROM wi_identity WHERE (tenant,id)=(?,?)',tenant,outcome.target),'identity already exists');
+          const selected=candidateEvidence(row,outcome.action,outcome.target);
+          run('INSERT INTO wi_intent VALUES(?,?,?,?,?,?)',tenant,review,outcome.action,outcome.target,selected?.subject??null,selected?.revision??null);
+        } else requireState(outcome===null,'outcome requires a supported case review');
         const generation=get('SELECT coalesce(max(generation),0)+1 n FROM wi_decision WHERE (tenant,subject)=(?,?)',tenant,row.subject).n;
         const event=audit(context,'decision',review,{subject:row.subject,generation,publication:row.publication,disposition,
           appointment:row.appointment,requester:row.requester,requesterGeneration:row.requester_generation,

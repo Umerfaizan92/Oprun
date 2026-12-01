@@ -56,10 +56,15 @@ CREATE TRIGGER wi_clock_delete BEFORE DELETE ON wi_clock
 BEGIN SELECT raise(ABORT,'identity clock immutable'); END;
 CREATE TRIGGER wi_roster_append BEFORE INSERT ON wi_roster
 WHEN EXISTS(SELECT 1 FROM wi_roster_closed WHERE (tenant,revision)=(NEW.tenant,NEW.revision))
-BEGIN SELECT raise(ABORT,'identity roster closed'); END;
+ OR NOT EXISTS(SELECT 1 FROM wi_clock WHERE (tenant,revision)=(NEW.tenant,NEW.revision))
+ OR NOT EXISTS(SELECT 1 FROM workers WHERE (organisation_id,id)=(NEW.tenant,NEW.worker))
+BEGIN SELECT raise(ABORT,'identity roster closed or worker not current'); END;
 CREATE TRIGGER wi_roster_close BEFORE INSERT ON wi_roster_closed
 WHEN NOT EXISTS(SELECT 1 FROM wi_clock WHERE (tenant,revision)=(NEW.tenant,NEW.revision))
  OR NEW.count<>(SELECT count(*) FROM wi_roster WHERE (tenant,revision)=(NEW.tenant,NEW.revision))
+ OR NEW.count<>(SELECT count(*) FROM workers WHERE organisation_id=NEW.tenant)
+ OR EXISTS(SELECT 1 FROM wi_roster r WHERE (r.tenant,r.revision)=(NEW.tenant,NEW.revision)
+   AND NOT EXISTS(SELECT 1 FROM workers w WHERE (w.organisation_id,w.id)=(r.tenant,r.worker)))
 BEGIN SELECT raise(ABORT,'identity roster count or revision'); END;
 CREATE TRIGGER wi_stage_append BEFORE INSERT ON wi_stage
 WHEN EXISTS(SELECT 1 FROM wi_publication WHERE (tenant,capture)=(NEW.tenant,NEW.capture))
@@ -352,3 +357,52 @@ CREATE TRIGGER wi_hold_outcome BEFORE INSERT ON wi_hold
 WHEN NOT EXISTS(SELECT 1 FROM wi_head h JOIN wi_case_event e ON (e.tenant,e.case_id,e.revision)=(h.tenant,h.case_id,h.case_revision)
  WHERE (h.tenant,h.case_id,h.identity,h.status,e.action)=(NEW.tenant,NEW.case_id,NEW.identity,'disputed','dispute'))
 BEGIN SELECT raise(ABORT,'identity hold requires dispute'); END;
+
+CREATE TRIGGER wi_review_successor BEFORE INSERT ON wi_review
+WHEN NEW.prior IS NOT NULL AND NOT EXISTS(
+ SELECT 1 FROM wi_review p JOIN wi_final f ON (f.tenant,f.review)=(p.tenant,p.id)
+ WHERE (p.tenant,p.id,p.subject)=(NEW.tenant,NEW.prior,NEW.subject)
+ AND p.reviewer<>NEW.reviewer AND p.publication<=NEW.publication
+ AND EXISTS(SELECT 1 FROM wi_current c WHERE (c.tenant,c.seq,c.capture,c.revision)=
+ (NEW.tenant,NEW.publication,NEW.capture,NEW.revision)))
+BEGIN SELECT raise(ABORT,'identity invalid review successor'); END;
+CREATE TABLE wi_intent (
+  tenant TEXT,
+  review TEXT,
+  action TEXT NOT NULL CHECK(action IN ('distinct','continuity','reaffirm','correct','correct_distinct')),
+  target TEXT NOT NULL,
+  anchor TEXT,
+  anchor_revision INTEGER,
+  PRIMARY KEY(tenant,review),
+  FOREIGN KEY(tenant,review) REFERENCES wi_case_review,
+  FOREIGN KEY(tenant,review) REFERENCES wi_final,
+  FOREIGN KEY(tenant,review,anchor) REFERENCES wi_disposition(tenant,review,worker),
+  FOREIGN KEY(tenant,anchor,anchor_revision) REFERENCES wi_link(tenant,subject,revision),
+  CHECK((action IN ('continuity','correct') AND anchor IS NOT NULL AND anchor_revision IS NOT NULL) OR
+        (action NOT IN ('continuity','correct') AND anchor IS NULL AND anchor_revision IS NULL))
+) WITHOUT ROWID;
+CREATE TRIGGER wi_case_outcome_intent BEFORE INSERT ON wi_case_outcome
+WHEN NOT EXISTS(
+ SELECT 1 FROM wi_intent i JOIN wi_case_review b USING(tenant,review)
+ JOIN wi_case_event e ON (e.tenant,e.case_id,e.revision)=(NEW.tenant,NEW.case_id,NEW.revision)
+ JOIN wi_link l ON (l.tenant,l.case_id,l.case_revision)=(e.tenant,e.case_id,e.revision)
+ JOIN wi_decision d USING(tenant,review)
+ WHERE (i.tenant,i.review,b.case_id,b.case_revision,i.action,i.target,d.disposition)=
+ (NEW.tenant,NEW.review,NEW.case_id,e.previous,e.action,l.identity,'supported'))
+BEGIN SELECT raise(ABORT,'identity outcome intent mismatch'); END;
+
+CREATE TRIGGER wi_intent_anchor BEFORE INSERT ON wi_intent
+WHEN (NEW.action IN ('distinct','correct_distinct') AND EXISTS(
+ SELECT 1 FROM wi_disposition d JOIN wi_review r ON (r.tenant,r.id)=(d.tenant,d.review)
+ WHERE (d.tenant,d.review,d.result)=(NEW.tenant,NEW.review,'supported') AND d.worker<>r.subject))
+ OR (NEW.anchor IS NOT NULL AND NOT EXISTS(
+ SELECT 1 FROM wi_disposition d JOIN wi_review r ON (r.tenant,r.id)=(d.tenant,d.review)
+ JOIN wi_head h ON (h.tenant,h.subject)=(d.tenant,d.worker)
+ WHERE (d.tenant,d.review,d.worker,d.result,h.identity,h.revision,h.status)=
+ (NEW.tenant,NEW.review,NEW.anchor,'supported',NEW.target,NEW.anchor_revision,'confirmed') AND d.worker<>r.subject))
+BEGIN SELECT raise(ABORT,'identity candidate evidence mismatch'); END;
+CREATE TRIGGER wi_decision_requires_intent BEFORE INSERT ON wi_decision
+WHEN NEW.disposition='supported'
+ AND EXISTS(SELECT 1 FROM wi_case_review WHERE (tenant,review)=(NEW.tenant,NEW.review))
+ AND NOT EXISTS(SELECT 1 FROM wi_intent WHERE (tenant,review)=(NEW.tenant,NEW.review))
+BEGIN SELECT raise(ABORT,'identity case decision requires intent'); END;

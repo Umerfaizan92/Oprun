@@ -1,7 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { createDb } from './db.js';
-import { createHash } from 'node:crypto';
+import Database from 'better-sqlite3';
+import { randomUUID, createHash } from 'node:crypto';
 
 const ddl = readFileSync(new URL('./worker-identity-schema.sql', import.meta.url), 'utf8').trim();
 const connections = new WeakMap();
@@ -28,11 +29,11 @@ function inventory(db) {
 
 function definitions(db) {
   const statements = ddl.split(/\n(?=CREATE )/).map(sql=>sql.trim().replace(/;$/,''));
-  for (const table of ['schema','roster','roster_closed','capture','stage','publication','period','period_end','appointment','review','final','decision','case','case_event','identity','link','hold','release','retirement','privacy','case_review','case_outcome']) {
+  for (const table of ['schema','roster','roster_closed','capture','stage','publication','period','period_end','appointment','review','final','decision','case','case_event','identity','link','hold','release','retirement','privacy','case_review','case_outcome','intent']) {
     for (const action of ['UPDATE','DELETE']) statements.push(
       `CREATE TRIGGER wi_${table}_no_${action.toLowerCase()} BEFORE ${action} ON wi_${table} BEGIN SELECT raise(ABORT,'identity history immutable'); END`);
   }
-  for(const table of ['clock','roster','roster_closed','capture','stage','publication','period','appointment','review','final','decision','case','case_event','identity','link','hold','release','retirement','privacy','case_review','case_outcome']) {
+  for(const table of ['clock','roster','roster_closed','capture','stage','publication','period','appointment','review','final','decision','case','case_event','identity','link','hold','release','retirement','privacy','case_review','case_outcome','intent']) {
     statements.push(`CREATE TRIGGER wi_${table}_trusted BEFORE INSERT ON wi_${table} WHEN wi_test_writer()<>1
       BEGIN SELECT raise(ABORT,'identity trusted writer required'); END`);
   }
@@ -83,10 +84,8 @@ export function installWorkerIdentityTestSchema(db,{isolatedTest=false,observe=(
   if (!isolatedTest || db.inTransaction || db.pragma('database_list').some(row=>row.name!=='main' && row.name!=='temp' || row.name==='main' && row.file && !scratchConnections.has(db)))
     throw new Error('identity isolated installation required');
   if(connections.has(db)) throw new Error('identity connection already installed');
-  let writing=false;
   if(db.prepare("SELECT 1 FROM sqlite_temp_schema LIMIT 1").get())
     throw new Error('identity temporary instrumentation uncertain');
-  db.function('wi_test_writer',()=>Number(writing));
   db.transaction(()=>{
     if (db.prepare('SELECT 1 FROM organisations LIMIT 1').get()) throw new Error('identity test database must start empty');
     if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name GLOB 'wi_*'").get()) {
@@ -98,12 +97,17 @@ export function installWorkerIdentityTestSchema(db,{isolatedTest=false,observe=(
     if(db.pragma('foreign_key_check').length || db.pragma('integrity_check',{simple:true})!=='ok')
       throw new Error('identity installation integrity check failed');
   }).immediate();
+  registerTestWriter(db);
+}
+function registerTestWriter(db,observe=()=>{}) {
+  let writing=false;
+  db.function('wi_test_writer',()=>Number(writing));
   connections.set(db,work=>{
     if(writing || db.inTransaction) throw new Error('identity transaction nesting');
     return db.transaction(()=>{
       verifyWorkerIdentitySchema(db);
       writing=true;
-      try { return work(); } finally { writing=false; }
+      try { const result=work(); observe(); return result; } finally { writing=false; }
     }).immediate();
   });
 }
@@ -119,7 +123,19 @@ export function openWorkerIdentityScratch(root,{isolatedTest=false}={}) {
     db.pragma('busy_timeout=50');
     scratchConnections.add(db);
     installWorkerIdentityTestSchema(db,{isolatedTest:true});
-    return {db,path,close(){
+    const {dev,ino}=statSync(path);
+    const seal=randomUUID();
+    writeFileSync(join(directory,'creator.json'),JSON.stringify({pid:process.pid,dev,ino,seal}),{flag:'wx',mode:0o600});
+    return {db,path,authoriseChild(child){
+      if(!db.open || !child.connected)throw new Error('identity scratch IPC authorisation required');
+      const ticket=randomUUID();
+      child.once('message',message=>{
+        if(db.open && message?.identityScratch===ticket){
+          child.send({identityScratch:ticket,path,dev,ino,seal});
+        }
+      });
+      child.send({identityScratchChallenge:ticket});
+    },close(){
       if(db.open)db.close();
       rmSync(directory,{recursive:true,force:true});
     }};
@@ -128,4 +144,37 @@ export function openWorkerIdentityScratch(root,{isolatedTest=false}={}) {
     rmSync(directory,{recursive:true,force:true});
     throw error;
   }
+}
+
+// Test harness only. The creator owns the live parent IPC endpoint and supplies
+// the exact fresh scratch file and inode, rather than accepting a child path.
+export async function connectWorkerIdentityScratchChild({observe}={}) {
+  if(!process.connected || !process.send)throw new Error('identity scratch IPC required');
+  const wait=()=>new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{process.off('message',receive);reject(new Error('identity scratch IPC timeout'));},5000);
+    function receive(message){clearTimeout(timer);resolve(message);}
+    process.once('message',receive);
+  });
+  const {identityScratchChallenge:ticket}=await wait();
+  if(typeof ticket!=='string')throw new Error('identity scratch challenge required');
+  const reply=wait();
+  process.send({identityScratch:ticket});
+  const evidence=await reply;
+  if(evidence?.identityScratch!==ticket || typeof evidence.path!=='string' ||
+      basename(evidence.path)!=='fixture.sqlite' || !basename(dirname(evidence.path)).startsWith('oprun-worker-identity-'))
+    throw new Error('identity scratch capability refused');
+  const {path,dev,ino,seal}=evidence;
+  const creator=JSON.parse(readFileSync(join(dirname(path),'creator.json'),'utf8'));
+  if(creator.pid!==process.ppid || creator.dev!==dev || creator.ino!==ino || creator.seal!==seal)
+    throw new Error('identity scratch creator not authorised');
+  const file=statSync(path);
+  if(!file.isFile() || file.dev!==dev || file.ino!==ino)throw new Error('identity scratch file changed');
+  const db=new Database(path,{fileMustExist:true,timeout:50});
+  try{
+    db.pragma('foreign_keys=ON');
+    db.pragma('recursive_triggers=ON');
+    verifyWorkerIdentitySchema(db);
+    registerTestWriter(db,observe);
+    return db;
+  }catch(error){db.close();throw error;}
 }
