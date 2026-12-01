@@ -1,0 +1,11 @@
+
+[syntax] Syntax validity across all files
+  PASS 668 JavaScript files parse (40.6s)
+  PASS JSON files parse
+  PASS inline <script> blocks in HTML parse
+  PASS local script/style references in HTML exist
+  PASS package.json: start/test scripts, Node 22, every referenced script exists
+  PASS render.yaml: Node 22, persistent disk at /var/data, health check, secrets generated not hard-coded
+  PASS no .env or secret files are committed to git (a local, git-ignored .env is fine and is never read)
+
+ALL CHECKS PASSED: 7/7 checks passed.

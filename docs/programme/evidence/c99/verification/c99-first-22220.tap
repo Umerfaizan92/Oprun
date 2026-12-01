@@ -1,0 +1,70 @@
+TAP version 13
+# Subtest: installer stays opt-in, fresh and transactional
+ok 1 - installer stays opt-in, fresh and transactional
+  ---
+  duration_ms: 128.347176
+  type: 'test'
+  ...
+# Subtest: staged publication refuses raw, partial, duplicate, cross-tenant and stale changes
+ok 2 - staged publication refuses raw, partial, duplicate, cross-tenant and stale changes
+  ---
+  duration_ms: 130.59291
+  type: 'test'
+  ...
+# Subtest: full roster boundary rejects 201 while ordinary inserts persist and TEMP drift denies identity
+ok 3 - full roster boundary rejects 201 while ordinary inserts persist and TEMP drift denies identity
+  ---
+  duration_ms: 143.219171
+  type: 'test'
+  ...
+# Subtest: typed accounting and replay bind live issuer and reviewer and preserve the audit chain
+ok 4 - typed accounting and replay bind live issuer and reviewer and preserve the audit chain
+  ---
+  duration_ms: 129.535674
+  type: 'test'
+  ...
+# Subtest: lifecycle consumes a case-bound decision and preserves disputes after withdrawal
+ok 5 - lifecycle consumes a case-bound decision and preserves disputes after withdrawal
+  ---
+  duration_ms: 139.046427
+  type: 'test'
+  ...
+# Subtest: additive installer coexists with accepted schemas and rolls back after DDL
+ok 6 - additive installer coexists with accepted schemas and rolls back after DDL
+  ---
+  duration_ms: 270.034946
+  type: 'test'
+  ...
+# Subtest: an independent application writer fences staging on the actual service
+ok 7 - an independent application writer fences staging on the actual service
+  ---
+  duration_ms: 168.780187
+  type: 'test'
+  ...
+# Subtest: account loss records permanent authority end across tenant scopes
+ok 8 - account loss records permanent authority end across tenant scopes
+  ---
+  duration_ms: 110.028194
+  type: 'test'
+  ...
+# Subtest: overlap resolution checks stored component and rolls back all linked outcomes on stale member
+ok 9 - overlap resolution checks stored component and rolls back all linked outcomes on stale member
+  ---
+  duration_ms: 163.242789
+  type: 'test'
+  ...
+# Subtest: actual scratch publishers race and killed staging and publication roll back
+ok 10 - actual scratch publishers race and killed staging and publication roll back
+  ---
+  duration_ms: 421.790131
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1891.944608

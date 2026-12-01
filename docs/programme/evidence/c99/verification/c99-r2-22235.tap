@@ -1,0 +1,86 @@
+TAP version 13
+# Subtest: installer stays opt-in, fresh and transactional
+ok 1 - installer stays opt-in, fresh and transactional
+  ---
+  duration_ms: 111.419616
+  type: 'test'
+  ...
+# Subtest: staged publication refuses raw, partial, duplicate, cross-tenant and stale changes
+ok 2 - staged publication refuses raw, partial, duplicate, cross-tenant and stale changes
+  ---
+  duration_ms: 133.91512
+  type: 'test'
+  ...
+# Subtest: full roster boundary rejects 201 while ordinary inserts persist and TEMP drift denies identity
+ok 3 - full roster boundary rejects 201 while ordinary inserts persist and TEMP drift denies identity
+  ---
+  duration_ms: 125.539772
+  type: 'test'
+  ...
+# Subtest: typed accounting and replay bind live issuer and reviewer and preserve the audit chain
+ok 4 - typed accounting and replay bind live issuer and reviewer and preserve the audit chain
+  ---
+  duration_ms: 139.997158
+  type: 'test'
+  ...
+# Subtest: lifecycle consumes a case-bound decision and preserves disputes after withdrawal
+ok 5 - lifecycle consumes a case-bound decision and preserves disputes after withdrawal
+  ---
+  duration_ms: 132.562429
+  type: 'test'
+  ...
+# Subtest: additive installer coexists with accepted schemas and rolls back after DDL
+ok 6 - additive installer coexists with accepted schemas and rolls back after DDL
+  ---
+  duration_ms: 253.07073
+  type: 'test'
+  ...
+# Subtest: an independent application writer fences staging on the actual service
+ok 7 - an independent application writer fences staging on the actual service
+  ---
+  duration_ms: 154.680064
+  type: 'test'
+  ...
+# Subtest: account loss records permanent authority end across tenant scopes
+ok 8 - account loss records permanent authority end across tenant scopes
+  ---
+  duration_ms: 110.054606
+  type: 'test'
+  ...
+# Subtest: overlap resolution checks stored component and rolls back all linked outcomes on stale member
+ok 9 - overlap resolution checks stored component and rolls back all linked outcomes on stale member
+  ---
+  duration_ms: 162.739585
+  type: 'test'
+  ...
+# Subtest: actual scratch publishers race and killed staging and publication roll back
+ok 10 - actual scratch publishers race and killed staging and publication roll back
+  ---
+  duration_ms: 296.178536
+  type: 'test'
+  ...
+# Subtest: authorised adjudicators race on enlarged component and interruption preserves every hold
+not ok 11 - authorised adjudicators race on enlarged component and interruption preserves every hold
+  ---
+  duration_ms: 155.593201
+  type: 'test'
+  location: '/dev/shm/cp089a/qa/programme/worker-identity.test.mjs:324:1'
+  failureType: 'testCodeFailure'
+  error: 'UNIQUE constraint failed: wi_review.tenant, wi_review.id, wi_review.publication, wi_review.capture, wi_review.revision'
+  code: 'SQLITE_CONSTRAINT_UNIQUE'
+  ...
+# Subtest: roster and successor guards reject invalid rows from the trusted SQL boundary
+ok 12 - roster and successor guards reject invalid rows from the trusted SQL boundary
+  ---
+  duration_ms: 130.320176
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 11
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1976.390321

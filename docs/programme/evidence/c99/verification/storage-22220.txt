@@ -1,0 +1,12 @@
+
+[storage] Database migrations, self-healing and persistent-storage fallback
+  PASS fresh database bootstraps and reopening is idempotent
+  PASS schema drift is detected, then patched without touching existing data
+  PASS audit log is append-only and the hash chain detects tampering
+  PASS an old database (pre-rebuild audit table) migrates and its audit chain still verifies
+  PASS writable persistent disk is used and reported as persistent
+  PASS unwritable disk falls back to local storage and says so
+  PASS REQUIRE_PERSISTENT_DISK stops the server instead of using fragile storage
+  PASS local development without /var/data uses ./data and still starts
+
+ALL CHECKS PASSED: 8/8 checks passed.
