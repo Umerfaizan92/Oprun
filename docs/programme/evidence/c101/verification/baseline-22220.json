@@ -1,0 +1,40 @@
+{
+ "node": "v22.22.0",
+ "results": {
+  "A4.sql": {
+   "continuityValidControl": "accepted",
+   "distinctWithSupportedPeer": "identity candidate evidence mismatch",
+   "continuityAnchorNotSupported": "identity candidate evidence mismatch",
+   "continuityAnchorOtherIdentity": "identity candidate evidence mismatch",
+   "continuityAnchorWrongRevision": "identity candidate evidence mismatch",
+   "continuityMissingAnchor": "CHECK constraint failed: (action IN ('continuity','correct') AND anchor IS NOT NULL AND anchor_revision IS NOT NULL) OR\n        (action NOT IN ('continuity','correct') AND anchor IS NULL AND anchor_revision IS NULL)",
+   "intentWithoutFinal": "FOREIGN KEY constraint failed",
+   "intentForAccountingOnlyReview": "FOREIGN KEY constraint failed",
+   "continuityWithDisagreeingSupportedPeer": "accepted",
+   "caseDecisionWithoutIntent": "identity case decision requires intent",
+   "intentUpdate": "identity history immutable",
+   "intentDelete": "identity history immutable",
+   "intentUpdateOutsideWriter": "identity history immutable"
+  },
+  "A4.sql.lateBinding": {
+   "lateCaseReview": "accepted",
+   "lateCaseReviewPlusIntent": "accepted",
+   "serviceConsumesLateBoundAccountingDecision": "accepted: revision 3",
+   "headAfter": {
+    "identity": "X",
+    "status": "confirmed"
+   },
+   "caseOutcome": [
+    "acc"
+   ]
+  },
+  "A4.sql.peerAgreement": {
+   "sqlAcceptsIntentWithDisagreeingPeer": "accepted",
+   "rawDecisionWithServiceAuditEvent": "accepted",
+   "sqlAcceptsSupportedDecisionAfterRawIntent": "accepted",
+   "serviceLifecycle": "refused: worker identity: supported peer is not a usable target",
+   "serviceReplay": "refused: worker identity: supported peer is not a usable target",
+   "rawLifecycle": "accepted"
+  }
+ }
+}

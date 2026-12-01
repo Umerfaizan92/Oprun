@@ -1,0 +1,177 @@
+TAP version 13
+# Subtest: parallel consolidated invoice commands and populated Litestream restore replay the winning draft
+ok 1 - parallel consolidated invoice commands and populated Litestream restore replay the winning draft
+  ---
+  duration_ms: 3784.410852
+  type: 'test'
+  ...
+# Subtest: hybrid billing waits for independent product and service evidence
+ok 2 - hybrid billing waits for independent product and service evidence
+  ---
+  duration_ms: 1434.168186
+  type: 'test'
+  ...
+# Subtest: authenticated Finance routes draft, approve and issue a service invoice and recheck replay authority
+ok 3 - authenticated Finance routes draft, approve and issue a service invoice and recheck replay authority
+  ---
+  duration_ms: 1660.285248
+  type: 'test'
+  ...
+# Subtest: owner inventory and remedy adapters preserve tenant scope and keep private case text local
+ok 4 - owner inventory and remedy adapters preserve tenant scope and keep private case text local
+  ---
+  duration_ms: 1659.565313
+  type: 'test'
+  ...
+# Subtest: v6 fixed discount, abandoned draft, and preserved historical mappings through authenticated routes
+ok 5 - v6 fixed discount, abandoned draft, and preserved historical mappings through authenticated routes
+  ---
+  duration_ms: 2265.159743
+  type: 'test'
+  ...
+# Subtest: v6 links compatible independently frozen correction lines and replays the receipt without stock effects
+ok 6 - v6 links compatible independently frozen correction lines and replays the receipt without stock effects
+  ---
+  duration_ms: 2252.433392
+  type: 'test'
+  ...
+# Subtest: historical v3 defects reproduce and anomalous associations refuse upgrade
+ok 7 - historical v3 defects reproduce and anomalous associations refuse upgrade
+  ---
+  duration_ms: 1398.220568
+  type: 'test'
+  ...
+# Subtest: v3 upgrade preserves valid anchors and rolls back independently at three stages
+ok 8 - v3 upgrade preserves valid anchors and rolls back independently at three stages
+  ---
+  duration_ms: 1552.559807
+  type: 'test'
+  ...
+# Subtest: v4 rejects replacement and linked identity edits while preserving service and product bindings
+ok 9 - v4 rejects replacement and linked identity edits while preserving service and product bindings
+  ---
+  duration_ms: 1218.144386
+  type: 'test'
+  ...
+# Subtest: consolidated partial product invoice uses one draft and one immutable line mapping
+ok 10 - consolidated partial product invoice uses one draft and one immutable line mapping
+  ---
+  duration_ms: 1347.212657
+  type: 'test'
+  ...
+# Subtest: owner stock enrolment verifies legacy movement precision before storing a profile
+ok 11 - owner stock enrolment verifies legacy movement precision before storing a profile
+  ---
+  duration_ms: 1353.325613
+  type: 'test'
+  ...
+# Subtest: v6 atomic upgrade retains remedy text history and the exact v5 receipt
+ok 12 - v6 atomic upgrade retains remedy text history and the exact v5 receipt
+  ---
+  duration_ms: 1606.231061
+  type: 'test'
+  ...
+# Subtest: organisation quote date follows local midnight and daylight saving with explicit UTC fallback
+ok 13 - organisation quote date follows local midnight and daylight saving with explicit UTC fallback
+  ---
+  duration_ms: 13.505741
+  type: 'test'
+  ...
+# Subtest: test-server startup rejects an occupied healthy port
+ok 14 - test-server startup rejects an occupied healthy port
+  ---
+  duration_ms: 2454.490791
+  type: 'test'
+  ...
+# Subtest: B4 prevention: correction linking is refused while the original has an unissued consolidated invoice (unapproved or approved), inside the command transaction and without any effect or revision change; the refusal is a deterministic replayable receipt with actionable guidance; after issue the same correction links and the issued invoice, its lines, reconciliation and allocations are unchanged; independent OS processes racing correction with drafting, approval and issue never strand an approved invoice
+ok 15 - B4 prevention: correction linking is refused while the original has an unissued consolidated invoice (unapproved or approved), inside the command transaction and without any effect or revision change; the refusal is a deterministic replayable receipt with actionable guidance; after issue the same correction links and the issued invoice, its lines, reconciliation and allocations are unchanged; independent OS processes racing correction with drafting, approval and issue never strand an approved invoice
+  ---
+  duration_ms: 14501.063599
+  type: 'test'
+  ...
+# race outcomes {"draft":["draft","correction","draft","correction"],"approve":["refused","refused","refused","refused"],"issue":["issued-then-linked","link-refused-then-issued","issued-then-linked","link-refused-then-issued"]}
+# Subtest: Version 7 schema: only the marker and the invoice-link update trigger differ from the exact version 6 DDL, which is preserved byte-for-byte; the trigger keeps identities, linked time and adjacency, matches the actual document revision, requires cleared approval pointers, no issuance evidence and exactly linked withdrawal and approval evidence, and protects cancelled links; arbitrary hashes, unrelated or contradictory evidence, gaps, rollback, substitution and resurrection are refused with and without writer pragmas; consistent forged evidence from an unrestricted writer is accepted (D1)
+ok 16 - Version 7 schema: only the marker and the invoice-link update trigger differ from the exact version 6 DDL, which is preserved byte-for-byte; the trigger keeps identities, linked time and adjacency, matches the actual document revision, requires cleared approval pointers, no issuance evidence and exactly linked withdrawal and approval evidence, and protects cancelled links; arbitrary hashes, unrelated or contradictory evidence, gaps, rollback, substitution and resurrection are refused with and without writer pragmas; consistent forged evidence from an unrestricted writer is accepted (D1)
+  ---
+  duration_ms: 3080.767053
+  type: 'test'
+  ...
+# Subtest: Historical B4 recovery: the dead end is built through the pinned defective version 6 server (121979b) with populated commercial and financial history; a quiesced copy migrates to version 7 only from the exact recognised schema, rolls back at every stage, preserves every row and the installation time, passes schema, foreign-key and integrity checks and is refused by the v6 validator and the startup fence; earlier and fresh installs reach 7; the owner then identifies, withdraws, abandons, redrafts, approves and issues through version 7 routes, stale reapproval stays refused, changed GST registration and rules need no restoring, and a Litestream restore keeps all evidence and replays the withdrawal without effect
+ok 17 - Historical B4 recovery: the dead end is built through the pinned defective version 6 server (121979b) with populated commercial and financial history; a quiesced copy migrates to version 7 only from the exact recognised schema, rolls back at every stage, preserves every row and the installation time, passes schema, foreign-key and integrity checks and is refused by the v6 validator and the startup fence; earlier and fresh installs reach 7; the owner then identifies, withdraws, abandons, redrafts, approves and issues through version 7 routes, stale reapproval stays refused, changed GST registration and rules need no restoring, and a Litestream restore keeps all evidence and replays the withdrawal without effect
+  ---
+  duration_ms: 15349.463161
+  type: 'test'
+  ...
+# historical dead ends recovered: {"one":"8cd7b4d2-1c62-4ad5-8d2f-fb4dd112587e","two":"fced303d-cfd0-496d-a67f-82417fbabcfd","replacement":"e87f0f17-d099-45fa-9708-26070f024c7f"}
+# Subtest: Withdrawal authority: only the owner with an active membership, a current session and Finance entitlement can withdraw, through the existing Finance cancel endpoint; non-owners, suspended members, expired sessions, revoked entitlement, foreign tenants, wrong invoices, stale revisions, malformed input and contradictory customer or billing associations change nothing; authority is revalidated before receipt replay; the tagged withdraw_approval payload cannot collide with draft, approval, issue, reconciliation or abandonment receipts
+ok 18 - Withdrawal authority: only the owner with an active membership, a current session and Finance entitlement can withdraw, through the existing Finance cancel endpoint; non-owners, suspended members, expired sessions, revoked entitlement, foreign tenants, wrong invoices, stale revisions, malformed input and contradictory customer or billing associations change nothing; authority is revalidated before receipt replay; the tagged withdraw_approval payload cannot collide with draft, approval, issue, reconciliation or abandonment receipts
+  ---
+  duration_ms: 1996.734164
+  type: 'test'
+  ...
+# Subtest: Approval evidence: withdrawal requires exactly one finance.invoice_approved event for the tenant, invoice and revision whose recomputed hash matches, whose actor is the live approver and whose predecessor exists; missing, duplicated, re-pointed, modified, contradictory, predecessor-less and legacy-formula evidence is refused without effect and is not fabricated; a foreign tenant event does not interfere; the withdrawal event records both actors, the original event, revisions, reason, actual time and command identity; repeated cycles keep distinct evidence and an intact chain
+ok 19 - Approval evidence: withdrawal requires exactly one finance.invoice_approved event for the tenant, invoice and revision whose recomputed hash matches, whose actor is the live approver and whose predecessor exists; missing, duplicated, re-pointed, modified, contradictory, predecessor-less and legacy-formula evidence is refused without effect and is not fabricated; a foreign tenant event does not interfere; the withdrawal event records both actors, the original event, revisions, reason, actual time and command identity; repeated cycles keep distinct evidence and an intact chain
+  ---
+  duration_ms: 2775.661315
+  type: 'test'
+  ...
+# Subtest: Financial and revision invariants: withdrawal advances the document and link revisions exactly once, leaves the order revision, lines, mappings, allocations, fulfilment and stock unchanged, clears live approval pointers and keeps the approval event; it releases no capacity; abandonment then releases only that invoice capacity; issued capacity never returns; issued, paid, part-paid, cancelled and financially dependent documents and contradictory issuance, issue-audit, payment, paid-balance, late-fee and child evidence are refused; no refund, credit, payment, tax entry or stock reversal is ever written
+ok 20 - Financial and revision invariants: withdrawal advances the document and link revisions exactly once, leaves the order revision, lines, mappings, allocations, fulfilment and stock unchanged, clears live approval pointers and keeps the approval event; it releases no capacity; abandonment then releases only that invoice capacity; issued capacity never returns; issued, paid, part-paid, cancelled and financially dependent documents and contradictory issuance, issue-audit, payment, paid-balance, late-fee and child evidence are refused; no refund, credit, payment, tax entry or stock reversal is ever written
+  ---
+  duration_ms: 2071.418132
+  type: 'test'
+  ...
+# Subtest: ABA, replay, rollback and contention: a captured issue request from an earlier approval stays stale after withdrawal and reapproval, across cycles, and its receipt stays a refusal; a lost withdrawal response replays without a second event or revision; failures injected after the audit insert, the document update, the link update and at the receipt roll everything back; independent OS processes racing withdrawal with issue, duplicate withdrawal, abandonment and reapproval, and abandonment with replacement drafting, each commit exactly one compatible lifecycle
+ok 21 - ABA, replay, rollback and contention: a captured issue request from an earlier approval stays stale after withdrawal and reapproval, across cycles, and its receipt stays a refusal; a lost withdrawal response replays without a second event or revision; failures injected after the audit insert, the document update, the link update and at the receipt roll everything back; independent OS processes racing withdrawal with issue, duplicate withdrawal, abandonment and reapproval, and abandonment with replacement drafting, each commit exactly one compatible lifecycle
+  ---
+  duration_ms: 11836.838187
+  type: 'test'
+  ...
+# race outcomes {"withdraw-vs-issue":["withdrawn","issued"],"duplicate-withdraw":["one","one"],"withdraw-vs-abandon":["withdrawn-then-abandoned","abandon-refused-first"],"withdraw-vs-reapprove":["withdrawn-then-reapproved","reapprove-refused-first"],"abandon-vs-redraft":["abandoned-then-redrafted","redraft-refused-first"]}
+# Subtest: E13 and E16: an active owner confirms an IANA organisation time zone (audited, idempotent, aliases resolved, offsets and invalid names refused); non-owners cannot; nothing changes silently and the configured and owner-confirmed states stay distinct; quotation validity follows the confirmed local date across DST; booked, expired, withdrawn, superseded and accepted-but-unissued quotations get distinct safe guidance while a foreign quotation gets none; an already accepted quotation stays valid after its offer date; a reviewed-total mismatch has its own guidance
+ok 22 - E13 and E16: an active owner confirms an IANA organisation time zone (audited, idempotent, aliases resolved, offsets and invalid names refused); non-owners cannot; nothing changes silently and the configured and owner-confirmed states stay distinct; quotation validity follows the confirmed local date across DST; booked, expired, withdrawn, superseded and accepted-but-unissued quotations get distinct safe guidance while a foreign quotation gets none; an already accepted quotation stays valid after its offer date; a reviewed-total mismatch has its own guidance
+  ---
+  duration_ms: 1791.741633
+  type: 'test'
+  ...
+# Etc/GMT-10 (a fixed offset without daylight saving): 200 {"ok":true,"organisation_timezone":{"configured":"Etc/GMT-10","owner_confirmed":true},"data":{"organisation_timezone":{"
+# alias Australia/NSW confirmed as {"configured":"Australia/Sydney","owner_confirmed":true}
+# Subtest: E14 exact conversion: the shipped exactScaled, decimal and displayLedger functions convert Latin, Arabic-Indic, Persian and Devanagari digits with the Arabic or Latin decimal separator exactly; grouping, signs, exponents and spaces inside numbers are refused; six-place quantities and currency precision are enforced (zero, two and three decimal currencies under the hundredths ledger); values beyond safe integers are refused; nothing is rounded
+ok 23 - E14 exact conversion: the shipped exactScaled, decimal and displayLedger functions convert Latin, Arabic-Indic, Persian and Devanagari digits with the Arabic or Latin decimal separator exactly; grouping, signs, exponents and spaces inside numbers are refused; six-place quantities and currency precision are enforced (zero, two and three decimal currencies under the hundredths ledger); values beyond safe integers are refused; nothing is rounded
+  ---
+  duration_ms: 6.868485
+  type: 'test'
+  ...
+# Subtest: CP077-A11/A13/A14/A16 initial lifecycle, strict privacy, historical C01 scope and owner-only replay on real routes
+ok 24 - CP077-A11/A13/A14/A16 initial lifecycle, strict privacy, historical C01 scope and owner-only replay on real routes
+  ---
+  duration_ms: 2038.617931
+  type: 'test'
+  ...
+# Subtest: CP077-A15/A16 exact schema, atomic rollback, immutable history and isolated backup replay
+ok 25 - CP077-A15/A16 exact schema, atomic rollback, immutable history and isolated backup replay
+  ---
+  duration_ms: 2370.988438
+  type: 'test'
+  ...
+# Subtest: CP077-A16 independent SQLite processes serialize competing adjacent revisions
+ok 26 - CP077-A16 independent SQLite processes serialize competing adjacent revisions
+  ---
+  duration_ms: 2116.213789
+  type: 'test'
+  ...
+# Subtest: CP077 adds exactly two named owner routes relative to CP076 and preserves C01/C02 route sources
+ok 27 - CP077 adds exactly two named owner routes relative to CP076 and preserves C01/C02 route sources
+  ---
+  duration_ms: 440.545076
+  type: 'test'
+  ...
+1..27
+# tests 27
+# suites 0
+# pass 27
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 99901.436604

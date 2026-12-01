@@ -1,0 +1,49 @@
+TAP version 13
+# Subtest: A4-11 successor: late binding and intent cannot convert an accounting decision
+ok 1 - A4-11 successor: late binding and intent cannot convert an accounting decision
+  ---
+  duration_ms: 259.428329
+  type: 'test'
+  ...
+# Subtest: outcome intent order is independently enforced even with a valid existing case binding
+not ok 2 - outcome intent order is independently enforced even with a valid existing case binding
+  ---
+  duration_ms: 211.737854
+  type: 'test'
+  location: '/dev/shm/cp089a/docs/programme/evidence/c101/a4-sql-successor.test.mjs:109:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /FOREIGN KEY/. Input:
+
+    'identity candidate evidence mismatch'
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: 'identity candidate evidence mismatch'
+  operator: 'match'
+  stack: |-
+    refused (file:///dev/shm/cp089a/docs/programme/evidence/c101/a4-sql-successor.test.mjs:15:18)
+    TestContext.<anonymous> (file:///dev/shm/cp089a/docs/programme/evidence/c101/a4-sql-successor.test.mjs:117:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: A4-10/12 successor: chosen anchor cannot hide any conflicting supported peer
+ok 3 - A4-10/12 successor: chosen anchor cannot hide any conflicting supported peer
+  ---
+  duration_ms: 243.106645
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 2
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 816.708158

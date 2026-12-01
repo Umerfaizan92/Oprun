@@ -1,0 +1,152 @@
+TAP version 13
+# Subtest: F installer and disabled boundary
+not ok 1 - F installer and disabled boundary
+  ---
+  duration_ms: 144.638527
+  type: 'test'
+  location: '/dev/shm/c101-frozen/docs/programme/evidence/c100/independent-c98-successor.test.mjs:76:1'
+  failureType: 'testCodeFailure'
+  error: "ENOSPC: no space left on device, mkdtemp '/tmp/c98-existing-XXXXXX'"
+  code: 'ENOSPC'
+  stack: |-
+    mkdtempSync (node:fs:3061:18)
+    TestContext.<anonymous> (file:///dev/shm/c101-frozen/docs/programme/evidence/c100/independent-c98-successor.test.mjs:86:15)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: F drift: altered, missing and unexpected instrumentation fails identity closed; ordinary writes continue
+ok 2 - F drift: altered, missing and unexpected instrumentation fails identity closed; ordinary writes continue
+  ---
+  duration_ms: 822.024468
+  type: 'test'
+  ...
+# Subtest: G publication integrity (P1–P6, PB1–PB3) on the actual publisher
+ok 3 - G publication integrity (P1–P6, PB1–PB3) on the actual publisher
+  ---
+  duration_ms: 130.431087
+  type: 'test'
+  ...
+# node:fs:3061
+#   return binding.mkdtemp(prefix, options.encoding);
+#                  ^
+# Error: ENOSPC: no space left on device, mkdtemp '/tmp/oprun-worker-identity-XXXXXX'
+#     at mkdtempSync (node:fs:3061:18)
+#     at openWorkerIdentityScratch (file:///dev/shm/c101-frozen/src/worker-identity-schema.js:118:19)
+#     at file:///dev/shm/c101-frozen/docs/programme/evidence/c98/interrupt-child.mjs:9:17
+#     at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+#     at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#     at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:665:26)
+#     at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5) {
+#   errno: -28,
+#   code: 'ENOSPC',
+#   syscall: 'mkdtemp',
+#   path: '/tmp/oprun-worker-identity-XXXXXX'
+# }
+# Node.js v22.22.0
+# Subtest: G SIGKILL inside staging and inside publication transactions on the actual service
+not ok 4 - G SIGKILL inside staging and inside publication transactions on the actual service
+  ---
+  duration_ms: 56.363004
+  type: 'test'
+  location: '/dev/shm/c101-frozen/docs/programme/evidence/c100/independent-c98-successor.test.mjs:186:1'
+  failureType: 'cancelledByParent'
+  error: 'Promise resolution is still pending but the event loop has already resolved'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    process.emit (node:events:519:28)
+  ...
+# Subtest: G-race: a second process or connection cannot obtain the identity writer for an existing fixture (supported API)
+not ok 5 - G-race: a second process or connection cannot obtain the identity writer for an existing fixture (supported API)
+  ---
+  duration_ms: 0
+  type: 'test'
+  location: '/dev/shm/c101-frozen/docs/programme/evidence/c100/independent-c98-successor.test.mjs:208:1'
+  failureType: 'cancelledByParent'
+  error: 'Promise resolution is still pending but the event loop has already resolved'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    process.emit (node:events:519:28)
+  ...
+# Subtest: H authority, sessions, incarnations, expiry, replay and typed decisions
+not ok 6 - H authority, sessions, incarnations, expiry, replay and typed decisions
+  ---
+  duration_ms: 0
+  type: 'test'
+  location: '/dev/shm/c101-frozen/docs/programme/evidence/c100/independent-c98-successor.test.mjs:228:1'
+  failureType: 'cancelledByParent'
+  error: 'Promise resolution is still pending but the event loop has already resolved'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    process.emit (node:events:519:28)
+  ...
+# Subtest: I candidate accounting bound to the published roster
+not ok 7 - I candidate accounting bound to the published roster
+  ---
+  duration_ms: 0
+  type: 'test'
+  location: '/dev/shm/c101-frozen/docs/programme/evidence/c100/independent-c98-successor.test.mjs:305:1'
+  failureType: 'cancelledByParent'
+  error: 'Promise resolution is still pending but the event loop has already resolved'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    process.emit (node:events:519:28)
+  ...
+# Subtest: J lifecycle edges, case-scoped retirement, privacy across U/C/D and representative refusal
+not ok 8 - J lifecycle edges, case-scoped retirement, privacy across U/C/D and representative refusal
+  ---
+  duration_ms: 0
+  type: 'test'
+  location: '/dev/shm/c101-frozen/docs/programme/evidence/c100/independent-c98-successor.test.mjs:349:1'
+  failureType: 'cancelledByParent'
+  error: 'Promise resolution is still pending but the event loop has already resolved'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    process.emit (node:events:519:28)
+  ...
+# Subtest: K overlapping-case component resolution on the actual service
+not ok 9 - K overlapping-case component resolution on the actual service
+  ---
+  duration_ms: 0
+  type: 'test'
+  location: '/dev/shm/c101-frozen/docs/programme/evidence/c100/independent-c98-successor.test.mjs:426:1'
+  failureType: 'cancelledByParent'
+  error: 'Promise resolution is still pending but the event loop has already resolved'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    process.emit (node:events:519:28)
+  ...
+# Subtest: L verbatim application writer statements advance the identity clock only when material
+not ok 10 - L verbatim application writer statements advance the identity clock only when material
+  ---
+  duration_ms: 0
+  type: 'test'
+  location: '/dev/shm/c101-frozen/docs/programme/evidence/c100/independent-c98-successor.test.mjs:458:1'
+  failureType: 'cancelledByParent'
+  error: 'Promise resolution is still pending but the event loop has already resolved'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    process.emit (node:events:519:28)
+  ...
+# Subtest: M full roster boundary 199/200/201 with no truncation; ordinary operations continue above 200
+not ok 11 - M full roster boundary 199/200/201 with no truncation; ordinary operations continue above 200
+  ---
+  duration_ms: 0
+  type: 'test'
+  location: '/dev/shm/c101-frozen/docs/programme/evidence/c100/independent-c98-successor.test.mjs:492:1'
+  failureType: 'cancelledByParent'
+  error: 'Promise resolution is still pending but the event loop has already resolved'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    process.emit (node:events:519:28)
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 2
+# fail 1
+# cancelled 8
+# skipped 0
+# todo 0
+# duration_ms 1233.931532
