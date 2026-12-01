@@ -388,7 +388,9 @@ WHEN NOT EXISTS(
  JOIN wi_link l ON (l.tenant,l.case_id,l.case_revision)=(e.tenant,e.case_id,e.revision)
  JOIN wi_decision d USING(tenant,review)
  WHERE (i.tenant,i.review,b.case_id,b.case_revision,i.action,i.target,d.disposition)=
- (NEW.tenant,NEW.review,NEW.case_id,e.previous,e.action,l.identity,'supported'))
+ (NEW.tenant,NEW.review,NEW.case_id,e.previous,e.action,l.identity,'supported')
+ AND (i.anchor IS NULL OR EXISTS(SELECT 1 FROM wi_head h
+   WHERE (h.tenant,h.subject,h.revision,h.identity,h.status)=(i.tenant,i.anchor,i.anchor_revision,i.target,'confirmed'))))
 BEGIN SELECT raise(ABORT,'identity outcome intent mismatch'); END;
 
 CREATE TRIGGER wi_intent_anchor BEFORE INSERT ON wi_intent

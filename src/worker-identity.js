@@ -360,6 +360,7 @@ export function createWorkerIdentityService(db,{enabled=false,authenticatedConte
           const intent=get('SELECT * FROM wi_intent WHERE (tenant,review)=(?,?)',tenant,review);
           requireState((intent ? outcome?.action===intent.action && outcome?.target===intent.target : outcome===null),'conflicting outcome replay');
           requireState(replay.disposition===disposition,'conflicting decision replay');
+          if(intent)candidateEvidence(row,intent.action,intent.target,intent);
           return replay.generation;
         }
         run('INSERT INTO wi_final VALUES(?,?)',tenant,review);

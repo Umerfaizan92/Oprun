@@ -229,7 +229,7 @@ function overlapFixture(existing,expanded=false){
    service.finalise({review:id,disposition:'supported',outcome:{action,target}});
  }
  const cases=[[1,'subject','requester','distinct'],[2,'subject2','requester2','continuity']];
- if(expanded)cases.push([3,'subject3','requester3','continuity'],[4,'subject4','requester4','distinct']);
+ if(expanded){cases.splice(1,0,[4,'subject4','requester4','distinct']);cases.push([3,'subject3','requester3','continuity']);}
  for(const [number,subject,requester,action] of cases){
    const target=number===4?'independent':'shared';
    actor(requester);service.receive({id:'case'+number,subject});
@@ -242,6 +242,10 @@ function overlapFixture(existing,expanded=false){
      service.openReview({id:'bad-continuity'+number,subject,caseId:'case'+number,appointment:'first'});
      for(const worker of members)service.recordDisposition({review:'bad-continuity'+number,worker,result:'refused'});
      assert.throws(()=>service.finalise({review:'bad-continuity'+number,disposition:'supported',outcome:{action,target}}),/supported target/);
+     if(expanded){
+       for(const worker of ['subject','subject4'])service.recordDisposition({review:'bad-continuity'+number,worker,result:'supported'});
+       assert.throws(()=>service.finalise({review:'bad-continuity'+number,disposition:'supported',outcome:{action,target}}),/not a usable target/);
+     }
    }
    decision({id:'initial'+number,subject,caseId:'case'+number,appointment:'first',action,target,support:action==='continuity'?['subject']:[]});
    service.transition({caseId:'case'+number,expected:2,expectedHead:null,action,target,appointment:'first',review:'initial'+number});
@@ -370,6 +374,11 @@ test('authorised adjudicators race on enlarged component and interruption preser
 test('roster and successor guards reject invalid rows from the trusted SQL boundary',()=>{
  const {db,service,actor}=fixture();
  const write=workerIdentityTestWriter(db);
+ db.exec(`INSERT INTO users(id,email,full_name,password_hash,password_salt,created_at,updated_at)
+ VALUES('other-reviewer','other-reviewer@example.test','reviewer','synthetic','synthetic','now','now');
+ INSERT INTO memberships(organisation_id,user_id,role,created_at) VALUES('t','other-reviewer','manager','now');
+ INSERT INTO user_sessions(id,user_id,token_hash,expires_at,created_at,last_seen_at)
+ VALUES('other-reviewer','other-reviewer','other-reviewer','2099-01-01T00:00:00.000Z','now','now');`);
  db.exec("INSERT INTO workers(id,organisation_id,full_name,created_at,updated_at) VALUES('inactive','t','synthetic','now','now'); UPDATE workers SET status='inactive' WHERE id='inactive'");
  write(()=>db.exec("INSERT INTO wi_clock VALUES('t',1)"));
  for(const invalid of ['fabricated','foreign'])
@@ -378,22 +387,52 @@ test('roster and successor guards reject invalid rows from the trusted SQL bound
    db.exec("INSERT INTO wi_roster VALUES('t',1,'subject')");
    db.prepare("INSERT INTO wi_roster_closed VALUES('t',1,1,?)").run('a'.repeat(64));
  }),/count or revision/);
+ assert.throws(()=>write(()=>{
+   db.exec("INSERT INTO wi_roster VALUES('t',1,'subject'),('t',1,'inactive')");
+   db.prepare("INSERT INTO wi_roster_closed VALUES('t',1,1,?)").run('a'.repeat(64));
+ }),/count or revision/);
  const revision=service.closeRoster();
  assert.equal(db.prepare('SELECT count FROM wi_roster_closed').get().count,2);
  service.stage({id:'pub',revision,workers:['subject','inactive']});
  service.publish({id:'pub',expectedSequence:0});
+ service.stage({id:'current',revision,workers:['subject','inactive']});
+ service.publish({id:'current',expectedSequence:1});
  const expires=Date.now()+60_000;
  service.issueAppointment({id:'grant',reviewer:'reviewer',expires,reviewDue:expires});
+ service.issueAppointment({id:'other-grant',reviewer:'other-reviewer',expires,reviewDue:expires});
  actor('reviewer');service.openReview({id:'prior',subject:'subject',appointment:'grant'});
  function insertSuccessor(overrides) {
   const row={...db.prepare("SELECT * FROM wi_review WHERE id='prior'").get(),id:'new',prior:'prior',...overrides};
   return write(()=>db.prepare('INSERT INTO wi_review VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run(...Object.values(row)));
  }
- assert.throws(()=>insertSuccessor({reviewer:'another'}),/invalid review successor/);
+ const other={reviewer:'other-reviewer',appointment:'other-grant'};
+ assert.throws(()=>insertSuccessor(other),/invalid review successor/);
  for(const worker of ['subject','inactive'])service.recordDisposition({review:'prior',worker,result:'refused'});
  service.finalise({review:'prior',disposition:'refused'});
- for(const overrides of [{},{subject:'inactive',reviewer:'another'},{publication:0,reviewer:'another'},{tenant:'other',reviewer:'another'},{prior:'missing',reviewer:'another'}])
+ for(const overrides of [{},{...other,subject:'inactive'},{...other,publication:1,capture:'pub'},{...other,tenant:'other'},{...other,prior:'missing'}])
   assert.throws(()=>insertSuccessor(overrides),/invalid review successor/);
+ actor('other-reviewer');
+ service.openReview({id:'successor',subject:'subject',appointment:'other-grant',prior:'prior'});
+ assert.equal(db.prepare("SELECT prior FROM wi_review WHERE id='successor'").get().prior,'prior');
  assert.equal(db.prepare('SELECT count(*) n FROM wi_final').get().n,1);
+ db.exec("DELETE FROM workers WHERE id='inactive'");
+ assert.equal(db.prepare("SELECT count(*) n FROM wi_roster WHERE worker='inactive'").get().n,1);
+ assert.equal(service.current(),null);
+ db.close();
+});
+
+test('a matching anchor pinned at finalisation cannot authorise an outcome after it is disputed',()=>{
+ const {db,service,items,actor,decision,dispute}=overlapFixture(undefined,true);
+ service.resolveComponent({seed:'dispute1',items});
+ dispute(4,'subject4','requester4','independent');
+ decision({id:'pinned-correction',subject:'subject4',caseId:'dispute4',appointment:'second',action:'correct',support:['subject3']});
+ actor('requester3');service.receive({id:'late-anchor-dispute',subject:'subject3'});
+ actor('reviewer');service.transition({caseId:'late-anchor-dispute',expected:1,expectedHead:1,action:'dispute',target:'shared',appointment:'first'});
+ actor('reviewer2');
+ assert.throws(()=>service.transition({caseId:'dispute4',expected:2,expectedHead:2,action:'correct',target:'shared',
+   appointment:'second',review:'pinned-correction'}),/not a usable target/);
+ assert.throws(()=>service.finalise({review:'pinned-correction',disposition:'supported',outcome:{action:'correct',target:'shared'}}),/not a usable target/);
+ assert.equal(db.prepare("SELECT count(*) n FROM wi_outstanding WHERE case_id='dispute4'").get().n,1);
+ assert.equal(db.prepare("SELECT count(*) n FROM wi_decision WHERE review='pinned-correction'").get().n,1);
  db.close();
 });
