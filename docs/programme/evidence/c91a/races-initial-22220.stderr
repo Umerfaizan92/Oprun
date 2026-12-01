@@ -1,0 +1,11 @@
+file:///dev/shm/cp089a/docs/programme/evidence/c91a/races.mjs:77
+        assert.equal(messages.filter(m=>m.unresolved).length,0);
+                                          ^
+
+TypeError: Cannot read properties of undefined (reading 'unresolved')
+    at file:///dev/shm/cp089a/docs/programme/evidence/c91a/races.mjs:77:43
+    at Array.filter (<anonymous>)
+    at file:///dev/shm/cp089a/docs/programme/evidence/c91a/races.mjs:77:31
+    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+
+Node.js v22.22.0

@@ -1,0 +1,962 @@
+[
+  {
+    "node": "v22.22.0",
+    "size": 200,
+    "offeredRate": 0,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "n22220/200-0-NORMAL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 0,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 0.5494600000000034,
+      "lockHoldP99Ms": 5.817278999999999,
+      "additionalWriteP95Ms": null,
+      "baselineWrites": 0,
+      "captureWrites": 0,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.22.0",
+    "size": 200,
+    "offeredRate": 0,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "n22220/200-0-FULL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 0,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 0.5999850000000002,
+      "lockHoldP99Ms": 2.3057400000000143,
+      "additionalWriteP95Ms": null,
+      "baselineWrites": 0,
+      "captureWrites": 0,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.22.0",
+    "size": 200,
+    "offeredRate": 1,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "slow-22220/200-1-NORMAL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 0,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 0.9790579999971669,
+      "lockHoldP99Ms": 2.000108000007458,
+      "additionalWriteP95Ms": -0.879687999986345,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.22.0",
+    "size": 200,
+    "offeredRate": 1,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "slow-22220-200-1-FULL/200-1-FULL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 0,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 1.0423230000014883,
+      "lockHoldP99Ms": 2.6895089999889024,
+      "additionalWriteP95Ms": -0.13504400000238093,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.22.0",
+    "size": 200,
+    "offeredRate": 10,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "n22220/200-10-NORMAL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 0,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 0.7883290000027046,
+      "lockHoldP99Ms": 1.5346359999966808,
+      "additionalWriteP95Ms": -0.052339000003485125,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.22.0",
+    "size": 200,
+    "offeredRate": 10,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "extra-22220/200-10-FULL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 3,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 0.8430919999991602,
+      "lockHoldP99Ms": 5.44854199999827,
+      "additionalWriteP95Ms": -0.04334599999810962,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.22.0",
+    "size": 200,
+    "offeredRate": 50,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "n22220/200-50-NORMAL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 3,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 0.7940979999993942,
+      "lockHoldP99Ms": 5.582664999999906,
+      "additionalWriteP95Ms": -0.015694000000394226,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.22.0",
+    "size": 200,
+    "offeredRate": 50,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "extra-22220/200-50-FULL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 5,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 0.7958109999999579,
+      "lockHoldP99Ms": 1.0617419999998674,
+      "additionalWriteP95Ms": -0.030897000000322805,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.22.0",
+    "size": 1000,
+    "offeredRate": 0,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "n22220/1000-0-NORMAL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 0,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 5.332387999999995,
+      "lockHoldP99Ms": 11.140062999999998,
+      "additionalWriteP95Ms": null,
+      "baselineWrites": 0,
+      "captureWrites": 0,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.22.0",
+    "size": 1000,
+    "offeredRate": 0,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "extra-22220/1000-0-FULL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 0,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 3.7746569999999906,
+      "lockHoldP99Ms": 10.78264200000001,
+      "additionalWriteP95Ms": null,
+      "baselineWrites": 0,
+      "captureWrites": 0,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.22.0",
+    "size": 1000,
+    "offeredRate": 1,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "slow-22220-1000-1-NORMAL/1000-1-NORMAL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 0,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 4.975279000005685,
+      "lockHoldP99Ms": 10.960691999993287,
+      "additionalWriteP95Ms": -0.06568999996670755,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.22.0",
+    "size": 1000,
+    "offeredRate": 1,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "slow-22220-1000-1-FULL/1000-1-FULL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 3,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 4.894717000017408,
+      "lockHoldP99Ms": 12.00368600001093,
+      "additionalWriteP95Ms": -0.03486100001100567,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.22.0",
+    "size": 1000,
+    "offeredRate": 10,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "extra-22220/1000-10-NORMAL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 6,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 4.694203999999445,
+      "lockHoldP99Ms": 15.568513999998686,
+      "additionalWriteP95Ms": 0.03035500000078173,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.22.0",
+    "size": 1000,
+    "offeredRate": 10,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "extra-22220/1000-10-FULL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 0,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 3.9412280000033206,
+      "lockHoldP99Ms": 7.81703700000071,
+      "additionalWriteP95Ms": 0.0784590000002936,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.22.0",
+    "size": 1000,
+    "offeredRate": 50,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "extra-22220/1000-50-NORMAL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 18,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 4.401232000000164,
+      "lockHoldP99Ms": 11.229839000000538,
+      "additionalWriteP95Ms": 1.0478020000005017,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.22.0",
+    "size": 1000,
+    "offeredRate": 50,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "extra-22220/1000-50-FULL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 16,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 2.790251000000353,
+      "lockHoldP99Ms": 11.602621,
+      "additionalWriteP95Ms": 1.9858770000000732,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.22.0",
+    "size": 10000,
+    "offeredRate": 0,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "n22220/10000-0-NORMAL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 0,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 36.06189699999982,
+      "lockHoldP99Ms": 40.78328099999999,
+      "additionalWriteP95Ms": null,
+      "baselineWrites": 0,
+      "captureWrites": 0,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.22.0",
+    "size": 10000,
+    "offeredRate": 0,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "extra-22220/10000-0-FULL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 0,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 34.56066899999996,
+      "lockHoldP99Ms": 47.51401799999985,
+      "additionalWriteP95Ms": null,
+      "baselineWrites": 0,
+      "captureWrites": 0,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.22.0",
+    "size": 10000,
+    "offeredRate": 1,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "slow-22220-10000-1-NORMAL/10000-1-NORMAL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 7,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 35.79050499998266,
+      "lockHoldP99Ms": 47.906070000026375,
+      "additionalWriteP95Ms": 8.148006999996142,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.22.0",
+    "size": 10000,
+    "offeredRate": 1,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "slow-22220-10000-1-FULL/10000-1-FULL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 11,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 38.28542199998628,
+      "lockHoldP99Ms": 49.05966600001557,
+      "additionalWriteP95Ms": 18.25570099998731,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.22.0",
+    "size": 10000,
+    "offeredRate": 10,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "extra-22220/10000-10-NORMAL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 38,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 34.94284499999776,
+      "lockHoldP99Ms": 44.83476200000223,
+      "additionalWriteP95Ms": 33.220743999998376,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.22.0",
+    "size": 10000,
+    "offeredRate": 10,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "extra-22220/10000-10-FULL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 29,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 33.4949390000038,
+      "lockHoldP99Ms": 63.82065099999454,
+      "additionalWriteP95Ms": 18.23656199999823,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 1
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.22.0",
+    "size": 10000,
+    "offeredRate": 50,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "extra-22220/10000-50-NORMAL.jsonl",
+      "successful": 189,
+      "unresolved": 11,
+      "retries": 181,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 36.14624999999978,
+      "lockHoldP99Ms": 50.47708799999964,
+      "additionalWriteP95Ms": 33.31243399999994,
+      "baselineWrites": 201,
+      "captureWrites": 409,
+      "writeFailures": 5
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.22.0",
+    "size": 10000,
+    "offeredRate": 50,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "extra-22220/10000-50-FULL.jsonl",
+      "successful": 194,
+      "unresolved": 6,
+      "retries": 184,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 32.041096000000834,
+      "lockHoldP99Ms": 48.34374799999932,
+      "additionalWriteP95Ms": 33.4453739999999,
+      "baselineWrites": 200,
+      "captureWrites": 379,
+      "writeFailures": 15
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 200,
+    "offeredRate": 0,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "n22235/200-0-NORMAL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 0,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 0.9161929999999927,
+      "lockHoldP99Ms": 2.393533000000005,
+      "additionalWriteP95Ms": null,
+      "baselineWrites": 0,
+      "captureWrites": 0,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 200,
+    "offeredRate": 0,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "n22235/200-0-FULL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 0,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 0.5477470000000153,
+      "lockHoldP99Ms": 2.156013999999999,
+      "additionalWriteP95Ms": null,
+      "baselineWrites": 0,
+      "captureWrites": 0,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 200,
+    "offeredRate": 1,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "slow-22235/200-1-NORMAL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 0,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 1.1789189999981318,
+      "lockHoldP99Ms": 2.685572999995202,
+      "additionalWriteP95Ms": -0.8165920000174083,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 200,
+    "offeredRate": 1,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "slow-22235-200-1-FULL/200-1-FULL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 1,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 0.8264179999823682,
+      "lockHoldP99Ms": 2.4473540000035428,
+      "additionalWriteP95Ms": -0.05189800000516698,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 200,
+    "offeredRate": 10,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "n22235/200-10-NORMAL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 1,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 0.8407089999964228,
+      "lockHoldP99Ms": 1.8815800000011222,
+      "additionalWriteP95Ms": -0.019980000000032305,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 200,
+    "offeredRate": 10,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "extra-22235/200-10-FULL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 1,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 0.9700639999973646,
+      "lockHoldP99Ms": 3.4991310000041267,
+      "additionalWriteP95Ms": 0.029123000000794264,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 200,
+    "offeredRate": 50,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "n22235/200-50-NORMAL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 1,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 0.9165030000003753,
+      "lockHoldP99Ms": 4.814535999999862,
+      "additionalWriteP95Ms": 0.035723000000416505,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 200,
+    "offeredRate": 50,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "extra-22235/200-50-FULL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 7,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 0.7335269999994125,
+      "lockHoldP99Ms": 4.937250999999378,
+      "additionalWriteP95Ms": -0.14367700000002515,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 1000,
+    "offeredRate": 0,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "n22235/1000-0-NORMAL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 0,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 6.481131000000005,
+      "lockHoldP99Ms": 36.06574099999989,
+      "additionalWriteP95Ms": null,
+      "baselineWrites": 0,
+      "captureWrites": 0,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 1000,
+    "offeredRate": 0,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "extra-22235/1000-0-FULL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 0,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 4.315493000000004,
+      "lockHoldP99Ms": 10.982143999999948,
+      "additionalWriteP95Ms": null,
+      "baselineWrites": 0,
+      "captureWrites": 0,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 1000,
+    "offeredRate": 1,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "slow-22235-1000-1-NORMAL/1000-1-NORMAL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 3,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 4.091916000004858,
+      "lockHoldP99Ms": 12.21431899999152,
+      "additionalWriteP95Ms": -0.19323199997961638,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 1000,
+    "offeredRate": 1,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "slow-22235-1000-1-FULL/1000-1-FULL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 0,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 6.614783000026364,
+      "lockHoldP99Ms": 12.17959700000938,
+      "additionalWriteP95Ms": -0.07937999996647704,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 1000,
+    "offeredRate": 10,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "extra-22235/1000-10-NORMAL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 6,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 10.760377999999037,
+      "lockHoldP99Ms": 19.91042699999889,
+      "additionalWriteP95Ms": -0.030005999997570143,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 1000,
+    "offeredRate": 10,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "extra-22235/1000-10-FULL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 11,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 3.9405669999978272,
+      "lockHoldP99Ms": 10.160595000001194,
+      "additionalWriteP95Ms": 0.9274300000006406,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 1000,
+    "offeredRate": 50,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "extra-22235/1000-50-NORMAL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 11,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 3.9313419999998587,
+      "lockHoldP99Ms": 10.183474000000388,
+      "additionalWriteP95Ms": 3.07282799999939,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 1000,
+    "offeredRate": 50,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "extra-22235/1000-50-FULL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 14,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 4.627242999999908,
+      "lockHoldP99Ms": 8.581530000000384,
+      "additionalWriteP95Ms": 1.8542619999993804,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 10000,
+    "offeredRate": 0,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "n22235/10000-0-NORMAL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 0,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 37.564984000000095,
+      "lockHoldP99Ms": 67.62265699999989,
+      "additionalWriteP95Ms": null,
+      "baselineWrites": 0,
+      "captureWrites": 0,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 10000,
+    "offeredRate": 0,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "extra-22235/10000-0-FULL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 0,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 32.55281699999978,
+      "lockHoldP99Ms": 39.95635899999979,
+      "additionalWriteP95Ms": null,
+      "baselineWrites": 0,
+      "captureWrites": 0,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 10000,
+    "offeredRate": 1,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "slow-22235-10000-1-NORMAL/10000-1-NORMAL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 9,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 38.96978800004581,
+      "lockHoldP99Ms": 61.489208999992115,
+      "additionalWriteP95Ms": 8.15292500002397,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 10000,
+    "offeredRate": 1,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "slow-22235-10000-1-FULL/10000-1-FULL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 9,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 37.685235999990255,
+      "lockHoldP99Ms": 53.6008730000176,
+      "additionalWriteP95Ms": 7.923579000002064,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 10000,
+    "offeredRate": 10,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "extra-22235/10000-10-NORMAL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 36,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 35.4593640000021,
+      "lockHoldP99Ms": 41.25032300000021,
+      "additionalWriteP95Ms": 18.323542999998608,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 10000,
+    "offeredRate": 10,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "extra-22235/10000-10-FULL.jsonl",
+      "successful": 200,
+      "unresolved": 0,
+      "retries": 23,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 39.16161999999895,
+      "lockHoldP99Ms": 46.531473999999434,
+      "additionalWriteP95Ms": 33.209890999998606,
+      "baselineWrites": 200,
+      "captureWrites": 200,
+      "writeFailures": 0
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 10000,
+    "offeredRate": 50,
+    "synchronous": "NORMAL",
+    "tmpfs": {
+      "evidence": "extra-22235/10000-50-NORMAL.jsonl",
+      "successful": 181,
+      "unresolved": 19,
+      "retries": 189,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 36.05453300000045,
+      "lockHoldP99Ms": 48.284560000000056,
+      "additionalWriteP95Ms": 33.53547900000012,
+      "baselineWrites": 200,
+      "captureWrites": 400,
+      "writeFailures": 18
+    },
+    "durable": null
+  },
+  {
+    "node": "v22.23.5",
+    "size": 10000,
+    "offeredRate": 50,
+    "synchronous": "FULL",
+    "tmpfs": {
+      "evidence": "extra-22235/10000-50-FULL.jsonl",
+      "successful": 194,
+      "unresolved": 6,
+      "retries": 177,
+      "captureBusy": 0,
+      "lockHoldP95Ms": 33.432244999999966,
+      "lockHoldP99Ms": 69.72747600000002,
+      "additionalWriteP95Ms": 32.579339000000346,
+      "baselineWrites": 201,
+      "captureWrites": 394,
+      "writeFailures": 16
+    },
+    "durable": null
+  }
+]

@@ -1,0 +1,35 @@
+TAP version 13
+# Subtest: audit metadata substitutions, immutable history and exact decision attribution
+ok 1 - audit metadata substitutions, immutable history and exact decision attribution
+  ---
+  duration_ms: 4.984552
+  type: 'test'
+  ...
+# Subtest: three-tenant account withdrawal, expiry, missed review and re-admission
+ok 2 - three-tenant account withdrawal, expiry, missed review and re-admission
+  ---
+  duration_ms: 1.657622
+  type: 'test'
+  ...
+# {"accepted":36,"refused":3708,"extraNegative":6}
+# Subtest: CP087A relationship, case, actor and relationship-change complement
+ok 3 - CP087A relationship, case, actor and relationship-change complement
+  ---
+  duration_ms: 52.929872
+  type: 'test'
+  ...
+# Subtest: synthetic copies execute C-5 statements and detect unavailable instrumentation
+ok 4 - synthetic copies execute C-5 statements and detect unavailable instrumentation
+  ---
+  duration_ms: 3.934978
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 247.295425

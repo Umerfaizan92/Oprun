@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: audit metadata substitutions, immutable history and exact decision attribution
+ok 1 - audit metadata substitutions, immutable history and exact decision attribution
+  ---
+  duration_ms: 3.554034
+  type: 'test'
+  ...
+# Subtest: three-tenant account withdrawal, expiry, missed review and re-admission
+ok 2 - three-tenant account withdrawal, expiry, missed review and re-admission
+  ---
+  duration_ms: 1.487494
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 62.302097

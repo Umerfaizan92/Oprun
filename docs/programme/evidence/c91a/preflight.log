@@ -1,0 +1,18 @@
+Initial sandbox command exit 101: no space left on device creating bubblewrap mount marker.
+NAME  TYPE FSTYPE  SIZE MOUNTPOINTS
+vda   disk           8G
+pmem0 disk        14.8G
+Filesystem     Type     Size  Used Avail Use% Mounted on
+overlay        overlay  7.9G  7.6G     0 100% /
+overlay        overlay  7.9G  7.6G     0 100% /
+shm            tmpfs    4.9G  1.6G  3.4G  32% /dev/shm
+/tmp mktemp exit 0
+1+0 records in
+1+0 records out
+4096 bytes (4.1 kB, 4.0 KiB) copied, 0.000701038 s, 5.8 MB/s
+fsync test exit 0
+/workspace mktemp exit 0
+1+0 records in
+1+0 records out
+4096 bytes (4.1 kB, 4.0 KiB) copied, 0.000454416 s, 9.0 MB/s
+fsync test exit 0
