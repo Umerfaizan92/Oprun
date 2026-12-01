@@ -1,0 +1,6 @@
+{"call_after_7s_stall":{"trials":6,"failures":0,"requests":12,"connections":12},"raw_fetch_after_7s_stall":{"trials":6,"failures":3,"errors":["UND_ERR_SOCKET"],"requests":12,"connections":9},"explicit_port":{"code":"EADDRINUSE","eaddrinuse":true,"ms":1064}}
+
+real	1m28.131s
+user	0m2.516s
+sys	0m0.219s
+exit=0

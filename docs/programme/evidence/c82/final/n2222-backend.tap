@@ -1,0 +1,368 @@
+TAP version 13
+# Subtest: country tax rules: labels, rates, titles, currencies and e-invoicing mandates
+ok 1 - country tax rules: labels, rates, titles, currencies and e-invoicing mandates
+  ---
+  duration_ms: 13.018958
+  type: 'test'
+  ...
+# Subtest: invoice checks per country; Australia unchanged
+ok 2 - invoice checks per country; Australia unchanged
+  ---
+  duration_ms: 1.10972
+  type: 'test'
+  ...
+# Subtest: marketing send window and local phone numbers
+ok 3 - marketing send window and local phone numbers
+  ---
+  duration_ms: 12.539649
+  type: 'test'
+  ...
+# Subtest: a UK business: VAT invoice in pounds with its VAT number, VAT summary, compliance review
+ok 4 - a UK business: VAT invoice in pounds with its VAT number, VAT summary, compliance review
+  ---
+  duration_ms: 1261.584798
+  type: 'test'
+  ...
+# Subtest: database path resolution
+ok 5 - database path resolution
+  ---
+  duration_ms: 0.656797
+  type: 'test'
+  ...
+# Subtest: fresh bootstrap: WAL, foreign keys, tables, VEVO and privacy seeds
+ok 6 - fresh bootstrap: WAL, foreign keys, tables, VEVO and privacy seeds
+  ---
+  duration_ms: 115.738489
+  type: 'test'
+  ...
+# Subtest: bootstrap is idempotent and a second open changes nothing
+ok 7 - bootstrap is idempotent and a second open changes nothing
+  ---
+  duration_ms: 115.441124
+  type: 'test'
+  ...
+# Subtest: audit_logs is append-only, hash-chained and retained 7 years
+ok 8 - audit_logs is append-only, hash-chained and retained 7 years
+  ---
+  duration_ms: 120.624466
+  type: 'test'
+  ...
+# Subtest: legacy saas_audit_events rows are moved into audit_logs with hashes preserved
+ok 9 - legacy saas_audit_events rows are moved into audit_logs with hashes preserved
+  ---
+  duration_ms: 126.715719
+  type: 'test'
+  ...
+# Subtest: suspended membership value is constrained and VEVO status is validated
+ok 10 - suspended membership value is constrained and VEVO status is validated
+  ---
+  duration_ms: 113.435978
+  type: 'test'
+  ...
+# Subtest: a failed bootstrap rolls back completely
+ok 11 - a failed bootstrap rolls back completely
+  ---
+  duration_ms: 86.939324
+  type: 'test'
+  ...
+# Subtest: workspace transport keys are encrypted, isolated and never fall back after disconnect
+ok 12 - workspace transport keys are encrypted, isolated and never fall back after disconnect
+  ---
+  duration_ms: 37.455539
+  type: 'test'
+  ...
+# Subtest: website ownership proof is workspace-specific and private destinations are refused
+ok 13 - website ownership proof is workspace-specific and private destinations are refused
+  ---
+  duration_ms: 5.583523
+  type: 'test'
+  ...
+# Subtest: insights retain unavailable counts and cannot use an account that differs from the selected resource
+ok 14 - insights retain unavailable counts and cannot use an account that differs from the selected resource
+  ---
+  duration_ms: 1.402034
+  type: 'test'
+  ...
+# Subtest: real API OAuth callbacks respect the supplemental cookie, legacy TikTok callback and single-use state
+ok 15 - real API OAuth callbacks respect the supplemental cookie, legacy TikTok callback and single-use state
+  ---
+  duration_ms: 1174.470683
+  type: 'test'
+  ...
+# Subtest: signed tenant SMS webhook cannot update another workspace and routes only its owned recipient
+ok 16 - signed tenant SMS webhook cannot update another workspace and routes only its owned recipient
+  ---
+  duration_ms: 1168.389465
+  type: 'test'
+  ...
+# Subtest: Google resource selection reconciles SEO links without changing another workspace
+ok 17 - Google resource selection reconciles SEO links without changing another workspace
+  ---
+  duration_ms: 1.392775
+  type: 'test'
+  ...
+# Subtest: signed tenant email verifies the account, recipient and receipt ownership before routing
+ok 18 - signed tenant email verifies the account, recipient and receipt ownership before routing
+  ---
+  duration_ms: 18.944801
+  type: 'test'
+  ...
+# Subtest: token refresh keeps using the business own app when the connection was made with it
+ok 19 - token refresh keeps using the business own app when the connection was made with it
+  ---
+  duration_ms: 0.926054
+  type: 'test'
+  ...
+# Subtest: email and SMS keys that the provider refuses get a clear, key-free explanation
+ok 20 - email and SMS keys that the provider refuses get a clear, key-free explanation
+  ---
+  duration_ms: 3.196059
+  type: 'test'
+  ...
+# Subtest: website proof: new records use _oprun, older _superpro records still verify, and the not-found message names the short host
+ok 21 - website proof: new records use _oprun, older _superpro records still verify, and the not-found message names the short host
+  ---
+  duration_ms: 1.448836
+  type: 'test'
+  ...
+# Subtest: industries start with different module sets; unknown industries get everything
+ok 22 - industries start with different module sets; unknown industries get everything
+  ---
+  duration_ms: 2.165163
+  type: 'test'
+  ...
+# Subtest: a switched-off module is hidden and refused by the server; its data is kept; only owners and admins switch
+ok 23 - a switched-off module is hidden and refused by the server; its data is kept; only owners and admins switch
+  ---
+  duration_ms: 1247.113949
+  type: 'test'
+  ...
+# Subtest: answers are saved one by one, corrected, resumed and finished; nothing in the workspace changes
+ok 24 - answers are saved one by one, corrected, resumed and finished; nothing in the workspace changes
+  ---
+  duration_ms: 1238.183237
+  type: 'test'
+  ...
+# Subtest: every question has text in English, Hindi, Urdu and Arabic, and the page loads the interview
+ok 25 - every question has text in English, Hindi, Urdu and Arabic, and the page loads the interview
+  ---
+  duration_ms: 1.406199
+  type: 'test'
+  ...
+# Subtest: proposal helpers
+ok 26 - proposal helpers
+  ---
+  duration_ms: 3.854567
+  type: 'test'
+  ...
+# Subtest: nothing changes until the owner approves with consent; the consent is recorded
+ok 27 - nothing changes until the owner approves with consent; the consent is recorded
+  ---
+  duration_ms: 1194.370713
+  type: 'test'
+  ...
+# Subtest: declining changes nothing
+ok 28 - declining changes nothing
+  ---
+  duration_ms: 1026.160593
+  type: 'test'
+  ...
+# Subtest: five industries get a fitting proposal from plain answers
+ok 29 - five industries get a fitting proposal from plain answers
+  ---
+  duration_ms: 1.940063
+  type: 'test'
+  ...
+# Subtest: owner automation policy table is enforced by the catalogue
+ok 30 - owner automation policy table is enforced by the catalogue
+  ---
+  duration_ms: 1.532121
+  type: 'test'
+  ...
+# Subtest: catalogue keys are unique (a duplicate key silently replaces an action)
+ok 31 - catalogue keys are unique (a duplicate key silently replaces an action)
+  ---
+  duration_ms: 1.5401
+  type: 'test'
+  ...
+# Subtest: roles inside a business, file access, AI tool access, injection, secret exposure, rate limits, cookies and audit chain
+    # Subtest: an employee cannot reach money, refunds, approvals, payment settings, consent or finance settings
+    ok 1 - an employee cannot reach money, refunds, approvals, payment settings, consent or finance settings
+      ---
+      duration_ms: 60.913786
+      type: 'test'
+      ...
+    # Subtest: approvals cannot be decided by an employee or across businesses
+    ok 2 - approvals cannot be decided by an employee or across businesses
+      ---
+      duration_ms: 34.606407
+      type: 'test'
+      ...
+    # Subtest: server files, the database and uploads are never served directly
+    ok 3 - server files, the database and uploads are never served directly
+      ---
+      duration_ms: 36.620355
+      type: 'test'
+      ...
+    # Subtest: AI tool endpoints refuse calls without the shared secret
+    ok 4 - AI tool endpoints refuse calls without the shared secret
+      ---
+      duration_ms: 12.18653
+      type: 'test'
+      ...
+    # Subtest: injection: SQL-like and script input is handled as data
+    ok 5 - injection: SQL-like and script input is handled as data
+      ---
+      duration_ms: 84.402116
+      type: 'test'
+      ...
+    # Subtest: responses never contain stored secrets
+    ok 6 - responses never contain stored secrets
+      ---
+      duration_ms: 39.800179
+      type: 'test'
+      ...
+    # Subtest: rate limits refuse bursts on public forms
+    ok 7 - rate limits refuse bursts on public forms
+      ---
+      duration_ms: 33.498578
+      type: 'test'
+      ...
+    # Subtest: session cookie is HttpOnly and SameSite=Strict; security headers are set
+    ok 8 - session cookie is HttpOnly and SameSite=Strict; security headers are set
+      ---
+      duration_ms: 6.089162
+      type: 'test'
+      ...
+    # Subtest: audit log records actions and its hash chain verifies
+    ok 9 - audit log records actions and its hash chain verifies
+      ---
+      duration_ms: 3.70115
+      type: 'test'
+      ...
+    1..9
+ok 32 - roles inside a business, file access, AI tool access, injection, secret exposure, rate limits, cookies and audit chain
+  ---
+  duration_ms: 1493.410096
+  type: 'test'
+  ...
+# Subtest: the least-privilege backup IAM policy and lifecycle rules cover every prefix the app writes
+ok 33 - the least-privilege backup IAM policy and lifecycle rules cover every prefix the app writes
+  ---
+  duration_ms: 0.533595
+  type: 'test'
+  ...
+# Subtest: workers, contractors and other businesses stay inside their boundaries
+    # Subtest: a worker sees only jobs assigned to them, without prices or customer links
+    ok 1 - a worker sees only jobs assigned to them, without prices or customer links
+      ---
+      duration_ms: 63.622299
+      type: 'test'
+      ...
+    # Subtest: a contractor with no accepted offer sees no jobs
+    ok 2 - a contractor with no accepted offer sees no jobs
+      ---
+      duration_ms: 12.216849
+      type: 'test'
+      ...
+    # Subtest: job media follows the assignment
+    ok 3 - job media follows the assignment
+      ---
+      duration_ms: 27.971428
+      type: 'test'
+      ...
+    # Subtest: workerA is refused customers, money, messaging and owner tools
+    ok 4 - workerA is refused customers, money, messaging and owner tools
+      ---
+      duration_ms: 66.835174
+      type: 'test'
+      ...
+    # Subtest: contractorA is refused customers, money, messaging and owner tools
+    ok 5 - contractorA is refused customers, money, messaging and owner tools
+      ---
+      duration_ms: 41.867616
+      type: 'test'
+      ...
+    # Subtest: owner-only data exports are tenant-scoped, sanitised and audited
+    ok 6 - owner-only data exports are tenant-scoped, sanitised and audited
+      ---
+      duration_ms: 34.207834
+      type: 'test'
+      ...
+    # Subtest: another business cannot read or change records by id
+    ok 7 - another business cannot read or change records by id
+      ---
+      duration_ms: 23.84113
+      type: 'test'
+      ...
+    # Subtest: a workspace id sent by the browser is never trusted
+    ok 8 - a workspace id sent by the browser is never trusted
+      ---
+      duration_ms: 4.391624
+      type: 'test'
+      ...
+    # Subtest: the owner cannot lift a worker above the field-role ceiling
+    ok 9 - the owner cannot lift a worker above the field-role ceiling
+      ---
+      duration_ms: 12.40535
+      type: 'test'
+      ...
+    # Subtest: a stored grant beyond the ceiling is ignored at request time
+    ok 10 - a stored grant beyond the ceiling is ignored at request time
+      ---
+      duration_ms: 8.979797
+      type: 'test'
+      ...
+    # Subtest: office employees keep owner-granted customer access (existing behaviour)
+    ok 11 - office employees keep owner-granted customer access (existing behaviour)
+      ---
+      duration_ms: 20.587244
+      type: 'test'
+      ...
+    # Subtest: business sessions never reach founder APIs
+    ok 12 - business sessions never reach founder APIs
+      ---
+      duration_ms: 9.12523
+      type: 'test'
+      ...
+    1..12
+ok 34 - workers, contractors and other businesses stay inside their boundaries
+  ---
+  duration_ms: 1264.649743
+  type: 'test'
+  ...
+# Subtest: Phase 02 sign-in rules apply only when switched on
+    # Subtest: the founder key alone is refused and sign-in fails closed without an authenticator
+    ok 1 - the founder key alone is refused and sign-in fails closed without an authenticator
+      ---
+      duration_ms: 24.043048
+      type: 'test'
+      ...
+    # Subtest: a session older than the absolute limit is ended
+    ok 2 - a session older than the absolute limit is ended
+      ---
+      duration_ms: 15.905264
+      type: 'test'
+      ...
+    # Subtest: strict matching accepts the exact password and refuses a case-swapped one
+    ok 3 - strict matching accepts the exact password and refuses a case-swapped one
+      ---
+      duration_ms: 119.072604
+      type: 'test'
+      ...
+    1..3
+ok 35 - Phase 02 sign-in rules apply only when switched on
+  ---
+  duration_ms: 1127.965071
+  type: 'test'
+  ...
+1..35
+# tests 59
+# suites 0
+# pass 59
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 34770.341467
+exit=0

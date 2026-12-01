@@ -1,0 +1,10 @@
+PASS ar 390px: broader preview shows translated capability states, Media Studio separate configuration and prerequisite links; apply opens Media Studio; rollback keeps it with a translated explanation
+PASS ur 1280px: broader preview shows translated capability states, Media Studio separate configuration and prerequisite links; apply opens Media Studio; rollback keeps it with a translated explanation
+PASS hi 390px: broader preview shows translated capability states, Media Studio separate configuration and prerequisite links; apply opens Media Studio; rollback keeps it with a translated explanation
+PASS ja 1280px: broader controls fall back to English
+PRG-05B BROADER BROWSER CHECKS PASSED: 4
+
+real	0m17.037s
+user	0m4.231s
+sys	0m0.738s
+exit=0

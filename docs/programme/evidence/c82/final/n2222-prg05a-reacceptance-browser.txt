@@ -1,0 +1,11 @@
+PASS ur 390px: translated state controls, credential feedback, change labels, consent, approval, history and rollback in RTL
+PASS ur 1280px: translated state controls, credential feedback, change labels, consent, approval, history and rollback in RTL
+PASS ar 390px: translated state controls, credential feedback, change labels, consent, approval, history and rollback in RTL
+PASS ar 1280px: translated state controls, credential feedback, change labels, consent, approval, history and rollback in RTL
+PASS ja 1280px: proposal controls fall back to English
+PRG-05A REACCEPTANCE BROWSER CHECKS PASSED: 5
+
+real	0m35.203s
+user	0m8.971s
+sys	0m1.908s
+exit=0

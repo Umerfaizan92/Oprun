@@ -1,0 +1,12 @@
+PASS en 1280px: ambiguous pack guidance and identifier shown, labels withheld, approval refused
+PASS hi 768px: ambiguous pack guidance and identifier shown, labels withheld, approval refused
+PASS ur 390px: ambiguous pack guidance and identifier shown, labels withheld, approval refused
+PASS ar 390px: ambiguous pack guidance and identifier shown, labels withheld, approval refused
+PASS ja 1280px: ambiguous pack guidance and identifier shown, labels withheld, approval refused
+PASS ar 390px: ambiguous activity guidance names the activity identifier only
+PRG-05C-C01 O1 GUIDANCE BROWSER CHECKS PASSED: 6
+
+real	0m16.023s
+user	0m4.423s
+sys	0m0.814s
+exit=0

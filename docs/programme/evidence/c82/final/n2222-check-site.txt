@@ -1,0 +1,6 @@
+Public pages up to date (23).
+
+real	0m0.156s
+user	0m0.139s
+sys	0m0.024s
+exit=0

@@ -1,0 +1,12 @@
+PASS ur at 1280px: the new questions render in ur, right to left, with codes kept and no sideways scroll
+PASS ur at 390px: the new questions render in ur, right to left, with codes kept and no sideways scroll
+PASS ar at 1280px: the new questions render in ar, right to left, with codes kept and no sideways scroll
+PASS ar at 390px: the new questions render in ar, right to left, with codes kept and no sideways scroll
+PASS ja at 1280px: the new questions fall back to English
+PASS en at 1280px: desktop proposal, consent, approval, history; corrected activities shown vs approved (D1-A observed)
+PRG-05A BROWSER CHECKS PASSED: 6
+
+real	0m25.323s
+user	0m6.624s
+sys	0m1.285s
+exit=0

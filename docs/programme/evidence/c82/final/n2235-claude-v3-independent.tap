@@ -1,0 +1,77 @@
+TAP version 13
+# Subtest: SB-1 reviewer authority: role changes through the team route (demotion, administrator to manager, manager to administrator), removal through the team route, suspension, user deactivation, membership replacement, INSERT OR REPLACE, changing UPSERT, promotion to owner and re-admission each permanently invalidate the bound grant atomically; restoring authority never revives it; same-value updates, non-changing UPSERT, other tenants and password, sign-in, lock-out, verification and MFA metadata do not invalidate; a rolled-back authority change leaves no invalidation
+ok 1 - SB-1 reviewer authority: role changes through the team route (demotion, administrator to manager, manager to administrator), removal through the team route, suspension, user deactivation, membership replacement, INSERT OR REPLACE, changing UPSERT, promotion to owner and re-admission each permanently invalidate the bound grant atomically; restoring authority never revives it; same-value updates, non-changing UPSERT, other tenants and password, sign-in, lock-out, verification and MFA metadata do not invalidate; a rolled-back authority change leaves no invalidation
+  ---
+  duration_ms: 1690.47067
+  type: 'test'
+  ...
+# demotion to employee and back (route): invalidated (team audit rows added by the route: 2)
+# manager to administrator and back (route): invalidated (team audit rows added by the route: 2)
+# removal (route) and re-admission (application insert): invalidated (team audit rows added by the route: 1)
+# suspension and reinstatement: invalidated (team audit rows added by the route: 0)
+# user deactivation and reactivation: invalidated (team audit rows added by the route: 0)
+# membership replacement with identical values: invalidated (team audit rows added by the route: 0)
+# INSERT OR REPLACE with identical values: invalidated (team audit rows added by the route: 0)
+# UPSERT changing the role and back: invalidated (team audit rows added by the route: 0)
+# promotion to owner and back: invalidated (team audit rows added by the route: 0)
+# membership inception time change: invalidated (team audit rows added by the route: 0)
+# several changes between two inspections: invalidated (team audit rows added by the route: 0)
+# failed sign-in through the route: HTTP 401
+# Subtest: SB-2 grantor authority: demotion, removal, suspension, deactivation, replacement and reinstatement of the granting owner permanently invalidate only that owner's grants; another owner's grants and fresh eligible grants are unaffected; invalidated grants cannot inspect, shorten or recuse; history and receipts stay intact and an owner receipt confers no reviewer authority
+ok 2 - SB-2 grantor authority: demotion, removal, suspension, deactivation, replacement and reinstatement of the granting owner permanently invalidate only that owner's grants; another owner's grants and fresh eligible grants are unaffected; invalidated grants cannot inspect, shorten or recuse; history and receipts stay intact and an owner receipt confers no reviewer authority
+  ---
+  duration_ms: 1368.255849
+  type: 'test'
+  ...
+# Subtest: SB-3 and SB-6 durable conflicts: a recusal or a revoked_conflict revision bars the same reviewer from the same worker subject in the same tenant across new evidence identities, revisions, reassessments, categories, jurisdictions, changed activities and locations, new grants, other granting owners and re-admission; other reviewers, other workers and other tenants are unaffected; ordinary revocation creates no conflict; there is no clearance or expiry; worker re-creation is a separate identity (dependency)
+ok 3 - SB-3 and SB-6 durable conflicts: a recusal or a revoked_conflict revision bars the same reviewer from the same worker subject in the same tenant across new evidence identities, revisions, reassessments, categories, jurisdictions, changed activities and locations, new grants, other granting owners and re-admission; other reviewers, other workers and other tenants are unaffected; ordinary revocation creates no conflict; there is no clearance or expiry; worker re-creation is a separate identity (dependency)
+  ---
+  duration_ms: 1545.467939
+  type: 'test'
+  ...
+# grant for the recused reviewer on a re-created record for the same person: HTTP 201
+# Subtest: SB-5 scope continuity: unrelated activity changes and location reordering keep current_scope; substantive model, payer, jurisdiction and location changes give historical_or_changed, which a later restoration or rollback cannot erase; removal gives removed_scope; malformed or contradictory history, an unknown pack, unknown site state and conflicting model give unresolved_applicability; the response adds only scopeStatus and never applicability
+ok 4 - SB-5 scope continuity: unrelated activity changes and location reordering keep current_scope; substantive model, payer, jurisdiction and location changes give historical_or_changed, which a later restoration or rollback cannot erase; removal gives removed_scope; malformed or contradictory history, an unknown pack, unknown site state and conflicting model give unresolved_applicability; the response adds only scopeStatus and never applicability
+  ---
+  duration_ms: 1523.043414
+  type: 'test'
+  ...
+# corrupted history: {"malformed JSON":"200 unresolved_applicability","missing activities":"200 unresolved_applicability","invalid operating context":"200 unresolved_applicability","unknown pack for the activity":"200 unresolved_applicability","site state unknown":"200 unresolved_applicability","conflicting model":"200 unresolved_applicability"}
+# scope statuses: {"initial":"current_scope","unrelatedActivity":"current_scope","reordered":"current_scope","modelChanged":"historical_or_changed","modelRestored":"historical_or_changed","second":"current_scope","jurisdictionChanged":"historical_or_changed","locationRemoved":"removed_scope","locationRestored":"historical_or_changed","payerChanged":"historical_or_changed","rolledBack":"historical_or_changed","activityRemoved":"removed_scope"}
+# unchanged head before substantive change: 4
+# Subtest: Receipts, audit and authority events: grant receipts replay original results under current owner authority after invalidation; a demoted owner cannot replay; conflicting and cross-tenant keys behave as in v2; every v3 grant has exactly one bound event and at most one invalidation linked to its immutable grant; events are derived facts outside the audit chain; an authorised writer can still insert a bound event for a predecessor grant (D1 defence-in-depth finding)
+ok 5 - Receipts, audit and authority events: grant receipts replay original results under current owner authority after invalidation; a demoted owner cannot replay; conflicting and cross-tenant keys behave as in v2; every v3 grant has exactly one bound event and at most one invalidation linked to its immutable grant; events are derived facts outside the audit chain; an authorised writer can still insert a bound event for a predecessor grant (D1 defence-in-depth finding)
+  ---
+  duration_ms: 1362.433119
+  type: 'test'
+  ...
+# Subtest: Contention in independent OS processes: grant creation, inspection and shortening against concurrent authority changes; recusal against regrant; conflict revocation against inspection; every outcome is serial, no invalidated grant remains usable and the audit chain verifies
+ok 6 - Contention in independent OS processes: grant creation, inspection and shortening against concurrent authority changes; recusal against regrant; conflict revocation against inspection; every outcome is serial, no invalidated grant remains usable and the audit chain verifies
+  ---
+  duration_ms: 8824.539786
+  type: 'test'
+  ...
+# outcomes: {"grantVsDemotion":[404,404,201],"inspectShortenVsChange":[[404,409],[200,409],[404,200]],"recusalVsRegrant":[201,409],"conflictRevokeVsInspect":[200,404]}
+# Subtest: Schema v3, migration and restore: exact fresh install; exact v1-to-v3 and v2-to-v3 migration preserving history, receipts and installation time with no fabricated authority; predecessor grants stay unusable while fresh grants work; drift, unknown version, missing or altered views, triggers and indexes refused; interrupted migration rolls back; older writers and installers refuse v3; populated startup refused and empty v3 starts; SQLite backup and pinned Litestream restores replay without writes
+ok 7 - Schema v3, migration and restore: exact fresh install; exact v1-to-v3 and v2-to-v3 migration preserving history, receipts and installation time with no fabricated authority; predecessor grants stay unusable while fresh grants work; drift, unknown version, missing or altered views, triggers and indexes refused; interrupted migration rolls back; older writers and installers refuse v3; populated startup refused and empty v3 starts; SQLite backup and pinned Litestream restores replay without writes
+  ---
+  duration_ms: 7029.622213
+  type: 'test'
+  ...
+# direct bound insert for a migrated predecessor grant, then inspection: HTTP 200
+# Subtest: Current inventory successor (proposed for SB-9) and fail-closed boundary: route declarations identical in multiset to the accepted Slice A executable; source changes since it limited to the C03 modules; since CP080 exactly three files; C03 tables read only by C03 modules; no runtime importer of the review service; no decision, verified outcome, applicability approval, clearance, provider, attachment, eligibility or AI path
+ok 8 - Current inventory successor (proposed for SB-9) and fail-closed boundary: route declarations identical in multiset to the accepted Slice A executable; source changes since it limited to the C03 modules; since CP080 exactly three files; C03 tables read only by C03 modules; no runtime importer of the review service; no decision, verified outcome, applicability approval, clearance, provider, attachment, eligibility or AI path
+  ---
+  duration_ms: 1014.07896
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 26561.151213
+exit=0

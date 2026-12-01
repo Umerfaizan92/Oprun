@@ -1,0 +1,19 @@
+PASS Finance settings: GST registration saved, compliance review and rule sources shown
+PASS Quotes & Invoices: create a tax invoice for a job, approve, issue, and create a card payment link
+PASS Quotes & Invoices: Oprun prepares a draft from a completed job
+PASS Payments & Refunds: receipt after the signed Stripe payment, refund only after approval
+PASS Quotes & Invoices: an adjustment note is sent for approval
+PASS Bank Reconciliation: upload a CSV, see suggestions, categorise and match
+PASS Reports & GST: profit and loss, BAS draft, money owed and summary
+PASS Change Plan: shows the prorated upgrade before anything changes
+PASS Money views fit a phone without sideways scrolling
+PASS Money views fit a iPad without sideways scrolling
+PASS A UK business sees VAT wording, a VAT summary and international address labels (T-169)
+PASS Founder Console: plan prices need approval; renewals, payment problems and revenue shown
+
+12 checks passed
+
+real	0m21.315s
+user	0m5.697s
+sys	0m1.108s
+exit=0

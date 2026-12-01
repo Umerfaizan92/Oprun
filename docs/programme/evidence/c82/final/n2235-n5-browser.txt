@@ -1,0 +1,12 @@
+PASS en 1280px: N3 registered jurisdiction before the first plan; N4 recommendation and declaration separated; N5 capacity by click and keyboard; translated private-label feedback; exact preview, consent, approval, history and rollback
+PASS hi 768px: N3 registered jurisdiction before the first plan; N4 recommendation and declaration separated; N5 capacity by click and keyboard; translated private-label feedback; exact preview, consent, approval, history and rollback
+PASS ur 390px: N3 registered jurisdiction before the first plan; N4 recommendation and declaration separated; N5 capacity by click and keyboard; translated private-label feedback; exact preview, consent, approval, history and rollback
+PASS ar 390px: N3 registered jurisdiction before the first plan; N4 recommendation and declaration separated; N5 capacity by click and keyboard; translated private-label feedback; exact preview, consent, approval, history and rollback
+PASS ar 390px: an ambiguous identity history shows the translated identity review and blocks approval
+PASS ja 1280px: corrected controls fall back to English
+PRG-05C-C01 N5 SUCCESSOR BROWSER CHECKS PASSED: 6
+
+real	0m45.729s
+user	0m8.210s
+sys	0m1.784s
+exit=0

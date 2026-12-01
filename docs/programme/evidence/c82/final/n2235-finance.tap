@@ -1,0 +1,329 @@
+TAP version 13
+# Subtest: H1: tracing wrappers and a test flag cannot bypass restricted identity in production
+ok 1 - H1: tracing wrappers and a test flag cannot bypass restricted identity in production
+  ---
+  duration_ms: 684.824801
+  type: 'test'
+  ...
+# Subtest: H1: test NODE_ENV without the explicit opt-in cannot use fingerprint compatibility
+ok 2 - H1: test NODE_ENV without the explicit opt-in cannot use fingerprint compatibility
+  ---
+  duration_ms: 116.634299
+  type: 'test'
+  ...
+# Subtest: Stripe settings check verifies read capabilities without a refund write
+ok 3 - Stripe settings check verifies read capabilities without a refund write
+  ---
+  duration_ms: 130.855105
+  type: 'test'
+  ...
+# Subtest: H2: distinct same-second status changes use current Stripe evidence, and duplicate or delayed events do not change balances
+ok 4 - H2: distinct same-second status changes use current Stripe evidence, and duplicate or delayed events do not change balances
+  ---
+  duration_ms: 131.289548
+  type: 'test'
+  ...
+# Subtest: H2: a same-second conflict with unavailable current evidence is durable and owner-visible
+ok 5 - H2: a same-second conflict with unavailable current evidence is durable and owner-visible
+  ---
+  duration_ms: 150.895656
+  type: 'test'
+  ...
+# Subtest: H3: real server survives admission, discrepancy and completion write failures, with tenant isolation and redelivery
+ok 6 - H3: real server survives admission, discrepancy and completion write failures, with tenant isolation and redelivery
+  ---
+  duration_ms: 1369.783033
+  type: 'test'
+  ...
+# Subtest: H1: fingerprint compatibility only with process NODE_ENV=test, OPRUN_TEST_STRIPE_COMPAT=1 and a test-compatible app env; otherwise no identity and no POST
+ok 7 - H1: fingerprint compatibility only with process NODE_ENV=test, OPRUN_TEST_STRIPE_COMPAT=1 and a test-compatible app env; otherwise no identity and no POST
+  ---
+  duration_ms: 4507.646147
+  type: 'test'
+  ...
+# Subtest: H1: malformed, invalid or unavailable identity responses in production give no identity and zero POSTs
+ok 8 - H1: malformed, invalid or unavailable identity responses in production give no identity and zero POSTs
+  ---
+  duration_ms: 1174.957355
+  type: 'test'
+  ...
+# Subtest: H2: distinct same-second events are settled from current provider evidence, recorded, and never double-counted
+ok 9 - H2: distinct same-second events are settled from current provider evidence, recorded, and never double-counted
+  ---
+  duration_ms: 121.577149
+  type: 'test'
+  ...
+# Subtest: H2: with current evidence unavailable, the conflict is durable and owner-visible, then resolved once by the owner
+ok 10 - H2: with current evidence unavailable, the conflict is durable and owner-visible, then resolved once by the owner
+  ---
+  duration_ms: 118.235628
+  type: 'test'
+  ...
+# Subtest: H2: evidence superseded by a concurrent event during the provider check is not applied over it
+ok 11 - H2: evidence superseded by a concurrent event during the provider check is not applied over it
+  ---
+  duration_ms: 132.116624
+  type: 'test'
+  ...
+# Subtest: H3: the real server survives admission, discrepancy and completion failures; other tenants stay available; redelivery is exact; logs are sanitised
+ok 12 - H3: the real server survives admission, discrepancy and completion failures; other tenants stay available; redelivery is exact; logs are sanitised
+  ---
+  duration_ms: 1347.306597
+  type: 'test'
+  ...
+# Subtest: G2: identity is the verified account and mode; restricted or failing keys give no identity and no fallback
+ok 13 - G2: identity is the verified account and mode; restricted or failing keys give no identity and no fallback
+  ---
+  duration_ms: 1474.974235
+  type: 'test'
+  ...
+# Subtest: G2: same-account rotation preserves recovery of a held refund (response lost) with no second POST
+ok 14 - G2: same-account rotation preserves recovery of a held refund (response lost) with no second POST
+  ---
+  duration_ms: 772.231744
+  type: 'test'
+  ...
+# Subtest: G2: same-account rotation lets a signed refund.updated complete a pending refund
+ok 15 - G2: same-account rotation lets a signed refund.updated complete a pending refund
+  ---
+  duration_ms: 529.739948
+  type: 'test'
+  ...
+# Subtest: G2: a different account or a different mode cannot settle, reconcile or extend a bound payment
+ok 16 - G2: a different account or a different mode cannot settle, reconcile or extend a bound payment
+  ---
+  duration_ms: 1769.387805
+  type: 'test'
+  ...
+# Subtest: G2: the payment intent must belong to the verified account before any POST
+ok 17 - G2: the payment intent must belong to the verified account before any POST
+  ---
+  duration_ms: 403.068987
+  type: 'test'
+  ...
+# Subtest: G2: webhook signature is independent of the API key; a forged signature is refused before any provider read
+ok 18 - G2: webhook signature is independent of the API key; a forged signature is refused before any provider read
+  ---
+  duration_ms: 529.467234
+  type: 'test'
+  ...
+# Subtest: G1: refund.failed after success compensates both balances atomically, once, with an owner notice and append-only journal
+ok 19 - G1: refund.failed after success compensates both balances atomically, once, with an owner notice and append-only journal
+  ---
+  duration_ms: 1312.913781
+  type: 'test'
+  ...
+# Subtest: G1: requires_action re-entry with a next action reopens the reservation; a later success settles it once
+ok 20 - G1: requires_action re-entry with a next action reopens the reservation; a later success settles it once
+  ---
+  duration_ms: 1103.922422
+  type: 'test'
+  ...
+# Subtest: G1: an undated failure is held for the owner, who reconciles it from the authoritative provider record
+ok 21 - G1: an undated failure is held for the owner, who reconciles it from the authoritative provider record
+  ---
+  duration_ms: 828.784594
+  type: 'test'
+  ...
+# Subtest: G3: a local balance conflict is recorded durably, acknowledged once, blocks refunds and is resolved by the owner with no POST
+ok 22 - G3: a local balance conflict is recorded durably, acknowledged once, blocks refunds and is resolved by the owner with no POST
+  ---
+  duration_ms: 1205.978598
+  type: 'test'
+  ...
+# Subtest: G3: a storage failure while recording the conflict is never acknowledged; redelivery records it once
+ok 23 - G3: a storage failure while recording the conflict is never acknowledged; redelivery records it once
+  ---
+  duration_ms: 539.362593
+  type: 'test'
+  ...
+# Subtest: F3/F4 production path: overlapping refunds from separate processes post once each and settle exactly
+ok 24 - F3/F4 production path: overlapping refunds from separate processes post once each and settle exactly
+  ---
+  duration_ms: 658.944594
+  type: 'test'
+  ...
+# Subtest: rules: ABN check digit, GST maths, tax invoice and adjustment note checks, versioned with sources
+ok 25 - rules: ABN check digit, GST maths, tax invoice and adjustment note checks, versioned with sources
+  ---
+  duration_ms: 14.014349
+  type: 'test'
+  ...
+# Subtest: subscriber finance: estimate to quotation, tax invoice checks and numbering, payment link through the business Stripe, receipt, locked once issued
+ok 26 - subscriber finance: estimate to quotation, tax invoice checks and numbering, payment link through the business Stripe, receipt, locked once issued
+  ---
+  duration_ms: 1643.518557
+  type: 'test'
+  ...
+# Subtest: adjustment notes and refunds need approval; refunds go through the business Stripe once; partial refunds counted once; manual refunds
+ok 27 - adjustment notes and refunds need approval; refunds go through the business Stripe once; partial refunds counted once; manual refunds
+  ---
+  duration_ms: 3154.416948
+  type: 'test'
+  ...
+# Subtest: an ambiguous Stripe refund holds the payment for reconciliation and blocks another request
+ok 28 - an ambiguous Stripe refund holds the payment for reconciliation and blocks another request
+  ---
+  duration_ms: 1499.474422
+  type: 'test'
+  ...
+# Subtest: reconciliation: bank import with duplicates ignored, suggested matches, confirm, categorise and learn, undo; recorded payments missing from the bank
+ok 29 - reconciliation: bank import with duplicates ignored, suggested matches, confirm, categorise and learn, undo; recorded payments missing from the bank
+  ---
+  duration_ms: 1288.823743
+  type: 'test'
+  ...
+# Subtest: reports, insights, flags, compliance review, AI-prepared invoice drafts and tenancy
+ok 30 - reports, insights, flags, compliance review, AI-prepared invoice drafts and tenancy
+  ---
+  duration_ms: 1319.300372
+  type: 'test'
+  ...
+# Subtest: platform billing: price changes need approval and notice, subscriber upgrades are prorated on the next invoice, dunning, revenue, access
+ok 31 - platform billing: price changes need approval and notice, subscriber upgrades are prorated on the next invoice, dunning, revenue, access
+  ---
+  duration_ms: 1596.705363
+  type: 'test'
+  ...
+# Subtest: quotes and invoices can be emailed to the customer from the record, only once issued and only after approval (T-041)
+ok 32 - quotes and invoices can be emailed to the customer from the record, only once issued and only after approval (T-041)
+  ---
+  duration_ms: 2056.03573
+  type: 'test'
+  ...
+# Subtest: exact decimal parsing rejects rounding, unsafe values and unsupported granularity
+ok 33 - exact decimal parsing rejects rounding, unsafe values and unsupported granularity
+  ---
+  duration_ms: 15.594006
+  type: 'test'
+  ...
+# Subtest: fractional JPY refund cannot enter the approval queue
+ok 34 - fractional JPY refund cannot enter the approval queue
+  ---
+  duration_ms: 127.019079
+  type: 'test'
+  ...
+# Subtest: fractional JPY saved-card charge is refused before creating a payment
+ok 35 - fractional JPY saved-card charge is refused before creating a payment
+  ---
+  duration_ms: 107.778472
+  type: 'test'
+  ...
+# Subtest: AUD: approved refund sends the currency's minor units
+ok 36 - AUD: approved refund sends the currency's minor units
+  ---
+  duration_ms: 105.183153
+  type: 'test'
+  ...
+# Subtest: AUD: signed cumulative refund updates hundredths once
+ok 37 - AUD: signed cumulative refund updates hundredths once
+  ---
+  duration_ms: 107.746245
+  type: 'test'
+  ...
+# Subtest: JPY: approved refund sends the currency's minor units
+ok 38 - JPY: approved refund sends the currency's minor units
+  ---
+  duration_ms: 107.357132
+  type: 'test'
+  ...
+# Subtest: JPY: signed cumulative refund updates hundredths once
+ok 39 - JPY: signed cumulative refund updates hundredths once
+  ---
+  duration_ms: 110.510105
+  type: 'test'
+  ...
+# Subtest: KWD: approved refund sends the currency's minor units
+ok 40 - KWD: approved refund sends the currency's minor units
+  ---
+  duration_ms: 106.809656
+  type: 'test'
+  ...
+# Subtest: KWD: signed cumulative refund updates hundredths once
+ok 41 - KWD: signed cumulative refund updates hundredths once
+  ---
+  duration_ms: 106.832328
+  type: 'test'
+  ...
+# Subtest: ISK: approved refund sends the currency's minor units
+ok 42 - ISK: approved refund sends the currency's minor units
+  ---
+  duration_ms: 101.990956
+  type: 'test'
+  ...
+# Subtest: ISK: signed cumulative refund updates hundredths once
+ok 43 - ISK: signed cumulative refund updates hundredths once
+  ---
+  duration_ms: 104.219727
+  type: 'test'
+  ...
+# Subtest: UGX: approved refund sends the currency's minor units
+ok 44 - UGX: approved refund sends the currency's minor units
+  ---
+  duration_ms: 100.159227
+  type: 'test'
+  ...
+# Subtest: UGX: signed cumulative refund updates hundredths once
+ok 45 - UGX: signed cumulative refund updates hundredths once
+  ---
+  duration_ms: 103.786382
+  type: 'test'
+  ...
+# Subtest: fractional JPY refund is rejected without dispatching a provider refund
+ok 46 - fractional JPY refund is rejected without dispatching a provider refund
+  ---
+  duration_ms: 100.989565
+  type: 'test'
+  ...
+# Subtest: unrepresentable signed refund is flagged once without changing balances
+ok 47 - unrepresentable signed refund is flagged once without changing balances
+  ---
+  duration_ms: 101.783901
+  type: 'test'
+  ...
+# Subtest: JPY: checkout cannot round requested precision or issue an invoice
+ok 48 - JPY: checkout cannot round requested precision or issue an invoice
+  ---
+  duration_ms: 102.546195
+  type: 'test'
+  ...
+# Subtest: AUD: checkout cannot round requested precision or issue an invoice
+ok 49 - AUD: checkout cannot round requested precision or issue an invoice
+  ---
+  duration_ms: 99.592349
+  type: 'test'
+  ...
+# Subtest: signed refund with a different currency leaves the ledger unchanged
+ok 50 - signed refund with a different currency leaves the ledger unchanged
+  ---
+  duration_ms: 98.579517
+  type: 'test'
+  ...
+# Subtest: inexact historical totals and missing provider currency preserve balances
+ok 51 - inexact historical totals and missing provider currency preserve balances
+  ---
+  duration_ms: 98.564668
+  type: 'test'
+  ...
+# Subtest: only the matching tenant refund receipt completes a submitted request
+ok 52 - only the matching tenant refund receipt completes a submitted request
+  ---
+  duration_ms: 123.495924
+  type: 'test'
+  ...
+# Subtest: ambiguous refund responses and foreign payments do not change local balances
+ok 53 - ambiguous refund responses and foreign payments do not change local balances
+  ---
+  duration_ms: 297.028383
+  type: 'test'
+  ...
+1..53
+# tests 53
+# suites 0
+# pass 53
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 45601.901206
+exit=0

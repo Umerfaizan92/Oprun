@@ -1,0 +1,22 @@
+TAP version 13
+# tenant sweep: 528 routes, 4670 requests as business B, 23 of A's tables checked; 0 server errors (see qa/reports/tenant-sweep.json)
+# Subtest: business B cannot read or change any of business A's records, files, jobs, inbox, website or logs
+ok 1 - business B cannot read or change any of business A's records, files, jobs, inbox, website or logs
+  ---
+  duration_ms: 17183.69963
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 20251.299617
+
+real	0m20.295s
+user	0m18.012s
+sys	0m1.880s
+exit=0

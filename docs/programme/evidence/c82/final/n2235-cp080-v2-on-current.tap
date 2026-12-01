@@ -1,0 +1,277 @@
+TAP version 13
+# Subtest: Grant authority: only an active owner grants, to an active administrator or manager of the same tenant; owners, the grantor, staff, workers, contractors, invited, suspended, foreign users and the linked worker user cannot receive authority; organisation subjects, archived, inactive and foreign workers are refused; the scope binds one subject, candidate category, country, optional subdivision and the fixed manual_official method; reviewers cannot grant or delegate
+not ok 1 - Grant authority: only an active owner grants, to an active administrator or manager of the same tenant; owners, the grantor, staff, workers, contractors, invited, suspended, foreign users and the linked worker user cannot receive authority; organisation subjects, archived, inactive and foreign workers are refused; the scope binds one subject, candidate category, country, optional subdivision and the fixed manual_official method; reviewers cannot grant or delegate
+  ---
+  duration_ms: 1495.715578
+  type: 'test'
+  location: '/home/claude/cande17/qa/programme/c03-slice-b-independent.test.mjs:127:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    404 !== 201
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 201
+  actual: 404
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/claude/cande17/qa/programme/c03-slice-b-independent.test.mjs:144:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: Intervals: canonical UTC milliseconds only; effective intervals are half-open with an exact 366-day maximum in the service and the schema; overlapping current or future grants for the same tuple are refused while adjacent intervals and other tuples are allowed; a revision can only shorten or terminally revoke, never extend, reactivate or move the start, and must name the current revision
+not ok 2 - Intervals: canonical UTC milliseconds only; effective intervals are half-open with an exact 366-day maximum in the service and the schema; overlapping current or future grants for the same tuple are refused while adjacent intervals and other tuples are allowed; a revision can only shorten or terminally revoke, never extend, reactivate or move the start, and must name the current revision
+  ---
+  duration_ms: 1272.639122
+  type: 'test'
+  location: '/home/claude/cande17/qa/programme/c03-slice-b-independent.test.mjs:170:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    empty interval
+    
+    404 !== 400
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 400
+  actual: 404
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/claude/cande17/qa/programme/c03-slice-b-independent.test.mjs:183:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: Current authority: every command, replay, inspection and recusal consults the live-session authorizer with the database role; a refused session, locked tenant, expired session, role change, membership removal, user deactivation or promotion to owner removes authority before any receipt lookup; grantor authority is not rechecked at use and a reviewer re-admitted as administrator or manager regains an unexpired grant (finding)
+not ok 3 - Current authority: every command, replay, inspection and recusal consults the live-session authorizer with the database role; a refused session, locked tenant, expired session, role change, membership removal, user deactivation or promotion to owner removes authority before any receipt lookup; grantor authority is not rechecked at use and a reviewer re-admitted as administrator or manager regains an unexpired grant (finding)
+  ---
+  duration_ms: 1388.004558
+  type: 'test'
+  location: '/home/claude/cande17/qa/programme/c03-slice-b-independent.test.mjs:240:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    404 !== 201
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 201
+  actual: 404
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/claude/cande17/qa/programme/c03-slice-b-independent.test.mjs:245:100)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: Scoped inspection: only the exact current grant revision and the exact latest submitted evidence revision for the granted worker, category and declared jurisdiction are returned, with the allowlisted scope only and reviewAvailability source_applicability_required for every candidate category; stale, declared, foreign-subject, foreign-tenant, mismatched, unresolved, future, expired, revoked and archived targets reveal nothing
+not ok 4 - Scoped inspection: only the exact current grant revision and the exact latest submitted evidence revision for the granted worker, category and declared jurisdiction are returned, with the allowlisted scope only and reviewAvailability source_applicability_required for every candidate category; stale, declared, foreign-subject, foreign-tenant, mismatched, unresolved, future, expired, revoked and archived targets reveal nothing
+  ---
+  duration_ms: 1442.207667
+  type: 'test'
+  location: '/home/claude/cande17/qa/programme/c03-slice-b-independent.test.mjs:294:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    404 !== 201
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 201
+  actual: 404
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/claude/cande17/qa/programme/c03-slice-b-independent.test.mjs:302:78)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: Conflict and recusal: evidence authors, the linked worker user, the grantor and owners are excluded; recusal needs a structured reason and the exact current revisions, is immutable, creates no outcome and blocks later inspection of that evidence under any grant or later revision; a reassessment under a new evidence identity is not covered by the earlier recusal (finding); there is no owner override
+not ok 5 - Conflict and recusal: evidence authors, the linked worker user, the grantor and owners are excluded; recusal needs a structured reason and the exact current revisions, is immutable, creates no outcome and blocks later inspection of that evidence under any grant or later revision; a reassessment under a new evidence identity is not covered by the earlier recusal (finding); there is no owner override
+  ---
+  duration_ms: 1257.147593
+  type: 'test'
+  location: '/home/claude/cande17/qa/programme/c03-slice-b-independent.test.mjs:354:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    404 !== 201
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 201
+  actual: 404
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/claude/cande17/qa/programme/c03-slice-b-independent.test.mjs:367:113)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: Official verification boundary and inventory: no decision writer, decision table, verified or exemption outcome, trusted URL, provider, attachment, AI ingestion or eligibility change; the review service is not imported by any runtime module and no route changed since the accepted Slice A executable; non-C03 sources are unchanged and only C03 modules and the retention guards read C03 tables
+not ok 6 - Official verification boundary and inventory: no decision writer, decision table, verified or exemption outcome, trusted URL, provider, attachment, AI ingestion or eligibility change; the review service is not imported by any runtime module and no route changed since the accepted Slice A executable; non-C03 sources are unchanged and only C03 modules and the retention guards read C03 tables
+  ---
+  duration_ms: 35.399076
+  type: 'test'
+  location: '/home/claude/cande17/qa/programme/c03-slice-b-independent.test.mjs:416:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      [
+    +   'scripts/ai-video-projects.test.mjs',
+    +   'scripts/restore-drill.test.mjs',
+    +   'scripts/test-server.mjs',
+        'src/c03-evidence.js',
+        'src/c03-review.js',
+        'src/c03-schema-v2.sql',
+    +   'src/c03-schema-v3.sql',
+        'src/c03-schema.js'
+      ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: 'src/c03-evidence.js'
+    1: 'src/c03-review.js'
+    2: 'src/c03-schema-v2.sql'
+    3: 'src/c03-schema.js'
+  actual:
+    0: 'scripts/ai-video-projects.test.mjs'
+    1: 'scripts/restore-drill.test.mjs'
+    2: 'scripts/test-server.mjs'
+    3: 'src/c03-evidence.js'
+    4: 'src/c03-review.js'
+    5: 'src/c03-schema-v2.sql'
+    6: 'src/c03-schema-v3.sql'
+    7: 'src/c03-schema.js'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/claude/cande17/qa/programme/c03-slice-b-independent.test.mjs:431:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: Receipts and audit: grant receipts replay the original result after later shortening and revocation and after a lost acknowledgement; conflicting payloads, malformed keys and another owner are refused; keys are tenant-scoped and separate from the recusal namespace; audit rows are owner or reviewer rows with counter-only metadata and an intact chain; failures injected at the revision, receipt, grant and recusal writes roll back every row and audit; an unrestricted external writer can still replace receipts (D1)
+not ok 7 - Receipts and audit: grant receipts replay the original result after later shortening and revocation and after a lost acknowledgement; conflicting payloads, malformed keys and another owner are refused; keys are tenant-scoped and separate from the recusal namespace; audit rows are owner or reviewer rows with counter-only metadata and an intact chain; failures injected at the revision, receipt, grant and recusal writes roll back every row and audit; an unrestricted external writer can still replace receipts (D1)
+  ---
+  duration_ms: 1349.214008
+  type: 'test'
+  location: '/home/claude/cande17/qa/programme/c03-slice-b-independent.test.mjs:447:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    404 !== 201
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 201
+  actual: 404
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/claude/cande17/qa/programme/c03-slice-b-independent.test.mjs:453:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: Contention in independent OS processes: overlapping grants, duplicate keys, concurrent shortening and revocation, concurrent recusal and inspection, and stale revisions resolve to exactly one durable outcome with an intact audit chain
+not ok 8 - Contention in independent OS processes: overlapping grants, duplicate keys, concurrent shortening and revocation, concurrent recusal and inspection, and stale revisions resolve to exactly one durable outcome with an intact audit chain
+  ---
+  duration_ms: 2198.309006
+  type: 'test'
+  location: '/home/claude/cande17/qa/programme/c03-slice-b-independent.test.mjs:520:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    overlapping grants round 0 [{"status":404,"body":{"code":"C03_UNAVAILABLE"}},{"status":404,"body":{"code":"C03_UNAVAILABLE"}}]
+    + actual - expected
+    
+      [
+    +   404,
+    +   404
+    -   201,
+    -   409
+      ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: 201
+    1: 409
+  actual:
+    0: 404
+    1: 404
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/claude/cande17/qa/programme/c03-slice-b-independent.test.mjs:530:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: Privacy and visibility: grants, revisions, recusals, inspections and their audit rows stay out of ordinary and audit exports, live and team activity, governance, automation aggregates, search and workforce, compliance and allocation responses, which are otherwise unchanged
+not ok 9 - Privacy and visibility: grants, revisions, recusals, inspections and their audit rows stay out of ordinary and audit exports, live and team activity, governance, automation aggregates, search and workforce, compliance and allocation responses, which are otherwise unchanged
+  ---
+  duration_ms: 1455.288815
+  type: 'test'
+  location: '/home/claude/cande17/qa/programme/c03-slice-b-independent.test.mjs:553:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    404 !== 201
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 201
+  actual: 404
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/claude/cande17/qa/programme/c03-slice-b-independent.test.mjs:565:77)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: Schema v2, migration, startup, restore and retention: exact fresh install and v1-to-v2 migration preserving Slice A history, receipts and installation time; parent drift, unknown version, missing or altered triggers and indexes and injected failures leave nothing; old writers and the Slice A installer refuse v2; populated v1 and v2 and populated C02 refuse startup while empty v2 starts; SQLite backup and pinned Litestream restores keep every row, verify the chain and replay original results without writes; retention guards still apply
+not ok 10 - Schema v2, migration, startup, restore and retention: exact fresh install and v1-to-v2 migration preserving Slice A history, receipts and installation time; parent drift, unknown version, missing or altered triggers and indexes and injected failures leave nothing; old writers and the Slice A installer refuse v2; populated v1 and v2 and populated C02 refuse startup while empty v2 starts; SQLite backup and pinned Litestream restores keep every row, verify the chain and replay original results without writes; retention guards still apply
+  ---
+  duration_ms: 3118.433964
+  type: 'test'
+  location: '/home/claude/cande17/qa/programme/c03-slice-b-independent.test.mjs:593:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    404 !== 201
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 201
+  actual: 404
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/claude/cande17/qa/programme/c03-slice-b-independent.test.mjs:660:86)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 0
+# fail 10
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 18279.516496
+exit=1

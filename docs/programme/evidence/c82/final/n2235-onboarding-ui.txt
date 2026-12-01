@@ -1,0 +1,30 @@
+PASS first visit starts at question 1
+PASS after closing the browser it resumes at question 3 with both answers kept
+PASS the corrected answer survives another restart, and the phone layout fits
+PASS questions appear in the owner's language (Hindi)
+PASS TR-52: the proposed workspace changes nothing until approved with consent, then applies
+PASS PRG-05: phone proposal, consent, approval, revision history and rollback
+PASS PRG-05A: hi proposal and history fit at 1280px
+PASS PRG-05A: ur proposal and history fit at 1280px
+PASS PRG-05A: ur proposal and history fit at 390px
+PASS PRG-05A: ar proposal and history fit at 1280px
+PASS PRG-05A: ar proposal and history fit at 390px
+PASS PRG-05B: operational activation controls at 1280px in en
+PASS PRG-05B: operational activation controls at 768px in hi
+PASS PRG-05B: operational activation controls at 390px in ur
+PASS PRG-05B: operational activation controls at 1280px in ar
+PASS broader plan shows the review, existing setup links and eligible navigation at phone width
+PASS C01: operating context controls in en at 1280px
+PASS C01: operating context controls in hi at 768px
+PASS C01: operating context controls in ur at 390px
+PASS C01: operating context controls in ar at 390px
+PASS O1: owner recovery guidance in en at 1280px
+PASS O1: owner recovery guidance in hi at 768px
+PASS O1: owner recovery guidance in ur at 390px
+PASS O1: owner recovery guidance in ar at 390px
+ONBOARDING INTERVIEW UI PASSED: 24
+
+real	1m10.833s
+user	0m14.252s
+sys	0m2.993s
+exit=0

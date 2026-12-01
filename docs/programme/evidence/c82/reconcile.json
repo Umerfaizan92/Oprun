@@ -1,0 +1,317 @@
+{
+ "n2222": {
+  "matrix": {
+   "executions": 240,
+   "pass": 239,
+   "fail": [
+    [
+     "qa/programme/prg05c-c01-pack-identity-independent.test.mjs",
+     "O1: refusals name only a tenant-local identifier, never labels, private or foreign data, i"
+    ]
+   ],
+   "distinct_identities": 234,
+   "distinct_titles": 234,
+   "repeated_titles": {
+    "answers are saved one by one, corrected, resumed and finished; nothing": 2,
+    "every question has text in English, Hindi, Urdu and Arabic, and the pa": 2,
+    "proposal helpers": 2,
+    "nothing changes until the owner approves with consent; the consent is ": 2,
+    "declining changes nothing": 2,
+    "five industries get a fitting proposal from plain answers": 2
+   }
+  },
+  "separate_rows": {
+   "o1-skip-scoped": {
+    "executions": 3,
+    "pass": 3,
+    "fail": [],
+    "overlap_with_matrix_identities": 3
+   },
+   "cp081-suite": {
+    "executions": 6,
+    "pass": 6,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "cp079-v2-on-cp080-pin": {
+    "executions": 3,
+    "pass": 3,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "cp080-v2-on-cp080-pin": {
+    "executions": 10,
+    "pass": 10,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "cp079-v2-on-current": {
+    "executions": 3,
+    "pass": 0,
+    "fail": [
+     "CP079 private grant scope, replay, recusal and immediate revocation",
+     "CP079 explicit migration rollback, Slice A preservation, drift and restored replay",
+     "CP079 independent processes contend for one overlapping grant"
+    ],
+    "overlap_with_matrix_identities": 0
+   },
+   "cp080-v2-on-current": {
+    "executions": 10,
+    "pass": 0,
+    "fail": [
+     "Grant authority: only an active owner grants, to an active administrator or manager of the",
+     "Intervals: canonical UTC milliseconds only; effective intervals are half-open with an exac",
+     "Current authority: every command, replay, inspection and recusal consults the live-session",
+     "Scoped inspection: only the exact current grant revision and the exact latest submitted ev",
+     "Conflict and recusal: evidence authors, the linked worker user, the grantor and owners are",
+     "Official verification boundary and inventory: no decision writer, decision table, verified",
+     "Receipts and audit: grant receipts replay the original result after later shortening and r",
+     "Contention in independent OS processes: overlapping grants, duplicate keys, concurrent sho",
+     "Privacy and visibility: grants, revisions, recusals, inspections and their audit rows stay",
+     "Schema v2, migration, startup, restore and retention: exact fresh install and v1-to-v2 mig"
+    ],
+    "overlap_with_matrix_identities": 0
+   },
+   "cp079-focus": {
+    "executions": 27,
+    "pass": 27,
+    "fail": [],
+    "overlap_with_matrix_identities": 14
+   },
+   "c02-regression": {
+    "executions": 14,
+    "pass": 14,
+    "fail": [],
+    "overlap_with_matrix_identities": 9
+   },
+   "slice-a-current": {
+    "executions": 14,
+    "pass": 13,
+    "fail": [
+     "Visibility: C03 evidence and its audit rows stay out of ordinary JSON and CSV export, gene"
+    ],
+    "overlap_with_matrix_identities": 0
+   },
+   "cp078-design-on-current": {
+    "executions": 2,
+    "pass": 2,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "f6-cp078-pin": {
+    "executions": 1,
+    "pass": 1,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "f6-on-current": {
+    "executions": 1,
+    "pass": 0,
+    "fail": [
+     "F6 exact-route successor: relative to accepted C02 (e525cb8), src adds exactly POST /api/s"
+    ],
+    "overlap_with_matrix_identities": 0
+   },
+   "hist-route-cp075": {
+    "executions": 1,
+    "pass": 1,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "hist-o1-cp075": {
+    "executions": 1,
+    "pass": 0,
+    "fail": [
+     "O1: refusals name only a tenant-local identifier, never labels, private or foreign data, i"
+    ],
+    "overlap_with_matrix_identities": 1
+   },
+   "hist-route-on-current": {
+    "executions": 1,
+    "pass": 0,
+    "fail": [
+     "C02 adds only the six authorised owner routes and leaves C01 identity routes and copy unch"
+    ],
+    "overlap_with_matrix_identities": 0
+   },
+   "hist-o1-on-current": {
+    "executions": 1,
+    "pass": 0,
+    "fail": [
+     "O1: refusals name only a tenant-local identifier, never labels, private or foreign data, i"
+    ],
+    "overlap_with_matrix_identities": 1
+   },
+   "claude-v3-independent": {
+    "executions": 8,
+    "pass": 8,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "ai-video": {
+    "executions": 2,
+    "pass": 2,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   }
+  }
+ },
+ "n2235": {
+  "matrix": {
+   "executions": 240,
+   "pass": 239,
+   "fail": [
+    [
+     "qa/programme/prg05c-c01-pack-identity-independent.test.mjs",
+     "O1: refusals name only a tenant-local identifier, never labels, private or foreign data, i"
+    ]
+   ],
+   "distinct_identities": 234,
+   "distinct_titles": 234,
+   "repeated_titles": {
+    "answers are saved one by one, corrected, resumed and finished; nothing": 2,
+    "every question has text in English, Hindi, Urdu and Arabic, and the pa": 2,
+    "proposal helpers": 2,
+    "nothing changes until the owner approves with consent; the consent is ": 2,
+    "declining changes nothing": 2,
+    "five industries get a fitting proposal from plain answers": 2
+   }
+  },
+  "separate_rows": {
+   "o1-skip-scoped": {
+    "executions": 3,
+    "pass": 3,
+    "fail": [],
+    "overlap_with_matrix_identities": 3
+   },
+   "cp081-suite": {
+    "executions": 6,
+    "pass": 6,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "cp079-v2-on-cp080-pin": {
+    "executions": 3,
+    "pass": 3,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "cp080-v2-on-cp080-pin": {
+    "executions": 10,
+    "pass": 10,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "cp079-v2-on-current": {
+    "executions": 3,
+    "pass": 0,
+    "fail": [
+     "CP079 private grant scope, replay, recusal and immediate revocation",
+     "CP079 explicit migration rollback, Slice A preservation, drift and restored replay",
+     "CP079 independent processes contend for one overlapping grant"
+    ],
+    "overlap_with_matrix_identities": 0
+   },
+   "cp080-v2-on-current": {
+    "executions": 10,
+    "pass": 0,
+    "fail": [
+     "Grant authority: only an active owner grants, to an active administrator or manager of the",
+     "Intervals: canonical UTC milliseconds only; effective intervals are half-open with an exac",
+     "Current authority: every command, replay, inspection and recusal consults the live-session",
+     "Scoped inspection: only the exact current grant revision and the exact latest submitted ev",
+     "Conflict and recusal: evidence authors, the linked worker user, the grantor and owners are",
+     "Official verification boundary and inventory: no decision writer, decision table, verified",
+     "Receipts and audit: grant receipts replay the original result after later shortening and r",
+     "Contention in independent OS processes: overlapping grants, duplicate keys, concurrent sho",
+     "Privacy and visibility: grants, revisions, recusals, inspections and their audit rows stay",
+     "Schema v2, migration, startup, restore and retention: exact fresh install and v1-to-v2 mig"
+    ],
+    "overlap_with_matrix_identities": 0
+   },
+   "cp079-focus": {
+    "executions": 27,
+    "pass": 27,
+    "fail": [],
+    "overlap_with_matrix_identities": 14
+   },
+   "c02-regression": {
+    "executions": 14,
+    "pass": 14,
+    "fail": [],
+    "overlap_with_matrix_identities": 9
+   },
+   "slice-a-current": {
+    "executions": 14,
+    "pass": 13,
+    "fail": [
+     "Visibility: C03 evidence and its audit rows stay out of ordinary JSON and CSV export, gene"
+    ],
+    "overlap_with_matrix_identities": 0
+   },
+   "cp078-design-on-current": {
+    "executions": 2,
+    "pass": 2,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "f6-cp078-pin": {
+    "executions": 1,
+    "pass": 1,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "f6-on-current": {
+    "executions": 1,
+    "pass": 0,
+    "fail": [
+     "F6 exact-route successor: relative to accepted C02 (e525cb8), src adds exactly POST /api/s"
+    ],
+    "overlap_with_matrix_identities": 0
+   },
+   "hist-route-cp075": {
+    "executions": 1,
+    "pass": 1,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "hist-o1-cp075": {
+    "executions": 1,
+    "pass": 0,
+    "fail": [
+     "O1: refusals name only a tenant-local identifier, never labels, private or foreign data, i"
+    ],
+    "overlap_with_matrix_identities": 1
+   },
+   "hist-route-on-current": {
+    "executions": 1,
+    "pass": 0,
+    "fail": [
+     "C02 adds only the six authorised owner routes and leaves C01 identity routes and copy unch"
+    ],
+    "overlap_with_matrix_identities": 0
+   },
+   "hist-o1-on-current": {
+    "executions": 1,
+    "pass": 0,
+    "fail": [
+     "O1: refusals name only a tenant-local identifier, never labels, private or foreign data, i"
+    ],
+    "overlap_with_matrix_identities": 1
+   },
+   "claude-v3-independent": {
+    "executions": 8,
+    "pass": 8,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   },
+   "ai-video": {
+    "executions": 2,
+    "pass": 2,
+    "fail": [],
+    "overlap_with_matrix_identities": 0
+   }
+  }
+ },
+ "identical_matrix_identities_across_runtimes": true
+}

@@ -1,0 +1,6 @@
+RUNTIME SMOKE TEST PASSED: server booted and core public/protected routes returned expected status codes.
+
+real	0m3.870s
+user	0m1.824s
+sys	0m0.205s
+exit=0

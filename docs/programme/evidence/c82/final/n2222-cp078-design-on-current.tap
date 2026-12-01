@@ -1,0 +1,23 @@
+TAP version 13
+# Subtest: Slice B draft: grants are tenant-qualified, owner-granted to an active non-owner member for one exact worker subject, category, jurisdiction and method; self-grant, owner reviewers, organisation subjects, the subject's own user, unsupported categories and methods, wrong audit and overlapping grants are refused; revisions are adjacent, owner-recorded and may only shorten or revoke; revocation is terminal; history is immutable
+ok 1 - Slice B draft: grants are tenant-qualified, owner-granted to an active non-owner member for one exact worker subject, category, jurisdiction and method; self-grant, owner reviewers, organisation subjects, the subject's own user, unsupported categories and methods, wrong audit and overlapping grants are refused; revisions are adjacent, owner-recorded and may only shorten or revoke; revocation is terminal; history is immutable
+  ---
+  duration_ms: 17.805387
+  type: 'test'
+  ...
+# Subtest: Slice B draft: a review records one exact submitted evidence revision under the cited latest active, unexpired, in-scope grant revision; self-review, review of one's own declaration or submission, the subject's linked user, the granting owner, a reviewer who became an owner or was suspended, stale evidence or grant revisions, revoked or expired grants, unresolved jurisdiction, other scopes and backdated records are refused; verification revocation needs a prior verification; nothing in a review is an owner override
+ok 2 - Slice B draft: a review records one exact submitted evidence revision under the cited latest active, unexpired, in-scope grant revision; self-review, review of one's own declaration or submission, the subject's linked user, the granting owner, a reviewer who became an owner or was suspended, stale evidence or grant revisions, revoked or expired grants, unresolved jurisdiction, other scopes and backdated records are refused; verification revocation needs a prior verification; nothing in a review is an owner override
+  ---
+  duration_ms: 2316.59889
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2415.658176
+exit=0

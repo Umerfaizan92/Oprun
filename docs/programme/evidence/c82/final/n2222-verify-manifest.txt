@@ -1,0 +1,6 @@
+MANIFEST VERIFY PASSED: 1307 files.
+
+real	0m0.223s
+user	0m0.178s
+sys	0m0.054s
+exit=0

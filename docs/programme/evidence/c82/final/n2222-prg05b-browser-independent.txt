@@ -1,0 +1,11 @@
+PASS ur 390px: translated activation preview, consent, apply, history and rollback in RTL; Stock API follows activation
+PASS ar 390px: translated activation preview, consent, apply, history and rollback in RTL; Stock API follows activation
+PASS ur 1280px: translated activation preview, consent, apply, history and rollback in RTL; Stock API follows activation
+PASS ar 1280px: translated activation preview, consent, apply, history and rollback in RTL; Stock API follows activation
+PASS ja 1280px: activation controls fall back to English
+PRG-05B BROWSER CHECKS PASSED: 5
+
+real	0m21.045s
+user	0m5.056s
+sys	0m0.913s
+exit=0
