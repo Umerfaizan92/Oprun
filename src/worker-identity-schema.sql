@@ -335,6 +335,9 @@ CREATE TABLE wi_case_review (
   FOREIGN KEY(tenant,review) REFERENCES wi_review,
   FOREIGN KEY(tenant,case_id,case_revision) REFERENCES wi_case_event
 ) WITHOUT ROWID;
+CREATE TRIGGER wi_case_review_before_final BEFORE INSERT ON wi_case_review
+WHEN EXISTS(SELECT 1 FROM wi_final WHERE (tenant,review)=(NEW.tenant,NEW.review))
+BEGIN SELECT raise(ABORT,'identity case binding requires open review'); END;
 CREATE TABLE wi_case_outcome (
   tenant TEXT,
   case_id TEXT,
@@ -381,6 +384,9 @@ CREATE TABLE wi_intent (
   CHECK((action IN ('continuity','correct') AND anchor IS NOT NULL AND anchor_revision IS NOT NULL) OR
         (action NOT IN ('continuity','correct') AND anchor IS NULL AND anchor_revision IS NULL))
 ) WITHOUT ROWID;
+CREATE TRIGGER wi_intent_before_decision BEFORE INSERT ON wi_intent
+WHEN EXISTS(SELECT 1 FROM wi_decision WHERE (tenant,review)=(NEW.tenant,NEW.review))
+BEGIN SELECT raise(ABORT,'identity outcome intent requires undecided review'); END;
 CREATE TRIGGER wi_case_outcome_intent BEFORE INSERT ON wi_case_outcome
 WHEN NOT EXISTS(
  SELECT 1 FROM wi_intent i JOIN wi_case_review b USING(tenant,review)
@@ -402,6 +408,14 @@ WHEN (NEW.action IN ('distinct','correct_distinct') AND EXISTS(
  JOIN wi_head h ON (h.tenant,h.subject)=(d.tenant,d.worker)
  WHERE (d.tenant,d.review,d.worker,d.result,h.identity,h.revision,h.status)=
  (NEW.tenant,NEW.review,NEW.anchor,'supported',NEW.target,NEW.anchor_revision,'confirmed') AND d.worker<>r.subject))
+ OR (NEW.action IN ('continuity','correct','reaffirm') AND EXISTS(
+ SELECT 1 FROM wi_disposition d JOIN wi_review r ON (r.tenant,r.id)=(d.tenant,d.review)
+ WHERE (d.tenant,d.review,d.result)=(NEW.tenant,NEW.review,'supported') AND d.worker<>r.subject
+ AND NOT EXISTS(
+  SELECT 1 FROM wi_head h
+  WHERE (h.tenant,h.subject,h.identity,h.status)=(d.tenant,d.worker,NEW.target,'confirmed')
+  AND NOT EXISTS(SELECT 1 FROM wi_privacy p WHERE p.tenant=h.tenant AND p.subject IN (h.subject,'*'))
+  AND NOT EXISTS(SELECT 1 FROM wi_retirement x WHERE (x.tenant,x.identity)=(h.tenant,h.identity)))))
 BEGIN SELECT raise(ABORT,'identity candidate evidence mismatch'); END;
 CREATE TRIGGER wi_decision_requires_intent BEFORE INSERT ON wi_decision
 WHEN NEW.disposition='supported'
