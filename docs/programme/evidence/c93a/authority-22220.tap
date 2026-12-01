@@ -1,0 +1,101 @@
+TAP version 13
+# Subtest: requester period ended
+ok 1 - requester period ended
+  ---
+  duration_ms: 2.612903
+  type: 'test'
+  ...
+# Subtest: adjudicator period ended
+ok 2 - adjudicator period ended
+  ---
+  duration_ms: 1.144798
+  type: 'test'
+  ...
+# Subtest: issuer period ended
+ok 3 - issuer period ended
+  ---
+  duration_ms: 1.015964
+  type: 'test'
+  ...
+# Subtest: issuer deactivated and restored
+ok 4 - issuer deactivated and restored
+  ---
+  duration_ms: 0.944305
+  type: 'test'
+  ...
+# Subtest: account-wide adjudicator loss
+ok 5 - account-wide adjudicator loss
+  ---
+  duration_ms: 1.068643
+  type: 'test'
+  ...
+# Subtest: missed review boundary
+ok 6 - missed review boundary
+  ---
+  duration_ms: 0.991016
+  type: 'test'
+  ...
+# Subtest: appointment expiry boundary
+ok 7 - appointment expiry boundary
+  ---
+  duration_ms: 1.097837
+  type: 'test'
+  ...
+# Subtest: substituted requester
+ok 8 - substituted requester
+  ---
+  duration_ms: 1.032378
+  type: 'test'
+  ...
+# Subtest: substituted requester period
+ok 9 - substituted requester period
+  ---
+  duration_ms: 1.37791
+  type: 'test'
+  ...
+# Subtest: substituted adjudicator period
+ok 10 - substituted adjudicator period
+  ---
+  duration_ms: 1.772645
+  type: 'test'
+  ...
+# Subtest: substituted issuer period
+ok 11 - substituted issuer period
+  ---
+  duration_ms: 1.255966
+  type: 'test'
+  ...
+# Subtest: self adjudication
+ok 12 - self adjudication
+  ---
+  duration_ms: 1.047161
+  type: 'test'
+  ...
+# Subtest: appointment history immutable and accepted attribution survives later loss
+not ok 13 - appointment history immutable and accepted attribution survives later loss
+  ---
+  duration_ms: 1.047361
+  type: 'test'
+  location: '/dev/shm/cp089a/docs/programme/evidence/c93a/authority.test.mjs:78:1'
+  failureType: 'testCodeFailure'
+  error: 'authority or audit mismatch'
+  code: 'ERR_SQLITE_ERROR'
+  stack: |-
+    Object.insert (file:///dev/shm/cp089a/docs/programme/evidence/c93a/authority.test.mjs:48:95)
+    TestContext.<anonymous> (file:///dev/shm/cp089a/docs/programme/evidence/c93a/authority.test.mjs:80:15)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..13
+# tests 13
+# suites 0
+# pass 12
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 79.975281

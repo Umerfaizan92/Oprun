@@ -1,0 +1,6 @@
+Filesystem     Type     1B-blocks       Used      Avail Mounted on
+overlay        overlay 8417406976 8169156608          0 /
+overlay        overlay 8417406976 8169156608          0 /
+shm            tmpfs   5226229760 1479458816 3746770944 /dev/shm
+MemTotal:       10207480 kB
+MemAvailable:    7730500 kB

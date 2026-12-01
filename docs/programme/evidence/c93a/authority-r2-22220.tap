@@ -1,0 +1,88 @@
+TAP version 13
+# Subtest: requester period ended
+ok 1 - requester period ended
+  ---
+  duration_ms: 3.294111
+  type: 'test'
+  ...
+# Subtest: adjudicator period ended
+ok 2 - adjudicator period ended
+  ---
+  duration_ms: 1.637701
+  type: 'test'
+  ...
+# Subtest: issuer period ended
+ok 3 - issuer period ended
+  ---
+  duration_ms: 1.314884
+  type: 'test'
+  ...
+# Subtest: issuer deactivated and restored
+ok 4 - issuer deactivated and restored
+  ---
+  duration_ms: 1.118368
+  type: 'test'
+  ...
+# Subtest: account-wide adjudicator loss
+ok 5 - account-wide adjudicator loss
+  ---
+  duration_ms: 1.276497
+  type: 'test'
+  ...
+# Subtest: missed review boundary
+ok 6 - missed review boundary
+  ---
+  duration_ms: 0.899517
+  type: 'test'
+  ...
+# Subtest: appointment expiry boundary
+ok 7 - appointment expiry boundary
+  ---
+  duration_ms: 0.864825
+  type: 'test'
+  ...
+# Subtest: substituted requester
+ok 8 - substituted requester
+  ---
+  duration_ms: 1.253943
+  type: 'test'
+  ...
+# Subtest: substituted requester period
+ok 9 - substituted requester period
+  ---
+  duration_ms: 1.321445
+  type: 'test'
+  ...
+# Subtest: substituted adjudicator period
+ok 10 - substituted adjudicator period
+  ---
+  duration_ms: 1.430289
+  type: 'test'
+  ...
+# Subtest: substituted issuer period
+ok 11 - substituted issuer period
+  ---
+  duration_ms: 0.936653
+  type: 'test'
+  ...
+# Subtest: self adjudication
+ok 12 - self adjudication
+  ---
+  duration_ms: 0.946338
+  type: 'test'
+  ...
+# Subtest: appointment history immutable and accepted attribution survives later loss
+ok 13 - appointment history immutable and accepted attribution survives later loss
+  ---
+  duration_ms: 2.489217
+  type: 'test'
+  ...
+1..13
+# tests 13
+# suites 0
+# pass 13
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 131.713186
