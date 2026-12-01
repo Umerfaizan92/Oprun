@@ -1,0 +1,82 @@
+TAP version 13
+# Subtest: D isolation variant positiveControl_test_ipc_token_flag
+ok 1 - D isolation variant positiveControl_test_ipc_token_flag
+  ---
+  duration_ms: 1450.012837
+  type: 'test'
+  ...
+# Subtest: D isolation variant test_ipc_token_noFlag
+ok 2 - D isolation variant test_ipc_token_noFlag
+  ---
+  duration_ms: 1374.310125
+  type: 'test'
+  ...
+# Subtest: D isolation variant test_ipc_token_flag0
+ok 3 - D isolation variant test_ipc_token_flag0
+  ---
+  duration_ms: 1364.542331
+  type: 'test'
+  ...
+# Subtest: D isolation variant test_ipc_token_flagTrueWord
+ok 4 - D isolation variant test_ipc_token_flagTrueWord
+  ---
+  duration_ms: 1404.829915
+  type: 'test'
+  ...
+# Subtest: D isolation variant test_noIpc_token_flag
+ok 5 - D isolation variant test_noIpc_token_flag
+  ---
+  duration_ms: 1103.596336
+  type: 'test'
+  ...
+# Subtest: D isolation variant test_ipc_badToken_flag
+ok 6 - D isolation variant test_ipc_badToken_flag
+  ---
+  duration_ms: 1114.780771
+  type: 'test'
+  ...
+# Subtest: D isolation variant test_ipc_noToken_flag
+ok 7 - D isolation variant test_ipc_noToken_flag
+  ---
+  duration_ms: 1104.668376
+  type: 'test'
+  ...
+# Subtest: D isolation variant development_ipc_token_flag
+ok 8 - D isolation variant development_ipc_token_flag
+  ---
+  duration_ms: 1360.552371
+  type: 'test'
+  ...
+# Subtest: D isolation variant unsetNodeEnv_ipc_token_flag
+ok 9 - D isolation variant unsetNodeEnv_ipc_token_flag
+  ---
+  duration_ms: 1140.962278
+  type: 'test'
+  ...
+# Subtest: D isolation variant production_ipc_token_flag
+ok 10 - D isolation variant production_ipc_token_flag
+  ---
+  duration_ms: 1118.546705
+  type: 'test'
+  ...
+# Subtest: D isolation variant nodeEnvTestOnly
+ok 11 - D isolation variant nodeEnvTestOnly
+  ---
+  duration_ms: 1416.028801
+  type: 'test'
+  ...
+# Subtest: D isolation variant flagOnly
+ok 12 - D isolation variant flagOnly
+  ---
+  duration_ms: 1360.271139
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 18364.924258

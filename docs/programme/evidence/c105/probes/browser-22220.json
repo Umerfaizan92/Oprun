@@ -1,0 +1,815 @@
+{
+ "node": "v22.22.0",
+ "results": {
+  "H.matrix": {
+   "en/desktop": {
+    "dir": "ltr",
+    "list": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "rows": 10,
+    "detail": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "form": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "missingCopy": false,
+    "log": {
+     "pageErrors": [],
+     "consoleErrors": [],
+     "failed": [],
+     "http": [],
+     "c03": [
+      "GET 200 /api/saas/c03/evidence",
+      "GET 200 /api/saas/c03/evidence/:id"
+     ]
+    }
+   },
+   "en/tablet": {
+    "dir": "ltr",
+    "list": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "rows": 10,
+    "detail": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "form": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "missingCopy": false,
+    "log": {
+     "pageErrors": [],
+     "consoleErrors": [],
+     "failed": [],
+     "http": [],
+     "c03": [
+      "GET 200 /api/saas/c03/evidence",
+      "GET 200 /api/saas/c03/evidence/:id"
+     ]
+    }
+   },
+   "en/mobile": {
+    "dir": "ltr",
+    "list": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "rows": 10,
+    "detail": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "form": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "missingCopy": false,
+    "log": {
+     "pageErrors": [],
+     "consoleErrors": [],
+     "failed": [],
+     "http": [],
+     "c03": [
+      "GET 200 /api/saas/c03/evidence",
+      "GET 200 /api/saas/c03/evidence/:id"
+     ]
+    }
+   },
+   "hi/desktop": {
+    "dir": "ltr",
+    "list": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "rows": 10,
+    "detail": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "form": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "missingCopy": false,
+    "log": {
+     "pageErrors": [],
+     "consoleErrors": [],
+     "failed": [],
+     "http": [],
+     "c03": [
+      "GET 200 /api/saas/c03/evidence",
+      "GET 200 /api/saas/c03/evidence/:id"
+     ]
+    }
+   },
+   "hi/tablet": {
+    "dir": "ltr",
+    "list": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "rows": 10,
+    "detail": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "form": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "missingCopy": false,
+    "log": {
+     "pageErrors": [],
+     "consoleErrors": [],
+     "failed": [],
+     "http": [],
+     "c03": [
+      "GET 200 /api/saas/c03/evidence",
+      "GET 200 /api/saas/c03/evidence/:id"
+     ]
+    }
+   },
+   "hi/mobile": {
+    "dir": "ltr",
+    "list": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "rows": 10,
+    "detail": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "form": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "missingCopy": false,
+    "log": {
+     "pageErrors": [],
+     "consoleErrors": [],
+     "failed": [],
+     "http": [],
+     "c03": [
+      "GET 200 /api/saas/c03/evidence",
+      "GET 200 /api/saas/c03/evidence/:id"
+     ]
+    }
+   },
+   "ur/desktop": {
+    "dir": "rtl",
+    "list": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "rows": 10,
+    "detail": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "form": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "missingCopy": false,
+    "log": {
+     "pageErrors": [],
+     "consoleErrors": [],
+     "failed": [],
+     "http": [],
+     "c03": [
+      "GET 200 /api/saas/c03/evidence",
+      "GET 200 /api/saas/c03/evidence/:id"
+     ]
+    }
+   },
+   "ur/tablet": {
+    "dir": "rtl",
+    "list": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "rows": 10,
+    "detail": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "form": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "missingCopy": false,
+    "log": {
+     "pageErrors": [],
+     "consoleErrors": [],
+     "failed": [],
+     "http": [],
+     "c03": [
+      "GET 200 /api/saas/c03/evidence",
+      "GET 200 /api/saas/c03/evidence/:id"
+     ]
+    }
+   },
+   "ur/mobile": {
+    "dir": "rtl",
+    "list": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "rows": 10,
+    "detail": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "form": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "missingCopy": false,
+    "log": {
+     "pageErrors": [],
+     "consoleErrors": [],
+     "failed": [],
+     "http": [],
+     "c03": [
+      "GET 200 /api/saas/c03/evidence",
+      "GET 200 /api/saas/c03/evidence/:id"
+     ]
+    }
+   },
+   "ar/desktop": {
+    "dir": "rtl",
+    "list": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "rows": 10,
+    "detail": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "form": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "missingCopy": false,
+    "log": {
+     "pageErrors": [],
+     "consoleErrors": [],
+     "failed": [],
+     "http": [],
+     "c03": [
+      "GET 200 /api/saas/c03/evidence",
+      "GET 200 /api/saas/c03/evidence/:id"
+     ]
+    }
+   },
+   "ar/tablet": {
+    "dir": "rtl",
+    "list": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "rows": 10,
+    "detail": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "form": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "missingCopy": false,
+    "log": {
+     "pageErrors": [],
+     "consoleErrors": [],
+     "failed": [],
+     "http": [],
+     "c03": [
+      "GET 200 /api/saas/c03/evidence",
+      "GET 200 /api/saas/c03/evidence/:id"
+     ]
+    }
+   },
+   "ar/mobile": {
+    "dir": "rtl",
+    "list": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "rows": 10,
+    "detail": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "form": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "missingCopy": false,
+    "log": {
+     "pageErrors": [],
+     "consoleErrors": [],
+     "failed": [],
+     "http": [],
+     "c03": [
+      "GET 200 /api/saas/c03/evidence",
+      "GET 200 /api/saas/c03/evidence/:id"
+     ]
+    }
+   },
+   "ja/desktop": {
+    "dir": "ltr",
+    "list": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "rows": 10,
+    "detail": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "form": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "missingCopy": false,
+    "log": {
+     "pageErrors": [],
+     "consoleErrors": [],
+     "failed": [],
+     "http": [],
+     "c03": [
+      "GET 200 /api/saas/c03/evidence",
+      "GET 200 /api/saas/c03/evidence/:id"
+     ]
+    }
+   },
+   "ja/tablet": {
+    "dir": "ltr",
+    "list": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "rows": 10,
+    "detail": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "form": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "missingCopy": false,
+    "log": {
+     "pageErrors": [],
+     "consoleErrors": [],
+     "failed": [],
+     "http": [],
+     "c03": [
+      "GET 200 /api/saas/c03/evidence",
+      "GET 200 /api/saas/c03/evidence/:id"
+     ]
+    }
+   },
+   "ja/mobile": {
+    "dir": "ltr",
+    "list": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "rows": 10,
+    "detail": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "form": {
+     "docOverflow": 0,
+     "regOverflow": 0,
+     "clipped": [],
+     "emptyControls": 0,
+     "unlabelled": []
+    },
+    "missingCopy": false,
+    "log": {
+     "pageErrors": [],
+     "consoleErrors": [],
+     "failed": [],
+     "http": [],
+     "c03": [
+      "GET 200 /api/saas/c03/evidence",
+      "GET 200 /api/saas/c03/evidence/:id"
+     ]
+    }
+   }
+  },
+  "H.formTextSamples": {
+   "en/desktop": "Evidence register\n\nUnverified metadata only. Dates and declarations do not establish approval or eligibility.\n\nAdd evidence\n\nApproved configuration revision · 1\n\nSubject\nOrganisation\nWorker\nWorker\nSelect…\nSynthetic Worker\nEvidence type\nSelect…\nBusiness identity\nLicence\nProfessional registration\nInsurance\nTraining\nCompetency\nWork eligibility evidence\nOperating condition\nActivity\nNone\n<img src=x onerror=\"window.__c105xss=1\">Repairs & \"Checks\"\nLocation\nNone\nStatus\nNot supplied\nDeclared\nSubmitted\nMethod\nOwner declaration\nOwner attestation\nIssuer name\nMasked reference\nIssued on\nEffective from\nExpiry date\nSource\nNone\nSubscriber statement\nReported worker statement\nReported conditions\nScope limited\nSupervision reported\nHours limited\nLocation limited\nSave\nClose",
+   "hi/desktop": "साक्ष्य रजिस्टर\n\nकेवल असत्यापित विवरण। तारीखें और घोषणाएँ अनुमोदन या पात्रता साबित नहीं करतीं।\n\nसाक्ष्य जोड़ें\n\nस्वीकृत कॉन्फ़िगरेशन संशोधन · 1\n\nविषय\nसंगठन\nकर्मचारी\nकर्मचारी\nचुनें…\nSynthetic Worker\nसाक्ष्य प्रकार\nचुनें…\nव्यवसाय की पहचान\nलाइसेंस\nपेशेवर पंजीकरण\nबीमा\nप्रशिक्षण\nदक्षता\nकाम की पात्रता का साक्ष्य\nपरिचालन शर्त\nगतिविधि\nकोई नहीं\n<img src=x onerror=\"window.__c105xss=1\">Repairs & \"Checks\"\nस्थान\nकोई नहीं\nस्थिति\nउपलब्ध नहीं कराया गया\nघोषित\nप्रस्तुत\nविधि\nस्वामी की घोषणा\nस्वामी का अभिप्रमाणन\nजारीकर्ता का नाम\nछिपा हुआ संदर्भ\nजारी करने की तारीख\nप्रभावी होने की तारीख\nसमाप्ति की तारीख\nस्रोत\nकोई नहीं\nसदस्य का बयान\nकर्मचारी का बताया गया बयान\nबताई गई शर्तें\nसीमित दायरा\nपर्यवेक्षण बताया गया\nसीमित घंटे\nसीमित स्थान\nसहेजें\nबंद करें",
+   "ur/desktop": "شواہد کا رجسٹر\n\nصرف غیر تصدیق شدہ تفصیلات۔ تاریخیں اور بیانات منظوری یا اہلیت ثابت نہیں کرتے۔\n\nشواہد شامل کریں\n\nمنظور شدہ ترتیب کی نظرثانی · 1\n\nمتعلقہ فریق\nادارہ\nکارکن\nکارکن\nمنتخب کریں…\nSynthetic Worker\nشواہد کی قسم\nمنتخب کریں…\nکاروباری شناخت\nلائسنس\nپیشہ ورانہ رجسٹریشن\nبیمہ\nتربیت\nمہارت\nکام کی اہلیت کے شواہد\nعملی شرط\nسرگرمی\nکوئی نہیں\n<img src=x onerror=\"window.__c105xss=1\">Repairs & \"Checks\"\nمقام\nکوئی نہیں\nحالت\nفراہم نہیں کیا گیا\nبیان شدہ\nجمع شدہ\nطریقہ\nمالک کا بیان\nمالک کی توثیق\nجاری کنندہ کا نام\nمخفی حوالہ\nتاریخ اجرا\nمؤثر ہونے کی تاریخ\nتاریخ تنسیخ\nذریعہ\nکوئی نہیں\nرکن کا بیان\nکارکن کا بیان، جیسا بتایا گیا\nبیان کردہ شرائط\nمحدود دائرہ\nنگرانی بتائی گئی\nمحدود اوقات\nمحدود مقام\nمحفوظ کریں\nبند کریں",
+   "ar/desktop": "سجل الأدلة\n\nبيانات وصفية غير متحققة فقط. التواريخ والإقرارات لا تثبت الموافقة أو الأهلية.\n\nإضافة دليل\n\nمراجعة الإعداد المعتمد · 1\n\nصاحب الدليل\nالمؤسسة\nالعامل\nالعامل\nاختر…\nSynthetic Worker\nنوع الدليل\nاختر…\nهوية المنشأة\nترخيص\nالتسجيل المهني\nالتأمين\nالتدريب\nالكفاءة\nدليل أهلية العمل\nشرط التشغيل\nالنشاط\nلا شيء\n<img src=x onerror=\"window.__c105xss=1\">Repairs & \"Checks\"\nالموقع\nلا شيء\nالحالة\nلم يُقدّم\nمُقرّ به\nمقدّم\nالطريقة\nإقرار المالك\nإفادة المالك\nاسم الجهة المصدرة\nالمرجع المحجوب\nتاريخ الإصدار\nتاريخ السريان\nتاريخ الانتهاء\nالمصدر\nلا شيء\nإفادة المشترك\nإفادة العامل كما نُقلت\nالشروط المبلّغ عنها\nنطاق محدود\nإشراف مُبلّغ عنه\nساعات محدودة\nموقع محدود\nحفظ\nإغلاق",
+   "ja/desktop": "Evidence register\n\nUnverified metadata only. Dates and declarations do not establish approval or eligibility.\n\nAdd evidence\n\nApproved configuration revision · 1\n\nSubject\nOrganisation\nWorker\nWorker\nSelect…\nSynthetic Worker\nEvidence type\nSelect…\nBusiness identity\nLicence\nProfessional registration\nInsurance\nTraining\nCompetency\nWork eligibility evidence\nOperating condition\nActivity\nNone\n<img src=x onerror=\"window.__c105xss=1\">Repairs & \"Checks\"\nLocation\nNone\nStatus\nNot supplied\nDeclared\nSubmitted\nMethod\nOwner declaration\nOwner attestation\nIssuer name\nMasked reference\nIssued on\nEffective from\nExpiry date\nSource\nNone\nSubscriber statement\nReported worker statement\nReported conditions\nScope limited\nSupervision reported\nHours limited\nLocation limited\nSave\nClose"
+  },
+  "H.keyboard": {
+   "listSteps": [
+    {
+     "inside": false,
+     "tag": "BUTTON",
+     "text": "People",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "inside": true,
+     "tag": "BUTTON",
+     "text": "Add evidence",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "inside": true,
+     "tag": "BUTTON",
+     "text": "View record",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "inside": true,
+     "tag": "BUTTON",
+     "text": "View record",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "inside": false,
+     "tag": "BUTTON",
+     "text": "×",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "inside": false,
+     "tag": "ARTICLE",
+     "text": "TEAM DIRECTORYPeopleShow Curre",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "inside": false,
+     "tag": "SELECT",
+     "text": "Current teamActiveOnboardingIn",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "inside": false,
+     "tag": "INPUT",
+     "text": "",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "inside": false,
+     "tag": "BUTTON",
+     "text": "Compliance & credentials",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "inside": false,
+     "tag": "BUTTON",
+     "text": "Add / verify skill",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "inside": false,
+     "tag": "BUTTON",
+     "text": "Send onboarding link",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "inside": false,
+     "tag": "BUTTON",
+     "text": "◎Office chatInternal staff onl",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    }
+   ],
+   "formSteps": [
+    {
+     "name": "subject",
+     "inside": true,
+     "visible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "name": "category",
+     "inside": true,
+     "visible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "name": "activity",
+     "inside": true,
+     "visible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "name": "location",
+     "inside": true,
+     "visible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "name": "status",
+     "inside": true,
+     "visible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "name": "Save",
+     "inside": true,
+     "visible": true,
+     "outline": "solid 2px"
+    }
+   ]
+  },
+  "H.states": {
+   "empty": "Evidence register\n\nUnverified metadata only. Dates and declarations do not establish approval or eligibility.\n\nAdd evidence\nFirst page\nNext page\n\nNo evidence recorded yet.",
+   "firstLoadWhileLoading": {
+    "hidden": true
+   },
+   "loadingVisible": true,
+   "controlsDisabledWhileLoading": true,
+   "unavailable": {
+    "hidden": true,
+    "html": "",
+    "pageErrors": []
+   },
+   "firstLoad500": {
+    "hidden": false,
+    "text": "Evidence register\n\nUnverified metadata only. Dates and declarations do not establish approval or eligibility.\n\nThe request failed. Try again.\n\nAdd evidence\nFirst page\nNext page\n\nNo evidence recorded y"
+   },
+   "firstLoadNetwork": {
+    "hidden": true,
+    "text": ""
+   },
+   "laterError": {
+    "alert": "The request failed. Try again.",
+    "rows": 10
+   },
+   "restartInvalidPageFromPage1": {
+    "alert": "Check the evidence fields and dates.",
+    "rows": 10,
+    "nextEnabled": true,
+    "firstEnabled": false,
+    "secondNextAlert": "Check the evidence fields and dates.",
+    "afterReenter": {
+     "rows": 10,
+     "alert": 0
+    }
+   },
+   "page2": 10,
+   "restartInvalidPageFromPage2": {
+    "alert": "Check the evidence fields and dates.",
+    "rows": 10,
+    "firstEnabled": true
+   },
+   "recoveredFirstPage": 10,
+   "stale": {
+    "heading": "Current record · Revision 1",
+    "alert": "The record or configuration changed. Reload it before editing again.",
+    "concurrentRevision": 2,
+    "fieldsDisabled": false,
+    "afterReload": "Current record · Revision 2",
+    "issuerShown": true,
+    "revisions": 2,
+    "editorValueNotSaved": true
+   },
+   "inert": {
+    "optionText": "<img src=x onerror=\"window.__c105xss=1\">Repairs & \"Checks\"",
+    "executed": false,
+    "imgElements": 0
+   }
+  },
+  "EF.browser": {
+   "lateAfterAccessChange": {
+    "detailShown": 0,
+    "private": []
+   },
+   "lateAfterLeavingView": {
+    "registerHidden": true,
+    "registerHtml": 0,
+    "private": []
+   },
+   "authorityLossOnSave": {
+    "registerHidden": false,
+    "text": "Evidence register\n\nUnverified metadata only. Dates and declarations do not establish approval or eligibility.\n\nEvidence is unavailable.\n\nAdd evidence\nFirst page\nNext page\n\nNo evidence recorded yet.",
+    "editorOpen": 0,
+    "detailOpen": 0,
+    "rows": 0,
+    "private": [],
+    "saved": false
+   },
+   "afterAccessRefresh": {
+    "role": "manager",
+    "registerHidden": true,
+    "private": []
+   },
+   "storage": {
+    "privateHits": [],
+    "idHits": 0,
+    "keys": 6,
+    "caches": 1
+   },
+   "atLogout": {
+    "hidden": true,
+    "html": 0
+   },
+   "lateAfterLogout": {
+    "url": "/",
+    "private": [],
+    "registerHtml": 0
+   }
+  },
+  "D.browser": {
+   "normalOwner": {
+    "c03Requests": [],
+    "hidden": true,
+    "capability": null,
+    "http": [],
+    "pageErrors": []
+   },
+   "forcedCapabilityOrdinaryServer": {
+    "c03Requests": [
+     "GET 404 /api/saas/c03/evidence"
+    ],
+    "hidden": true,
+    "html": 0,
+    "directApi": [
+     404,
+     "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8"
+    ]
+   },
+   "managerIsolated": {
+    "c03Requests": [],
+    "hidden": true,
+    "capability": null
+   },
+   "forcedOwnerCapabilityAsManager": {
+    "c03Requests": [
+     "GET 403 /api/saas/c03/evidence"
+    ],
+    "hidden": true,
+    "html": 0,
+    "directApi": [
+     403,
+     "{\"ok\":false,\"error\":\"This area is restricted to authorised senior roles.\"}"
+    ],
+    "leak": false
+   }
+  }
+ }
+}

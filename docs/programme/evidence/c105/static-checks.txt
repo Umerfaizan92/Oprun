@@ -1,0 +1,182 @@
+## HEAD
+1040fa7fe002fc6579e0460ddf304157775ed9e7
+
+## C03 table readers (src, saas, scripts)
+[
+ "src/c03-evidence.js",
+ "src/c03-review.js",
+ "src/c03-schema-v1.sql",
+ "src/c03-schema-v2.sql",
+ "src/c03-schema-v3.sql",
+ "src/c03-schema.js",
+ "src/worker-identity-schema.js"
+]
+
+## Callers of the C03 evidence API path
+[
+ "saas/workspace-evidence.js",
+ "src/c03-evidence.js"
+]
+
+## Register module: storage, telemetry, AI, search, export, innerHTML usage
+{
+ "localStorage": 0,
+ "sessionStorage": 0,
+ "indexedDB": 0,
+ "caches": 0,
+ "navigator.sendBeacon": 0,
+ "gtag": 0,
+ "posthog": 0,
+ "analytics": 0,
+ "track(": 0,
+ "/api/saas/ai": 0,
+ "search": 0,
+ "export": 0,
+ "innerHTML": 0,
+ "insertAdjacentHTML": 0,
+ "console.": 0
+}
+
+## Copy: key count and languages per key
+{
+ "keys": 63,
+ "notFourLanguages": []
+}
+
+## Copy: English values
+{
+ "title": "Evidence register",
+ "disclaimer": "Unverified metadata only. Dates and declarations do not establish approval or eligibility.",
+ "add": "Add evidence",
+ "revise": "Revise evidence",
+ "open": "View record",
+ "empty": "No evidence recorded yet.",
+ "loading": "Loading…",
+ "unavailable": "Evidence is unavailable.",
+ "failed": "The request failed. Try again.",
+ "invalid": "Check the evidence fields and dates.",
+ "stale": "The record or configuration changed. Reload it before editing again.",
+ "retry": "Retry",
+ "pending": "The save result is unknown. Retry the same submission.",
+ "reload": "Reload latest",
+ "next": "Next page",
+ "first": "First page",
+ "close": "Close",
+ "save": "Save",
+ "revision": "Revision",
+ "history": "Revision history",
+ "older": "Older revision",
+ "newer": "Newer revision",
+ "current": "Current record",
+ "subject": "Subject",
+ "organisation": "Organisation",
+ "worker": "Worker",
+ "category": "Evidence type",
+ "activity": "Activity",
+ "location": "Location",
+ "scope": "Approved configuration revision",
+ "none": "None",
+ "choose": "Select…",
+ "config": "An approved configuration is required.",
+ "status": "Status",
+ "method": "Method",
+ "issuer": "Issuer name",
+ "maskedReference": "Masked reference",
+ "issuedOn": "Issued on",
+ "effectiveOn": "Effective from",
+ "expiresOn": "Expiry date",
+ "conditionCodes": "Reported conditions",
+ "sourceRef": "Source",
+ "jurisdiction": "Jurisdiction",
+ "unresolved": "Undetermined",
+ "not_supplied": "Not supplied",
+ "declared": "Declared",
+ "submitted": "Submitted",
+ "owner_declaration": "Owner declaration",
+ "owner_attestation": "Owner attestation",
+ "subscriber_statement": "Subscriber statement",
+ "worker_statement_reported": "Reported worker statement",
+ "business_identity": "Business identity",
+ "licence": "Licence",
+ "professional_registration": "Professional registration",
+ "insurance": "Insurance",
+ "training": "Training",
+ "competency": "Competency",
+ "work_eligibility": "Work eligibility evidence",
+ "operating_condition": "Operating condition",
+ "scope_limited": "Scope limited",
+ "supervision_reported": "Supervision reported",
+ "hours_limited": "Hours limited",
+ "location_limited": "Location limited"
+}
+
+## Copy: English values mentioning verification, approval, compliance, eligibility, certification, official or matching
+[
+ "disclaimer: Unverified metadata only. Dates and declarations do not establish approval or eligibility.",
+ "scope: Approved configuration revision",
+ "config: An approved configuration is required.",
+ "work_eligibility: Work eligibility evidence"
+]
+
+## Copy keys used by the module but missing from the copy
+[]
+
+## Workspace stylesheet order: last five
+[
+ "workspace-steps.css",
+ "ds/refresh.css",
+ "command-centre-rows.css",
+ "workspace-evidence.css",
+ "ds/layout.css"
+]
+
+## Evidence scripts placement
+[
+ "workspace-evidence-copy.js?v=104",
+ "workspace-evidence.js?v=104"
+]
+
+## Route counts
+{
+ "defectiveC01_0d22405": 658,
+ "cp075_0901169": 664,
+ "baselineCp103_0dee7f8": 666,
+ "candidate_1040fa7": 667
+}
+
+## Routes: CP075 vs defective C01 (historical O1 difference)
+{
+ "added": [
+  "get '/api/saas/pipeline/commercial-orders/:id'",
+  "get '/api/saas/stock/items/:id/operations'",
+  "get '/api/saas/stock/remedy-cases/:id'",
+  "post '/api/saas/pipeline/commercial-operations'",
+  "post '/api/saas/stock/items/:id/operations'",
+  "post '/api/saas/stock/remedy-cases'"
+ ],
+ "removed": []
+}
+
+## Routes: baseline CP103 vs defective C01
+{
+ "added": [
+  "get '/api/saas/c03/evidence/:id'",
+  "get '/api/saas/pipeline/commercial-orders/:id'",
+  "get '/api/saas/stock/items/:id/operations'",
+  "get '/api/saas/stock/remedy-cases/:id'",
+  "post '/api/saas/c03/evidence'",
+  "post '/api/saas/pipeline/commercial-operations'",
+  "post '/api/saas/stock/items/:id/operations'",
+  "post '/api/saas/stock/remedy-cases'"
+ ],
+ "removed": []
+}
+
+## Routes: candidate vs baseline CP103 (CP104 increment)
+{
+ "added": [
+  "get '/api/saas/c03/evidence'"
+ ],
+ "removed": []
+}
+

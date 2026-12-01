@@ -1,0 +1,849 @@
+{
+ "node": "v22.23.5",
+ "results": {
+  "B.matrix": {
+   "activeOwner": {
+    "list": [
+     200,
+     null
+    ],
+    "listCache": "no-store",
+    "listItems": 3,
+    "detailKnownEqualsUnknown": false,
+    "detail": [
+     200,
+     null
+    ],
+    "historyKnownEqualsUnknown": false,
+    "post": [
+     201,
+     null
+    ],
+    "leaks": true
+   },
+   "admin": {
+    "list": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "listCache": "no-store",
+    "listItems": null,
+    "detailKnownEqualsUnknown": true,
+    "detail": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "historyKnownEqualsUnknown": true,
+    "post": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "leaks": false
+   },
+   "superAdmin": {
+    "list": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "listCache": "no-store",
+    "listItems": null,
+    "detailKnownEqualsUnknown": true,
+    "detail": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "historyKnownEqualsUnknown": true,
+    "post": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "leaks": false
+   },
+   "director": {
+    "list": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "listCache": "no-store",
+    "listItems": null,
+    "detailKnownEqualsUnknown": true,
+    "detail": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "historyKnownEqualsUnknown": true,
+    "post": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "leaks": false
+   },
+   "manager": {
+    "list": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "listCache": "no-store",
+    "listItems": null,
+    "detailKnownEqualsUnknown": true,
+    "detail": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "historyKnownEqualsUnknown": true,
+    "post": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "leaks": false
+   },
+   "employee": {
+    "list": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "listCache": "no-store",
+    "listItems": null,
+    "detailKnownEqualsUnknown": true,
+    "detail": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "historyKnownEqualsUnknown": true,
+    "post": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "leaks": false
+   },
+   "worker": {
+    "list": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "listCache": "no-store",
+    "listItems": null,
+    "detailKnownEqualsUnknown": true,
+    "detail": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "historyKnownEqualsUnknown": true,
+    "post": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "leaks": false
+   },
+   "contractor": {
+    "list": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "listCache": "no-store",
+    "listItems": null,
+    "detailKnownEqualsUnknown": true,
+    "detail": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "historyKnownEqualsUnknown": true,
+    "post": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "leaks": false
+   },
+   "formerOwnerDemoted": {
+    "list": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "listCache": "no-store",
+    "listItems": null,
+    "detailKnownEqualsUnknown": true,
+    "detail": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "historyKnownEqualsUnknown": true,
+    "post": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "leaks": false
+   },
+   "formerOwnerRevoked": {
+    "list": [
+     401,
+     "Session expired"
+    ],
+    "listCache": "no-store",
+    "listItems": null,
+    "detailKnownEqualsUnknown": true,
+    "detail": [
+     401,
+     "Session expired"
+    ],
+    "historyKnownEqualsUnknown": true,
+    "post": [
+     401,
+     "Session expired"
+    ],
+    "leaks": false
+   },
+   "inactiveOwnerSuspended": {
+    "list": [
+     401,
+     "Session expired"
+    ],
+    "listCache": "no-store",
+    "listItems": null,
+    "detailKnownEqualsUnknown": true,
+    "detail": [
+     401,
+     "Session expired"
+    ],
+    "historyKnownEqualsUnknown": true,
+    "post": [
+     401,
+     "Session expired"
+    ],
+    "leaks": false
+   },
+   "invitedOwner": {
+    "list": [
+     401,
+     "Session expired"
+    ],
+    "listCache": "no-store",
+    "listItems": null,
+    "detailKnownEqualsUnknown": true,
+    "detail": [
+     401,
+     "Session expired"
+    ],
+    "historyKnownEqualsUnknown": true,
+    "post": [
+     401,
+     "Session expired"
+    ],
+    "leaks": false
+   },
+   "expiredSession": {
+    "list": [
+     401,
+     "Session expired"
+    ],
+    "listCache": "no-store",
+    "listItems": null,
+    "detailKnownEqualsUnknown": true,
+    "detail": [
+     401,
+     "Session expired"
+    ],
+    "historyKnownEqualsUnknown": true,
+    "post": [
+     401,
+     "Session expired"
+    ],
+    "leaks": false
+   },
+   "tooOldSession": {
+    "list": [
+     401,
+     "Session expired"
+    ],
+    "listCache": "no-store",
+    "listItems": null,
+    "detailKnownEqualsUnknown": true,
+    "detail": [
+     401,
+     "Session expired"
+    ],
+    "historyKnownEqualsUnknown": true,
+    "post": [
+     401,
+     "Session expired"
+    ],
+    "leaks": false
+   },
+   "lockedPlanOwner": {
+    "list": [
+     404,
+     "C03_UNAVAILABLE"
+    ],
+    "listCache": "no-store",
+    "listItems": null,
+    "detailKnownEqualsUnknown": true,
+    "detail": [
+     404,
+     "C03_UNAVAILABLE"
+    ],
+    "historyKnownEqualsUnknown": true,
+    "post": [
+     404,
+     "C03_UNAVAILABLE"
+    ],
+    "leaks": false
+   },
+   "foreignTenantOwner": {
+    "list": [
+     200,
+     null
+    ],
+    "listCache": "no-store",
+    "listItems": 0,
+    "detailKnownEqualsUnknown": true,
+    "detail": [
+     404,
+     "C03_UNAVAILABLE"
+    ],
+    "historyKnownEqualsUnknown": true,
+    "post": [
+     201,
+     null
+    ],
+    "leaks": false
+   },
+   "unauthenticated": {
+    "list": [
+     401,
+     "Sign in required"
+    ],
+    "listCache": "no-store",
+    "listItems": null,
+    "detailKnownEqualsUnknown": true,
+    "detail": [
+     401,
+     "Sign in required"
+    ],
+    "historyKnownEqualsUnknown": true,
+    "post": [
+     401,
+     "Sign in required"
+    ],
+    "leaks": false
+   },
+   "foreignOwnerManagerHereViaHeader": {
+    "list": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "detail": [
+     403,
+     "This area is restricted to authorised senior roles."
+    ],
+    "leaks": false
+   },
+   "foreignOwnerHeaderForNonMemberTenant": [
+    403,
+    "You do not have access to that organisation."
+   ]
+  },
+  "B.schemaDrift": {
+   "droppedTrigger": "c03_evidence_revision_sequence",
+   "list": [
+    500,
+    "C03_RETRY"
+   ],
+   "detail": [
+    500,
+    "C03_RETRY"
+   ],
+   "leaks": false
+  },
+  "C": {
+   "empty": {
+    "ok": true,
+    "items": [],
+    "nextCursor": null,
+    "data": {
+     "items": [],
+     "nextCursor": null
+    }
+   },
+   "singlePage": [
+    1,
+    null
+   ],
+   "exactDefaultBoundary20": [
+    20,
+    null
+   ],
+   "default": [
+    20,
+    "string"
+   ],
+   "pagesPerLimit": {
+    "1": 23,
+    "2": 12,
+    "7": 4,
+    "10": 3,
+    "22": 2,
+    "23": 1,
+    "24": 1,
+    "49": 1,
+    "50": 1
+   },
+   "invalidQueries": {
+    "limit=0": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "limit=51": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "limit=01": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "limit=1.5": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "limit=-1": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "limit=": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "limit=abc": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "limit=1&limit=2": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "limit[]=1": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "limit[a]=1": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "cursor=": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "offset=1": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "q=licence": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "search=x": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "total=1": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "export=1": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "subject=worker": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "category=licence": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "revision=1": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "workerId=8c21f4da-94b9-454e-90b9-d8c37cc41544": [
+     400,
+     "C03_INVALID_PAGE"
+    ]
+   },
+   "tamperedCursors": {
+    "random": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "flippedSignature": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "swappedId": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "upperCase": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "truncated": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "extraSegment": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "idOnly": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "notUuid": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "shortSig": [
+     400,
+     "C03_INVALID_PAGE"
+    ]
+   },
+   "foreignCursor": [
+    400,
+    "C03_INVALID_PAGE"
+   ],
+   "replayIdentical": true,
+   "liveInserts": {
+    "createdAfterCursor": 9,
+    "appearedAfterCursor": 9,
+    "createdBeforeCursor": 3,
+    "appearedBeforeCursor": 0,
+    "duplicatesAcrossPages": 0
+   },
+   "revisedSummary": {
+    "evidence_id": "9f11b5d9-7919-4999-b387-0dfbe1a95b95",
+    "category": "licence",
+    "kind": "organisation",
+    "status": "declared",
+    "revision": 2
+   },
+   "crossProcessStderr": "",
+   "processBinding": {
+    "serverCursorInOtherProcess": [
+     400,
+     "C03_INVALID_PAGE"
+    ],
+    "otherProcessCursorOnServer": [
+     400,
+     "C03_INVALID_PAGE"
+    ]
+   },
+   "restartRecoveryFirstPage": [
+    200,
+    5
+   ]
+  },
+  "C2.restartOnPopulatedDb": "C03 populated data requires approved writer cutover');",
+  "E": {
+   "orgCreate": [
+    201,
+    "created"
+   ],
+   "activeWorker": [
+    201,
+    "created"
+   ],
+   "foreignWorker": [
+    404,
+    "C03_UNAVAILABLE"
+   ],
+   "nonexistentWorker": [
+    404,
+    "C03_UNAVAILABLE"
+   ],
+   "archivedWorker": [
+    404,
+    "C03_UNAVAILABLE"
+   ],
+   "inactiveWorker": [
+    404,
+    "C03_UNAVAILABLE"
+   ],
+   "scoped": [
+    201,
+    "declared",
+    "AU",
+    "WA",
+    1
+   ],
+   "unknownActivity": [
+    409,
+    "C03_REVISION_CONFLICT"
+   ],
+   "locationWithoutActivity": [
+    409,
+    "C03_REVISION_CONFLICT"
+   ],
+   "unknownLocation": [
+    409,
+    "C03_REVISION_CONFLICT"
+   ],
+   "futureConfigRevision": [
+    409,
+    "C03_REVISION_CONFLICT"
+   ],
+   "staleConfigRevision": [
+    409,
+    "C03_REVISION_CONFLICT"
+   ],
+   "currentConfigRevision": [
+    201,
+    "created"
+   ],
+   "categories": {
+    "business_identity": 201,
+    "licence": 201,
+    "professional_registration": 201,
+    "insurance": 201,
+    "training": 201,
+    "competency": 201,
+    "work_eligibility": 201,
+    "operating_condition": 201,
+    "medical_clearance": 400,
+    "verified_licence": 400
+   },
+   "validation": {
+    "declaredValid": [
+     201,
+     "created"
+    ],
+    "submittedValid": [
+     201,
+     "created"
+    ],
+    "submittedWithoutSource": [
+     400,
+     "C03_INVALID_METADATA"
+    ],
+    "urlIssuer": [
+     400,
+     "C03_INVALID_METADATA"
+    ],
+    "htmlIssuer": [
+     400,
+     "C03_INVALID_METADATA"
+    ],
+    "badMask": [
+     400,
+     "C03_INVALID_METADATA"
+    ],
+    "fullReference": [
+     400,
+     "C03_INVALID_METADATA"
+    ],
+    "impossibleDate": [
+     400,
+     "C03_INVALID_METADATA"
+    ],
+    "issuedAfterEffective": [
+     400,
+     "C03_INVALID_METADATA"
+    ],
+    "expiresBeforeEffective": [
+     400,
+     "C03_INVALID_METADATA"
+    ],
+    "unknownCondition": [
+     400,
+     "C03_INVALID_METADATA"
+    ],
+    "extraField": [
+     400,
+     "C03_INVALID_METADATA"
+    ],
+    "workerStatementOnOrganisation": [
+     400,
+     "C03_INVALID_METADATA"
+    ],
+    "notSuppliedWithIssuer": [
+     400,
+     "C03_INVALID_METADATA"
+    ],
+    "extraTopLevel": [
+     400,
+     "C03_INVALID_METADATA"
+    ]
+   },
+   "revise1to2": [
+    200,
+    "created"
+   ],
+   "staleExpectedRevision": [
+    409,
+    "C03_REVISION_CONFLICT"
+   ],
+   "reloadShowsRevision": 2,
+   "retryAfterReload": [
+    200,
+    "created"
+   ],
+   "toSubmitted": [
+    200,
+    "created"
+   ],
+   "submittedBackToDeclared": [
+    409,
+    "C03_REVISION_CONFLICT"
+   ],
+   "reviseToNotSupplied": [
+    409,
+    "C03_REVISION_CONFLICT"
+   ],
+   "reviseForeignRecord": [
+    404,
+    "C03_UNAVAILABLE"
+   ],
+   "history": {
+    "1": [
+     200,
+     1,
+     "not_supplied",
+     null
+    ],
+    "2": [
+     200,
+     2,
+     "declared",
+     "Synthetic Licensing Board"
+    ],
+    "3": [
+     200,
+     3,
+     "declared",
+     "Other Board"
+    ],
+    "4": [
+     200,
+     4,
+     "submitted",
+     "Synthetic Licensing Board"
+    ]
+   },
+   "currentIs": 4,
+   "invalidRevisions": {
+    "0": [
+     400,
+     "C03_INVALID_METADATA"
+    ],
+    "5": [
+     404,
+     "C03_UNAVAILABLE"
+    ],
+    "-1": [
+     400,
+     "C03_INVALID_METADATA"
+    ],
+    "abc": [
+     400,
+     "C03_INVALID_METADATA"
+    ],
+    "01": [
+     400,
+     "C03_INVALID_METADATA"
+    ],
+    "1.0": [
+     400,
+     "C03_INVALID_METADATA"
+    ],
+    "1e1": [
+     400,
+     "C03_INVALID_METADATA"
+    ],
+    "99999999999999999": [
+     400,
+     "C03_INVALID_METADATA"
+    ]
+   },
+   "revisionRows": [
+    {
+     "revision": 1,
+     "status": "not_supplied",
+     "issuer": null
+    },
+    {
+     "revision": 2,
+     "status": "declared",
+     "issuer": "Synthetic Licensing Board"
+    },
+    {
+     "revision": 3,
+     "status": "declared",
+     "issuer": "Other Board"
+    },
+    {
+     "revision": 4,
+     "status": "submitted",
+     "issuer": "Synthetic Licensing Board"
+    }
+   ],
+   "historicalUpdateRefused": "C03 history is immutable",
+   "historicalDeleteRefused": "C03 history is immutable",
+   "sameKeySamePayload": {
+    "identical": true,
+    "status": [
+     201,
+     201
+    ],
+    "rowsUnchanged": true
+   },
+   "sameKeyDifferentPayload": [
+    409,
+    "C03_COMMAND_CONFLICT"
+   ],
+   "sameKeyOtherOwner": [
+    409,
+    "C03_COMMAND_CONFLICT"
+   ],
+   "reviseReplay": {
+    "identical": true,
+    "revisions": 2
+   },
+   "lostAcknowledgement": {
+    "firstAttempt": "responded",
+    "rowsAfterLostAttempt": 2,
+    "retryStatus": 201,
+    "retryRepeatIdentical": true,
+    "rowsAfterRetries": 2
+   }
+  },
+  "F": {
+   "summaryKeys": [
+    "category",
+    "evidence_id",
+    "kind",
+    "revision",
+    "status"
+   ],
+   "summaryText": "{\"ok\":true,\"items\":[{\"evidence_id\":\"e3453d16-76cd-4c34-9680-83e8da4f1c96\",\"category\":\"licence\",\"kind\":\"worker\",\"status\":\"submitted\",\"revision\":1}],\"nextCursor\":null,\"data\":{\"items\":[{\"evidence_id\":\"e3453d16-76cd-4c34-9680-83e8da4f1c96\",\"category\":\"licence\",\"kind\":\"worker\",\"status\":\"submitted\",\"revision\":1}],\"nextCursor\":null}}",
+   "summaryLeaks": [],
+   "auditRows": [
+    {
+     "action": "c03.evidence_revised",
+     "keys": [
+      "reason_code",
+      "revision",
+      "status"
+     ]
+    }
+   ],
+   "auditLeaks": 0,
+   "dataExport": {
+    "status": 500,
+    "leaks": []
+   },
+   "liveActivity": {
+    "status": 200,
+    "mentionsC03": false
+   },
+   "serverLogLeaks": []
+  }
+ }
+}

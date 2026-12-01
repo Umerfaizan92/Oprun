@@ -1,0 +1,171 @@
+{
+ "node": "v22.23.5",
+ "results": {
+  "H.keyboard": {
+   "listSteps": [
+    {
+     "inside": false,
+     "tag": "BUTTON",
+     "text": "People",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "inside": true,
+     "tag": "BUTTON",
+     "text": "Add evidence",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "inside": true,
+     "tag": "BUTTON",
+     "text": "View record",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "inside": true,
+     "tag": "BUTTON",
+     "text": "View record",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "inside": false,
+     "tag": "BUTTON",
+     "text": "×",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "inside": false,
+     "tag": "ARTICLE",
+     "text": "TEAM DIRECTORYPeopleShow Curre",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "inside": false,
+     "tag": "SELECT",
+     "text": "Current teamActiveOnboardingIn",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "inside": false,
+     "tag": "INPUT",
+     "text": "",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "inside": false,
+     "tag": "BUTTON",
+     "text": "Compliance & credentials",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "inside": false,
+     "tag": "BUTTON",
+     "text": "Add / verify skill",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "inside": false,
+     "tag": "BUTTON",
+     "text": "Send onboarding link",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "inside": false,
+     "tag": "BUTTON",
+     "text": "◎Office chatInternal staff onl",
+     "focusVisible": true,
+     "outline": "solid 2px"
+    }
+   ],
+   "formSteps": [
+    {
+     "name": "subject",
+     "inside": true,
+     "visible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "name": "category",
+     "inside": true,
+     "visible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "name": "activity",
+     "inside": true,
+     "visible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "name": "location",
+     "inside": true,
+     "visible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "name": "status",
+     "inside": true,
+     "visible": true,
+     "outline": "solid 2px"
+    },
+    {
+     "name": "Save",
+     "inside": true,
+     "visible": true,
+     "outline": "solid 2px"
+    }
+   ]
+  },
+  "EF.browser": {
+   "lateAfterAccessChange": {
+    "detailShown": 0,
+    "private": []
+   },
+   "lateAfterLeavingView": {
+    "registerHidden": true,
+    "registerHtml": 0,
+    "private": []
+   },
+   "authorityLossOnSave": {
+    "registerHidden": false,
+    "text": "Evidence register\n\nUnverified metadata only. Dates and declarations do not establish approval or eligibility.\n\nEvidence is unavailable.\n\nAdd evidence\nFirst page\nNext page\n\nNo evidence recorded yet.",
+    "editorOpen": 0,
+    "detailOpen": 0,
+    "rows": 0,
+    "private": [],
+    "saved": false
+   },
+   "afterAccessRefresh": {
+    "role": "manager",
+    "registerHidden": true,
+    "private": []
+   },
+   "storage": {
+    "privateHits": [],
+    "idHits": 0,
+    "keys": 6,
+    "caches": 1
+   },
+   "atLogout": {
+    "hidden": true,
+    "html": 0
+   },
+   "lateAfterLogout": {
+    "url": "/",
+    "private": [],
+    "registerHtml": 0
+   }
+  }
+ }
+}

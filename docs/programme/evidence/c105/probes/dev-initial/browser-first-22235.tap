@@ -1,0 +1,79 @@
+TAP version 13
+# Subtest: H locale x viewport matrix: translations, direction, overflow, labels, list/detail/form, console and requests
+ok 1 - H locale x viewport matrix: translations, direction, overflow, labels, list/detail/form, console and requests
+  ---
+  duration_ms: 64375.427443
+  type: 'test'
+  ...
+# Subtest: H keyboard navigation and visible focus inside the register (English desktop)
+not ok 2 - H keyboard navigation and visible focus inside the register (English desktop)
+  ---
+  duration_ms: 5019.830679
+  type: 'test'
+  location: '/home/claude/c105/docs/programme/evidence/c105/c105-browser.test.mjs:111:1'
+  failureType: 'testCodeFailure'
+  error: 'keyboard reaches register controls'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/claude/c105/docs/programme/evidence/c105/c105-browser.test.mjs:133:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: H states and recovery: empty, loading, unavailable, error, stale revision, pagination restart recovery, inert text
+not ok 3 - H states and recovery: empty, loading, unavailable, error, stale revision, pagination restart recovery, inert text
+  ---
+  duration_ms: 46758.674143
+  type: 'test'
+  location: '/home/claude/c105/docs/programme/evidence/c105/c105-browser.test.mjs:138:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/claude/c105/docs/programme/evidence/c105/c105-browser.test.mjs:204:65)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: E/F authority loss and late responses clear private state; storage holds no evidence
+not ok 4 - E/F authority loss and late responses clear private state; storage holds no evidence
+  ---
+  duration_ms: 62914.661475
+  type: 'test'
+  location: '/home/claude/c105/docs/programme/evidence/c105/c105-browser.test.mjs:212:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    locator.waitFor: Timeout 20000ms exceeded.
+    Call log:
+    [2m  - waiting for locator('#owner-evidence-register').locator('.row-card').first() to be visible[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  name: 'TimeoutError'
+  stack: |-
+    TestContext.<anonymous> (/home/claude/c105/docs/programme/evidence/c105/c105-browser.test.mjs:257:113)
+  ...
+# Subtest: D normal deployment and capability manipulation: no route, no request, no backend access
+ok 5 - D normal deployment and capability manipulation: no route, no request, no backend access
+  ---
+  duration_ms: 16761.816805
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 2
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 199228.438301

@@ -1,0 +1,30 @@
+# CP105 preflight 2026-12-01T15:17:07Z
+Linux vm 6.18.44-fc-v1045 #1 SMP PREEMPT_DYNAMIC @0 x86_64 x86_64 x86_64 GNU/Linux
+2
+MemTotal:        8216140 kB
+MemAvailable:    7784936 kB
+Filesystem     Type     1B-blocks        Used   Available Use% Mounted on
+/dev/vda       ext4  270553174016 18824531968 26322235392  42% /
+/dev/vda       ext4  270553174016 18824531968 26322235392  42% /
+tmpfs          tmpfs   8413327360       24576  8413302784   1% /dev/shm
+write_cache=write back
+ephemeral port range: 32768	60999
+/home/claude/node2222/node_modules/node/bin/node v22.22.0 better-sqlite3 12.4.1 sqlite 3.50.4 node:sqlite 3.50.4
+/opt/node22/bin/node v22.23.5 better-sqlite3 12.4.1 sqlite 3.50.4 node:sqlite 3.54.1
+litestream v0.3.13; archive /tmp/litestream.tgz sha256 eb75a3de5cab03875cdae9f5f539e6aedadd66607003d9b1e7a9077948818ba0; pinned amd64 (scripts/install-litestream.mjs): eb75a3de5cab03875cdae9f5f539e6aedadd66607003d9b1e7a9077948818ba0
+bin/litestream byte-identical to the binary in the pinned archive; binary sha256 bbd8b9baa5bd9ae35318bececace384247b71fed4269a3e3cb8a8ac3f6c957bb. The pin is the ARCHIVE hash (CP100 clarification).
+PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers
+chromium
+chromium-1243
+chromium_headless_shell
+chromium_headless_shell-1243
+ffmpeg-1011
+headless_shell_as_downloaded
+network-process-on-tmp.sh
+Version 1.62.1
+DEPENDENCIES_VALIDATED
+INSTALLATION_COMPLETE
+chrome-linux64
+real
+0.38 0.11 0.04 1/108 313
+Google Chrome for Testing 153.0.8010.12 

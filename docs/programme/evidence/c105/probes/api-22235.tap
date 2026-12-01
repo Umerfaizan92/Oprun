@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: B authorisation matrix: only an active owner with a live, young, unlocked session lists; refusals disclose nothing
+ok 1 - B authorisation matrix: only an active owner with a live, young, unlocked session lists; refusals disclose nothing
+  ---
+  duration_ms: 1808.650759
+  type: 'test'
+  ...
+# Subtest: C pagination and cursor integrity: limits, ordering, boundaries, tampering, foreign, replay, live inserts, process binding
+ok 2 - C pagination and cursor integrity: limits, ordering, boundaries, tampering, foreign, replay, live inserts, process binding
+  ---
+  duration_ms: 1931.185284
+  type: 'test'
+  ...
+# Subtest: C2 restart: the populated-schema startup fence prevents restarting the real server, so restart invalidation is shown across processes
+ok 3 - C2 restart: the populated-schema startup fence prevents restarting the real server, so restart invalidation is shown across processes
+  ---
+  duration_ms: 1646.625827
+  type: 'test'
+  ...
+# Subtest: E creation, scope, validation, revision, history, idempotency and lost acknowledgement through the actual routes
+ok 4 - E creation, scope, validation, revision, history, idempotency and lost acknowledgement through the actual routes
+  ---
+  duration_ms: 1735.927929
+  type: 'test'
+  ...
+# Subtest: F privacy: summaries, audit payloads, server log, ordinary export, live activity and unrelated tenants exclude private evidence
+ok 5 - F privacy: summaries, audit payloads, server log, ordinary export, live activity and unrelated tenants exclude private evidence
+  ---
+  duration_ms: 1172.641195
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 11436.005171

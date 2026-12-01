@@ -1,0 +1,38 @@
+{
+ "root": "/home/claude/c105",
+ "noC03Schema": [
+  200,
+  null
+ ],
+ "emptyC03Schema": [
+  200,
+  null
+ ],
+ "created": 201,
+ "populatedC03": [
+  500,
+  null
+ ],
+ "logTail": [
+  "[request] 500 GET /api/saas/data-export id=ae97a42d-30b5-4fce-a241-5ad094663483 10ms"
+ ]
+}
+{
+ "root": "/home/claude/c103",
+ "noC03Schema": [
+  200,
+  null
+ ],
+ "emptyC03Schema": [
+  200,
+  null
+ ],
+ "created": 201,
+ "populatedC03": [
+  500,
+  null
+ ],
+ "logTail": [
+  "[request] 500 GET /api/saas/data-export id=d01e3a25-863f-40cc-bab3-8255b2011664 12ms"
+ ]
+}

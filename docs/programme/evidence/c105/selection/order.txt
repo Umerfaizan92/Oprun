@@ -1,0 +1,70 @@
+2026-12-01T16:06:17Z start selection/cp104-focused-22220 (/home/claude/c105 1040fa7)
+2026-12-01T16:06:34Z end selection/cp104-focused-22220 exit=0
+2026-12-01T16:06:34Z start selection/slice-a-22220 (/home/claude/c105 1040fa7)
+2026-12-01T16:06:42Z end selection/slice-a-22220 exit=0
+2026-12-01T16:06:42Z start selection/wider-22220 (/home/claude/c105 1040fa7)
+2026-12-01T16:08:29Z end selection/wider-22220 exit=1
+2026-12-01T16:08:29Z start historical/o1-cp075-pin-22220 (/home/claude/c75 0901169)
+2026-12-01T16:08:33Z end historical/o1-cp075-pin-22220 exit=1
+2026-12-01T16:08:33Z start historical/c02-six-route-successor-cp075-pin-22220 (/home/claude/c75 0901169)
+2026-12-01T16:08:34Z end historical/c02-six-route-successor-cp075-pin-22220 exit=0
+2026-12-01T16:08:34Z start historical/o1-cp103-baseline-22220 (/home/claude/c103 0dee7f8)
+2026-12-01T16:08:38Z end historical/o1-cp103-baseline-22220 exit=1
+2026-12-01T16:08:38Z start historical/f6-cp078-pin-22220 (/home/claude/c78 08eff83)
+2026-12-01T16:08:40Z end historical/f6-cp078-pin-22220 exit=0
+2026-12-01T16:08:40Z start historical/f7-baseline-pin-22220 (/home/claude/c82 8703ca4)
+2026-12-01T16:08:41Z end historical/f7-baseline-pin-22220 exit=0
+2026-12-01T16:08:41Z start historical/f7-identity-successor-cp103-pin-22220 (/home/claude/c103 0dee7f8)
+2026-12-01T16:08:43Z end historical/f7-identity-successor-cp103-pin-22220 exit=0
+2026-12-01T16:08:43Z start historical/f7-identity-successor-on-candidate-22220 (/home/claude/c105 1040fa7)
+2026-12-01T16:08:44Z end historical/f7-identity-successor-on-candidate-22220 exit=1
+2026-12-01T16:08:44Z start historical/c02-six-route-on-candidate-22220 (/home/claude/c105 1040fa7)
+2026-12-01T16:08:44Z end historical/c02-six-route-on-candidate-22220 exit=1
+2026-12-01T16:08:44Z start probes/api-22220 (/home/claude/c105/docs/programme/evidence/c105 1040fa7)
+2026-12-01T16:08:56Z end probes/api-22220 exit=0
+2026-12-01T16:08:56Z start probes/isolation-22220 (/home/claude/c105/docs/programme/evidence/c105 1040fa7)
+2026-12-01T16:09:13Z end probes/isolation-22220 exit=0
+2026-12-01T16:09:13Z start probes/browser-22220 (/home/claude/c105/docs/programme/evidence/c105 1040fa7)
+2026-12-01T16:11:38Z end probes/browser-22220 exit=0
+2026-12-01T16:11:38Z start selection/modules-22220 (/home/claude/c105 1040fa7)
+2026-12-01T16:11:39Z end selection/modules-22220 exit=1
+2026-12-01T16:11:40Z start selection/cp104-focused-22235 (/home/claude/c105 1040fa7)
+2026-12-01T16:12:00Z end selection/cp104-focused-22235 exit=0
+2026-12-01T16:12:00Z start selection/slice-a-22235 (/home/claude/c105 1040fa7)
+2026-12-01T16:12:08Z end selection/slice-a-22235 exit=0
+2026-12-01T16:12:08Z start selection/wider-22235 (/home/claude/c105 1040fa7)
+2026-12-01T16:13:48Z end selection/wider-22235 exit=1
+2026-12-01T16:13:48Z start historical/o1-cp075-pin-22235 (/home/claude/c75 0901169)
+2026-12-01T16:13:53Z end historical/o1-cp075-pin-22235 exit=1
+2026-12-01T16:13:53Z start historical/c02-six-route-successor-cp075-pin-22235 (/home/claude/c75 0901169)
+2026-12-01T16:13:53Z end historical/c02-six-route-successor-cp075-pin-22235 exit=0
+2026-12-01T16:13:53Z start historical/o1-cp103-baseline-22235 (/home/claude/c103 0dee7f8)
+2026-12-01T16:13:57Z end historical/o1-cp103-baseline-22235 exit=1
+2026-12-01T16:13:57Z start historical/f6-cp078-pin-22235 (/home/claude/c78 08eff83)
+2026-12-01T16:13:58Z end historical/f6-cp078-pin-22235 exit=0
+2026-12-01T16:13:58Z start historical/f7-baseline-pin-22235 (/home/claude/c82 8703ca4)
+2026-12-01T16:13:59Z end historical/f7-baseline-pin-22235 exit=0
+2026-12-01T16:13:59Z start historical/f7-identity-successor-cp103-pin-22235 (/home/claude/c103 0dee7f8)
+2026-12-01T16:14:00Z end historical/f7-identity-successor-cp103-pin-22235 exit=0
+2026-12-01T16:14:00Z start historical/f7-identity-successor-on-candidate-22235 (/home/claude/c105 1040fa7)
+2026-12-01T16:14:01Z end historical/f7-identity-successor-on-candidate-22235 exit=1
+2026-12-01T16:14:01Z start historical/c02-six-route-on-candidate-22235 (/home/claude/c105 1040fa7)
+2026-12-01T16:14:01Z end historical/c02-six-route-on-candidate-22235 exit=1
+2026-12-01T16:14:01Z start probes/api-22235 (/home/claude/c105/docs/programme/evidence/c105 1040fa7)
+2026-12-01T16:14:13Z end probes/api-22235 exit=0
+2026-12-01T16:14:13Z start probes/isolation-22235 (/home/claude/c105/docs/programme/evidence/c105 1040fa7)
+2026-12-01T16:14:30Z end probes/isolation-22235 exit=0
+2026-12-01T16:14:30Z start probes/browser-22235 (/home/claude/c105/docs/programme/evidence/c105 1040fa7)
+2026-12-01T16:17:12Z end probes/browser-22235 exit=0
+2026-12-01T16:17:12Z start selection/modules-22235 (/home/claude/c105 1040fa7)
+2026-12-01T16:17:13Z end selection/modules-22235 exit=1
+2026-12-01T16:17:13Z done
+2026-12-01T16:17:31Z start selection/wider-22220 (/home/claude/c105)
+2026-12-01T16:19:16Z end selection/wider-22220 exit=1
+2026-12-01T16:19:16Z start selection/modules-22220 (/home/claude/c105)
+2026-12-01T16:21:41Z end selection/modules-22220 exit=0
+2026-12-01T16:21:41Z start selection/wider-22235 (/home/claude/c105)
+2026-12-01T16:23:20Z end selection/wider-22235 exit=1
+2026-12-01T16:23:20Z start selection/modules-22235 (/home/claude/c105)
+2026-12-01T16:25:44Z end selection/modules-22235 exit=0
+2026-12-01T16:25:44Z rerun-done

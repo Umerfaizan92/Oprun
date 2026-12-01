@@ -1,0 +1,16 @@
+TAP version 13
+# Subtest: F6 exact-route successor: relative to accepted C02 (e525cb8), src adds exactly POST /api/saas/c03/evidence and GET /api/saas/c03/evidence/:id once each with owner-only middleware, and removes or changes no declaration; C01 and C02 route sources are byte-identical
+ok 1 - F6 exact-route successor: relative to accepted C02 (e525cb8), src adds exactly POST /api/saas/c03/evidence and GET /api/saas/c03/evidence/:id once each with owner-only middleware, and removes or changes no declaration; C01 and C02 route sources are byte-identical
+  ---
+  duration_ms: 555.574324
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 615.68843

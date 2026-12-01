@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: H locale x viewport matrix: translations, direction, overflow, labels, list/detail/form, console and requests
+ok 1 - H locale x viewport matrix: translations, direction, overflow, labels, list/detail/form, console and requests
+  ---
+  duration_ms: 46201.281537
+  type: 'test'
+  ...
+# Subtest: H keyboard navigation and visible focus inside the register (English desktop)
+ok 2 - H keyboard navigation and visible focus inside the register (English desktop)
+  ---
+  duration_ms: 2822.067216
+  type: 'test'
+  ...
+# Subtest: H states and recovery: empty, loading, unavailable, error, stale revision, pagination restart recovery, inert text
+ok 3 - H states and recovery: empty, loading, unavailable, error, stale revision, pagination restart recovery, inert text
+  ---
+  duration_ms: 26258.348741
+  type: 'test'
+  ...
+# Subtest: E/F authority loss and late responses clear private state; storage holds no evidence
+ok 4 - E/F authority loss and late responses clear private state; storage holds no evidence
+  ---
+  duration_ms: 50091.725824
+  type: 'test'
+  ...
+# Subtest: D normal deployment and capability manipulation: no route, no request, no backend access
+ok 5 - D normal deployment and capability manipulation: no route, no request, no backend access
+  ---
+  duration_ms: 15612.181185
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 144489.230313

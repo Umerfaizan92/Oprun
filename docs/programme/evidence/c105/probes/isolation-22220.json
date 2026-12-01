@@ -1,0 +1,197 @@
+{
+ "node": "v22.22.0",
+ "results": {
+  "positiveControl_test_ipc_token_flag": {
+   "started": true,
+   "listStatus": 200,
+   "listIsJsonItems": true,
+   "listJsonCode": null,
+   "capability": true,
+   "existingDetail": [
+    404,
+    "C03_UNAVAILABLE"
+   ],
+   "existingPost": [
+    409,
+    "C03_REVISION_CONFLICT"
+   ],
+   "anonymous": 401
+  },
+  "test_ipc_token_noFlag": {
+   "started": true,
+   "listStatus": 404,
+   "listIsJsonItems": false,
+   "listJsonCode": null,
+   "capability": null,
+   "existingDetail": [
+    404,
+    "C03_UNAVAILABLE"
+   ],
+   "existingPost": [
+    409,
+    "C03_REVISION_CONFLICT"
+   ],
+   "anonymous": 404
+  },
+  "test_ipc_token_flag0": {
+   "started": true,
+   "listStatus": 404,
+   "listIsJsonItems": false,
+   "listJsonCode": null,
+   "capability": null,
+   "existingDetail": [
+    404,
+    "C03_UNAVAILABLE"
+   ],
+   "existingPost": [
+    409,
+    "C03_REVISION_CONFLICT"
+   ],
+   "anonymous": 404
+  },
+  "test_ipc_token_flagTrueWord": {
+   "started": true,
+   "listStatus": 404,
+   "listIsJsonItems": false,
+   "listJsonCode": null,
+   "capability": null,
+   "existingDetail": [
+    404,
+    "C03_UNAVAILABLE"
+   ],
+   "existingPost": [
+    409,
+    "C03_REVISION_CONFLICT"
+   ],
+   "anonymous": 404
+  },
+  "test_noIpc_token_flag": {
+   "started": true,
+   "listStatus": 404,
+   "listIsJsonItems": false,
+   "listJsonCode": null,
+   "capability": null,
+   "existingDetail": [
+    404,
+    "C03_UNAVAILABLE"
+   ],
+   "existingPost": [
+    409,
+    "C03_REVISION_CONFLICT"
+   ],
+   "anonymous": 404
+  },
+  "test_ipc_badToken_flag": {
+   "started": true,
+   "listStatus": 404,
+   "listIsJsonItems": false,
+   "listJsonCode": null,
+   "capability": null,
+   "existingDetail": [
+    404,
+    "C03_UNAVAILABLE"
+   ],
+   "existingPost": [
+    409,
+    "C03_REVISION_CONFLICT"
+   ],
+   "anonymous": 404
+  },
+  "test_ipc_noToken_flag": {
+   "started": true,
+   "listStatus": 404,
+   "listIsJsonItems": false,
+   "listJsonCode": null,
+   "capability": null,
+   "existingDetail": [
+    404,
+    "C03_UNAVAILABLE"
+   ],
+   "existingPost": [
+    409,
+    "C03_REVISION_CONFLICT"
+   ],
+   "anonymous": 404
+  },
+  "development_ipc_token_flag": {
+   "started": true,
+   "listStatus": 404,
+   "listIsJsonItems": false,
+   "listJsonCode": null,
+   "capability": null,
+   "existingDetail": [
+    404,
+    "C03_UNAVAILABLE"
+   ],
+   "existingPost": [
+    409,
+    "C03_REVISION_CONFLICT"
+   ],
+   "anonymous": 404
+  },
+  "unsetNodeEnv_ipc_token_flag": {
+   "started": true,
+   "listStatus": 404,
+   "listIsJsonItems": false,
+   "listJsonCode": null,
+   "capability": null,
+   "existingDetail": [
+    404,
+    "C03_UNAVAILABLE"
+   ],
+   "existingPost": [
+    409,
+    "C03_REVISION_CONFLICT"
+   ],
+   "anonymous": 404
+  },
+  "production_ipc_token_flag": {
+   "started": true,
+   "listStatus": 404,
+   "listIsJsonItems": false,
+   "listJsonCode": null,
+   "capability": null,
+   "existingDetail": [
+    404,
+    "C03_UNAVAILABLE"
+   ],
+   "existingPost": [
+    409,
+    "C03_REVISION_CONFLICT"
+   ],
+   "anonymous": 404
+  },
+  "nodeEnvTestOnly": {
+   "started": true,
+   "listStatus": 404,
+   "listIsJsonItems": false,
+   "listJsonCode": null,
+   "capability": null,
+   "existingDetail": [
+    404,
+    "C03_UNAVAILABLE"
+   ],
+   "existingPost": [
+    409,
+    "C03_REVISION_CONFLICT"
+   ],
+   "anonymous": 404
+  },
+  "flagOnly": {
+   "started": true,
+   "listStatus": 404,
+   "listIsJsonItems": false,
+   "listJsonCode": null,
+   "capability": null,
+   "existingDetail": [
+    404,
+    "C03_UNAVAILABLE"
+   ],
+   "existingPost": [
+    409,
+    "C03_REVISION_CONFLICT"
+   ],
+   "anonymous": 404
+  }
+ }
+}

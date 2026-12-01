@@ -1,0 +1,48 @@
+# CP105 provenance 2026-12-01T16:27:23Z
+remote head: 1040fa7fe002fc6579e0460ddf304157775ed9e7	refs/heads/codex/prg05c-c03-slice-c-owner-evidence-register-104
+HEAD: 1040fa7fe002fc6579e0460ddf304157775ed9e7
+ancestor: 0dee7f81c1bd7b2043d23acc4a03e1ce35e374e4 -> bc89279574f8ce7e091cce56f63b22003584215d
+ancestor: bc89279574f8ce7e091cce56f63b22003584215d -> 982b01dea51c9fb7edb7cd62159182d1cefc7a79
+ancestor: 982b01dea51c9fb7edb7cd62159182d1cefc7a79 -> 1d10b48d19c0e28903274fa94172eb6b01328531
+ancestor: 1d10b48d19c0e28903274fa94172eb6b01328531 -> 668d749895b1cfef5d333d8d0ca5868b9eb1e371
+ancestor: 668d749895b1cfef5d333d8d0ca5868b9eb1e371 -> 1040fa7fe002fc6579e0460ddf304157775ed9e7
+ancestor: 69281f87b2ed3ee06aaca67363d77307d9a69e82 -> 0dee7f81c1bd7b2043d23acc4a03e1ce35e374e4
+1040fa7fe002fc6579e0460ddf304157775ed9e7 2026-12-01T23:13:37+08:00 [skip render] Publish CP104 owner evidence register and verification
+668d749895b1cfef5d333d8d0ca5868b9eb1e371 2026-12-01T23:07:36+08:00 [skip render] Preserve stylesheet order and regenerate workspace catalogue
+1d10b48d19c0e28903274fa94172eb6b01328531 2026-12-01T22:49:04+08:00 [skip render] Prevent normal-workspace evidence register probes
+982b01dea51c9fb7edb7cd62159182d1cefc7a79 2026-12-01T22:41:15+08:00 [skip render] Implement isolated owner evidence register and acceptance tests
+bc89279574f8ce7e091cce56f63b22003584215d 2026-12-01T22:32:41+08:00 [skip render] Publish CP104 owner register plan
+plan commit bc89279:
+M	SHA256SUMS.txt
+A	docs/programme/evidence/c104/plan.md
+runtime 668d749 vs publication 1040fa7 (src qa scripts saas render.yaml package*):
+  identical
+0dee7f8..1040fa7 name-status (c104 evidence summarised):
+M	.claude/project-memory/PROGRESS.md
+M	SHA256SUMS.txt
+A	docs/programme/PRG05C-C03-CHECKPOINT-104.md
+A	qa/programme/c03-slice-c1-route-successor.test.mjs
+A	qa/programme/c03-slice-c1.test.mjs
+M	saas/design-system.html
+A	saas/workspace-evidence-copy.js
+A	saas/workspace-evidence.css
+A	saas/workspace-evidence.js
+M	saas/workspace.html
+M	src/c03-evidence.js
+M	src/server.js
+  + 112 files under docs/programme/evidence/c104/ (statuses: A )
+accepted schemas and services unchanged since baseline (c01 workspace configuration, c02, c03 schema/review, worker identity, db):
+  identical
+historical tests and evidence unchanged (qa except the two new files; docs/programme/evidence other than c104):
+A	qa/programme/c03-slice-c1-route-successor.test.mjs
+A	qa/programme/c03-slice-c1.test.mjs
+  prior evidence directories identical
+render.yaml unchanged:
+  identical
+src/server.js change lines:
+-app.get('/api/saas/me',requireSaasUser,(req,res)=>res.json({ok:true,workspace_activation_views:workspaceActivation.navigation(req),modules_off:moduleRules.stat
++const enableC03Register=env.NODE_ENV==='test' && process.connected && typeof process.send==='function' &&
++  /^[a-f0-9]{64}$/.test(env.OPRUN_TEST_READINESS||'') && env.OPRUN_TEST_C03_REGISTER==='1';
++app.get('/api/saas/me',requireSaasUser,(req,res)=>res.json({ok:true,
++  ...(enableC03Register && req.saas.role==='owner' ? {c03_owner_register:true} : {}),workspace_activation_views:workspaceActivation.navigation(req),modules_off
++  enableRegister:enableC03Register,
