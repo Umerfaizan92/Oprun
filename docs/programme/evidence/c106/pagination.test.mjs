@@ -156,7 +156,7 @@ for (const cause of ['logout','workspace','role','leave','late-navigation']) {
     }
     release();
     await delivered;
-    if(cause==='logout') await page.waitForURL(/sign-in/);
+    if(cause==='logout') await page.waitForURL(url=>url.pathname==='/');
     else {
       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       assert.equal(await reg.innerHTML(),'');
