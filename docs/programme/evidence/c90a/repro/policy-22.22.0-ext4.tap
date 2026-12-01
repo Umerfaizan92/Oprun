@@ -1,0 +1,35 @@
+TAP version 13
+# Subtest: V4 pinned versions survive churn; display subset cannot attest completeness
+ok 1 - V4 pinned versions survive churn; display subset cannot attest completeness
+  ---
+  duration_ms: 1.416413
+  type: 'test'
+  ...
+# Subtest: V5 overlapping holds survive separate resolution and rollback
+ok 2 - V5 overlapping holds survive separate resolution and rollback
+  ---
+  duration_ms: 1.539547
+  type: 'test'
+  ...
+# Subtest: V6 separate post-backup withdrawal and restrictive re-baseline
+ok 3 - V6 separate post-backup withdrawal and restrictive re-baseline
+  ---
+  duration_ms: 16.212678
+  type: 'test'
+  ...
+# Subtest: V11 synthetic roster projection observes material changes without gating ordinary writes
+ok 4 - V11 synthetic roster projection observes material changes without gating ordinary writes
+  ---
+  duration_ms: 0.85111
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 95.84676
+exit=0
