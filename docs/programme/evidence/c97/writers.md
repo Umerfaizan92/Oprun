@@ -1,6 +1,6 @@
 # CP097 WI-17 writer inventory
 
-Source line numbers refer to accepted application baseline 8703ca4. A Node 22 Acorn AST scan parsed 166 tracked src JavaScript modules and extracted SQL literals and template literals, including multiline SQL. It found 50 static DML hits against the identity-sensitive names below. The scan flagged 193 nonconstant prepare/exec arguments for follow-up, including schema introspection, generic SQL composition and DDL. That count is not a count of extra identity writers. Trigger instrumentation covers committed writes to the declared parent tables regardless of how SQL is constructed. Static call-path coverage and every dynamic writer have not been independently exercised.
+Source line numbers refer to accepted application baseline 8703ca4. A Node 22 Acorn AST scan parsed 166 tracked src JavaScript modules and extracted SQL literals and template literals, including multiline SQL. It found 53 static DML hits against the identity-sensitive names below. The scan flagged 193 nonconstant prepare/exec arguments for follow-up, including schema introspection, generic SQL composition and DDL. That count is not a count of extra identity writers. Trigger instrumentation covers committed writes to the declared parent tables regardless of how SQL is constructed. Static call-path coverage and every dynamic writer have not been independently exercised.
 
 | Path | Classification and coverage rationale |
 | --- | --- |
