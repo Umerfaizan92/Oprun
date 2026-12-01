@@ -1,0 +1,65 @@
+TAP version 13
+# Subtest: P1 partial staging is invisible through the publication view but visible in raw staging tables
+ok 1 - P1 partial staging is invisible through the publication view but visible in raw staging tables
+  ---
+  duration_ms: 43.394412
+  type: 'test'
+  ...
+# Subtest: P2 missing and duplicate chunks cannot publish
+ok 2 - P2 missing and duplicate chunks cannot publish
+  ---
+  duration_ms: 33.249184
+  type: 'test'
+  ...
+# Subtest: P3 material roster change during staging prevents stale publication; unrelated writes do not
+ok 3 - P3 material roster change during staging prevents stale publication; unrelated writes do not
+  ---
+  duration_ms: 36.09703
+  type: 'test'
+  ...
+# Subtest: P4 digest is not rechecked under the publication lock: a raw-table writer can substitute staged content
+ok 4 - P4 digest is not rechecked under the publication lock: a raw-table writer can substitute staged content
+  ---
+  duration_ms: 29.014124
+  type: 'test'
+  ...
+# Subtest: P5 concurrent publishers: each published version is self-consistent but publication carries no roster-clock ordering
+ok 5 - P5 concurrent publishers: each published version is self-consistent but publication carries no roster-clock ordering
+  ---
+  duration_ms: 35.768617
+  type: 'test'
+  ...
+# \# CP094A-RESULTS {"P1":{"viewRows":0,"rawRows":1000,"versionRowVisible":true},"P2":{"missing":"refused: Expected values to be strictly equal:\\n\\n1500 !== 2000\\n","duplicate":"refused: UNIQUE constraint failed: captured.version, captured.worker","published":0},"P3":{"unrelatedPublished":true,"staleStaging":"refused: revision fence","stalePublish":"refused: revision fence","orphanRowsLeft":1000},"P4":{"publish":"accepted","servedMatchesDigest":false,"rosterClockChanged":false},"P5":{"publishedIds":[10,20],"latestById":20,"latestByIdIsCurrentRoster":false,"publicationHasClockColumn":false},"P6":[{"rawRows":1000,"chunkAligned":true,"published":0,"viewRows":0,"integrity":"ok"},{"rawRows":2500,"chunkAligned":true,"published":0,"viewRows":0,"integrity":"ok"},{"rawRows":4000,"chunkAligned":true,"published":0,"viewRows":0,"integrity":"ok"},{"rawRows":6500,"chunkAligned":true,"published":0,"viewRows":0,"integrity":"ok"},{"rawRows":5500,"chunkAligned":true,"published":0,"viewRows":0,"integrity":"ok"}],"AU":{"fractionalClock":"refused (fail-closed)","positiveControl":"accepted","noClockConnection":"refused: no such function: trusted_time","backdatedClockConnection":"accepted","decisionReplace":"refused: authority or audit mismatch","appointmentInsertedWithoutIssuerAction":"decision accepted","periodInsertedGrantsIssuerAuthority":"decision accepted"},"CA":{"emptyResultCounted":true,"dispositionDeleteAfterFinal":"accepted","candidateAddedAfterFinal":"accepted","finalisedButIncompleteNow":2},"B2":{"equalBeforeTamper":true,"afterMissingChangeRow":"silently different","insertion":{"absentAtV3":true,"presentAtV4":true},"deletionRepresentable":false}}
+# Subtest: P6 SIGKILL during staging: no publication, chunk atomicity, integrity ok, orphan rows remain
+ok 6 - P6 SIGKILL during staging: no publication, chunk atomicity, integrity ok, orphan rows remain
+  ---
+  duration_ms: 977.400655
+  type: 'test'
+  ...
+# Subtest: AU authority boundaries: clock normalisation, trusted-clock and trusted-writer assumptions
+ok 7 - AU authority boundaries: clock normalisation, trusted-clock and trusted-writer assumptions
+  ---
+  duration_ms: 146.165716
+  type: 'test'
+  ...
+# Subtest: CA finalised review: dispositions and pinned candidates remain mutable; result unconstrained
+ok 8 - CA finalised review: dispositions and pinned candidates remain mutable; result unconstrained
+  ---
+  duration_ms: 1.151821
+  type: 'test'
+  ...
+# Subtest: B2 continuity wrapper does not detect a missing B2 change row; insertion is represented, deletion is not
+ok 9 - B2 continuity wrapper does not detect a missing B2 change row; insertion is represented, deletion is not
+  ---
+  duration_ms: 5.08516
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1414.742242

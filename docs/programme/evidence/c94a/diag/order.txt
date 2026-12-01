@@ -1,0 +1,12 @@
+2026-12-01T07:01:44Z start diag/22220-50-FULL-staged-r1 load=0.39 0.34 0.16
+2026-12-01T07:02:25Z end diag/22220-50-FULL-staged-r1 exit=0
+2026-12-01T07:02:28Z start diag/22235-50-FULL-staged-r1 load=0.41 0.34 0.17
+2026-12-01T07:03:07Z end diag/22235-50-FULL-staged-r1 exit=0
+2026-12-01T07:03:11Z start diag/22220-50-FULL-staged-r2 load=0.41 0.34 0.18
+2026-12-01T07:03:52Z end diag/22220-50-FULL-staged-r2 exit=0
+2026-12-01T07:03:55Z start diag/22235-50-FULL-staged-r2 load=0.63 0.41 0.21
+2026-12-01T07:04:35Z end diag/22235-50-FULL-staged-r2 exit=0
+2026-12-01T07:04:38Z start diag/22220-50-FULL-staged-r3 load=0.63 0.43 0.22
+2026-12-01T07:05:19Z end diag/22220-50-FULL-staged-r3 exit=0
+2026-12-01T07:05:23Z start diag/22235-50-FULL-staged-r3 load=0.64 0.47 0.25
+2026-12-01T07:06:02Z end diag/22235-50-FULL-staged-r3 exit=0

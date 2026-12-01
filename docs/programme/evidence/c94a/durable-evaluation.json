@@ -1,0 +1,1004 @@
+{
+ "runs": "runs",
+ "summary": {
+  "staged": {
+   "cells": 8,
+   "passed": 7,
+   "scheduled": 1600,
+   "published": 1600,
+   "unresolved": 0,
+   "retries": 5,
+   "writeFailures": 45,
+   "attributable": 45,
+   "unrelatedInvalidations": 0,
+   "baselineWrites": 1600,
+   "captureWrites": 7622,
+   "maxLockP95": 21.746118999999453,
+   "maxAddedP95": 33.356463000000986,
+   "persistenceP95Range": [
+    151.86255399999936,
+    358.3718699999954
+   ]
+  }
+ },
+ "cells": [
+  {
+   "cell": "22220-10-FULL-staged",
+   "exit": "0",
+   "node": "v22.22.0",
+   "sqlite": "3.50.4",
+   "variant": "staged",
+   "size": 10000,
+   "rate": 10,
+   "sync": "FULL",
+   "journal": "wal",
+   "synchronousPragma": 2,
+   "root": "/tmp",
+   "scheduled": 200,
+   "published": 200,
+   "unresolved": 0,
+   "retries": 0,
+   "captureBusyErrors": 0,
+   "invalidations": {},
+   "unrelatedInvalidations": 0,
+   "baselineN": 200,
+   "captureN": 332,
+   "rates": {
+    "offered": 10,
+    "baseline": {
+     "seconds": 20.072,
+     "successful": 200,
+     "failed": 0,
+     "observedPerSecond": 9.964
+    },
+    "capture": {
+     "seconds": 33.357,
+     "successful": 332,
+     "failed": 0,
+     "observedPerSecond": 9.953
+    }
+   },
+   "captureWritesDuringScheduling": 332,
+   "writeFailures": 0,
+   "baselineFailures": 0,
+   "attributableFailures": 0,
+   "failureCodes": {},
+   "hold": {
+    "1": 29.777916999999434,
+    "n": 4200,
+    "0.5": 1.8439919999946142,
+    "0.95": 3.413941999999224,
+    "0.99": 10.77631200000178
+   },
+   "holdByKind": {
+    "stage": {
+     "n": 4000,
+     "p95": 3.471058000002813,
+     "max": 29.777916999999434
+    },
+    "publish": {
+     "n": 200,
+     "p95": 2.110076000000845,
+     "max": 9.420261999999639
+    }
+   },
+   "wait": {
+    "1": 1.710505999999441,
+    "n": 4200,
+    "0.5": 0.018109000000549713,
+    "0.95": 0.0900030000047991,
+    "0.99": 0.16843499999959022
+   },
+   "commit": {
+    "1": 28.72881100000086,
+    "n": 4200,
+    "0.5": 0.8903439999994589,
+    "0.95": 1.9301390000000538,
+    "0.99": 9.708233999997901
+   },
+   "persistence": {
+    "1": 230.79442600000039,
+    "n": 200,
+    "0.5": 163.46695000000182,
+    "0.95": 188.58280999999988,
+    "0.99": 196.47147899999982
+   },
+   "preparation": {
+    "1": 49.52541800000108,
+    "n": 200,
+    "0.5": 13.937621999997646,
+    "0.95": 19.337608000001637,
+    "0.99": 25.12746800000241
+   },
+   "baselineWrite": {
+    "1": 7.702088000000003,
+    "n": 200,
+    "0.5": 1.0508499999996275,
+    "0.95": 1.9219580000008136,
+    "0.99": 4.620616000000155
+   },
+   "captureWrite": {
+    "1": 18.94601800000237,
+    "n": 332,
+    "0.5": 0.7280959999989136,
+    "0.95": 3.9178439999996044,
+    "0.99": 5.484236999996938
+   },
+   "addedWriteP95": 1.9958859999987908,
+   "transactions": 4200,
+   "walSaltChangesSampled": 111,
+   "checkpointAtEnd": {
+    "busy": 0,
+    "log": 363,
+    "checkpointed": 363
+   },
+   "start": "2026-12-01T06:55:38+00:00",
+   "end": "2026-12-01T06:56:34+00:00",
+   "criteria": {
+    "noAttributableFailures": true,
+    "addedWriteP95": true,
+    "lockP95": true,
+    "noUnrelatedInvalidations": true,
+    "verifiedExit0": true,
+    "samples": true
+   },
+   "pass": true
+  },
+  {
+   "cell": "22220-10-NORMAL-staged",
+   "exit": "0",
+   "node": "v22.22.0",
+   "sqlite": "3.50.4",
+   "variant": "staged",
+   "size": 10000,
+   "rate": 10,
+   "sync": "NORMAL",
+   "journal": "wal",
+   "synchronousPragma": 1,
+   "root": "/tmp",
+   "scheduled": 200,
+   "published": 200,
+   "unresolved": 0,
+   "retries": 0,
+   "captureBusyErrors": 0,
+   "invalidations": {},
+   "unrelatedInvalidations": 0,
+   "baselineN": 200,
+   "captureN": 293,
+   "rates": {
+    "offered": 10,
+    "baseline": {
+     "seconds": 20.056,
+     "successful": 200,
+     "failed": 0,
+     "observedPerSecond": 9.972
+    },
+    "capture": {
+     "seconds": 29.398,
+     "successful": 293,
+     "failed": 0,
+     "observedPerSecond": 9.967
+    }
+   },
+   "captureWritesDuringScheduling": 293,
+   "writeFailures": 0,
+   "baselineFailures": 0,
+   "attributableFailures": 0,
+   "failureCodes": {},
+   "hold": {
+    "1": 23.874301999996533,
+    "n": 4200,
+    "0.5": 0.9347909999996773,
+    "0.95": 1.7164479999992182,
+    "0.99": 16.68534400000135
+   },
+   "holdByKind": {
+    "stage": {
+     "n": 4000,
+     "p95": 1.7448770000046352,
+     "max": 23.874301999996533
+    },
+    "publish": {
+     "n": 200,
+     "p95": 1.100188000000344,
+     "max": 6.679192999996303
+    }
+   },
+   "wait": {
+    "1": 1.1851719999976922,
+    "n": 4200,
+    "0.5": 0.01658599999791477,
+    "0.95": 0.0716690000044764,
+    "0.99": 0.11806499999875086
+   },
+   "commit": {
+    "1": 22.93892199999391,
+    "n": 4200,
+    "0.5": 0.071113999998488,
+    "0.95": 0.7061959999991814,
+    "0.99": 15.79956300000049
+   },
+   "persistence": {
+    "1": 185.7619790000026,
+    "n": 200,
+    "0.5": 145.42384999999922,
+    "0.95": 168.25948699999572,
+    "0.99": 177.22013199999856
+   },
+   "preparation": {
+    "1": 27.6336999999985,
+    "n": 200,
+    "0.5": 13.345767999999225,
+    "0.95": 20.627415000002657,
+    "0.99": 26.13754600000175
+   },
+   "baselineWrite": {
+    "1": 0.5334029999999927,
+    "n": 200,
+    "0.5": 0.10565399999904912,
+    "0.95": 0.15342800000144052,
+    "0.99": 0.21186699999998382
+   },
+   "captureWrite": {
+    "1": 8.50751599999785,
+    "n": 293,
+    "0.5": 0.05887500000244472,
+    "0.95": 1.1704729999983101,
+    "0.99": 1.30356600000232
+   },
+   "addedWriteP95": 1.0170449999968696,
+   "transactions": 4200,
+   "walSaltChangesSampled": 110,
+   "checkpointAtEnd": {
+    "busy": 0,
+    "log": 755,
+    "checkpointed": 755
+   },
+   "start": "2026-12-01T06:54:46+00:00",
+   "end": "2026-12-01T06:55:38+00:00",
+   "criteria": {
+    "noAttributableFailures": true,
+    "addedWriteP95": true,
+    "lockP95": true,
+    "noUnrelatedInvalidations": true,
+    "verifiedExit0": true,
+    "samples": true
+   },
+   "pass": true
+  },
+  {
+   "cell": "22220-50-FULL-staged",
+   "exit": "0",
+   "node": "v22.22.0",
+   "sqlite": "3.50.4",
+   "variant": "staged",
+   "size": 10000,
+   "rate": 50,
+   "sync": "FULL",
+   "journal": "wal",
+   "synchronousPragma": 2,
+   "root": "/tmp",
+   "scheduled": 200,
+   "published": 200,
+   "unresolved": 0,
+   "retries": 5,
+   "captureBusyErrors": 5,
+   "invalidations": {},
+   "unrelatedInvalidations": 0,
+   "baselineN": 200,
+   "captureN": 2009,
+   "rates": {
+    "offered": 50,
+    "baseline": {
+     "seconds": 4.066,
+     "successful": 200,
+     "failed": 0,
+     "observedPerSecond": 49.19
+    },
+    "capture": {
+     "seconds": 46.695,
+     "successful": 2009,
+     "failed": 45,
+     "observedPerSecond": 43.024
+    }
+   },
+   "captureWritesDuringScheduling": 2008,
+   "writeFailures": 45,
+   "baselineFailures": 0,
+   "attributableFailures": 45,
+   "failureCodes": {
+    "5:database is locked": 45
+   },
+   "hold": {
+    "1": 74.40947100000267,
+    "n": 4242,
+    "0.5": 2.015378000003693,
+    "0.95": 21.746118999999453,
+    "0.99": 46.07883799999763
+   },
+   "holdByKind": {
+    "stage": {
+     "n": 4042,
+     "p95": 22.337275000001682,
+     "max": 74.40947100000267
+    },
+    "publish": {
+     "n": 200,
+     "p95": 11.239589999997406,
+     "max": 31.851176999996824
+    }
+   },
+   "wait": {
+    "1": 51.22288499999922,
+    "n": 4242,
+    "0.5": 0.02141200000187382,
+    "0.95": 1.1340689999997267,
+    "0.99": 33.618437999997695
+   },
+   "commit": {
+    "1": 73.5457430000024,
+    "n": 4242,
+    "0.5": 0.9549870000009832,
+    "0.95": 20.583550000003015,
+    "0.99": 44.213597000001755
+   },
+   "persistence": {
+    "1": 600.4594510000024,
+    "n": 200,
+    "0.5": 216.33856200000082,
+    "0.95": 358.3718699999954,
+    "0.99": 427.13757700000133
+   },
+   "preparation": {
+    "1": 123.51228399999673,
+    "n": 205,
+    "0.5": 14.310518999998749,
+    "0.95": 23.90877300000284,
+    "0.99": 38.10604600000079
+   },
+   "baselineWrite": {
+    "1": 41.04392500000006,
+    "n": 200,
+    "0.5": 0.8439589999998134,
+    "0.95": 1.2170560000004116,
+    "0.99": 3.5499979999999596
+   },
+   "captureWrite": {
+    "1": 102.16333799999848,
+    "n": 2009,
+    "0.5": 0.8345100000005914,
+    "0.95": 34.5735190000014,
+    "0.99": 52.240153000002465
+   },
+   "addedWriteP95": 33.356463000000986,
+   "transactions": 4242,
+   "walSaltChangesSampled": 111,
+   "checkpointAtEnd": {
+    "busy": 0,
+    "log": 597,
+    "checkpointed": 597
+   },
+   "start": "2026-12-01T06:57:11+00:00",
+   "end": "2026-12-01T06:58:04+00:00",
+   "criteria": {
+    "noAttributableFailures": false,
+    "addedWriteP95": false,
+    "lockP95": true,
+    "noUnrelatedInvalidations": true,
+    "verifiedExit0": true,
+    "samples": true
+   },
+   "pass": false
+  },
+  {
+   "cell": "22220-50-NORMAL-staged",
+   "exit": "0",
+   "node": "v22.22.0",
+   "sqlite": "3.50.4",
+   "variant": "staged",
+   "size": 10000,
+   "rate": 50,
+   "sync": "NORMAL",
+   "journal": "wal",
+   "synchronousPragma": 1,
+   "root": "/tmp",
+   "scheduled": 200,
+   "published": 200,
+   "unresolved": 0,
+   "retries": 0,
+   "captureBusyErrors": 0,
+   "invalidations": {},
+   "unrelatedInvalidations": 0,
+   "baselineN": 200,
+   "captureN": 1479,
+   "rates": {
+    "offered": 50,
+    "baseline": {
+     "seconds": 4.079,
+     "successful": 200,
+     "failed": 0,
+     "observedPerSecond": 49.035
+    },
+    "capture": {
+     "seconds": 29.918,
+     "successful": 1479,
+     "failed": 0,
+     "observedPerSecond": 49.435
+    }
+   },
+   "captureWritesDuringScheduling": 1479,
+   "writeFailures": 0,
+   "baselineFailures": 0,
+   "attributableFailures": 0,
+   "failureCodes": {},
+   "hold": {
+    "1": 40.82948699999906,
+    "n": 4200,
+    "0.5": 0.9533879999999044,
+    "0.95": 2.75535200000013,
+    "0.99": 14.774602000000414
+   },
+   "holdByKind": {
+    "stage": {
+     "n": 4000,
+     "p95": 2.877865999998903,
+     "max": 40.82948699999906
+    },
+    "publish": {
+     "n": 200,
+     "p95": 1.3090810000030615,
+     "max": 16.687339000000065
+    }
+   },
+   "wait": {
+    "1": 2.5911210000012943,
+    "n": 4200,
+    "0.5": 0.01946499999758089,
+    "0.95": 0.06104799999957322,
+    "0.99": 0.11628399999972316
+   },
+   "commit": {
+    "1": 37.953277000000526,
+    "n": 4200,
+    "0.5": 0.07320400000025984,
+    "0.95": 1.0637540000025183,
+    "0.99": 13.964602000000014
+   },
+   "persistence": {
+    "1": 209.605583999999,
+    "n": 200,
+    "0.5": 147.8393219999998,
+    "0.95": 173.06874199999947,
+    "0.99": 188.29207399999996
+   },
+   "preparation": {
+    "1": 40.12929599999916,
+    "n": 200,
+    "0.5": 13.739806999998109,
+    "0.95": 19.223359000003256,
+    "0.99": 24.64787299999989
+   },
+   "baselineWrite": {
+    "1": 0.4844399999999496,
+    "n": 200,
+    "0.5": 0.053601999999955297,
+    "0.95": 0.09450200000014775,
+    "0.99": 0.18522400000028938
+   },
+   "captureWrite": {
+    "1": 12.616737000000285,
+    "n": 1479,
+    "0.5": 0.04866500000025553,
+    "0.95": 1.1995689999966999,
+    "0.99": 3.3199710000008054
+   },
+   "addedWriteP95": 1.1050669999965521,
+   "transactions": 4200,
+   "walSaltChangesSampled": 109,
+   "checkpointAtEnd": {
+    "busy": 0,
+    "log": 56,
+    "checkpointed": 56
+   },
+   "start": "2026-12-01T06:56:34+00:00",
+   "end": "2026-12-01T06:57:11+00:00",
+   "criteria": {
+    "noAttributableFailures": true,
+    "addedWriteP95": true,
+    "lockP95": true,
+    "noUnrelatedInvalidations": true,
+    "verifiedExit0": true,
+    "samples": true
+   },
+   "pass": true
+  },
+  {
+   "cell": "22235-10-FULL-staged",
+   "exit": "0",
+   "node": "v22.23.5",
+   "sqlite": "3.54.1",
+   "variant": "staged",
+   "size": 10000,
+   "rate": 10,
+   "sync": "FULL",
+   "journal": "wal",
+   "synchronousPragma": 2,
+   "root": "/tmp",
+   "scheduled": 200,
+   "published": 200,
+   "unresolved": 0,
+   "retries": 0,
+   "captureBusyErrors": 0,
+   "invalidations": {},
+   "unrelatedInvalidations": 0,
+   "baselineN": 200,
+   "captureN": 310,
+   "rates": {
+    "offered": 10,
+    "baseline": {
+     "seconds": 20.075,
+     "successful": 200,
+     "failed": 0,
+     "observedPerSecond": 9.963
+    },
+    "capture": {
+     "seconds": 31.098,
+     "successful": 310,
+     "failed": 0,
+     "observedPerSecond": 9.968
+    }
+   },
+   "captureWritesDuringScheduling": 310,
+   "writeFailures": 0,
+   "baselineFailures": 0,
+   "attributableFailures": 0,
+   "failureCodes": {},
+   "hold": {
+    "1": 25.25616799999989,
+    "n": 4200,
+    "0.5": 1.6125910000046133,
+    "0.95": 2.8326490000035847,
+    "0.99": 9.549526999995578
+   },
+   "holdByKind": {
+    "stage": {
+     "n": 4000,
+     "p95": 2.8843639999977313,
+     "max": 25.25616799999989
+    },
+    "publish": {
+     "n": 200,
+     "p95": 1.8592370000005758,
+     "max": 10.328860000001441
+    }
+   },
+   "wait": {
+    "1": 7.840710000000399,
+    "n": 4200,
+    "0.5": 0.015184000003500842,
+    "0.95": 0.06796899999608286,
+    "0.99": 0.14791200000036042
+   },
+   "commit": {
+    "1": 24.259036000003107,
+    "n": 4200,
+    "0.5": 0.8613409999961732,
+    "0.95": 1.6655830000017886,
+    "0.99": 8.669198000003234
+   },
+   "persistence": {
+    "1": 201.47313099999883,
+    "n": 200,
+    "0.5": 153.54598499999702,
+    "0.95": 169.72258900000088,
+    "0.99": 177.12985900000058
+   },
+   "preparation": {
+    "1": 29.493975000001228,
+    "n": 200,
+    "0.5": 12.57968599999731,
+    "0.95": 16.91582500000004,
+    "0.99": 18.726604999999836
+   },
+   "baselineWrite": {
+    "1": 2.612713999999869,
+    "n": 200,
+    "0.5": 0.879895999999917,
+    "0.95": 1.124930999998469,
+    "0.99": 1.6540980000008858
+   },
+   "captureWrite": {
+    "1": 8.31851099999767,
+    "n": 310,
+    "0.5": 0.6704330000029586,
+    "0.95": 3.8295730000027106,
+    "0.99": 5.8857480000006035
+   },
+   "addedWriteP95": 2.7046420000042417,
+   "transactions": 4200,
+   "walSaltChangesSampled": 111,
+   "checkpointAtEnd": {
+    "busy": 0,
+    "log": 363,
+    "checkpointed": 363
+   },
+   "start": "2026-12-01T06:58:55+00:00",
+   "end": "2026-12-01T06:59:48+00:00",
+   "criteria": {
+    "noAttributableFailures": true,
+    "addedWriteP95": true,
+    "lockP95": true,
+    "noUnrelatedInvalidations": true,
+    "verifiedExit0": true,
+    "samples": true
+   },
+   "pass": true
+  },
+  {
+   "cell": "22235-10-NORMAL-staged",
+   "exit": "0",
+   "node": "v22.23.5",
+   "sqlite": "3.54.1",
+   "variant": "staged",
+   "size": 10000,
+   "rate": 10,
+   "sync": "NORMAL",
+   "journal": "wal",
+   "synchronousPragma": 1,
+   "root": "/tmp",
+   "scheduled": 200,
+   "published": 200,
+   "unresolved": 0,
+   "retries": 0,
+   "captureBusyErrors": 0,
+   "invalidations": {},
+   "unrelatedInvalidations": 0,
+   "baselineN": 200,
+   "captureN": 275,
+   "rates": {
+    "offered": 10,
+    "baseline": {
+     "seconds": 20.059,
+     "successful": 200,
+     "failed": 0,
+     "observedPerSecond": 9.971
+    },
+    "capture": {
+     "seconds": 27.627,
+     "successful": 275,
+     "failed": 0,
+     "observedPerSecond": 9.954
+    }
+   },
+   "captureWritesDuringScheduling": 275,
+   "writeFailures": 0,
+   "baselineFailures": 0,
+   "attributableFailures": 0,
+   "failureCodes": {},
+   "hold": {
+    "1": 40.2024530000017,
+    "n": 4200,
+    "0.5": 0.7759850000002189,
+    "0.95": 1.44233499999973,
+    "0.99": 16.151095000001078
+   },
+   "holdByKind": {
+    "stage": {
+     "n": 4000,
+     "p95": 1.4572499999994761,
+     "max": 40.2024530000017
+    },
+    "publish": {
+     "n": 200,
+     "p95": 0.9889409999959753,
+     "max": 19.231627000001026
+    }
+   },
+   "wait": {
+    "1": 1.1615969999984372,
+    "n": 4200,
+    "0.5": 0.014416999998502433,
+    "0.95": 0.05327200000465382,
+    "0.99": 0.08921800000098301
+   },
+   "commit": {
+    "1": 39.55978200000027,
+    "n": 4200,
+    "0.5": 0.06884700000227895,
+    "0.95": 0.6115510000017821,
+    "0.99": 15.399854999999661
+   },
+   "persistence": {
+    "1": 181.5883619999986,
+    "n": 200,
+    "0.5": 138.6730239999997,
+    "0.95": 151.86255399999936,
+    "0.99": 168.93165500000032
+   },
+   "preparation": {
+    "1": 29.124040000002424,
+    "n": 200,
+    "0.5": 12.109126999999717,
+    "0.95": 16.23377800000162,
+    "0.99": 22.74956700000621
+   },
+   "baselineWrite": {
+    "1": 0.4712099999999282,
+    "n": 200,
+    "0.5": 0.09438299999965238,
+    "0.95": 0.14478199999939534,
+    "0.99": 0.19955300000037823
+   },
+   "captureWrite": {
+    "1": 10.287242999998853,
+    "n": 275,
+    "0.5": 0.04885699999431381,
+    "0.95": 1.2107900000046357,
+    "0.99": 9.040585000002466
+   },
+   "addedWriteP95": 1.0660080000052403,
+   "transactions": 4200,
+   "walSaltChangesSampled": 110,
+   "checkpointAtEnd": {
+    "busy": 0,
+    "log": 782,
+    "checkpointed": 782
+   },
+   "start": "2026-12-01T06:58:05+00:00",
+   "end": "2026-12-01T06:58:55+00:00",
+   "criteria": {
+    "noAttributableFailures": true,
+    "addedWriteP95": true,
+    "lockP95": true,
+    "noUnrelatedInvalidations": true,
+    "verifiedExit0": true,
+    "samples": true
+   },
+   "pass": true
+  },
+  {
+   "cell": "22235-50-FULL-staged",
+   "exit": "0",
+   "node": "v22.23.5",
+   "sqlite": "3.54.1",
+   "variant": "staged",
+   "size": 10000,
+   "rate": 50,
+   "sync": "FULL",
+   "journal": "wal",
+   "synchronousPragma": 2,
+   "root": "/tmp",
+   "scheduled": 200,
+   "published": 200,
+   "unresolved": 0,
+   "retries": 0,
+   "captureBusyErrors": 0,
+   "invalidations": {},
+   "unrelatedInvalidations": 0,
+   "baselineN": 200,
+   "captureN": 1534,
+   "rates": {
+    "offered": 50,
+    "baseline": {
+     "seconds": 4.037,
+     "successful": 200,
+     "failed": 0,
+     "observedPerSecond": 49.542
+    },
+    "capture": {
+     "seconds": 30.958,
+     "successful": 1534,
+     "failed": 0,
+     "observedPerSecond": 49.551
+    }
+   },
+   "captureWritesDuringScheduling": 1534,
+   "writeFailures": 0,
+   "baselineFailures": 0,
+   "attributableFailures": 0,
+   "failureCodes": {},
+   "hold": {
+    "1": 15.86962400000084,
+    "n": 4200,
+    "0.5": 1.5673249999999825,
+    "0.95": 3.106532000005245,
+    "0.99": 8.622644999999466
+   },
+   "holdByKind": {
+    "stage": {
+     "n": 4000,
+     "p95": 3.176867999998649,
+     "max": 15.86962400000084
+    },
+    "publish": {
+     "n": 200,
+     "p95": 1.9563689999995404,
+     "max": 3.6555630000002566
+    }
+   },
+   "wait": {
+    "1": 33.688593000000765,
+    "n": 4200,
+    "0.5": 0.017162000000098487,
+    "0.95": 0.08074399999895832,
+    "0.99": 1.1561870000005001
+   },
+   "commit": {
+    "1": 15.250366000000213,
+    "n": 4200,
+    "0.5": 0.8251580000014656,
+    "0.95": 2.012973000000784,
+    "0.99": 7.753043000000616
+   },
+   "persistence": {
+    "1": 201.74664799999846,
+    "n": 200,
+    "0.5": 152.9743619999972,
+    "0.95": 168.24473699999726,
+    "0.99": 182.40291299999808
+   },
+   "preparation": {
+    "1": 55.062997000000905,
+    "n": 200,
+    "0.5": 12.482538000000204,
+    "0.95": 17.037953999999445,
+    "0.99": 20.0619829999996
+   },
+   "baselineWrite": {
+    "1": 23.509878999999955,
+    "n": 200,
+    "0.5": 0.7247249999998076,
+    "0.95": 0.9856589999999983,
+    "0.99": 1.716389000000163
+   },
+   "captureWrite": {
+    "1": 34.297443999999814,
+    "n": 1534,
+    "0.5": 0.6657200000008743,
+    "0.95": 3.796957000005932,
+    "0.99": 5.730456000001141
+   },
+   "addedWriteP95": 2.8112980000059338,
+   "transactions": 4200,
+   "walSaltChangesSampled": 110,
+   "checkpointAtEnd": {
+    "busy": 0,
+    "log": 534,
+    "checkpointed": 534
+   },
+   "start": "2026-12-01T07:00:23+00:00",
+   "end": "2026-12-01T07:01:00+00:00",
+   "criteria": {
+    "noAttributableFailures": true,
+    "addedWriteP95": true,
+    "lockP95": true,
+    "noUnrelatedInvalidations": true,
+    "verifiedExit0": true,
+    "samples": true
+   },
+   "pass": true
+  },
+  {
+   "cell": "22235-50-NORMAL-staged",
+   "exit": "0",
+   "node": "v22.23.5",
+   "sqlite": "3.54.1",
+   "variant": "staged",
+   "size": 10000,
+   "rate": 50,
+   "sync": "NORMAL",
+   "journal": "wal",
+   "synchronousPragma": 1,
+   "root": "/tmp",
+   "scheduled": 200,
+   "published": 200,
+   "unresolved": 0,
+   "retries": 0,
+   "captureBusyErrors": 0,
+   "invalidations": {},
+   "unrelatedInvalidations": 0,
+   "baselineN": 200,
+   "captureN": 1390,
+   "rates": {
+    "offered": 50,
+    "baseline": {
+     "seconds": 4.04,
+     "successful": 200,
+     "failed": 0,
+     "observedPerSecond": 49.507
+    },
+    "capture": {
+     "seconds": 28.026,
+     "successful": 1390,
+     "failed": 0,
+     "observedPerSecond": 49.597
+    }
+   },
+   "captureWritesDuringScheduling": 1390,
+   "writeFailures": 0,
+   "baselineFailures": 0,
+   "attributableFailures": 0,
+   "failureCodes": {},
+   "hold": {
+    "1": 21.693592999999964,
+    "n": 4200,
+    "0.5": 0.7898690000001807,
+    "0.95": 2.0819220000012137,
+    "0.99": 15.048945999999887
+   },
+   "holdByKind": {
+    "stage": {
+     "n": 4000,
+     "p95": 2.288996999999654,
+     "max": 21.693592999999964
+    },
+    "publish": {
+     "n": 200,
+     "p95": 1.0671050000000832,
+     "max": 8.060983000000306
+    }
+   },
+   "wait": {
+    "1": 1.1656670000002123,
+    "n": 4200,
+    "0.5": 0.01671899999928428,
+    "0.95": 0.051322000000254775,
+    "0.99": 0.08717500000057044
+   },
+   "commit": {
+    "1": 20.312088999999105,
+    "n": 4200,
+    "0.5": 0.06919399999969755,
+    "0.95": 0.8800250000003871,
+    "0.99": 14.36326999999983
+   },
+   "persistence": {
+    "1": 176.73177099999975,
+    "n": 200,
+    "0.5": 139.9712350000009,
+    "0.95": 158.36042500000258,
+    "0.99": 170.740855
+   },
+   "preparation": {
+    "1": 28.49210800000037,
+    "n": 200,
+    "0.5": 12.155020000001969,
+    "0.95": 16.307778999998845,
+    "0.99": 23.84411899999759
+   },
+   "baselineWrite": {
+    "1": 0.2802679999999782,
+    "n": 200,
+    "0.5": 0.04514500000004773,
+    "0.95": 0.08649800000011965,
+    "0.99": 0.09876399999984642
+   },
+   "captureWrite": {
+    "1": 6.476647000000412,
+    "n": 1390,
+    "0.5": 0.0419240000010177,
+    "0.95": 1.1483229999976174,
+    "0.99": 1.2756630000003497
+   },
+   "addedWriteP95": 1.0618249999974978,
+   "transactions": 4200,
+   "walSaltChangesSampled": 109,
+   "checkpointAtEnd": {
+    "busy": 0,
+    "log": 280,
+    "checkpointed": 280
+   },
+   "start": "2026-12-01T06:59:49+00:00",
+   "end": "2026-12-01T07:00:23+00:00",
+   "criteria": {
+    "noAttributableFailures": true,
+    "addedWriteP95": true,
+    "lockP95": true,
+    "noUnrelatedInvalidations": true,
+    "verifiedExit0": true,
+    "samples": true
+   },
+   "pass": true
+  }
+ ]
+}

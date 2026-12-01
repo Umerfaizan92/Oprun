@@ -1,0 +1,14 @@
+retention 22220 36 36 identical(excl node): True
+retention 22235 36 36 identical(excl node): True
+repro/recovery-22220-ext4.jsonl 20 {'after_intent': 10, 'after_commit': 10} restoredBeforeAllowed? {'{"generation": 1, "suppressed": 0, "positive": 1}'} after {'{"generation": 2, "suppressed": 1, "positive": 0}'}
+repro/recovery-22220-tmpfs.jsonl 20 {'after_intent': 10, 'after_commit': 10} restoredBeforeAllowed? {'{"generation": 1, "suppressed": 0, "positive": 1}'} after {'{"generation": 2, "suppressed": 1, "positive": 0}'}
+repro/recovery-22235-ext4.jsonl 20 {'after_intent': 10, 'after_commit': 10} restoredBeforeAllowed? {'{"generation": 1, "suppressed": 0, "positive": 1}'} after {'{"generation": 2, "suppressed": 1, "positive": 0}'}
+repro/recovery-22235-tmpfs.jsonl 20 {'after_intent': 10, 'after_commit': 10} restoredBeforeAllowed? {'{"generation": 1, "suppressed": 0, "positive": 1}'} after {'{"generation": 2, "suppressed": 1, "positive": 0}'}
+repro/overlap-22220-ext4.jsonl 3 winners ['a', 'a', 'a'] loserErr {'UNIQUE constraint failed: decision.case_'}
+repro/overlap-22220-tmpfs.jsonl 3 winners ['a', 'b', 'b'] loserErr {'UNIQUE constraint failed: decision.case_'}
+repro/overlap-22235-ext4.jsonl 3 winners ['a', 'b', 'b'] loserErr {'UNIQUE constraint failed: decision.case_'}
+repro/overlap-22235-tmpfs.jsonl 3 winners ['b', 'b', 'a'] loserErr {'UNIQUE constraint failed: decision.case_'}
+repro/candidates-22220.tap 200 times ms [0.24, 0.33, 0.16, 0.3]
+repro/candidates-22220.tap 10000 times ms [9.81, 9.82, 6.58, 13.44]
+repro/candidates-22235.tap 200 times ms [0.27, 0.15, 0.85, 0.15]
+repro/candidates-22235.tap 10000 times ms [9.14, 7.56, 6.54, 7.41]

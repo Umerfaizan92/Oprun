@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: stored predecessor, case and anchor constrain reaffirmation and correction
+ok 1 - stored predecessor, case and anchor constrain reaffirmation and correction
+  ---
+  duration_ms: 2.947122
+  type: 'test'
+  ...
+# Subtest: three connected cases retain distinct append-only holds after atomic rollback
+ok 2 - three connected cases retain distinct append-only holds after atomic rollback
+  ---
+  duration_ms: 2.182538
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 54.441258
