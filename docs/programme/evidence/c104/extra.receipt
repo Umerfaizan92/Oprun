@@ -1,0 +1,4 @@
+verify-modules exit=1
+build-site exit=0
+secret-scan exit=0
+schema-identity-deployment-preservation exit=0

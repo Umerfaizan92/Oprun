@@ -1,0 +1,144 @@
+
+[syntax] Syntax validity across all files
+  PASS 681 JavaScript files parse (69.7s)
+  PASS JSON files parse
+  PASS inline <script> blocks in HTML parse
+  PASS local script/style references in HTML exist
+  PASS package.json: start/test scripts, Node 22, every referenced script exists
+  PASS render.yaml: Node 22, persistent disk at /var/data, health check, secrets generated not hard-coded
+  PASS no .env or secret files are committed to git (a local, git-ignored .env is fine and is never read)
+
+[storage] Database migrations, self-healing and persistent-storage fallback
+  PASS fresh database bootstraps and reopening is idempotent
+  PASS schema drift is detected, then patched without touching existing data
+  PASS audit log is append-only and the hash chain detects tampering
+  PASS an old database (pre-rebuild audit table) migrates and its audit chain still verifies
+  PASS writable persistent disk is used and reported as persistent
+  PASS unwritable disk falls back to local storage and says so
+  PASS REQUIRE_PERSISTENT_DISK stops the server instead of using fragile storage
+  PASS local development without /var/data uses ./data and still starts
+
+[suites] Contract tests, final validation, quality gate
+  FAIL 142 contract test files pass
+        Contract tests failed (exit 1):
+        # Subtest: the platform script and adaptive layout are on every app page, before the first paint
+        not ok 63 - the platform script and adaptive layout are on every app page, before the first paint
+          ---
+          duration_ms: 1.693095
+          type: 'test'
+          location: '/dev/shm/c104-build-22.23.5/scripts/breakpoints.test.mjs:22:1'
+          failureType: 'testCodeFailure'
+          error: 'workspace.html loads ds/layout.css last'
+          code: 'ERR_ASSERTION'
+          name: 'AssertionError'
+          expected:
+          actual: |-
+            <!DOCTYPE html>
+            
+            <html data-theme="dark" lang="en">
+            <head><script src="ds/platform.js?v=20261121"></script><script defer src="modal-queue.js?v=20261026"></script><script defer src="workspace-nav.js?v=20261129.042"></script>
+            <meta charset="utf-8"/>
+            <meta content="width=device-width,initial-scale=1,viewport-fit=cover" name="viewport"/>
+            <meta content="noindex,nofollow" name="robots"/>
+            <meta content="#090d16" name="theme-color"/>
+            <meta name="geo.region" content="AU-WA"/><meta name="geo.placename" content="Perth"/><meta name="geo.position" content="-31.9523;115.8613"/><meta name="ICBM" content="-31.9523, 115.8613"/>
+            <link rel="icon" href="/saas/oprun-icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/saas/oprun-icon-192.png"><link rel="manifest" href="/saas/manifest.webmanifest"><title>Oprun — AI Operating System for Service Businesses</title>
+            <link href="team-accounts.css?v=20261028.2" rel="stylesheet"/><link href="app.css?v=20261123.gold" rel="stylesheet"/><link href="workspace-nav.css?v=20261123.gold" rel="stylesheet"/><link href="workspace-views.css?v=20261123.gold" rel="stylesheet"/><link href="workspace-theme.css?v=20261123.gold" rel="stylesheet"/>
+            <meta content="Secure AI operating system for service businesses: customers, workforce, jobs, compliance, communications and human-approved AI workflows." name="description"/><link rel="stylesheet" href="journey.css?v=20261123.gold"/><link rel="stylesheet" href="governance.css?v=20261123.gold"/><link rel="stylesheet" href="support.css?v=20261123.gold"><link rel="stylesheet" href="manual.css?v=20261123.gold"><link rel="stylesheet" href="adaptive.css?v=20261123.gold"><link rel="stylesheet" href="brand.css?v=20261123.gold"><link rel="stylesheet" href="experience.css?v=20261123.t23b"><link rel="stylesheet" href="focused-workspace.css"/>
+            <script defer src="navigation-shell.js?v=20261123.tr21"></script><script defer src="page-sections.js?v=20261113.l8-20261031"></script><script defer src="focused-workspace.js?v=20261112.1p2-20261111.1"></script>
+            <link rel="stylesheet" href="workspace-tour.css"><link rel="stylesheet" href="workspace-website.css?v=20261124"/><link rel="stylesheet" href="workspace-seo.css?v=20261026"/><link rel="stylesheet" href="workspace-pad.css?v=20261123.gold"/><link rel="stylesheet" href="meetings.css?v=20261123.gold">
+            <link rel="stylesheet" href="workspace-gadgets.css?v=20261123.tr22"/><link rel="stylesheet" href="workspace-reel-maker.css?v=20261123.gold"/><link rel="stylesheet" href="workspace-studio.css?v=20261123.gold"/><link rel="stylesheet" href="workspace-finance.css?v=20261123.t23b"/><link rel="stylesheet" href="workspace-customers.css?v=20261123.gold"/><link rel="stylesheet" href="workspace-chat.css?v=20261123.gold"/><link rel="stylesheet" href="workspace-payments.css?v=20261123.gold"/><link rel="stylesheet" href="workspace-growth.css?v=20261026"/><link rel="stylesheet" href="workspace-hiring.css?v=20261123.gold"/><link rel="stylesheet" href="premium-ui.css?v=20261123.gold"/><script defer src="premium-ui.js?v=20261028.5"></script><link rel="stylesheet" href="unified-ui.css?v=20261123.gold"><script defer src="unified-ui.js?v=20261029.1"></script><link rel="stylesheet" href="portal-shell.css?v=20261123.gold"><link rel="stylesheet" href="ds/tokens.css?v=20261123.gold"><link rel="stylesheet" href="ds/retheme.css?v=20261123.tr15"><link rel="stylesheet" href="workspace-pipeline.css?v=20261126.mb23"><link rel="stylesheet" href="workspace-automations.css?v=20261123.gold"><link rel="stylesheet" href="workspace-seo-platform.css?v=20261126.mb23b"><link rel="stylesheet" href="workspace-comms-platform.css?v=20261123.gold"><link rel="stylesheet" href="workspace-finance-platform.css?v=20261030"><script src="ds/motion.js?v=20261030" defer></script><script src="ds/app-motion.js?v=20261030" defer></script><link rel="stylesheet" href="navigation-shell.css?v=20261112"><link rel="stylesheet" href="integration-manager.css?v=20261110"><link rel="stylesheet" href="channel-operations.css?v=20261123.gold"><link rel="stylesheet" href="workspace-redesign.css?v=20261129.047"><link rel="stylesheet" href="workspace-mobile.css?v=20261112.3"><link rel="stylesheet" href="command-centre.css?v=20261123.gold"><link rel="stylesheet" href="ds/kit.css?v=20261112.3"><script defer src="workspace-mobile.js?v=20261122"></script><link rel="stylesheet" href="workspace-locale.css?v=20261123.gold"><link rel="stylesheet" href="workspace-bars.css?v=20261123.gold"><script defer src="workspace-topbar.js?v=20261114.2"></script><script type="module" src="workspace-locale.js?v=20261124.tr52"></script><link rel="stylesheet" href="workspace-steps.css?v=20261123.gold"><link rel="stylesheet" href="ds/refresh.css?v=20261123.gold"><script defer src="workspace-tidy.js?v=20261123"></script><script defer src="media-picker.js?v=20261121.isolation"></script><script type="oprun/lazy" data-lazy="comms" src="workspace-phone.js?v=20261123.a11y"></script><script type="oprun/lazy" data-lazy="pipeline" src="workspace-appointments.js?v=20261124"></script><link rel="stylesheet" href="command-centre-rows.css?v=20261126.set1"><link rel="stylesheet" href="ds/layout.css?v=20261121"><link rel="stylesheet" href="workspace-evidence.css?v=104">
+            </head>
+            <body data-support-placement="nav"><div class="ws-loading" id="workspace-loading" role="status" aria-live="polite"><img class="ws-loading-mark" src="/saas/oprun-icon.svg" alt="" width="512" height="512" aria-hidden="true"><span class="ws-loading-text">Opening your workspace…</span></div>
+            <svg aria-hidden="true" class="icon-sprite" focusable="false">
+            <symbol id="i-grid" viewbox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"></path></symbol>
+        ---
+        # Subtest: design catalogue is up to date and loads exactly the workspace stylesheets
+        not ok 151 - design catalogue is up to date and loads exactly the workspace stylesheets
+          ---
+          duration_ms: 178.911786
+          type: 'test'
+          location: '/dev/shm/c104-build-22.23.5/scripts/design-catalogue.test.mjs:7:1'
+          failureType: 'testCodeFailure'
+          error: |-
+            Command failed: /tmp/oprun-node22/node_modules/node/bin/node scripts/build-design-catalogue.mjs --check
+            saas/design-system.html is out of date: run node scripts/build-design-catalogue.mjs
+            
+          code: 'ERR_TEST_FAILURE'
+          stack: |-
+            genericNodeError (node:internal/errors:983:15)
+            wrappedFn (node:internal/errors:537:14)
+            checkExecSyncError (node:child_process:916:11)
+            execFileSync (node:child_process:952:15)
+            TestContext.<anonymous> (file:///dev/shm/c104-build-22.23.5/scripts/design-catalogue.test.mjs:8:3)
+            Test.runInAsyncScope (node:async_hooks:214:14)
+            Test.run (node:internal/test_runner/test:1047:25)
+            Test.start (node:internal/test_runner/test:944:17)
+            startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+          ...
+        ---
+        # Subtest: only a validated synthetic preview reports intentional ephemeral storage as a warning
+        not ok 302 - only a validated synthetic preview reports intentional ephemeral storage as a warning
+          ---
+  PASS final validation (26.6s)
+  PASS quality check
+  PASS quality ratchet
+
+[live] RBAC matrix and the end-to-end pipeline on a real server
+  PASS owner can register, verify and sign in (real flow)
+  PASS signed-out visitor is refused
+  PASS worker 403 / owner 200: tenant data export
+  PASS owner 200: tenant data export
+  PASS manager is not an owner: data export
+  PASS worker 403: finance ledger
+  PASS manager 403: finance ledger
+  PASS owner 200: finance ledger
+  PASS worker 403: create work order
+  PASS worker 403: omnichannel inbox
+  PASS manager 403: inbox needs owner assignment
+  PASS worker 403: migration dry run
+  PASS worker 403: channel settings
+  PASS manager 403: change channel address (owner only)
+  PASS worker 403: connections list
+  PASS worker 403: disconnect a social account
+  PASS manager 403: disconnect a social account (owner/admin only)
+  PASS manager 403: account setup is owner only
+  PASS worker 403: content studio renders
+  PASS worker 403: AI threads
+  PASS worker 403: referrals
+  PASS worker 403: billing providers
+  PASS worker gets no organisation-wide dashboard numbers
+  PASS worker 401/403: platform diagnostics
+  PASS owner 401/403: platform diagnostics need the operator key
+  PASS operator key 200: platform diagnostics
+  PASS 1 ingestion: signed inbound email reaches the right tenant inbox (and a bad signature does not)
+  PASS 2 work order: manager turns the enquiry into a job
+  PASS 3 AI draft: reply is drafted, staged for approval and NOT sent
+  PASS 4 human approval: worker cannot approve, other tenant cannot approve, manager can (with edits), once only
+  PASS 5 ledger: owner books the job revenue, tenant totals are correct and isolated
+  PASS 5b finance automation: paid job builds revenue, materials and labour; overheads count; other tenants and managers are blocked
+  PASS 5c media library: upload is private to the business, typed, and role-limited
+  PASS 5d customers: one record per customer, jobs and before/after evidence linked, missing photo needs a reason, workers locked out
+  PASS 5e stock: movements decide on-hand, use on a job feeds job profit, workers see names only
+  PASS 5f staff chat: sent -> delivered on the other person's fetch -> read only when they open it; other tenants see nothing
+  PASS 5g payments: secrets sealed, signed webhooks mark paid once, receipts logged, late fee applies once, workers locked out
+  PASS 5h subscribers register: operator only, business-level facts only; lifecycle emails and plan changes are recorded
+  PASS 5i growth engine: plans and a 30-day calendar are private, nothing is sent until an owner approves, unconnected channels fail safely
+  PASS 5j plan limits and platform activity: limits only stop new records, trials stay safe, activity is owner-only unless the owner allows someone
+  PASS 5k add-ons: requested by the owner, confirmed by the operator, raise limits for new items only, private to each business
+  PASS 5l operator billing: invoices are drafted, approved one by one, scheduled, paid and receipted; reminders and profile stay account-level
+  PASS 5m operator follow-up emails: drafted from account facts, edited, approved before sending, never leak workspace content
+  PASS 5n weekly search and AI-search check: operator only, reads only public pages, competitor list is safe, attention item appears
+  PASS 5o subscriber payments: private pay link, bank fallback, signed Stripe message settles once, wrong amount or signature never does, keys never echoed
+  PASS 5p two-step sign-in: setup shows a scannable code, starting setup never switches protection off, turning it off needs password and a live code
+  PASS 5q terms acceptance is recorded once per version and per person
+  PASS 5r tap to pay and receipts: QR for secure links only, receipts are finance-only and business-scoped, operator readiness lists every connection
+  PASS UI audit: no dead links, controls without handlers, or Cancel buttons that required fields can block
+  PASS 6 audit log: every step is recorded, in order, and the chain verifies
+  PASS 5s add-ons: usage packs carry the plan discount (25% Operations, 50% Scale, none on Starter)
+  PASS 5t hiring: owner/admin only, isolated, consent + safe uploads, AI drafts need approval
+  PASS diagnostics endpoint: healthy after the pipeline, secrets never echoed
+  PASS server log shows no unhandled errors
+
+VERIFICATION FAILED: 72/73 checks passed.
+  - [suites] 142 contract test files pass

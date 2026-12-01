@@ -1,0 +1,16 @@
+TAP version 13
+# Subtest: C02 adds only the six authorised owner routes and leaves C01 identity routes and copy unchanged
+ok 1 - C02 adds only the six authorised owner routes and leaves C01 identity routes and copy unchanged
+  ---
+  duration_ms: 499.752699
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 563.201567

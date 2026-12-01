@@ -1,0 +1,6 @@
+22.22.0 focus exit=0
+22.22.0 regression exit=1
+22.22.0 manifest exit=0
+22.22.0 secrets exit=0
+22.22.0 plain exit=1
+22.22.0 full-manifest exit=1

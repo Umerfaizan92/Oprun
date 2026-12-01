@@ -1,0 +1,72 @@
+
+SUBSCRIBER WORKSPACE
+VERIFIED                             Dashboard
+VERIFIED                             Business setup
+VERIFIED                             CRM and customers
+VERIFIED                             Enquiries
+VERIFIED                             Quotations
+VERIFIED                             Bookings
+VERIFIED                             Jobs
+VERIFIED                             Work orders
+VERIFIED                             Worker allocation
+WORKS, PROVIDER NEEDED FOR LIVE USE  Workforce compliance
+VERIFIED                             Offshore staff
+WORKS, PROVIDER NEEDED FOR LIVE USE  AI receptionist
+WORKS, PROVIDER NEEDED FOR LIVE USE  Unified inbox
+WORKS, PROVIDER NEEDED FOR LIVE USE  Email and messaging
+VERIFIED                             Invoices
+WORKS, PROVIDER NEEDED FOR LIVE USE  Payments
+VERIFIED                             Accounting and GST
+WORKS, PROVIDER NEEDED FOR LIVE USE  Marketing
+WORKS, PROVIDER NEEDED FOR LIVE USE  Campaigns
+WORKS, PROVIDER NEEDED FOR LIVE USE  Social media
+WORKS, PROVIDER NEEDED FOR LIVE USE  Content studio
+WORKS, PROVIDER NEEDED FOR LIVE USE  Website management
+WORKS, PROVIDER NEEDED FOR LIVE USE  SEO
+VERIFIED                             AI approvals
+VERIFIED                             Files and documents
+VERIFIED                             Reports
+VERIFIED                             Analytics
+VERIFIED                             Branding
+WORKS, PROVIDER NEEDED FOR LIVE USE  Notifications
+VERIFIED                             Help and support
+WORKS, PROVIDER NEEDED FOR LIVE USE  Integrations
+WORKS, PROVIDER NEEDED FOR LIVE USE  SEO Command Centre and reports
+VERIFIED                             Technical SEO audit and keyword clusters
+WORKS, PROVIDER NEEDED FOR LIVE USE  Google Integration Centre and local SEO
+WORKS, PROVIDER NEEDED FOR LIVE USE  Content Studio and Website Builder
+WORKS, PROVIDER NEEDED FOR LIVE USE  AI automations and approvals
+WORKS, PROVIDER NEEDED FOR LIVE USE  Automation settings
+WORKS, PROVIDER NEEDED FOR LIVE USE  Unified Inbox (all folders and AI triage)
+WORKS, PROVIDER NEEDED FOR LIVE USE  Call handling (voice)
+WORKS, PROVIDER NEEDED FOR LIVE USE  Campaign Studio and consent
+WORKS, PROVIDER NEEDED FOR LIVE USE  Quotes, estimates, deposits and tax invoices
+WORKS, PROVIDER NEEDED FOR LIVE USE  Payments, receipts and refunds
+VERIFIED                             Bank reconciliation
+VERIFIED                             Financial reports and GST
+VERIFIED                             Finance settings, compliance and audit
+VERIFIED                             Change plan
+
+FOUNDER CONSOLE
+VERIFIED                             Subscriber administration
+VERIFIED                             Organisation management
+VERIFIED                             Subscription plans
+WORKS, PROVIDER NEEDED FOR LIVE USE  Platform billing
+WORKS, PROVIDER NEEDED FOR LIVE USE  Revenue analytics
+VERIFIED                             Infrastructure status
+WORKS, PROVIDER NEEDED FOR LIVE USE  Platform SEO and website
+WORKS, PROVIDER NEEDED FOR LIVE USE  Platform automations
+WORKS, PROVIDER NEEDED FOR LIVE USE  Storage and backups
+WORKS, PROVIDER NEEDED FOR LIVE USE  AI usage and costs
+WORKS, PROVIDER NEEDED FOR LIVE USE  Platform marketing
+WORKS, PROVIDER NEEDED FOR LIVE USE  System email
+VERIFIED                             Support tickets
+VERIFIED                             Security and audit logs
+WORKS, PROVIDER NEEDED FOR LIVE USE  Feature flags
+VERIFIED                             Compliance
+VERIFIED                             Platform configuration
+WORKS, PROVIDER NEEDED FOR LIVE USE  Newsletter campaigns (platform)
+VERIFIED                             Plan prices, renewals, dunning and revenue
+WORKS, PROVIDER NEEDED FOR LIVE USE  Reliability and backups
+
+66 modules checked, 0 with problems. Details: qa/reports/modules.json

@@ -1,0 +1,20 @@
+export OPRUN_CP075_TREE=$P75 OPRUN_C02_ACCEPTED_TREE=$base/acceptedc02
+export OPRUN_C01_ACCEPTED_TREE=/workspace/Oprun-c57-manifest
+export OPRUN_NO_RENDERER_TREE=/workspace/Oprun-c66-no-renderer
+export OPRUN_PRG05B_FOUNDATION_TREE=/workspace/Oprun-c42-manifest
+export OPRUN_MAIN_TREE=/workspace/Oprun-c38-main
+export OPRUN_PRG05A_ORIGINAL_TREE=/workspace/Oprun-c38-manifest-final
+export OPRUN_C01_DEFECTIVE_TREE=/workspace/Oprun-c55-manifest
+export OPRUN_C01_INDEPENDENT_BASELINE_TREE=/workspace/Oprun-c55-review-base
+export OPRUN_C01_BASELINE_TREE=/workspace/Oprun-c55-c01-base
+export OPRUN_C02_V3_TREE=/workspace/Oprun-c65-v3
+export OPRUN_C02_V4_TREE=$base/v4
+export OPRUN_C02_V5_TREE=$base/v5
+export OPRUN_C02_V6_TREE=/workspace/Oprun-c71-manifest
+export OPRUN_C02_DEFECTIVE_V6_TREE=/workspace/Oprun-c71-manifest
+export OPRUN_C02_CP073_TREE=$base/cp073
+export PRG04_ORIGINAL_TREE=/workspace/Oprun-c36-original
+export OPRUN_CP080_TREE=/dev/shm/cp081-pin
+export OPRUN_CP080_REVIEW_MODULE=file:///dev/shm/cp081-pin/src/c03-review.js
+export OPRUN_CP082_TREE=/dev/shm/cp083/pin
+export OPRUN_C03_SLICE_A_TREE=/dev/shm/oprun-cp079/cp078

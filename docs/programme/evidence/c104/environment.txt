@@ -1,0 +1,14 @@
+Filesystem      Size  Used Avail Use% Mounted on
+overlay         7.9G  7.8G     0 100% /
+shm             4.9G  2.2G  2.8G  44% /dev/shm
+TARGET FSTYPE
+/      overlay
+TARGET   FSTYPE
+/dev/shm tmpfs
+200000 100000
+8589934592
+Linux x86_64
+Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)
+v22.22.0
+v22.23.5
+CP102 ancestor of CP103 exit=0

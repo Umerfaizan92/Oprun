@@ -1,0 +1,17 @@
+0dee7f81c1bd7b2043d23acc4a03e1ce35e374e4
+TAP version 13
+# Subtest: F7 identity successor (CP098): F7 inventory and fail-closed C03 boundary with exactly the three CP097 identity files added; identity modules unimported by runtime, routes and scripts
+ok 1 - F7 identity successor (CP098): F7 inventory and fail-closed C03 boundary with exactly the three CP097 identity files added; identity modules unimported by runtime, routes and scripts
+  ---
+  duration_ms: 1672.152974
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1852.483309

@@ -1,0 +1,408 @@
+TAP version 13
+# Subtest: parallel consolidated invoice commands and populated Litestream restore replay the winning draft
+ok 1 - parallel consolidated invoice commands and populated Litestream restore replay the winning draft
+  ---
+  duration_ms: 5362.669286
+  type: 'test'
+  ...
+# Subtest: hybrid billing waits for independent product and service evidence
+ok 2 - hybrid billing waits for independent product and service evidence
+  ---
+  duration_ms: 2206.145486
+  type: 'test'
+  ...
+# Subtest: authenticated Finance routes draft, approve and issue a service invoice and recheck replay authority
+ok 3 - authenticated Finance routes draft, approve and issue a service invoice and recheck replay authority
+  ---
+  duration_ms: 1634.338343
+  type: 'test'
+  ...
+# Subtest: owner inventory and remedy adapters preserve tenant scope and keep private case text local
+ok 4 - owner inventory and remedy adapters preserve tenant scope and keep private case text local
+  ---
+  duration_ms: 1688.221167
+  type: 'test'
+  ...
+# Subtest: v6 fixed discount, abandoned draft, and preserved historical mappings through authenticated routes
+ok 5 - v6 fixed discount, abandoned draft, and preserved historical mappings through authenticated routes
+  ---
+  duration_ms: 3668.573894
+  type: 'test'
+  ...
+# Subtest: v6 links compatible independently frozen correction lines and replays the receipt without stock effects
+ok 6 - v6 links compatible independently frozen correction lines and replays the receipt without stock effects
+  ---
+  duration_ms: 2836.536241
+  type: 'test'
+  ...
+# Subtest: historical v3 defects reproduce and anomalous associations refuse upgrade
+not ok 7 - historical v3 defects reproduce and anomalous associations refuse upgrade
+  ---
+  duration_ms: 7.074056
+  type: 'test'
+  location: '/dev/shm/c104-frozen/qa/programme/c02-v4-acceptance-v7-successor.test.mjs:68:1'
+  failureType: 'testCodeFailure'
+  error: 'Set OPRUN_C02_V3_TREE to the exact CP064 executable checkout'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/c104-frozen/qa/programme/c02-v4-acceptance-v7-successor.test.mjs:70:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: v3 upgrade preserves valid anchors and rolls back independently at three stages
+not ok 8 - v3 upgrade preserves valid anchors and rolls back independently at three stages
+  ---
+  duration_ms: 0.862642
+  type: 'test'
+  location: '/dev/shm/c104-frozen/qa/programme/c02-v4-acceptance-v7-successor.test.mjs:99:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module '/dev/shm/c104-frozen/undefined/src/c02-schema.js' imported from /dev/shm/c104-frozen/qa/programme/c02-v4-acceptance-v7-successor.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:275:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:989:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+    ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+    ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+    onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:680:36)
+    TracingChannel.tracePromise (node:diagnostics_channel:350:14)
+    ModuleLoader.import (node:internal/modules/esm/loader:679:21)
+    defaultImportModuleDynamicallyForModule (node:internal/modules/esm/utils:222:31)
+  ...
+# Subtest: v4 rejects replacement and linked identity edits while preserving service and product bindings
+ok 9 - v4 rejects replacement and linked identity edits while preserving service and product bindings
+  ---
+  duration_ms: 3349.532575
+  type: 'test'
+  ...
+# Subtest: consolidated partial product invoice uses one draft and one immutable line mapping
+ok 10 - consolidated partial product invoice uses one draft and one immutable line mapping
+  ---
+  duration_ms: 1987.200639
+  type: 'test'
+  ...
+# Subtest: owner stock enrolment verifies legacy movement precision before storing a profile
+ok 11 - owner stock enrolment verifies legacy movement precision before storing a profile
+  ---
+  duration_ms: 3083.471402
+  type: 'test'
+  ...
+# Subtest: v6 atomic upgrade retains remedy text history and the exact v5 receipt
+not ok 12 - v6 atomic upgrade retains remedy text history and the exact v5 receipt
+  ---
+  duration_ms: 1.761779
+  type: 'test'
+  location: '/dev/shm/c104-frozen/qa/programme/c02-v6-migration-v7-successor.test.mjs:16:1'
+  failureType: 'testCodeFailure'
+  error: 'OPRUN_C02_V5_TREE must point to the pinned historical executable'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/c104-frozen/qa/programme/c02-v6-migration-v7-successor.test.mjs:18:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: organisation quote date follows local midnight and daylight saving with explicit UTC fallback
+ok 13 - organisation quote date follows local midnight and daylight saving with explicit UTC fallback
+  ---
+  duration_ms: 30.596783
+  type: 'test'
+  ...
+# Subtest: test-server startup rejects an occupied healthy port
+ok 14 - test-server startup rejects an occupied healthy port
+  ---
+  duration_ms: 4903.035813
+  type: 'test'
+  ...
+# Subtest: B4 prevention: correction linking is refused while the original has an unissued consolidated invoice (unapproved or approved), inside the command transaction and without any effect or revision change; the refusal is a deterministic replayable receipt with actionable guidance; after issue the same correction links and the issued invoice, its lines, reconciliation and allocations are unchanged; independent OS processes racing correction with drafting, approval and issue never strand an approved invoice
+ok 15 - B4 prevention: correction linking is refused while the original has an unissued consolidated invoice (unapproved or approved), inside the command transaction and without any effect or revision change; the refusal is a deterministic replayable receipt with actionable guidance; after issue the same correction links and the issued invoice, its lines, reconciliation and allocations are unchanged; independent OS processes racing correction with drafting, approval and issue never strand an approved invoice
+  ---
+  duration_ms: 19324.427553
+  type: 'test'
+  ...
+# race outcomes {"draft":["correction","draft","draft","correction"],"approve":["refused","refused","refused","refused"],"issue":["issued-then-linked","issued-then-linked","issued-then-linked","link-refused-then-issued"]}
+# Subtest: Version 7 schema: only the marker and the invoice-link update trigger differ from the exact version 6 DDL, which is preserved byte-for-byte; the trigger keeps identities, linked time and adjacency, matches the actual document revision, requires cleared approval pointers, no issuance evidence and exactly linked withdrawal and approval evidence, and protects cancelled links; arbitrary hashes, unrelated or contradictory evidence, gaps, rollback, substitution and resurrection are refused with and without writer pragmas; consistent forged evidence from an unrestricted writer is accepted (D1)
+not ok 16 - Version 7 schema: only the marker and the invoice-link update trigger differ from the exact version 6 DDL, which is preserved byte-for-byte; the trigger keeps identities, linked time and adjacency, matches the actual document revision, requires cleared approval pointers, no issuance evidence and exactly linked withdrawal and approval evidence, and protects cancelled links; arbitrary hashes, unrelated or contradictory evidence, gaps, rollback, substitution and resurrection are refused with and without writer pragmas; consistent forged evidence from an unrestricted writer is accepted (D1)
+  ---
+  duration_ms: 57.941362
+  type: 'test'
+  location: '/dev/shm/c104-frozen/qa/programme/c02-v7-independent.test.mjs:344:1'
+  failureType: 'testCodeFailure'
+  error: 'OPRUN_C02_V6_TREE is required'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  operator: '=='
+  stack: |-
+    fromTree (file:///dev/shm/c104-frozen/qa/programme/c02-v7-independent.test.mjs:320:75)
+    TestContext.<anonymous> (file:///dev/shm/c104-frozen/qa/programme/c02-v7-independent.test.mjs:357:26)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: Historical B4 recovery: the dead end is built through the pinned defective version 6 server (121979b) with populated commercial and financial history; a quiesced copy migrates to version 7 only from the exact recognised schema, rolls back at every stage, preserves every row and the installation time, passes schema, foreign-key and integrity checks and is refused by the v6 validator and the startup fence; earlier and fresh installs reach 7; the owner then identifies, withdraws, abandons, redrafts, approves and issues through version 7 routes, stale reapproval stays refused, changed GST registration and rules need no restoring, and a Litestream restore keeps all evidence and replays the withdrawal without effect
+not ok 17 - Historical B4 recovery: the dead end is built through the pinned defective version 6 server (121979b) with populated commercial and financial history; a quiesced copy migrates to version 7 only from the exact recognised schema, rolls back at every stage, preserves every row and the installation time, passes schema, foreign-key and integrity checks and is refused by the v6 validator and the startup fence; earlier and fresh installs reach 7; the owner then identifies, withdraws, abandons, redrafts, approves and issues through version 7 routes, stale reapproval stays refused, changed GST registration and rules need no restoring, and a Litestream restore keeps all evidence and replays the withdrawal without effect
+  ---
+  duration_ms: 1.370578
+  type: 'test'
+  location: '/dev/shm/c104-frozen/qa/programme/c02-v7-independent.test.mjs:446:1'
+  failureType: 'testCodeFailure'
+  error: 'OPRUN_C02_V6_TREE is required'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  operator: '=='
+  stack: |-
+    fromTree (file:///dev/shm/c104-frozen/qa/programme/c02-v7-independent.test.mjs:320:75)
+    TestContext.<anonymous> (file:///dev/shm/c104-frozen/qa/programme/c02-v7-independent.test.mjs:447:23)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: Withdrawal authority: only the owner with an active membership, a current session and Finance entitlement can withdraw, through the existing Finance cancel endpoint; non-owners, suspended members, expired sessions, revoked entitlement, foreign tenants, wrong invoices, stale revisions, malformed input and contradictory customer or billing associations change nothing; authority is revalidated before receipt replay; the tagged withdraw_approval payload cannot collide with draft, approval, issue, reconciliation or abandonment receipts
+ok 18 - Withdrawal authority: only the owner with an active membership, a current session and Finance entitlement can withdraw, through the existing Finance cancel endpoint; non-owners, suspended members, expired sessions, revoked entitlement, foreign tenants, wrong invoices, stale revisions, malformed input and contradictory customer or billing associations change nothing; authority is revalidated before receipt replay; the tagged withdraw_approval payload cannot collide with draft, approval, issue, reconciliation or abandonment receipts
+  ---
+  duration_ms: 4247.45317
+  type: 'test'
+  ...
+# Subtest: Approval evidence: withdrawal requires exactly one finance.invoice_approved event for the tenant, invoice and revision whose recomputed hash matches, whose actor is the live approver and whose predecessor exists; missing, duplicated, re-pointed, modified, contradictory, predecessor-less and legacy-formula evidence is refused without effect and is not fabricated; a foreign tenant event does not interfere; the withdrawal event records both actors, the original event, revisions, reason, actual time and command identity; repeated cycles keep distinct evidence and an intact chain
+ok 19 - Approval evidence: withdrawal requires exactly one finance.invoice_approved event for the tenant, invoice and revision whose recomputed hash matches, whose actor is the live approver and whose predecessor exists; missing, duplicated, re-pointed, modified, contradictory, predecessor-less and legacy-formula evidence is refused without effect and is not fabricated; a foreign tenant event does not interfere; the withdrawal event records both actors, the original event, revisions, reason, actual time and command identity; repeated cycles keep distinct evidence and an intact chain
+  ---
+  duration_ms: 7104.601498
+  type: 'test'
+  ...
+# Subtest: Financial and revision invariants: withdrawal advances the document and link revisions exactly once, leaves the order revision, lines, mappings, allocations, fulfilment and stock unchanged, clears live approval pointers and keeps the approval event; it releases no capacity; abandonment then releases only that invoice capacity; issued capacity never returns; issued, paid, part-paid, cancelled and financially dependent documents and contradictory issuance, issue-audit, payment, paid-balance, late-fee and child evidence are refused; no refund, credit, payment, tax entry or stock reversal is ever written
+ok 20 - Financial and revision invariants: withdrawal advances the document and link revisions exactly once, leaves the order revision, lines, mappings, allocations, fulfilment and stock unchanged, clears live approval pointers and keeps the approval event; it releases no capacity; abandonment then releases only that invoice capacity; issued capacity never returns; issued, paid, part-paid, cancelled and financially dependent documents and contradictory issuance, issue-audit, payment, paid-balance, late-fee and child evidence are refused; no refund, credit, payment, tax entry or stock reversal is ever written
+  ---
+  duration_ms: 7173.855386
+  type: 'test'
+  ...
+# Subtest: ABA, replay, rollback and contention: a captured issue request from an earlier approval stays stale after withdrawal and reapproval, across cycles, and its receipt stays a refusal; a lost withdrawal response replays without a second event or revision; failures injected after the audit insert, the document update, the link update and at the receipt roll everything back; independent OS processes racing withdrawal with issue, duplicate withdrawal, abandonment and reapproval, and abandonment with replacement drafting, each commit exactly one compatible lifecycle
+ok 21 - ABA, replay, rollback and contention: a captured issue request from an earlier approval stays stale after withdrawal and reapproval, across cycles, and its receipt stays a refusal; a lost withdrawal response replays without a second event or revision; failures injected after the audit insert, the document update, the link update and at the receipt roll everything back; independent OS processes racing withdrawal with issue, duplicate withdrawal, abandonment and reapproval, and abandonment with replacement drafting, each commit exactly one compatible lifecycle
+  ---
+  duration_ms: 22996.325845
+  type: 'test'
+  ...
+# race outcomes {"withdraw-vs-issue":["issued","issued"],"duplicate-withdraw":["one","one"],"withdraw-vs-abandon":["withdrawn-then-abandoned","abandon-refused-first"],"withdraw-vs-reapprove":["withdrawn-then-reapproved","withdrawn-then-reapproved"],"abandon-vs-redraft":["redraft-refused-first","redraft-refused-first"]}
+# Subtest: E13 and E16: an active owner confirms an IANA organisation time zone (audited, idempotent, aliases resolved, offsets and invalid names refused); non-owners cannot; nothing changes silently and the configured and owner-confirmed states stay distinct; quotation validity follows the confirmed local date across DST; booked, expired, withdrawn, superseded and accepted-but-unissued quotations get distinct safe guidance while a foreign quotation gets none; an already accepted quotation stays valid after its offer date; a reviewed-total mismatch has its own guidance
+ok 22 - E13 and E16: an active owner confirms an IANA organisation time zone (audited, idempotent, aliases resolved, offsets and invalid names refused); non-owners cannot; nothing changes silently and the configured and owner-confirmed states stay distinct; quotation validity follows the confirmed local date across DST; booked, expired, withdrawn, superseded and accepted-but-unissued quotations get distinct safe guidance while a foreign quotation gets none; an already accepted quotation stays valid after its offer date; a reviewed-total mismatch has its own guidance
+  ---
+  duration_ms: 5562.126763
+  type: 'test'
+  ...
+# Etc/GMT-10 (a fixed offset without daylight saving): 200 {"ok":true,"organisation_timezone":{"configured":"Etc/GMT-10","owner_confirmed":true},"data":{"organisation_timezone":{"
+# alias Australia/NSW confirmed as {"configured":"Australia/Sydney","owner_confirmed":true}
+# Subtest: E14 exact conversion: the shipped exactScaled, decimal and displayLedger functions convert Latin, Arabic-Indic, Persian and Devanagari digits with the Arabic or Latin decimal separator exactly; grouping, signs, exponents and spaces inside numbers are refused; six-place quantities and currency precision are enforced (zero, two and three decimal currencies under the hundredths ledger); values beyond safe integers are refused; nothing is rounded
+ok 23 - E14 exact conversion: the shipped exactScaled, decimal and displayLedger functions convert Latin, Arabic-Indic, Persian and Devanagari digits with the Arabic or Latin decimal separator exactly; grouping, signs, exponents and spaces inside numbers are refused; six-place quantities and currency precision are enforced (zero, two and three decimal currencies under the hundredths ledger); values beyond safe integers are refused; nothing is rounded
+  ---
+  duration_ms: 14.921488
+  type: 'test'
+  ...
+# Subtest: SB-1 and SB-2: authority transitions and reversals permanently invalidate only bound grants
+ok 24 - SB-1 and SB-2: authority transitions and reversals permanently invalidate only bound grants
+  ---
+  duration_ms: 842.793426
+  type: 'test'
+  ...
+# Subtest: SB-5: substantive continuity ignores label edits but detects removed and reused location scope
+ok 25 - SB-5: substantive continuity ignores label edits but detects removed and reused location scope
+  ---
+  duration_ms: 567.614074
+  type: 'test'
+  ...
+# Subtest: SB-3 and SB-6: immutable subject conflicts outlive reassessment and constrain regrant
+ok 26 - SB-3 and SB-6: immutable subject conflicts outlive reassessment and constrain regrant
+  ---
+  duration_ms: 1935.630427
+  type: 'test'
+  ...
+# Subtest: v2 to v3 migration is atomic, preserves history and permits only freshly bound authority after restore
+not ok 27 - v2 to v3 migration is atomic, preserves history and permits only freshly bound authority after restore
+  ---
+  duration_ms: 462.613742
+  type: 'test'
+  location: '/dev/shm/c104-frozen/qa/programme/c03-slice-b-hardening.test.mjs:152:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find package 'undefined' imported from /dev/shm/c104-frozen/qa/programme/c03-slice-b-hardening.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    Object.getPackageJSONURL (node:internal/modules/package_json_reader:314:9)
+    packageResolve (node:internal/modules/esm/resolve:772:81)
+    moduleResolve (node:internal/modules/esm/resolve:859:18)
+    defaultResolve (node:internal/modules/esm/resolve:989:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+    ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+    ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+    onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:680:36)
+    TracingChannel.tracePromise (node:diagnostics_channel:350:14)
+    ModuleLoader.import (node:internal/modules/esm/loader:679:21)
+  ...
+# Subtest: independent writer commits role reversal before inspection can use the grant
+ok 28 - independent writer commits role reversal before inspection can use the grant
+  ---
+  duration_ms: 950.359922
+  type: 'test'
+  ...
+# Subtest: an unrelated grantor remains valid and private receipts cannot cross actors or tenants
+ok 29 - an unrelated grantor remains valid and private receipts cannot cross actors or tenants
+  ---
+  duration_ms: 355.324952
+  type: 'test'
+  ...
+# Subtest: F1: both reproduced scenarios, retired manual and generated packs and empty-pack reuse are refused atomically on manual and adaptive paths; legitimate current packs, renames, reordering and exact rollback stay usable; no revision rewritten
+ok 30 - F1: both reproduced scenarios, retired manual and generated packs and empty-pack reuse are refused atomically on manual and adaptive paths; legitimate current packs, renames, reordering and exact rollback stay usable; no revision rewritten
+  ---
+  duration_ms: 6914.971469
+  type: 'test'
+  ...
+# Subtest: I9: the first nonempty activity group is the permanent anchor across empty packs, first binding, multiple originals, later sharers, staged sharing, temporarily empty packs, rebinding and rollback; a fresh pack is always available
+ok 31 - I9: the first nonempty activity group is the permanent anchor across empty packs, first binding, multiple originals, later sharers, staged sharing, temporarily empty packs, rebinding and rollback; a fresh pack is always available
+  ---
+  duration_ms: 5467.304433
+  type: 'test'
+  ...
+# Subtest: Legacy histories written by the defective executable: both F1 scenarios, staged sharing, empty-pack transition and ambiguous rollback are detected and quarantined on adaptive, operating-context, manual and rollback paths; clean snapshots recover; tenants stay isolated; two processes; restore keeps reservations and ambiguity; rows byte-for-byte
+not ok 32 - Legacy histories written by the defective executable: both F1 scenarios, staged sharing, empty-pack transition and ambiguous rollback are detected and quarantined on adaptive, operating-context, manual and rollback paths; clean snapshots recover; tenants stay isolated; two processes; restore keeps reservations and ambiguity; rows byte-for-byte
+  ---
+  duration_ms: 1.647206
+  type: 'test'
+  location: '/dev/shm/c104-frozen/qa/programme/prg05c-c01-pack-identity-independent.test.mjs:191:1'
+  failureType: 'testCodeFailure'
+  error: 'OPRUN_C01_DEFECTIVE_TREE is required'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/c104-frozen/qa/programme/prg05c-c01-pack-identity-independent.test.mjs:193:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: O1: refusals name only a tenant-local identifier, never labels, private or foreign data, in responses or server logs; guidance in four languages covers interview removal, clean rollback and support; no new route, editor or override
+not ok 33 - O1: refusals name only a tenant-local identifier, never labels, private or foreign data, in responses or server logs; guidance in four languages covers interview removal, clean rollback and support; no new route, editor or override
+  ---
+  duration_ms: 3625.627129
+  type: 'test'
+  location: '/dev/shm/c104-frozen/qa/programme/prg05c-c01-pack-identity-independent.test.mjs:306:1'
+  failureType: 'testCodeFailure'
+  error: 'The "path" argument must be of type string. Received undefined'
+  code: 'ERR_INVALID_ARG_TYPE'
+  name: 'TypeError'
+  stack: |-
+    Object.join (node:path:1354:7)
+    routes (file:///dev/shm/c104-frozen/qa/programme/prg05c-c01-pack-identity-independent.test.mjs:337:48)
+    TestContext.<anonymous> (file:///dev/shm/c104-frozen/qa/programme/prg05c-c01-pack-identity-independent.test.mjs:338:34)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: installer stays opt-in, fresh and transactional
+ok 34 - installer stays opt-in, fresh and transactional
+  ---
+  duration_ms: 231.792891
+  type: 'test'
+  ...
+# Subtest: staged publication refuses raw, partial, duplicate, cross-tenant and stale changes
+ok 35 - staged publication refuses raw, partial, duplicate, cross-tenant and stale changes
+  ---
+  duration_ms: 370.048022
+  type: 'test'
+  ...
+# Subtest: full roster boundary rejects 201 while ordinary inserts persist and TEMP drift denies identity
+ok 36 - full roster boundary rejects 201 while ordinary inserts persist and TEMP drift denies identity
+  ---
+  duration_ms: 379.09068
+  type: 'test'
+  ...
+# Subtest: typed accounting and replay bind live issuer and reviewer and preserve the audit chain
+ok 37 - typed accounting and replay bind live issuer and reviewer and preserve the audit chain
+  ---
+  duration_ms: 297.949509
+  type: 'test'
+  ...
+# Subtest: lifecycle consumes a case-bound decision and preserves disputes after withdrawal
+ok 38 - lifecycle consumes a case-bound decision and preserves disputes after withdrawal
+  ---
+  duration_ms: 349.597621
+  type: 'test'
+  ...
+# Subtest: additive installer coexists with accepted schemas and rolls back after DDL
+ok 39 - additive installer coexists with accepted schemas and rolls back after DDL
+  ---
+  duration_ms: 474.982701
+  type: 'test'
+  ...
+# Subtest: an independent application writer fences staging on the actual service
+ok 40 - an independent application writer fences staging on the actual service
+  ---
+  duration_ms: 412.251058
+  type: 'test'
+  ...
+# Subtest: account loss records permanent authority end across tenant scopes
+ok 41 - account loss records permanent authority end across tenant scopes
+  ---
+  duration_ms: 371.229496
+  type: 'test'
+  ...
+# Subtest: overlap resolution checks stored component and rolls back all linked outcomes on stale member
+ok 42 - overlap resolution checks stored component and rolls back all linked outcomes on stale member
+  ---
+  duration_ms: 443.366343
+  type: 'test'
+  ...
+# Subtest: actual scratch publishers race and killed staging and publication roll back
+ok 43 - actual scratch publishers race and killed staging and publication roll back
+  ---
+  duration_ms: 883.90492
+  type: 'test'
+  ...
+# Subtest: authorised adjudicators race on enlarged component and interruption preserves every hold
+ok 44 - authorised adjudicators race on enlarged component and interruption preserves every hold
+  ---
+  duration_ms: 1191.026601
+  type: 'test'
+  ...
+# Subtest: roster and successor guards reject invalid rows from the trusted SQL boundary
+ok 45 - roster and successor guards reject invalid rows from the trusted SQL boundary
+  ---
+  duration_ms: 319.866914
+  type: 'test'
+  ...
+# Subtest: a matching anchor pinned at finalisation cannot authorise an outcome after it is disputed
+ok 46 - a matching anchor pinned at finalisation cannot authorise an outcome after it is disputed
+  ---
+  duration_ms: 866.257709
+  type: 'test'
+  ...
+1..46
+# tests 46
+# suites 0
+# pass 38
+# fail 8
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 89797.527877
