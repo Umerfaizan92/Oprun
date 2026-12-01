@@ -1,0 +1,13 @@
+{
+  "records": [
+    {"worker": "w1", "display": "Person A", "state": "archived"},
+    {"worker": "w2", "display": "Person Z", "state": "active"},
+    {"worker": "w3", "display": "Person A", "state": "active"},
+    {"worker": "w4", "display": "Person C", "state": "active"}
+  ],
+  "sealedGroundTruthForFutureFacilitator": {
+    "same": [["w1", "w2"]],
+    "distinct": [["w1", "w3"]],
+    "intentionallyUnresolved": ["w4"]
+  }
+}
