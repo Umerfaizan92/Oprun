@@ -1,0 +1,29 @@
+# FE-03A — Mobile Stability and Rendering
+
+FE-03A continues accepted FE-03 publication `9ebf0a686ab948fa843db225be7b6c70616c1337`, which contains runtime `04547d541ed3f4dfa469fe9622135d6480065465`. The branch is `codex/premium-frontend-stability-03a`. The tested candidate is `a84af6c0639c7f155d35d2f65e19e03595fa795a`. The verified remote head containing this report identifies its publication commit. See [scope and preflight](evidence/fe03a/ownership.md) and [complete changed-file inventory](evidence/fe03a/changed-files.txt).
+
+## Cause and correction
+
+The five-run control reproduced the 390px dashboard shift in every sample. A board containing five loading tiles entered normal flow above adaptive priorities and Ask Oprun after the initial dashboard had painted. The large shift followed the board's insertion in all five traces. The separate, smaller shift occurred when loaded figures changed the height of the board and the overview changed size. The first candidate mounted the skeleton early and reduced the insertion effect, yet the dashboard still painted before its actual view selection. Its two diagnostic runs preserved about 0.604 CLS each. The remaining large event affected the live board, overview and Ask Oprun together when the selected view and navigation state settled.
+
+The final candidate reserves a static live-board host in its original document and visual order, initialises the existing role-specific skeleton when the authenticated shell is prepared, and starts the dashboard hidden like the other routed views. The existing router reveals it during selection. This removes the transient pre-route dashboard and the late insertion of a new section above already-painted content. The obsolete legacy strip toggle was removed from live-board rendering. The existing loading tiles stay hidden from assistive technology. The board can still grow with real content. No fixed content height, first-paint timer, font or media change, dropped widget, dock change, or Finance runtime change was introduced.
+
+The matched traces record changes to dashboard visibility and board busy state alongside layout-shift events and their source elements. Finance shifts in the control trace were associated with asynchronous report/document content and its section layout. The dashboard correction does not independently rework that layout.
+
+## Measured performance
+
+At 390px median Dashboard CLS dropped from **0.728 to 0.017**, meeting both the 0.10 primary and 0.05 preferred targets in every candidate run. Finance median CLS was **0.040 on both revisions**, with individual candidate runs reaching 0.126. Dashboard FCP moved from **288 to 348 ms** and Finance from **288 to 340 ms** in the matched comparison. The latter medians are 28 and 24 ms above the originally published FE-03 medians, respectively. First-paint preservation and desktop/tablet long-task results remain findings. See [all individual results, medians and source traces](evidence/fe03a/performance.md).
+
+Controls and corrected traces use the same instrumentation and observation window. Standard CLS uses the largest session window (one-second gap, five-second cap); the raw traces also include the unwindowed sum for comparison with the published FE-03 report. All runs used isolated loopback synthetic data, distinct fresh browser contexts, service workers blocked, Node 22.22.0 and Chromium 156.0.8078.79. Each of the two routes was measured five times at 390, 820 and 1440 pixels for each revision. These are cold-context laboratory samples, not production or native-device guarantees.
+
+## Preservation and focused verification
+
+The adaptive suite passed service, product and hybrid projections, an empty workforce fixture, owner, manager, employee and contractor roles, missing AI provider, delayed configuration, onboarding, tenant switch and stale response refusal. The narrow mobile sweep covered 320, 360, 390 and 412 pixels with visible Call and no page overflow. Desktop and tablet cases cover the light and dark themes, and the preserved browser suite exercised OS light and dark changes with System appearance, English, Hindi, Urdu, Arabic, RTL and reduced motion.
+
+The current mobile successor passed 9/9 and the accepted browser successor passed its 62-route inventory, keyboard and drawer focus, Call unavailability, stale readiness refusal and the targeted Finance scrollable-region axe rule. The desktop and mobile quotation-to-Finance handoffs passed. Browser fixtures observed zero third-party requests and no uncaught page errors. Manifest and secret scans passed. [Commands and environment](evidence/fe03a/commands.md) · [Exit receipts](evidence/fe03a/exits.txt) · [Adaptive observations](evidence/fe03a/screens/observations.json) · [Dock and Finance observations](evidence/fe03a/dock-observations.json)
+
+[Service dashboard](evidence/fe03a/screens/service.png) · [Product dashboard](evidence/fe03a/screens/product.png) · [Hybrid dashboard](evidence/fe03a/screens/hybrid.png) · [Manager](evidence/fe03a/screens/manager.png) · [Employee](evidence/fe03a/screens/employee.png) · [Contractor](evidence/fe03a/screens/contractor.png) · [Mobile Call](evidence/fe03a/screens/call-unavailable.png)
+
+The slow configuration scenario exercises keyboard focus without focus transfer during rendering. The control and candidate use the existing authenticated tenant and permission boundaries. The synthetic switch and delayed response test check that a retired workspace cannot repopulate its activity list. The Call regression uses readiness reads only. No live communications, providers, deployment or production data were used. The existing historical assertions, test receipts, acceptance restrictions and release gates remain preserved.
+
+Subscriber accents, production qualification, exact pinned-browser and native-device qualification remain open. FE-04 awaits separate central authorisation.

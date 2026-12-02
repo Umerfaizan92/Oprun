@@ -86,3 +86,7 @@ The [FE-02 completion report](OPRUN-FE-02-NAVIGATION-AND-MOBILE-EXPERIENCE-COMPL
 ### FE-03 Adaptive Intelligence
 
 The [FE-03 completion report](OPRUN-FE-03-ADAPTIVE-INTELLIGENCE-COMPLETION.md) records the bounded adaptive dashboard, Guided setup and subscriber AI work. FE02-O1 has a mandatory current dock successor plus the full pinned original. FE02-O2/O3 retain measured mobile performance evidence and release qualification. FE01B-O2 remains open with a bounded owner-controlled tenant branding specification. The internally registered platform workforce remains separate from subscriber capabilities. Full accessibility, pinned-browser S4-O3, native devices, hosted CI, all original media and identity deliverables, and existing activation gates carry forward.
+
+### FE-03A Mobile stability
+
+The [bounded correction and matched traces](OPRUN-FE-03A-MOBILE-STABILITY-COMPLETION.md) establish 0.017 mobile Dashboard CLS in five matched runs. Finance CLS retained a 0.040 median with greater individual variance. First-paint and wider-viewport long-task findings remain open for integrated qualification. The correction is submitted for central acceptance. No release gate, native-device, pinned-browser or owner-accent dependency is closed here.

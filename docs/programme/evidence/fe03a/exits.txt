@@ -1,0 +1,6 @@
+dock-node 0
+adaptive 0
+connected 0
+manifest 0
+secrets 0
+dock 0
