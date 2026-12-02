@@ -1,0 +1,5 @@
+# ENG-03 file ownership and boundary
+
+Baseline cbdae1f9f80051897338509f8e35a41193e1cef6. ENG-03 owns only new src/finance/c04-foundation.js and src/finance/c04-foundation.sql, new scripts/c04-foundation.test.mjs, checkpoint evidence, completion report, manifest and programme progress. SEC-01 retains ENG-01 and ENG-02 files, integration security, settlement and refunds. GEM-01 retains C03 registry and identity. Existing Finance, C01, C02, PRG03 and pricing paths retain their baselines.
+
+Use an unmounted in-memory ledger with synthetic roles and explicit evidence. Represent effective-dated profiles, reviewed classifications, snapshots and linked adjustment and purchase evidence without migrating or posting into existing Finance. Use explicit fixture rates and rounding in native currency minor units. No production tax classification, authorisation binding, ledger conversion or D2 valuation policy is approved by this package. Source basis is CP048 C04-01–18, CP066 purchase-cost separation and the established currency acceptance contract.
