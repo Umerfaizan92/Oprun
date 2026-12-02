@@ -1,0 +1,9 @@
+# CP108 Slice D1 plan
+
+Start from CP107 b90bedd35093ba1ab069c959f6c5feecb8042d32. Preserve C1 and all accepted runtime paths. Use CP076 and CP103 for the architecture and acceptance boundaries and the preserved PRG06 CP046–052 and final archive for provenance. Prioritise C03-03/04/12/14/15 and CP076-A03/04/05/10. Preserve C03-01/07/08/09/10/11/13 without extending evidence, workforce, privacy or reviewer services. Defer assessment-dependent C03-02/05/06.
+
+Implement `src/c03-requirement-registry.sql` and `src/c03-requirement-registry.js` as a private, synthetic-only SQLite ledger with a fresh in-memory connection. No application imports, persistent installer, migration or routes. Add `docs/programme/evidence/c108/registry.test.mjs` for contract, authority, relational integrity and isolation checks. Add the report, evidence, programme progress and regenerated manifest.
+
+Use stable requirement keys, adjacent explicit predecessor revisions, append-only authoring, publication and withdrawal, published supersession links, and validated calendar dates. Represent jurisdiction, activity taxonomy, operation, scope conditions and holder type separately from tenant-owned C01 activity and location IDs. Store the synthetic source snapshot, locator, dated provenance and computed digest. Use the existing C03 evidence-category vocabulary. Preserve legal versus guidance classification inside fixtures. Provide no applicable-law, eligibility or matching API.
+
+Separate author and independent publication-review capabilities, re-evaluated on each operation. Reject the same actor on both sides of a decision. Trust only test-supplied platform capability resolution and synthetic source references. Production identity, entitlement, legal validation, custody and approvals remain a future centrally reviewed boundary. The registry cannot read tenant data and accepts no subscriber evidence identifiers or credentials.
