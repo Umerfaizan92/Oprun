@@ -90,3 +90,7 @@ The [FE-03 completion report](OPRUN-FE-03-ADAPTIVE-INTELLIGENCE-COMPLETION.md) r
 ### FE-03A Mobile stability
 
 The [bounded correction and matched traces](OPRUN-FE-03A-MOBILE-STABILITY-COMPLETION.md) establish 0.017 mobile Dashboard CLS in five matched runs. Finance CLS retained a 0.040 median with greater individual variance. First-paint and wider-viewport long-task findings remain open for integrated qualification. The correction is submitted for central acceptance. No release gate, native-device, pinned-browser or owner-accent dependency is closed here.
+
+### FE-04 connected operations
+
+The [FE-04 completion report](OPRUN-FE-04-CONNECTED-BUSINESS-OPERATIONS-COMPLETION.md) records bounded record navigation, Finance rendering, synthetic workflow evidence and the three workspace baseline assertions corrected from WEB-01. Mobile Finance's worst sampled CLS fell below 0.10. Its median stayed above the preferred 0.05 and wider Finance FCP regressed. Integrated performance qualification stays open. FE01B-O2, S4-O2, E19, existing provider and activation dependencies, and all previously reserved programme work remain open. Central confirmed **Faizan Sabir — Founder & CEO** as the official public designation. FE-04 made no public Founder or portrait changes.

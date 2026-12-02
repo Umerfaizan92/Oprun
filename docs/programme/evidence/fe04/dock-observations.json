@@ -1,0 +1,35 @@
+{
+  "node": "v22.22.0",
+  "chromium": "156.0.8078.79",
+  "findings": [
+    {
+      "routeInventory": 62
+    },
+    {
+      "locale": "en",
+      "dir": "ltr"
+    },
+    {
+      "locale": "hi",
+      "dir": "ltr"
+    },
+    {
+      "locale": "ur",
+      "dir": "rtl"
+    },
+    {
+      "locale": "ar",
+      "dir": "rtl"
+    },
+    {
+      "finance": "Quotation QUO-00001",
+      "accessibility": []
+    },
+    {
+      "statusReads": 5,
+      "errors": [],
+      "unexpected": [],
+      "scope": "Call checked through authorised GET, with a synthetic ready response and an aborted stale response"
+    }
+  ]
+}

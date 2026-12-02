@@ -1,0 +1,64 @@
+TAP version 13
+# Subtest: finance formalisation failure rolls back the quotation and enquiry transition
+ok 1 - finance formalisation failure rolls back the quotation and enquiry transition
+  ---
+  duration_ms: 1498.840211
+  type: 'test'
+  ...
+# Subtest: service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+not ok 2 - service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1193.481654
+  type: 'test'
+  location: '/dev/shm/fe04/docs/programme/evidence/fe04/journey.test.mjs:63:3'
+  failureType: 'testCodeFailure'
+  error: "Cannot access 'finance' before initialization"
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/fe04/docs/programme/evidence/fe04/journey.test.mjs:96:21)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+not ok 3 - product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1239.880064
+  type: 'test'
+  location: '/dev/shm/fe04/docs/programme/evidence/fe04/journey.test.mjs:63:3'
+  failureType: 'testCodeFailure'
+  error: "Cannot access 'finance' before initialization"
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/fe04/docs/programme/evidence/fe04/journey.test.mjs:96:21)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+not ok 4 - hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1138.491328
+  type: 'test'
+  location: '/dev/shm/fe04/docs/programme/evidence/fe04/journey.test.mjs:63:3'
+  failureType: 'testCodeFailure'
+  error: "Cannot access 'finance' before initialization"
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/fe04/docs/programme/evidence/fe04/journey.test.mjs:96:21)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 1
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5620.459682

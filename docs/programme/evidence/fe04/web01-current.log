@@ -1,0 +1,100 @@
+TAP version 13
+# Subtest: CSS uses only the agreed breakpoints or already-listed legacy ones
+ok 1 - CSS uses only the agreed breakpoints or already-listed legacy ones
+  ---
+  duration_ms: 1.749948
+  type: 'test'
+  ...
+# Subtest: the platform script and adaptive layout are on every app page, before the first paint
+ok 2 - the platform script and adaptive layout are on every app page, before the first paint
+  ---
+  duration_ms: 2.246722
+  type: 'test'
+  ...
+# Subtest: design catalogue is up to date and loads exactly the workspace stylesheets
+ok 3 - design catalogue is up to date and loads exactly the workspace stylesheets
+  ---
+  duration_ms: 44.881763
+  type: 'test'
+  ...
+# Subtest: shared components have a style outside their pages
+ok 4 - shared components have a style outside their pages
+  ---
+  duration_ms: 0.389426
+  type: 'test'
+  ...
+# Subtest: every tagged element shows exactly the English dictionary text and has no child elements to lose
+ok 5 - every tagged element shows exactly the English dictionary text and has no child elements to lose
+  ---
+  duration_ms: 2.420671
+  type: 'test'
+  ...
+# Subtest: every Today key is tagged once in the page and every screen key exists in English
+ok 6 - every Today key is tagged once in the page and every screen key exists in English
+  ---
+  duration_ms: 0.799192
+  type: 'test'
+  ...
+# Subtest: pilot languages cover shell and Today, are marked unreviewed, and others fall back to English
+ok 7 - pilot languages cover shell and Today, are marked unreviewed, and others fall back to English
+  ---
+  duration_ms: 28.209993
+  type: 'test'
+  ...
+# Subtest: plurals and placeholders follow each language's rules and stay plain text
+ok 8 - plurals and placeholders follow each language's rules and stay plain text
+  ---
+  duration_ms: 4.601636
+  type: 'test'
+  ...
+# Subtest: live Today board patterns keep the exact English the board showed before and format in every pilot language
+ok 9 - live Today board patterns keep the exact English the board showed before and format in every pilot language
+  ---
+  duration_ms: 2.561708
+  type: 'test'
+  ...
+# Subtest: English industry vocabulary in the dictionary matches the server table for every industry group
+ok 10 - English industry vocabulary in the dictionary matches the server table for every industry group
+  ---
+  duration_ms: 2.326782
+  type: 'test'
+  ...
+# Subtest: English navigation names in the dictionary match the live menu exactly
+ok 11 - English navigation names in the dictionary match the live menu exactly
+  ---
+  duration_ms: 13.208204
+  type: 'test'
+  ...
+# Subtest: keys tagged by scripts exist and their English is the exact text those scripts already show
+ok 12 - keys tagged by scripts exist and their English is the exact text those scripts already show
+  ---
+  duration_ms: 3.12983
+  type: 'test'
+  ...
+# Subtest: language picker labels are short, unique and free of codes
+ok 13 - language picker labels are short, unique and free of codes
+  ---
+  duration_ms: 7.766737
+  type: 'test'
+  ...
+# Subtest: every configured page tab name has a dictionary key derived from its English name
+ok 14 - every configured page tab name has a dictionary key derived from its English name
+  ---
+  duration_ms: 0.965288
+  type: 'test'
+  ...
+# Subtest: notification panel phrase map matches the English dictionary exactly
+ok 15 - notification panel phrase map matches the English dictionary exactly
+  ---
+  duration_ms: 0.639757
+  type: 'test'
+  ...
+1..15
+# tests 15
+# suites 0
+# pass 15
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 895.862309

@@ -1,0 +1,69 @@
+TAP version 13
+# Subtest: finance formalisation failure rolls back the quotation and enquiry transition
+ok 1 - finance formalisation failure rolls back the quotation and enquiry transition
+  ---
+  duration_ms: 2312.01163
+  type: 'test'
+  ...
+# Subtest: service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+not ok 2 - service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 38075.959183
+  type: 'test'
+  location: '/dev/shm/fe04/docs/programme/evidence/fe04/journey.test.mjs:63:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    locator.waitFor: Timeout 30000ms exceeded.
+    Call log:
+    [2m  - waiting for locator('#workforce-view') to be visible[22m
+    [2m    63 × locator resolved to hidden <section hidden="" class="view" id="workforce-view" data-section-installed="true">…</section>[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  name: 'TimeoutError'
+  stack: |-
+    TestContext.<anonymous> (/dev/shm/fe04/docs/programme/evidence/fe04/journey.test.mjs:205:45)
+  ...
+# Subtest: product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+not ok 3 - product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 34808.197309
+  type: 'test'
+  location: '/dev/shm/fe04/docs/programme/evidence/fe04/journey.test.mjs:63:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    locator.waitFor: Timeout 30000ms exceeded.
+    Call log:
+    [2m  - waiting for locator('[data-c02-order]').first() to be visible[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  name: 'TimeoutError'
+  stack: |-
+    TestContext.<anonymous> (/dev/shm/fe04/docs/programme/evidence/fe04/journey.test.mjs:216:54)
+  ...
+# Subtest: hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+not ok 4 - hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 34032.44644
+  type: 'test'
+  location: '/dev/shm/fe04/docs/programme/evidence/fe04/journey.test.mjs:63:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    locator.waitFor: Timeout 30000ms exceeded.
+    Call log:
+    [2m  - waiting for locator('#workforce-view') to be visible[22m
+    [2m    63 × locator resolved to hidden <section hidden="" class="view" id="workforce-view" data-section-installed="true">…</section>[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  name: 'TimeoutError'
+  stack: |-
+    TestContext.<anonymous> (/dev/shm/fe04/docs/programme/evidence/fe04/journey.test.mjs:205:45)
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 1
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 110439.269813
