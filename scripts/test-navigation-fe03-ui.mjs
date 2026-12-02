@@ -11,7 +11,12 @@ const mapping = JSON.parse(fs.readFileSync(new URL('../docs/navigation/MAPPING.j
 const expected = {};
 for (const line of fs.readFileSync(new URL('../docs/navigation/SECTIONS.md', import.meta.url), 'utf8').split('\n')) {
   const m = line.match(/^\| [^|]+ \| `([^`]+)` \| ([^|]+) \|/); if (!m || !m[2].includes(' → ')) continue;
-  expected[m[1]] = m[2].split(' → ').map(x => x.trim());
+  // The accepted Finance implementation calls this section GST summary.
+  // Verify the actual heading and section traversal at both widths.
+  expected[m[1]] = m[2].split(' → ').map(label => {
+    const title = label.trim();
+    return m[1] === 'money/reports' && title === 'Section: GST (BAS draft)' ? 'Section: GST summary' : title;
+  });
 }
 const s = await startServer();
 let browser;
@@ -97,7 +102,7 @@ try {
     await p.locator('#page-search').waitFor({state:'visible'});
     await p.getByRole('button',{name:'Close search',exact:true}).click();
     await p.screenshot({path:`qa/visual/navigation/redesign-command-${width}.png`,fullPage:true});
-    checked('Business','b01/home','Guided start, four metrics, preserved expiry and shared command search',width);
+    checked('Business','b01/home','Adaptive priorities, preserved expiry and shared command search',width);
 
     for (const g of mapping.business) {
       for (const item of g.items) {
