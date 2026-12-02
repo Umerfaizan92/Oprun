@@ -119,11 +119,29 @@
       return el('div', { class: 'au-tablewrap', tabindex: '0', role: 'region', 'aria-label': 'Finance records' }, el('table', { class: 'au-table' }, el('thead', {}, el('tr', {}, cols.map(([, h]) => el('th', { scope: 'col', text: h })))),
         el('tbody', {}, rows.map((r) => el('tr', {}, cols.map(([k, , f], i) => { const v = f ? f(r[k], r) : String(r[k] ?? ''); return i === 0 ? el('th', { scope: 'row' }, v) : el('td', {}, v); }))))));
     };
+    let renderRevision=0;
+    const documentReads=new WeakMap();
+    const workspaceCurrent=()=>window.SuperProUI?.currentWorkspace?.() || (()=>true);
     async function render(view, arg) {
+      const revision=++renderRevision, current=workspaceCurrent();
       host.dataset.fxView = view;
       if (!host.querySelector('[data-fx-status]')) host.append(el('p', { class: 'portal-note pl-status', role: 'status', 'aria-live': 'polite', 'data-fx-status': '' }));
-      const b = body(); b.append(el('p', { class: 'pl-meta', text: 'Loading…' }));
-      try { await R[view](b, arg); b.querySelector(':scope > .pl-meta')?.remove(); } catch (e) { b.replaceChildren(el('p', { class: 'portal-note', 'data-tone': 'bad', text: e.message })); }
+      const b = body();
+      const staging = view==='finsales' && arg ? el('div') : b;
+      b.setAttribute('aria-busy','true');
+      b.append(el('p', { class: 'pl-meta', role:'status', text: 'Loading…' }));
+      try {
+        await R[view](staging,arg,current);
+        if(!current() || revision!==renderRevision)return;
+        if(staging!==b){
+          b.replaceChildren(...staging.childNodes);
+          b.querySelector('.fx-detail')?.scrollIntoView({block:'start'});
+        }else b.querySelector(':scope > .pl-meta')?.remove();
+      } catch (e) {
+        if(current() && revision===renderRevision)b.replaceChildren(el('p',{class:'portal-note','data-tone':'bad',text:e.message}));
+      } finally {
+        b.removeAttribute('aria-busy');
+      }
     }
     const setupNote = (o) => (o.seller.gst_status_set ? null : el('p', { class: 'portal-note', 'data-tone': 'bad' }, `Say whether your business is registered for ${o.seller.country && o.seller.country !== 'AU' ? (o.seller.tax_label || 'tax') : 'GST'} before issuing invoices: `, el('a', { href: '#' + HASH.fincompliance, text: 'Finance settings' }), '.'));
 
@@ -147,8 +165,10 @@
 
     const R = {
       // ---------------- sales documents ----------------
-      async finsales(b, openId) {
+      async finsales(b, openId, current=workspaceCurrent()) {
+        const documentLoad=openId ? readDocument(openId).then(document=>({document}),error=>({error})) : null;
         const [o, d] = await Promise.all([api('/api/saas/finance/hub'), api('/api/saas/finance/documents')]);
+        if(!current())return;
         const c = o.counts;
         b.append(setupNote(o) || '', el('div', { class: 'au-stats' },
           el('div', { class: 'pl-stage' }, el('b', { text: String(c.invoices_unpaid) }), el('span', { text: 'Invoices unpaid' }), el('small', { text: `${c.overdue} overdue` })),
@@ -163,7 +183,7 @@
         const draw = () => list.replaceChildren(table([['number', 'Number', (v, r) => v || 'Not numbered yet'], ['kind', 'Type', (v) => KIND[v]], ['title', 'For'], ['customer', 'Customer'], ['status', 'Status', (v) => chip(v)], ['total_cents', 'Total', (v) => $(v)], ['money', 'Owing', (v) => (v ? $(v.owing_cents) : '')], ['id', '', (id) => el('button', { type: 'button', class: 'portal-button', text: 'Open', onclick: () => showDoc(id, detail, o) })]], d.documents.filter((x) => !filter.value || x.kind === filter.value), 'No documents yet. Create one above.'));
         draw();
         b.append(section('Documents', field('Show', filter), list, el('p', { class: 'pl-actions' }, el('a', { class: 'portal-button', href: '/api/saas/finance/reports/documents.csv', text: 'Download all as CSV' }))), detail);
-        if (openId) await showDoc(openId, detail, o);
+        if (openId) await showDoc(openId, detail, o, documentLoad, current);
       },
       // ---------------- payments and refunds ----------------
       async finpayments(b) {
@@ -520,9 +540,24 @@
       return panel;
     }
 
-    async function showDoc(id, box, o) {
-      box.replaceChildren(el('p', { class: 'pl-meta', text: 'Loading…' }));
-      let d; try { d = (await api('/api/saas/finance/documents/' + encodeURIComponent(id))).document; } catch (e) { box.replaceChildren(el('p', { class: 'portal-note', 'data-tone': 'bad', text: e.message })); return; }
+    const readDocument=async id=>(await api('/api/saas/finance/documents/'+encodeURIComponent(id))).document;
+    async function showDoc(id, box, o, prefetched, current=workspaceCurrent()) {
+      const request=Symbol();
+      documentReads.set(box,request);
+      const active=()=>current() && documentReads.get(box)===request;
+      box.replaceChildren(el('p',{class:'pl-meta',role:'status',text:'Loading…'}));
+      let d;
+      try {
+        if(prefetched){
+          const result=await prefetched;
+          if(result.error)throw result.error;
+          d=result.document;
+        }else d=await readDocument(id);
+      }catch(e){
+        if(active())box.replaceChildren(el('p',{class:'portal-note','data-tone':'bad',text:e.message}));
+        return;
+      }
+      if(!active())return;
       const refresh = () => render('finsales', id);
       const docTax = d.seller?.country && d.seller.country !== 'AU' ? (d.seller.tax_label || 'Tax') : 'GST';
       const act = (text, fn, primary = false) => el('button', { type: 'button', class: 'portal-button' + (primary ? ' primary' : ''), text, onclick: (e) => busy(e.target, fn) });
@@ -572,9 +607,16 @@
         credit = el('details', {}, el('summary', { text: 'Credit or correct this invoice (adjustment note)' }), el('form', { class: 'fx-form', onsubmit: (e) => { e.preventDefault(); busy(e.submitter, async () => { const r = await post(`/api/saas/finance/documents/${id}/credit-note`, { amount: Number(amt.value), reason: why.value.trim() }); say(r.message); refresh(); }); } }, field('Amount to credit (inc GST)', amt), field('Reason', why, 'Shown on the adjustment note.'), el('div', { class: 'pl-actions' }, el('button', { type: 'submit', class: 'portal-button', text: 'Send for approval' }))));
       }
       const m = d.money;
+      const link=window.SuperProUI?.recordLink;
+      const related=link && !founder ? [
+        d.customer_id && link('customers',{customer:d.customer_id},'Open customer'),
+        d.parent && link('finsales',{document:d.parent.id},'Open preceding document'),
+        d.work_order_id && link('jobs',{job:d.work_order_id},'Open linked job')
+      ].filter(Boolean) : [];
       box.replaceChildren(section(`${d.heading}${d.number ? ' ' + d.number : ''}`,
         el('p', { class: 'pl-meta' }, chip(d.status), ` ${d.title}${d.customer ? ' · ' + d.customer : ''}${d.issued_at ? ' · issued ' + day(d.issued_at) : ''}${d.due_at ? ' · due ' + day(d.due_at) : ''}${d.ai_prepared ? ' · prepared by Oprun' : ''}`),
         d.parent ? el('p', { text: `From ${KIND[d.parent.kind] || d.parent.kind} ${d.parent.number || d.parent.title}${d.reason ? '. Reason: ' + d.reason : ''}` }) : null,
+        related.length ? el('nav',{class:'pl-actions signature-record-links','aria-label':'Related records'},related) : null,
         lines, el('p', { class: 'fx-total' }, `Ex ${docTax} ${$(d.ex_cents)} · ${docTax} ${$(d.gst_cents)} · Total ${$(d.total_cents)}`),
         m ? el('p', { text: `Paid ${$(Math.min(m.paid_cents, m.job_price_cents ?? m.total_cents))} · Owing ${$(m.owing_cents)}${m.credited_cents ? ' · Credited ' + $(m.credited_cents) : ''}` }) : null,
         cmp ? el('div', { class: 'fx-checks' }, el('h3', { text: cmp.ok ? 'Tax invoice checks pass' : 'Fix before issuing' }), el('ul', { class: 'sx-list' }, [...cmp.issues.map((x) => el('li', { class: 'fx-bad', text: x })), ...cmp.notes.map((x) => el('li', { text: x }))]), note(`Checked against ruleset ${cmp.ruleset}.`)) : null,
@@ -582,7 +624,7 @@
         d.credit_notes?.length ? [el('h3', { text: 'Adjustment notes' }), table([['number', 'Number', (v) => v || 'Not issued'], ['status', 'Status', (v) => chip(v)], ['total_cents', 'Amount', (v) => $(v)], ['reason', 'Reason']], d.credit_notes)] : null,
         d.refunds?.length ? [el('h3', { text: 'Refunds on this job' }), table([['created_at', 'Requested', day], ['amount_cents', 'Amount', (v) => $(v)], ['status', 'Status', (v) => chip(v)], ['reason', 'Reason']], d.refunds)] : null,
         m?.payments?.length ? [el('h3', { text: 'Payments' }), table([['created_at', 'Created', day], ['provider', 'How'], ['amount_cents', 'Amount', (v) => $(v)], ['status', 'Status', (v) => chip(v)], ['receipt_no', 'Receipt']], m.payments)] : null));
-      box.scrollIntoView({ block: 'start' });
+      if(box.isConnected)box.scrollIntoView({ block: 'start' });
     }
 
     // ---------------- Founder Console: platform billing ----------------
@@ -610,6 +652,11 @@
   }
   if (document.getElementById('workspace') || document.querySelector('.content-wrap')) {
     for (const vid of Object.keys(VIEWS)) view(vid);
+    for(const event of ['superpro:context-invalidated','superpro:access-changed']){
+      window.addEventListener(event,()=>{
+        for(const id of Object.keys(instances))document.getElementById(id+'-view')?.querySelector('[data-fx-body]')?.remove();
+      });
+    }
     window.addEventListener('gds:viewchange', (e) => {
       const vid = e.detail?.view;
       if (!VIEWS[vid]) return;

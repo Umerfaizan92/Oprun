@@ -34,7 +34,9 @@
   const num=v=>Number(v).toLocaleString('en-AU',{maximumFractionDigits:2});
 
   async function load(){
-    let d;try{d=await api('/api/saas/stock')}catch(e){note(e.message,true);return}
+    const current=window.SuperProUI.currentWorkspace();
+    let d;try{d=await api('/api/saas/stock')}catch(e){if(current())note(e.message,true);return}
+    if(!current())return;
     items=d.items;const s=d.summary;
     $('#stock-kpis').replaceChildren(
       ...[['Items tracked',String(s.count),'Products you keep'],['Stock value',money(s.value_cents),'At cost'],['Running low',String(s.low+s.out),`${s.out} out of stock`],['Not moving',String(s.excess),'Sitting on the shelf 60+ days']]
@@ -42,7 +44,7 @@
     $('#stock-reorder').replaceChildren(...(d.reorder.length?d.reorder.map(i=>el('article',{class:'row-card'},el('header',{},el('div',{},el('b',{text:i.name}),el('div',{class:'muted',text:`${num(i.on_hand)} ${i.unit} left${i.supplier?', supplier '+i.supplier:''}`})),el('strong',{text:`Order ${num(i.suggested_order)} ${i.unit}`})))):[el('div',{class:'empty-state'},el('b',{text:'Nothing to order'}),el('span',{text:'Items appear here when they reach the reorder level you set.'}))]));
     $('#stock-top').replaceChildren(...(d.most_used.length?d.most_used.map(i=>el('article',{class:'row-card'},el('header',{},el('b',{text:i.name}),el('strong',{text:`${num(i.used_30d)} ${i.unit}`})))):[el('div',{class:'empty-state'},el('b',{text:'No usage yet'}),el('span',{text:'Record what each job used and the busiest items show here.'}))]));
     $('#stock-list').replaceChildren(...(items.length?items.map(i=>{const [label,tone]=i.status==='reconciliation_required' ? [t('review','Reconciliation required'),'warn'] : STATUS[i.status];
-      return el('article',{class:'row-card'},el('header',{},el('div',{},el('b',{text:i.name}),el('div',{class:'muted',text:i.available_atoms === undefined ? `${num(i.on_hand)} ${i.unit} on hand, ${money(i.cost_cents)} each${i.days_left!==null?`, about ${i.days_left} days left at this pace`:''}` : `${t('available','Verified available')}: ${counted(i.available_atoms,i.unit)} · ${t('reserved','Reserved')}: ${counted(i.held_atoms,i.unit)}`})),el('span',{class:`status-pill ${tone}`,text:label})),
+      return el('article',{class:'row-card signature-operation-record'},el('header',{},el('div',{},el('b',{text:i.name}),el('div',{class:'muted',text:i.status==='reconciliation_required' ? t('review','Reconciliation required') : i.available_atoms === undefined ? `${num(i.on_hand)} ${i.unit} on hand, ${money(i.cost_cents)} each${i.days_left!==null?`, about ${i.days_left} days left at this pace`:''}` : `${t('available','Verified available')}: ${counted(i.available_atoms,i.unit)} · ${t('reserved','Reserved')}: ${counted(i.held_atoms,i.unit)}`})),el('span',{class:`status-pill ${tone}`,text:label})),
         el('div',{class:'cust-evidence'},el('button',{class:'secondary-button compact',type:'button',text:'Update stock',onclick:()=>move(i)}),el('button',{class:'secondary-button compact',type:'button',text:'Edit',onclick:()=>edit(i)}),d.owner_operations ? el('button',{class:'secondary-button compact',type:'button',text:t('operations','Stock operations'),onclick:()=>operations(i)}) : null))}):[el('div',{class:'empty-state'},el('b',{text:'No items yet'}),el('span',{text:'Add what you sell or use on jobs. Not every business needs this section.'}))]));
   }
   async function operations(item) {

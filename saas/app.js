@@ -188,7 +188,7 @@ async function boot(){
   await loadWorkspaceBranding().catch(err=>note('Branding could not be loaded: '+err.message,true));
   const seniorRole=['owner','admin','manager','super_admin','director'].includes(role),ownerRole=['owner','admin','super_admin'].includes(role);
   const loaders=[
-    ['business setup',loadOnboarding],['workforce',loadWorkers],['jobs',loadJobs],['subscription',loadSubscription],['account lifecycle',loadAccountLifecycle]
+    ['business setup',loadOnboarding],['workforce',loadWorkers],['subscription',loadSubscription],['account lifecycle',loadAccountLifecycle]
   ].filter(([name])=>window.GDS_SESSION?.access?.mode!=='custom'||name==='account lifecycle'||window.GDS_SESSION.access.grants.includes(({'business setup':'settings',workforce:'workforce',jobs:'jobs','AI operations':'ai','content studio':'content',subscription:'billing',dashboard:'dashboard'}[name])+'.read')).filter(([name])=>window.GDS_SESSION?.access?.mode==='custom'||seniorRole||['dashboard','workforce','jobs','account lifecycle'].includes(name)).filter(([name])=>window.GDS_SESSION?.access?.mode==='custom'||ownerRole||name!=='subscription');
   /* TR-72: every start-up call begins now, but the first page waits only for its own data and the account status (which
      can make the workspace read-only); the other calls finish in the background with the same retry and notice as before. */
@@ -648,9 +648,12 @@ $('#save-workspace-branding')?.addEventListener('click',async()=>{
   }catch(error){if(feedback)feedback.textContent=error.message;note(error.message,true)}
   finally{button.disabled=false}
 });
+let workerDirectoryRequest=0;
 async function loadWorkers(){
+  const current=captureWorkspace(), request=++workerDirectoryRequest;
   refreshWorkerRoleSuggestions();
   const d=await api('/api/saas/workers'),list=$('#workers');
+  if(!current() || request!==workerDirectoryRequest)return;
   const filter=$('#worker-status-filter')?.value||'current';
   const search=String($('#worker-directory-search')?.value||'').trim().toLowerCase();
   const visible=d.workers.filter(w=>(filter==='all'||(filter==='current'?!['inactive','archived','terminated','deactivated'].includes(w.status):filter==='active'?w.status==='active':filter==='onboarding'?w.status==='onboarding':filter==='inactive'?['inactive','archived','terminated','deactivated'].includes(w.status):true))&&(!search||[w.full_name,w.role_title,w.email,w.phone].some(value=>String(value||'').toLowerCase().includes(search))));
@@ -661,7 +664,7 @@ async function loadWorkers(){
     const declarationReview=w.declared_work_status==='requires_review';
     const ready=active&&rightsVerified&&!declarationReview&&Boolean(w.approved_for_scheduling);
     const statusLabel=!active?String(w.status||'Onboarding').replaceAll('_',' '):ready?'Ready to schedule':declarationReview?'Declaration review required':!rightsVerified?'Work rights review required':'Scheduling approval required';
-    return `<article class="row-card" data-worker-id="${esc(w.id)}">
+    return `<article class="row-card signature-operation-record" data-worker-id="${esc(w.id)}">
       <header><div><b>${esc(w.full_name)}</b><div class="muted">${esc(w.role_title)} · ${esc(w.employment_type.replaceAll('_',' '))} · Level ${w.worker_level}</div></div><span class="status ${ready?'good':'warn'}">${esc(statusLabel)}</span></header>
       <p class="muted">Declared status: ${esc(String(w.declared_work_status||'requires_review').replaceAll('_',' '))} · Work rights: ${esc(w.work_rights_status.replaceAll('_',' '))} · Compliance ${w.compliance_summary?.verified||0}/${w.compliance_summary?.required||0}</p>
       <div class="worker-skill-summary">${skills.length?skills.map(s=>`<span class="filter-chip">${esc(s.skill_name)} · ${esc(s.competency)} · ${esc(s.verification_status||'pending')}</span>`).join(''):'<span class="muted">No skills recorded yet.</span>'}</div>
@@ -774,9 +777,25 @@ async function refreshJobSkillSuggestions(){
   refreshJobSkillSuggestions();
 })();
 
+let jobListRequest=0;
+window.addEventListener('gds:viewchange',event=>{
+  if(event.detail?.view==='jobs') loadJobs().catch(()=>{});
+});
+for(const name of ['superpro:access-changed','superpro:context-invalidated']){
+  window.addEventListener(name,()=>{jobListRequest++;workerDirectoryRequest++;$('#jobs')?.replaceChildren();$('#workers')?.replaceChildren();});
+}
 async function loadJobs(){
+  const current=captureWorkspace(), request=++jobListRequest;
+  const job=window.SuperProUI?.recordParameter('job');
   const d=await api('/api/saas/work-orders'),list=$('#jobs');
-  list.innerHTML=d.jobs.map(j=>`<article class="row-card"><header><div><b>${esc(j.title)}</b><div class="muted">${window.OprunTime?OprunTime.when(j.start_at):new Date(j.start_at).toLocaleString()} · ${j.required_workers} worker${j.required_workers===1?'':'s'} · Level ${j.required_level}+</div></div><span class="status">${esc(j.status.replaceAll('_',' '))}</span></header><p class="muted">${esc(j.address||'No address')} · Skills: ${(j.required_skills||[]).map(esc).join(', ')||'None specified'} · ${j.accepted_workers||0}/${j.required_workers} accepted</p><div class="row-actions">${['owner','admin','manager','super_admin','director'].includes(currentRole)?`<button type="button" data-offer-job="${esc(j.id)}">Find eligible workers →</button>`:''}<button type="button" data-job-media="${esc(j.id)}" data-job-title="${esc(j.title)}">Photos &amp; videos</button><button type="button" data-job-stock="${esc(j.id)}" data-job-title="${esc(j.title)}">Materials used</button></div></article>`).join('')||'<div class="empty-state"><b>No work orders yet</b><span>Create a job and the eligibility engine will match compliant workers.</span></div>';
+  if(!current() || request!==jobListRequest)return;
+  const visible=job ? d.jobs.filter(record=>record.id===job) : d.jobs;
+  list.innerHTML=visible.map(j=>`<article class="row-card signature-operation-record"><header><div><b>${esc(j.title)}</b><div class="muted">${window.OprunTime?OprunTime.when(j.start_at):new Date(j.start_at).toLocaleString()} · ${j.required_workers} worker${j.required_workers===1?'':'s'} · Level ${j.required_level}+</div></div><span class="status">${esc(j.status.replaceAll('_',' '))}</span></header><p class="muted">${esc(j.address||'No address')} · Skills: ${(j.required_skills||[]).map(esc).join(', ')||'None specified'} · ${j.accepted_workers||0}/${j.required_workers} accepted</p><div class="row-actions">${['owner','admin','manager','super_admin','director'].includes(currentRole)?`<button type="button" data-offer-job="${esc(j.id)}">Find eligible workers →</button>`:''}<button type="button" data-job-media="${esc(j.id)}" data-job-title="${esc(j.title)}">Photos &amp; videos</button><button type="button" data-job-stock="${esc(j.id)}" data-job-title="${esc(j.title)}">Materials used</button></div></article>`).join('')||'<div class="empty-state"><b>No work orders yet</b><span>Create a job and the eligibility engine will match compliant workers.</span></div>';
+  if(job){
+    if(!visible.length)list.textContent='The linked job is unavailable to this workspace.';
+    const reset=window.SuperProUI?.recordLink('jobs',null,'Show all jobs');
+    if(reset)list.prepend(reset);
+  }
 }
 $('#job-form').onsubmit=async e=>{e.preventDefault();const b=obj(e.target);if(!b.customer_id)delete b.customer_id;b.required_skills=String(b.required_skills||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);try{await api('/api/saas/work-orders',{method:'POST',body:JSON.stringify(b)});e.target.reset();note('Work order added to the allocation pool.');await Promise.all([loadJobs(),loadDashboard(),refreshJobSkillSuggestions()])}catch(x){note(x.message,true)}};
 $('#jobs')?.addEventListener('click',async e=>{

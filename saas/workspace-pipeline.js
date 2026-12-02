@@ -29,6 +29,7 @@
   const date = (v) => (v ? (window.OprunTime ? OprunTime.when(v) : new Date(v).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' })) : '');
   const day = (v) => (v ? new Date(v).toLocaleDateString('en-AU', { dateStyle: 'medium' }) : '');
   // Hides buttons a person cannot use; the server still enforces every permission.
+  const {currentWorkspace,recordParameter,recordLink}=window.SuperProUI;
   const can = (feature, action = 'read') => (!window.GDS_SESSION?.access || typeof window.SuperProCan !== 'function' ? true : window.SuperProCan(feature, action));
 
   async function api(path, opt = {}) {
@@ -244,7 +245,7 @@
     if (r.kind !== 'enquiry' && (r.amount_cents || r.total_cents)) {
       c.append(el('dl', { class: 'pl-money' },
         el('dt', { text: 'Price' }), el('dd', { text: money(r.amount_cents) }),
-        el('dt', { text: r.gst_applies ? 'GST 10%' : 'GST' }), el('dd', { text: r.gst_applies ? money(r.gst_cents) : 'GST-free' }),
+        el('dt', { text: 'GST' }), el('dd', { text: r.gst_applies ? money(r.gst_cents) : 'No GST applied' }),
         el('dt', { text: 'Total' }), el('dd', { text: money(r.total_cents) })));
     }
     const meta = [];
@@ -261,6 +262,13 @@
     c.append(el('p', { class: 'pl-meta', text: meta.filter(Boolean).join(' · ') }));
     const actions = el('div', { class: 'pl-actions' });
     actionsFor(section, c, r, actions);
+    const related = [
+      r.customer && recordLink('customers',{customer:r.customer.id},'Open customer'),
+      r.kind==='quote' && r.source_id && recordLink('enquiries',{record:r.source_id},'Source enquiry'),
+      r.kind==='quote' && r.status==='booked' && recordLink('bookings',{source:r.id},'Related bookings'),
+      r.kind==='booking' && r.job && recordLink('jobs',{job:r.job.id},'Open linked job')
+    ].filter(Boolean);
+    if(related.length)c.append(el('nav',{class:'pl-actions signature-record-links','aria-label':'Related records'},related));
     if (r.kind !== 'enquiry' || r.status !== 'open') actions.append(act(section, 'History', async () => { await showTrail(section, r.id); return false; }));
     c.append(actions);
     return c;
@@ -269,7 +277,7 @@
   function actionsFor(section, c, r, a) {
     const S = section;
     if (r.kind === 'enquiry') {
-      if (r.status === 'quoted') a.append(el('a', { class: 'portal-button primary', href: '#work/quotes', text: 'See the quote' }));
+      if (r.status === 'quoted') a.append(recordLink('quotes',{source:r.id},'See related quotes') || '');
       if (['open', 'draft'].includes(r.status) && can('customers', 'create')) a.append(act(S, 'Create quote', async () => {
         inlineForm(S, c, 'Quote for ' + (r.customer?.name || 'this customer'), [
           { name: 'amount', label: 'Price excluding GST (AUD)', type: 'number', min: '0.01', step: '0.01', required: true },
@@ -282,9 +290,8 @@
       if (r.status === 'open') a.append(act(S, 'History', async () => { await showTrail(S, r.id); return false; }));
     }
     if (r.kind === 'quote') {
-      const salesLink = can('finance', 'read');
-      if (salesLink) a.append(el('a', { class: 'portal-button', href: '#money/sales?document=' + encodeURIComponent(r.id),
-        text: 'Open quotation in Finance' }));
+      const salesLink = can('finance', 'read') && recordLink('finsales',{document:r.id},'Open quotation in Finance');
+      if (salesLink) a.append(salesLink);
       if (r.status === 'draft' && can('approvals', 'approve')) a.append(act(S, 'Approve quote', () => post(`/api/saas/business-hub/quote/${r.id}/approve`, { revision: r.revision }), { primary: true, done: salesLink ? 'Quote approved. Open it in Finance to issue it before recording formal acceptance.' : 'Quote approved.' }));
       if (r.status === 'approved' && can('approvals', 'approve')) a.append(act(S, r.links && !r.links.outcome ? 'Send again' : 'Send to customer', async () => {
         const cu = r.customer || {};
@@ -429,38 +436,51 @@
   const filters = {};
   async function refresh(id) {
     const v = VIEWS[id]; if (!v) return;
-    const s = ensureView(id), org = window.GDS_SESSION?.organisation?.id;
+    const s = ensureView(id), current = currentWorkspace();
+    const focus = Object.fromEntries(['record','source','customer'].map(key=>[key,recordParameter(key)]).filter(([,value])=>value));
+    const matches = (record) => (!focus.record || record.id===focus.record)
+      && (!focus.source || record.source_id===focus.source) && (!focus.customer || record.customer?.id===focus.customer);
     const body = el('div', { class: 'pl-body-wrap', 'data-body': '1' });
     const prev = s.querySelector('[data-body]');
     if (prev) prev.replaceWith(body); else s.append(body);
     body.append(el('p', { class: 'portal-note', text: 'Loading…' }));
     try {
       const [{ records }, stripEl] = await Promise.all([api('/api/saas/pipeline/' + v.kind), strip()]);
-      if (window.GDS_SESSION?.organisation?.id !== org) return;
+      if (!current() || !body.isConnected) return;
       body.replaceChildren(stripEl);
-      if (id === 'enquiries' && can('customers', 'create')) { const w = await enquiryForm(s); w.open = !records.length; body.append(w); }
+      if (id === 'enquiries' && can('customers', 'create')) { const w = await enquiryForm(s); if(!current() || !body.isConnected)return; w.open = !records.length && !Object.keys(focus).length; body.append(w); }
       if (id === 'enquiries') window.SuperProLeadSources?.mount(body);
       if (id === 'bookings' && ['owner', 'admin', 'super_admin', 'manager', 'director'].includes(window.GDS_SESSION?.user?.role || window.GDS_SESSION?.membership?.role || '')) { window.OprunAppointments?.mount(body); body.append(remindersPanel(s)); }
-      const q = el('input', { type: 'search', class: 'portal-search', placeholder: `Search ${v.title.toLowerCase()} by title or customer`, 'aria-label': `Search ${v.title.toLowerCase()}`, value: filters[id]?.q || '' });
+      const q = el('input', { type: 'search', class: 'portal-search', placeholder: `Search ${v.title.toLowerCase()} by title or customer`, 'aria-label': `Search ${v.title.toLowerCase()}`, value: Object.keys(focus).length ? '' : filters[id]?.q || '' });
       const statuses = [...new Set(records.map((r) => r.status))];
-      const st = el('select', { class: 'portal-search pl-filter', 'aria-label': 'Filter by status' }, el('option', { value: '', text: 'All statuses' }), statuses.map((x) => el('option', { value: x, text: STATUS[x] || x, selected: filters[id]?.status === x })));
+      const st = el('select', { class: 'portal-search pl-filter', 'aria-label': 'Filter by status' }, el('option', { value: '', text: 'All statuses' }), statuses.map((x) => el('option', { value: x, text: STATUS[x] || x, selected: !Object.keys(focus).length && filters[id]?.status === x })));
       const grid = el('div', { class: 'portal-grid pl-grid' });
       const draw = () => {
         filters[id] = { q: q.value, status: st.value };
         const term = q.value.trim().toLowerCase();
-        const shown = records.filter((r) => (!st.value || r.status === st.value) && (!term || [r.title, r.reference, r.customer?.name, r.customer?.phone, r.customer?.email].some((x) => String(x || '').toLowerCase().includes(term))));
+        const shown = records.filter((r) => matches(r) && (!st.value || r.status === st.value) && (!term || [r.title, r.reference, r.customer?.name, r.customer?.phone, r.customer?.email].some((x) => String(x || '').toLowerCase().includes(term))));
         grid.replaceChildren(...shown.map((r) => card(s, r)));
-        if (!shown.length) grid.append(el('p', { class: 'portal-empty', text: records.length ? 'Nothing matches that search.' : { enquiries: 'No enquiries yet. Add the first one above.', quotes: 'No quotes yet. Create one from an enquiry.', bookings: 'No bookings yet. Book an accepted quote.', businessinvoices: 'No invoices yet. Create one from a completed job in Bookings.' }[id] }));
+        if (!shown.length) grid.append(el('p', { class: 'portal-empty', text: Object.keys(focus).length ? 'No related records available to this workspace.' : records.length ? 'Nothing matches that search.' : { enquiries: 'No enquiries yet. Add the first one above.', quotes: 'No quotes yet. Create one from an enquiry.', bookings: 'No bookings yet. Book an accepted quote.', businessinvoices: 'No invoices yet. Create one from a completed job in Bookings.' }[id] }));
       };
       q.addEventListener('input', draw); st.addEventListener('change', draw);
+      if (Object.keys(focus).length) body.append(el('div', {class:'signature-record-links pl-actions'},
+        el('span',{text:'Related records'}),recordLink(id,null,'Show all '+v.title.toLowerCase())));
       body.append(el('div', { class: 'portal-toolbar pl-toolbar' }, q, st), grid);
       draw();
     } catch (e) {
-      body.replaceChildren(el('p', { class: 'portal-note', 'data-tone': 'bad', text: e.message }));
+      if(current() && body.isConnected)body.replaceChildren(el('p', { class: 'portal-note', 'data-tone': 'bad', text: e.message }));
     }
   }
 
   for (const id of Object.keys(VIEWS)) ensureView(id);
+  function clearRecords() {
+    for(const id of Object.keys(VIEWS)) {
+      delete filters[id];
+      ensureView(id).querySelector('[data-body]')?.replaceChildren();
+    }
+  }
+  window.addEventListener('superpro:access-changed',clearRecords);
+  window.addEventListener('superpro:context-invalidated',clearRecords);
   window.addEventListener('gds:viewchange', (e) => { if (VIEWS[e.detail?.view]) refresh(e.detail.view); });
   // Opens a pipeline view already filtered to one record (used by workspace search).
   const prefill = (id, text) => { if (!VIEWS[id]) return; filters[id] = { q: text, status: '' }; };

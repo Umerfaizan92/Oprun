@@ -1,14 +1,23 @@
 // Customers: one record per customer with their jobs, before/after photos, and a reason when a photo is not available.
 (()=>{
-  const {el,api,onView,role,when,note}=window.SuperProUI;
+  const {el,api,onView,role,when,note,currentWorkspace,recordParameter,recordLink}=window.SuperProUI;
   const $=s=>document.querySelector(s);
   const SENIOR=['owner','admin','manager','super_admin','director'];
   const STATUS={lead:'Future',current:'Current',past:'Past'};
-  let list=[],selected='',reasons={};
+  let list=[],selected='',reasons={}, listRequest=0, detailRequest=0;
 
   async function loadList(){
     const q=$('#cust-search')?.value||'',st=$('#cust-status')?.value||'';
-    try{list=(await api(`/api/saas/customers?q=${encodeURIComponent(q)}&status=${encodeURIComponent(st)}`)).customers}catch{list=[]}
+    const request=++listRequest, current=currentWorkspace();
+    let result;
+    try {
+      result=await api(`/api/saas/customers?q=${encodeURIComponent(q)}&status=${encodeURIComponent(st)}`);
+    } catch {
+      if (request===listRequest && current()) $('#cust-list').replaceChildren(el('p',{class:'portal-note',role:'status',text:'Customer directory unavailable. Change the search or reopen Customers to retry.'}));
+      return;
+    }
+    if(request!==listRequest || !current())return;
+    list=result.customers;
     $('#cust-list').replaceChildren(...(list.length?list.map(c=>el('button',{type:'button',class:'row-card cust-row'+(c.id===selected?' selected':''),onclick:()=>open(c.id)},
       el('header',{},el('div',{},el('b',{text:c.name}),el('div',{class:'muted',text:[c.phone,c.email].filter(Boolean).join(', ')||'No contact details'})),el('span',{class:'status-pill neutral',text:STATUS[c.status]})),
       el('small',{class:'muted',text:`${c.job_count} ${c.job_count===1?'job':'jobs'}${c.last_job_at?', last on '+new Date(c.last_job_at).toLocaleDateString('en-AU'):''}`}))):[el('div',{class:'empty-state'},el('b',{text:'No customers yet'}),el('span',{text:'Add one, or save an inbox conversation as a customer.'}))]));
@@ -16,19 +25,30 @@
   const evidence=(count,reason,label)=>count?el('span',{class:'cust-chip ok',text:`${label}: ${count}`}):reason?el('span',{class:'cust-chip warn',title:reasons[reason]||reason,text:`${label}: ${reasons[reason]||reason}`}):el('span',{class:'cust-chip bad',text:`${label}: none yet`});
   async function open(id){
     selected=id;
+    const request=++detailRequest, current=currentWorkspace();
+    const active=()=>request===detailRequest && current();
+    $('#cust-detail').replaceChildren(el('p',{class:'portal-note',role:'status',text:'Loading customer…'}));
     try{
-      const d=await api('/api/saas/customers/'+id),c=d.customer;
+      const d=await api('/api/saas/customers/'+encodeURIComponent(id)),c=d.customer;
+      if(!active())return;
       const serviceJob=d.jobs.find(job=>job.kind!=='product_order');
-      if(serviceJob)try{reasons=(await api(`/api/saas/work-orders/${serviceJob.id}/media`)).reasons||reasons}catch{}
+      if(serviceJob)try{
+        const media=await api(`/api/saas/work-orders/${serviceJob.id}/media`);
+        if(active())reasons=media.reasons||reasons;
+      }catch{}
+      if(!active())return;
+      const related=[['enquiries','Enquiries'],['quotes','Quotations'],['bookings','Bookings']]
+        .map(([view,label])=>recordLink(view,{customer:c.id},label)).filter(Boolean);
       $('#cust-detail').replaceChildren(...[
         el('div',{class:'panel-head'},el('div',{},el('span',{class:'panel-kicker',text:STATUS[c.status].toUpperCase()+' CUSTOMER'}),el('h2',{text:c.name})),el('button',{class:'secondary-button compact',type:'button',text:'Edit',onclick:()=>edit(c)})),
         el('dl',{class:'cust-facts'},...[['Phone',c.phone],['Email',c.email],['Address',c.address],['Notes',c.notes]].filter(x=>x[1]).flatMap(([k,v])=>[el('dt',{text:k}),el('dd',{text:v})])),
+        related.length ? el('nav',{class:'pl-actions signature-record-links','aria-label':'Related customer work'},related) : null,
         el('h3',{text:'Commercial history'}),
-        ...(d.jobs.length?d.jobs.map(j=>j.kind==='product_order' ? el('article',{class:'row-card'},el('b',{text:j.title}),el('span',{text:'Product order'})) : el('article',{class:'row-card'},el('header',{},el('div',{},el('b',{text:j.title}),el('div',{class:'muted',text:`${when(j.start_at)}${j.address?', '+j.address:''}`})),el('span',{class:'status',text:String(j.status).replaceAll('_',' ')})),
-          el('div',{class:'cust-evidence'},evidence(j.before_count,j.before_reason,'Before'),evidence(j.after_count,j.after_reason,'After'),el('button',{class:'secondary-button compact',type:'button',text:'Open photos',onclick:()=>openMedia(j.id,j.title)})))):[el('div',{class:'empty-state'},el('b',{text:'No jobs yet'}),el('span',{text:'Link a job when you create it, under Jobs & Dispatch.'}))]),
-        d.conversations.length?el('p',{class:'muted',text:`${d.conversations.length} conversation${d.conversations.length===1?'':'s'} in the Inbox match this customer's contact details.`}):null].filter(Boolean));
+        ...(d.jobs.length?d.jobs.map(j=>j.kind==='product_order' ? el('article',{class:'row-card'},el('b',{text:j.title}),el('span',{text:'Product order'}),recordLink('finsales',null,'Sales documents and fulfilment')) : el('article',{class:'row-card'},el('header',{},el('div',{},el('b',{text:j.title}),el('div',{class:'muted',text:`${when(j.start_at)}${j.address?', '+j.address:''}`})),el('span',{class:'status',text:String(j.status).replaceAll('_',' ')})),
+          el('div',{class:'cust-evidence'},recordLink('jobs',{job:j.id},'Open job'),evidence(j.before_count,j.before_reason,'Before'),evidence(j.after_count,j.after_reason,'After'),el('button',{class:'secondary-button compact',type:'button',text:'Open photos',onclick:()=>openMedia(j.id,j.title)})))):[el('div',{class:'empty-state'},el('b',{text:'No jobs yet'}),el('span',{text:'Link a job when you create it, under Jobs & Dispatch.'}))]),
+        d.conversations.length && recordLink('unifiedinbox',null,'Inbox') ? el('p',{class:'muted',text:`${d.conversations.length} conversation${d.conversations.length===1?'':'s'} in the Inbox match this customer's contact details.`}):null].filter(Boolean));
       document.querySelectorAll('.cust-row').forEach(r=>r.classList.remove('selected'));loadList();
-    }catch(e){note(e.message,true)}
+    }catch(e){if(active())$('#cust-detail').replaceChildren(el('p',{class:'portal-note',role:'status',text:'Customer unavailable.'}));}
   }
   function edit(c){
     const f=$('#cust-form'),dlg=$('#cust-dialog');f.reset();f.dataset.id=c?.id||'';
@@ -40,7 +60,8 @@
   $('#cust-form')?.addEventListener('submit',async e=>{
     if(e.submitter?.value!=='save')return;
     e.preventDefault();const f=e.target,id=f.dataset.id,body=Object.fromEntries(new FormData(f));
-    try{const r=await api(id?'/api/saas/customers/'+id:'/api/saas/customers',{method:id?'PATCH':'POST',body:JSON.stringify(body)});$('#cust-dialog').close();note('Customer saved.');await loadList();open(id||r.id)}catch(x){note(x.message,true)}
+    const current=currentWorkspace();
+    try{const r=await api(id?'/api/saas/customers/'+id:'/api/saas/customers',{method:id?'PATCH':'POST',body:JSON.stringify(body)});if(!current())return;$('#cust-dialog').close();note('Customer saved.');await loadList();if(current())open(id||r.id)}catch(x){if(current())note(x.message,true)}
   });
   $('#cust-search')?.addEventListener('input',()=>{clearTimeout(loadList.t);loadList.t=setTimeout(loadList,250)});
   $('#cust-status')?.addEventListener('change',loadList);
@@ -77,6 +98,21 @@
     if(window.GDS_SESSION?.access?.mode==='custom'?!window.SuperProCan('customers'):!SENIOR.includes(role()))return;
     try{const c=(await api('/api/saas/customers')).customers;const sel=$('#job-customer');if(sel){sel.replaceChildren(el('option',{value:'',text:'No customer linked'}),...c.map(x=>el('option',{value:x.id,text:x.name})));$('#job-customer-field').hidden=false}}catch{}
   }
-  onView('customers',{enter:loadList});
+  function clearCustomers() {
+    listRequest++; detailRequest++;
+    list=[]; selected=''; reasons={};
+    clearTimeout(loadList.t);
+    $('#cust-list')?.replaceChildren();
+    $('#cust-detail')?.replaceChildren();
+    $('#cust-form')?.reset();
+    if ($('#cust-dialog')?.open) $('#cust-dialog').close();
+  }
+  window.addEventListener('superpro:context-invalidated', clearCustomers);
+  window.addEventListener('superpro:access-changed', clearCustomers);
+  onView('customers',{enter() {
+    loadList();
+    const customer=recordParameter('customer');
+    if(customer)open(customer);
+  },leave(){detailRequest++;listRequest++;clearTimeout(loadList.t);}});
   onView('jobs',{enter:fillJobCustomers});
 })();

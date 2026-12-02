@@ -72,3 +72,21 @@
 .pl-file-list li{padding:.35rem 0;overflow-wrap:anywhere}
 .pl-file-list .portal-button{margin-inline-start:.25rem}
 .pl-files input[type=file]{max-width:100%}
+
+/* Operational record paths use the existing Signature tokens. */
+.signature-record-links {
+  padding-block: .75rem;
+  border-block-start: 1px solid var(--line);
+  align-items: center;
+  gap: .5rem;
+}
+.signature-record-links .portal-button { min-block-size: 44px; }
+.signature-record-links .portal-button:focus-visible {
+  outline: 2px solid var(--brand-2);
+  outline-offset: 2px;
+}
+.signature-operation-record { border-inline-start: 2px solid var(--brand-line); }
+@media (max-width: 480px) {
+  .signature-record-links { display: flex; flex-wrap: wrap; }
+  .signature-record-links .portal-button { flex: 1 1 max-content; min-inline-size: 0; }
+}

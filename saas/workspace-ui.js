@@ -28,5 +28,24 @@
   const money=cents=>new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format((Number(cents)||0)/100);
   const role=()=>String(window.GDS_SESSION?.user?.role||'').toLowerCase();
   const note=(m,bad)=>{const n=document.querySelector('#notice');if(n){n.textContent=m;n.className='message floating-message '+(bad?'error':'success');setTimeout(()=>{n.textContent=''},4500)}};
-  window.SuperProUI={el,api,onView,when,money,role,note};
+  let generation = 0, retired = false;
+  const invalidate = () => { generation += 1; };
+  const retire = () => { retired = true; invalidate(); };
+  window.addEventListener('superpro:access-changed', invalidate);
+  window.addEventListener('superpro:context-invalidated', retire);
+  window.addEventListener('pagehide', retire);
+  function currentWorkspace() {
+    const session = window.GDS_SESSION, revision = generation;
+    return () => !retired && generation === revision && window.GDS_SESSION === session;
+  }
+  const recordParameter = name => new URLSearchParams(location.hash.split('?')[1]).get(name);
+  function recordLink(view, filter, label) {
+    const nav = window.SuperProNav;
+    if (!nav?.sequence(role()).includes(view)) return null;
+    const path = nav.pathFor(view);
+    if (!path) return null;
+    const query = filter ? '?' + new URLSearchParams(filter) : '';
+    return el('a', { class: 'portal-button', href: '#' + path + query, text: label });
+  }
+  window.SuperProUI={el,api,onView,when,money,role,note,currentWorkspace,recordParameter,recordLink};
 })();
