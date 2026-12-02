@@ -86,3 +86,8 @@ html body #video-view #reel-maker-panel .portal-button:not(.primary),
 html body #video-view #reel-maker-panel .secondary-button {
   background: var(--sp-graphite-1) !important;
 }
+html body #video-view #reel-maker-panel [data-template],
+html body #video-view #reel-maker-panel .rm-step {
+  color: var(--sp-fg) !important;
+  background: var(--sp-graphite-1) !important;
+}
