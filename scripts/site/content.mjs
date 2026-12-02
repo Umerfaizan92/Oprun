@@ -260,9 +260,29 @@ export const FOUNDER = {
 import { DEFAULT_AGENTS } from '../../src/agents/defaults.js';
 export const PUBLIC_WORKFORCE = [
   ...DEFAULT_AGENTS.map((a) => ({ id: a.key.replace(/_/g, '-'), classification: 'background_job', source: 'src/agents/defaults.js' })),
-  // Candidate AI identity awaiting owner decisions. The product guide is a live AI feature (POST /api/product-guide/answer,
-  // the "Ask it a question" demo), but it has no approved name, portrait, biography or public profile yet.
-  { id: 'product-guide', classification: 'verified_ai', source: 'src/server.js /api/product-guide/answer', approvals: {}, operational: { active: true } }
+  // GROK-05B reconciliation (relayed by central coordination with WEB-03, 3 December 2026): candidate identities
+  // associated with existing AI instruction paths. They are unapproved candidates, not verified operational employees.
+  // Classification stays `proposed` and no capability evidence is recorded until each identity is approved and its
+  // capability is verified; nothing here is published. `product-guide` (WEB-02) is reconciled into Adrian Cole.
+  ...[
+    ['adrian-cole', 'Adrian Cole', 'Product guidance'],
+    ['mira-ellison', 'Mira Ellison', 'Receptionist'],
+    ['nia-okonkwo', 'Nia Okonkwo', 'Communications drafting'],
+    ['rowan-peck', 'Rowan Peck', 'Channel analysis and editing'],
+    ['leila-nasir', 'Leila Nasir', 'Media Studio planning'],
+    ['jules-hart', 'Jules Hart', 'Website content'],
+    ['soren-vale', 'Soren Vale', 'Growth'],
+    ['priya-raman', 'Priya Raman', 'Search guidance'],
+    ['ellis-ward', 'Ellis Ward', 'Account notes'],
+    ['hamish-crowe', 'Hamish Crowe', 'Recruitment content'],
+    ['quinn-adler', 'Quinn Adler', 'Operations drafting'],
+    ['vera-lin', 'Vera Lin', 'Draft review'],
+    ['tomas-reed', 'Tomas Reed', 'Captions and translation']
+  ].map(([id, candidateName, candidateArea]) => ({
+    id, classification: 'proposed', source: 'GROK-05B identity reconciliation (candidate)', candidateName, candidateArea,
+    reconciliation: { status: 'unapproved candidate', identityApproval: 'pending', capabilityVerification: 'pending' },
+    approvals: {}
+  }))
 ];
-// Approved showroom demonstrations: { id, title, summary, poster, src, captions, transcript, durationSeconds }.
+// WEB-03: the showroom inventory, status labels and publication gates live in scripts/site/showroom.mjs.
 export const SHOWROOM = [];

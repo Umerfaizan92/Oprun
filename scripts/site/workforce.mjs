@@ -146,3 +146,6 @@ export function missingPublicationItems({ founder, workforce }) {
     workforce: (workforce || []).map((r) => { const e = evaluateWorkforce(r); return { id: r.id, classification: r.classification, publish: e.publish, missing: e.missing, notes: e.notes }; })
   };
 }
+
+// Shared screen for other public content (WEB-03 showroom): returns the problems found, empty when clean.
+export function screenPublicText(strings) { const issues = []; scan(strings, issues); return issues; }
