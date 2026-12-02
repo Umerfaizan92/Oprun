@@ -65,3 +65,11 @@ html body #video-view .ms-editor .portal-button:not(.primary),
 html body #video-view .ms-editor .secondary-button {
   background: var(--sp-graphite-1) !important;
 }
+html body #video-view #library-count,
+html body #video-view #media-drop > b,
+html body #video-view #media-drop > small {
+  color: var(--sp-fg) !important;
+}
+html body #video-view #media-drop {
+  background: var(--sp-graphite-1) !important;
+}
