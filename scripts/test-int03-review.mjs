@@ -48,6 +48,34 @@ try {
     await context.close();
   }
 
+  const communicationOwner=await seedOwner(server,{business:'Harbour خدمات Synthetic',email:'int03-communications@example.test'});
+  const locales=[
+    ['en',390,'dark','Connect number','Message your team…','Send'],
+    ['hi',820,'light','नंबर जोड़ें','अपनी टीम को संदेश लिखें…','भेजें'],
+    ['ur',1440,'dark','نمبر منسلک کریں','اپنی ٹیم کو پیغام لکھیں…','بھیجیں'],
+    ['ar',390,'light','ربط الرقم','اكتب رسالة لفريقك…','إرسال']
+  ];
+  for(const [locale,width,scheme,setup,placeholder,send] of locales){
+    const pref=await server.call('PUT','/api/saas/preferences/language',{cookie:communicationOwner.cookie,body:{locale}});
+    assert.equal(pref.status,200);
+    const context=await ownerContext(browser,server,communicationOwner,{viewport:{width,height:900},colorScheme:scheme,reducedMotion:'reduce'});
+    const page=await context.newPage();
+    await page.goto(server.base+'/saas/workspace.html#communications/phone');
+    const phone=page.locator('#dialer-view');
+    await phone.getByRole('link',{name:setup,exact:true}).waitFor();
+    assert.equal(await page.locator('html').getAttribute('dir'),['ur','ar'].includes(locale)?'rtl':'ltr');
+    await page.screenshot({path:path.join(out,`phone-keypad-${locale}-${width}.png`)});
+    await page.evaluate(()=>window.SuperProStaffChat.open());
+    const chat=page.locator('#gds-staff-chat-panel');
+    await chat.getByPlaceholder(placeholder,{exact:true}).waitFor();
+    assert.equal(await chat.locator('.sc-send').textContent(),send);
+    const area=chat.locator('textarea');
+    assert.ok(await area.evaluate(node=>document.activeElement===node));
+    await page.screenshot({path:path.join(out,`chat-composer-${locale}-${width}.png`)});
+    console.log('PASS rendered setup and chat composer',locale,width,scheme);
+    await context.close();
+  }
+
   for(const model of ['service','product','hybrid']){
     const owner=await seedOwner(server,{business:`Southern Coast Synthetic ${model} Operations`,email:`int03-${model}@example.test`});
     const send=async(method,url,body,status)=>{
