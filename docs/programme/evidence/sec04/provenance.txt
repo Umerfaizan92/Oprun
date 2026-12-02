@@ -1,0 +1,64 @@
+# SEC-04 provenance 2026-12-02T08:52:58Z
+2cda747a3228612bcfb611d09d8d7ecd8099610b	refs/heads/codex/accelerated-connected-workflow-09
+ab90d080ba6cd24ee91efcaf0aefc889aef33566 9918d9a9c270f10f74b184091318827569999c82 2026-12-02T15:13:04+08:00 [skip render] Add isolated C05 consent and approval foundation
+d64e9f79f6de7b4730d17bb4539bda743c2a2fda ab90d080ba6cd24ee91efcaf0aefc889aef33566 2026-12-02T15:14:08+08:00 [skip render] Publish ENG-07 communications foundation evidence
+6a333ffca49a48fdeb45e3629029139ab98c0fca d64e9f79f6de7b4730d17bb4539bda743c2a2fda 2026-12-02T15:22:28+08:00 [skip render] Publish ENG-08 operational plan and frontend handover
+81e1a3095bec6099f4a5c695291d3753e81b4700 6a333ffca49a48fdeb45e3629029139ab98c0fca 2026-12-02T15:35:43+08:00 [skip render] Connect enquiry quotations to Finance and preserve atomic draft creation
+2cda747a3228612bcfb611d09d8d7ecd8099610b 81e1a3095bec6099f4a5c695291d3753e81b4700 2026-12-02T15:37:10+08:00 [skip render] Publish ENG-09 connected workflow verification
+SEC-03 9918d9a ancestor of 81e1a30: yes
+
+tested 81e1a30 vs publication 2cda747 executable paths:
+saas equal
+src equal
+scripts equal
+qa equal
+.github equal
+render.yaml equal
+package.json equal
+package-lock.json equal
+
+== ab90d08 [skip render] Add isolated C05 consent and approval foundation
+M	SHA256SUMS.txt
+A	qa/programme/c05-communications-foundation.test.mjs
+A	src/c05-communications-foundation.js
+A	src/c05-communications-foundation.sql
+   evidence files: 0
+== d64e9f7 [skip render] Publish ENG-07 communications foundation evidence
+M	.claude/project-memory/PROGRESS.md
+M	SHA256SUMS.txt
+A	docs/programme/OPRUN-ENG-07-COMMUNICATIONS-FOUNDATION-COMPLETION.md
+M	docs/programme/OPRUN-OUTSTANDING-REQUIREMENTS-REGISTER.md
+   evidence files: 21
+== 6a333ff [skip render] Publish ENG-08 operational plan and frontend handover
+M	.claude/project-memory/PROGRESS.md
+M	SHA256SUMS.txt
+A	docs/programme/OPRUN-ENG-08-OPERATIONAL-INTEGRATION-PLAN.md
+M	docs/programme/OPRUN-OUTSTANDING-REQUIREMENTS-REGISTER.md
+A	docs/programme/OPRUN-PRODUCT-CAPABILITY-MATRIX.md
+A	docs/programme/handover/OPRUN-GEM02-FRONTEND-REVIEW-PACKAGE.txt
+   evidence files: 2
+== 81e1a30 [skip render] Connect enquiry quotations to Finance and preserve atomic draft cr
+M	SHA256SUMS.txt
+A	qa/programme/eng09-connected-workflow-browser.mjs
+A	qa/programme/eng09-connected-workflow.test.mjs
+M	saas/workspace-finance-platform.js
+M	saas/workspace-pipeline.js
+M	src/pipeline.js
+   evidence files: 0
+== 2cda747 [skip render] Publish ENG-09 connected workflow verification
+M	.claude/project-memory/PROGRESS.md
+M	SHA256SUMS.txt
+A	docs/programme/OPRUN-ENG-09-CONNECTED-WORKFLOW-COMPLETION.md
+   evidence files: 22
+
+ENG-08 (6a333ff) executable-path changes: 0
+modified (non-added) executable files 9918d9a..81e1a30:
+M	saas/workspace-finance-platform.js
+M	saas/workspace-pipeline.js
+M	src/pipeline.js
+
+historical evidence and accepted reports unchanged since SEC-03:
+docs/programme/evidence modified-or-deleted: 0
+docs/programme/CLAUDE-SEC03-CONSOLIDATED-ENGINEERING-ACCEPTANCE.md modified-or-deleted: 0
+docs/programme/CLAUDE-SEC02-TARGETED-SECURITY-CLOSURE.md modified-or-deleted: 0
+docs/programme/evidence/c108/registry.test.mjs modified-or-deleted: 0

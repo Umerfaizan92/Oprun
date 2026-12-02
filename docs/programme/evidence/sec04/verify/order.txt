@@ -1,0 +1,25 @@
+2026-12-02T08:05:02Z start 22220 full free=24584564736
+2026-12-02T08:14:24Z end 22220 full exit=0 status=1
+2026-12-02T08:14:24Z start 22220 manifest free=24584470528
+2026-12-02T08:23:42Z end 22220 manifest exit=0 status=1
+2026-12-02T08:23:42Z start 22220 security free=24584450048
+2026-12-02T08:23:50Z end 22220 security exit=0 status=0
+2026-12-02T08:23:50Z start 22220 production-ai free=24584429568
+2026-12-02T08:24:21Z end 22220 production-ai exit=0 status=0
+2026-12-02T08:24:21Z start 22220 harness free=24584417280
+2026-12-02T08:24:25Z end 22220 harness exit=0 status=0
+2026-12-02T08:24:25Z start 22220 contracts free=24584404992
+2026-12-02T08:24:32Z end 22220 contracts exit=1 status=0
+2026-12-02T08:24:33Z start 22235 full free=24584376320
+2026-12-02T08:33:17Z end 22235 full exit=0 status=1
+2026-12-02T08:33:17Z start 22235 manifest free=24584355840
+2026-12-02T08:42:19Z end 22235 manifest exit=0 status=1
+2026-12-02T08:42:19Z start 22235 security free=24584335360
+2026-12-02T08:42:28Z end 22235 security exit=0 status=0
+2026-12-02T08:42:28Z start 22235 production-ai free=24584318976
+2026-12-02T08:42:57Z end 22235 production-ai exit=0 status=0
+2026-12-02T08:42:57Z start 22235 harness free=24584306688
+2026-12-02T08:43:01Z end 22235 harness exit=0 status=0
+2026-12-02T08:43:01Z start 22235 contracts free=24584294400
+2026-12-02T08:43:08Z end 22235 contracts exit=1 status=0
+done

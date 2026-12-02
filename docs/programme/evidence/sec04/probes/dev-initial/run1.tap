@@ -1,0 +1,51 @@
+TAP version 13
+# Subtest: ENG-09: a failure after formalisation (enquiry transition) rolls back number, lines, audit and quote; numbering has no gap
+not ok 1 - ENG-09: a failure after formalisation (enquiry transition) rolls back number, lines, audit and quote; numbering has no gap
+  ---
+  duration_ms: 1630.336213
+  type: 'test'
+  location: '/home/claude/sec04/docs/programme/evidence/sec04/sec04-probes.test.mjs:27:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/claude/sec04/docs/programme/evidence/sec04/sec04-probes.test.mjs:44:44)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: ENG-09: tenant and role isolation of quotation creation and Finance document access
+ok 2 - ENG-09: tenant and role isolation of quotation creation and Finance document access
+  ---
+  duration_ms: 1563.515409
+  type: 'test'
+  ...
+# Subtest: ENG-09 browser: malformed and foreign document parameters open nothing and raise no page error (pinned Chromium)
+ok 3 - ENG-09 browser: malformed and foreign document parameters open nothing and raise no page error (pinned Chromium)
+  ---
+  duration_ms: 16141.383554
+  type: 'test'
+  ...
+# Subtest: ENG-07 C05: role limits, global suppression, expiry after approval, revised draft, replay with another role, re-entrancy
+ok 4 - ENG-07 C05: role limits, global suppression, expiry after approval, revised draft, replay with another role, re-entrancy
+  ---
+  duration_ms: 3013.451772
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 3
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 23587.98906

@@ -1,0 +1,138 @@
+{
+ "node": "v22.22.0",
+ "results": {
+  "atomic": {
+   "before": {
+    "docs": 0,
+    "lines": 0,
+    "audit": 0,
+    "seq": null
+   },
+   "failedStatus": 500,
+   "failedBodyLeaksInternal": true,
+   "after": {
+    "docs": 0,
+    "lines": 0,
+    "audit": 0,
+    "seqRows": 0,
+    "enquiry": "open"
+   },
+   "firstNumber": "QUO-00001",
+   "secondNumber": "QUO-00002",
+   "secondQuoteOnSameEnquiry": 201,
+   "enquiryAfter": "quoted"
+  },
+  "isolation": {
+   "foreignQuote": 404,
+   "foreignRead": 404,
+   "employee": {
+    "quote": 403,
+    "financeRead": 403
+   },
+   "viewer": {
+    "quote": 403,
+    "financeRead": 403
+   },
+   "quotesInOwnerOrg": 1,
+   "quotesInForeignOrg": 0
+  },
+  "browser": {
+   "own": {
+    "detailText": "Quotation QUO-00001\n\nDraft Synthetic enquiry · Synthetic Buyer\n\nItem\tQty\tUnit pr",
+    "documentRequests": [
+     "9b59d311-3264-4821-b058-a785d24184ae"
+    ],
+    "documentStatuses": [
+     200
+    ],
+    "errors": [],
+    "dialog": false
+   },
+   "foreign": {
+    "detailText": "Document not found.",
+    "documentRequests": [
+     "0d5e1e0f-d2cb-41fa-91ee-8e4c7852f56a"
+    ],
+    "documentStatuses": [
+     404
+    ],
+    "errors": [],
+    "dialog": false
+   },
+   "malformed": {
+    "detailText": "",
+    "documentRequests": [],
+    "documentStatuses": [],
+    "errors": [],
+    "dialog": false
+   },
+   "script": {
+    "detailText": "",
+    "documentRequests": [],
+    "documentStatuses": [],
+    "errors": [],
+    "dialog": false
+   }
+  },
+  "c05": {
+   "observerConsent": "refused: communications authority denied",
+   "authorConsent": "refused: communications authority denied",
+   "inferredGrant": "refused: [\n  {\n    \"code\": \"custom\",\n    \"path\": [\n      \"input\"\n    ],\n    \"me",
+   "grant": 1,
+   "observerDraft": "refused: communications authority denied",
+   "draft": 1,
+   "authorApproves": "refused: communications authority denied",
+   "drafterWithApproverRole": "refused: independent approval required",
+   "reentrantApproval": 1,
+   "reentry": "communications operation already running",
+   "readyAfterApproval": {
+    "draftRevision": 1,
+    "purpose": "marketing",
+    "origin": "ai",
+    "status": "fixture_controls_satisfied",
+    "reason": null,
+    "sendAuthorised": false
+   },
+   "otherEntityReadiness": null,
+   "replaySameKeyOtherRole": "refused: communications command conflict",
+   "readyAfterExpiry": {
+    "draftRevision": 1,
+    "purpose": "marketing",
+    "origin": "ai",
+    "status": "review_required",
+    "reason": "consent_expired",
+    "sendAuthorised": false
+   },
+   "renew": 2,
+   "readyAfterRenewal": {
+    "draftRevision": 1,
+    "purpose": "marketing",
+    "origin": "ai",
+    "status": "review_required",
+    "reason": "approval_required",
+    "sendAuthorised": false
+   },
+   "revisedDraft": 2,
+   "staleApproval": "refused: stale draft revision",
+   "reapproval": 2,
+   "readyAfterReapproval": {
+    "draftRevision": 2,
+    "purpose": "marketing",
+    "origin": "ai",
+    "status": "fixture_controls_satisfied",
+    "reason": null,
+    "sendAuthorised": false
+   },
+   "globalSuppression": 1,
+   "readyAfterSuppression": {
+    "draftRevision": 2,
+    "purpose": "marketing",
+    "origin": "ai",
+    "status": "review_required",
+    "reason": "suppressed",
+    "sendAuthorised": false
+   },
+   "approveWhileSuppressed": "refused: suppressed"
+  }
+ }
+}

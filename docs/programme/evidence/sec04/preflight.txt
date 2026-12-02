@@ -1,0 +1,13 @@
+# SEC-04 preflight 2026-12-02T08:05:02Z
+Filesystem        1B-blocks        Used   Available Use% Mounted on
+/dev/vda       270553174016 20562194432 24584572928  46% /
+TARGET SOURCE   FSTYPE
+/      /dev/vda ext4
+sec01v HEAD 81e1a3095bec6099f4a5c695291d3753e81b4700 clean=0
+chromium
+chromium-1243
+chromium_headless_shell
+chromium_headless_shell-1243
+ffmpeg-1011
+headless_shell_as_downloaded
+network-process-on-tmp.sh

@@ -64,3 +64,13 @@ The consent and approval fixture models private synthetic evidence, suppression,
 ## ENG-08 operational readiness
 
 The [integration plan](OPRUN-ENG-08-OPERATIONAL-INTEGRATION-PLAN.md) and [capability matrix](OPRUN-PRODUCT-CAPABILITY-MATRIX.md) identify existing application integration seams and release prerequisites. Existing guards, isolated foundations and provisional C05 acceptance are preserved. The GEM-02 source package is ready for review. The complete original Master Owner Requirements document remains unavailable and requires separate preservation. Hosted CI, provider qualification, SEC-02 and SEC-03 observations, and all activation and release dependencies retain their existing dispositions.
+
+### SEC-04 observations
+
+| ID | Open observation | Disposition |
+| --- | --- | --- |
+| S4-O1 | A failed quotation transaction returns Express's default HTML 500, not the JSON error envelope. The body is generic in production and shows a stack trace in test mode. Pre-existing for thrown errors. | Non-blocking error-handling refinement. |
+| S4-O2 | Creating a quotation from an enquiry takes no idempotency key. A double submission creates two numbered quotations; re-quoting a quoted enquiry is allowed by design. | Non-blocking; consider a command key before production. |
+| S4-O3 | Browser qualification used Chromium revision 1243 (158.0.8127.36) aliased as the Playwright-pinned revision 1234, which is not installed here. | Hosted CI and browser pin qualification. |
+
+[SEC-04](CLAUDE-SEC04-CONSOLIDATED-OPERATIONAL-ACCEPTANCE.md)

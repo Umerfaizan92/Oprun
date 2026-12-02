@@ -1,0 +1,358 @@
+TAP version 13
+# Subtest: ND2-01/02/03/04/05 exact roles, author lineage and independent competent attestations
+ok 1 - ND2-01/02/03/04/05 exact roles, author lineage and independent competent attestations
+  ---
+  duration_ms: 39.155807
+  type: 'test'
+  ...
+# Subtest: ND2-06/10 missing temporal and applicability values, unresolved drafts and unconditional official-source refusal
+ok 2 - ND2-06/10 missing temporal and applicability values, unresolved drafts and unconditional official-source refusal
+  ---
+  duration_ms: 15.461596
+  type: 'test'
+  ...
+# Subtest: ND2-08/09 supersession, queued abandonment, exact withdrawal and explicit independent republication
+ok 3 - ND2-08/09 supersession, queued abandonment, exact withdrawal and explicit independent republication
+  ---
+  duration_ms: 26.728869
+  type: 'test'
+  ...
+# Subtest: author or independent reviewer abandon under separate authority
+ok 4 - author or independent reviewer abandon under separate authority
+  ---
+  duration_ms: 21.134534
+  type: 'test'
+  ...
+# Subtest: ND2-07 direct SQL history immutability and publication NULL/conflict/target guards
+ok 5 - ND2-07 direct SQL history immutability and publication NULL/conflict/target guards
+  ---
+  duration_ms: 22.027388
+  type: 'test'
+  ...
+# Subtest: GEM-F07/F10 invalid second append rolls back paired abandonment and deferred FK rejects an orphan
+ok 6 - GEM-F07/F10 invalid second append rolls back paired abandonment and deferred FK rejects an orphan
+  ---
+  duration_ms: 29.828419
+  type: 'test'
+  ...
+# Subtest: ND2-11/12 durable reopening, fail-closed recovery and refusal of external databases
+ok 7 - ND2-11/12 durable reopening, fail-closed recovery and refusal of external databases
+  ---
+  duration_ms: 23.151191
+  type: 'test'
+  ...
+# Subtest: GEM-F10 independent process writers contend on the same expected revision
+ok 8 - GEM-F10 independent process writers contend on the same expected revision
+  ---
+  duration_ms: 291.027234
+  type: 'test'
+  ...
+# Subtest: interrupted writer cannot leave a paired abandonment without withdrawal
+ok 9 - interrupted writer cannot leave a paired abandonment without withdrawal
+  ---
+  duration_ms: 60.599274
+  type: 'test'
+  ...
+# Subtest: C03-01/14 and C04 isolated foundations have no deployed references
+ok 10 - C03-01/14 and C04 isolated foundations have no deployed references
+  ---
+  duration_ms: 47.451532
+  type: 'test'
+  ...
+# Subtest: isolation scan rejects imports, installers and deployment wiring outside exact library allowances
+ok 11 - isolation scan rejects imports, installers and deployment wiring outside exact library allowances
+  ---
+  duration_ms: 3.139882
+  type: 'test'
+  ...
+# Subtest: C05-01/02 explicit source required and inferred or missing consent is unresolved
+ok 12 - C05-01/02 explicit source required and inferred or missing consent is unresolved
+  ---
+  duration_ms: 12.422194
+  type: 'test'
+  ...
+# Subtest: C05-03/04/05/09 consent does not cross channel, purpose, sender, recipient or activity
+ok 13 - C05-03/04/05/09 consent does not cross channel, purpose, sender, recipient or activity
+  ---
+  duration_ms: 3.289582
+  type: 'test'
+  ...
+# Subtest: C05-06/19 withdrawal after approval blocks readiness and callback cannot restore it
+ok 14 - C05-06/19 withdrawal after approval blocks readiness and callback cannot restore it
+  ---
+  duration_ms: 3.22233
+  type: 'test'
+  ...
+# Subtest: C05-07 suppression wins against overlapping consent commands and cannot be implicitly cleared
+ok 15 - C05-07 suppression wins against overlapping consent commands and cannot be implicitly cleared
+  ---
+  duration_ms: 7.007452
+  type: 'test'
+  ...
+# Subtest: C05-15/16 exact-content approval binds context and renewal does not resurrect approval
+ok 16 - C05-15/16 exact-content approval binds context and renewal does not resurrect approval
+  ---
+  duration_ms: 2.605257
+  type: 'test'
+  ...
+# Subtest: C05-17/18 stale authority, tenant and legal-entity boundaries apply before reads and replay
+ok 17 - C05-17/18 stale authority, tenant and legal-entity boundaries apply before reads and replay
+  ---
+  duration_ms: 2.075826
+  type: 'test'
+  ...
+# Subtest: SQL rejects revision gaps and UPDATE, DELETE, REPLACE and UPSERT of audit evidence
+ok 18 - SQL rejects revision gaps and UPDATE, DELETE, REPLACE and UPSERT of audit evidence
+  ---
+  duration_ms: 1.373967
+  type: 'test'
+  ...
+# Subtest: C05-20 tracked production paths have no reference to the fixture or its schema
+ok 19 - C05-20 tracked production paths have no reference to the fixture or its schema
+  ---
+  duration_ms: 39.670037
+  type: 'test'
+  ...
+# Subtest: finance formalisation failure rolls back the quotation and enquiry transition
+ok 20 - finance formalisation failure rolls back the quotation and enquiry transition
+  ---
+  duration_ms: 1460.986344
+  type: 'test'
+  ...
+# Subtest: service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 21 - service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1529.03399
+  type: 'test'
+  ...
+# Subtest: product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 22 - product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1522.701066
+  type: 'test'
+  ...
+# Subtest: hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 23 - hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1732.523273
+  type: 'test'
+  ...
+# Subtest: C04-01/14/15 tenant and entity isolation and live authority before replay
+ok 24 - C04-01/14/15 tenant and entity isolation and live authority before replay
+  ---
+  duration_ms: 25.162088
+  type: 'test'
+  ...
+# Subtest: C04-03/05/10/13/18 adjacent profiles, mixed snapshots and exact duplicate commands
+ok 25 - C04-03/05/10/13/18 adjacent profiles, mixed snapshots and exact duplicate commands
+  ---
+  duration_ms: 4.226684
+  type: 'test'
+  ...
+# Subtest: C04-02/04/06/07 unknown classifications and reviews block the snapshot while unregistered tax stays zero
+ok 26 - C04-02/04/06/07 unknown classifications and reviews block the snapshot while unregistered tax stays zero
+  ---
+  duration_ms: 2.073137
+  type: 'test'
+  ...
+# Subtest: C04-09 preserves AUD, JPY and KWD fixture minor-unit scale and exact rounding
+ok 27 - C04-09 preserves AUD, JPY and KWD fixture minor-unit scale and exact rounding
+  ---
+  duration_ms: 4.300607
+  type: 'test'
+  ...
+# Subtest: C04-11/17 credit evidence is separately linked and D2 purchase tax and valuation remain unresolved
+ok 28 - C04-11/17 credit evidence is separately linked and D2 purchase tax and valuation remain unresolved
+  ---
+  duration_ms: 3.656915
+  type: 'test'
+  ...
+# Subtest: C04 fixture schema refuses update, deletion and replacement of original records
+ok 29 - C04 fixture schema refuses update, deletion and replacement of original records
+  ---
+  duration_ms: 1.413225
+  type: 'test'
+  ...
+# Subtest: rules: ABN check digit, GST maths, tax invoice and adjustment note checks, versioned with sources
+ok 30 - rules: ABN check digit, GST maths, tax invoice and adjustment note checks, versioned with sources
+  ---
+  duration_ms: 13.1628
+  type: 'test'
+  ...
+# Subtest: subscriber finance: estimate to quotation, tax invoice checks and numbering, payment link through the business Stripe, receipt, locked once issued
+ok 31 - subscriber finance: estimate to quotation, tax invoice checks and numbering, payment link through the business Stripe, receipt, locked once issued
+  ---
+  duration_ms: 1792.094609
+  type: 'test'
+  ...
+# Subtest: adjustment notes and refunds need approval; refunds go through the business Stripe once; partial refunds counted once; manual refunds
+ok 32 - adjustment notes and refunds need approval; refunds go through the business Stripe once; partial refunds counted once; manual refunds
+  ---
+  duration_ms: 3320.896009
+  type: 'test'
+  ...
+# Subtest: an ambiguous Stripe refund holds the payment for reconciliation and blocks another request
+ok 33 - an ambiguous Stripe refund holds the payment for reconciliation and blocks another request
+  ---
+  duration_ms: 2035.078859
+  type: 'test'
+  ...
+# Subtest: reconciliation: bank import with duplicates ignored, suggested matches, confirm, categorise and learn, undo; recorded payments missing from the bank
+ok 34 - reconciliation: bank import with duplicates ignored, suggested matches, confirm, categorise and learn, undo; recorded payments missing from the bank
+  ---
+  duration_ms: 1349.149686
+  type: 'test'
+  ...
+# Subtest: reports, insights, flags, compliance review, AI-prepared invoice drafts and tenancy
+ok 35 - reports, insights, flags, compliance review, AI-prepared invoice drafts and tenancy
+  ---
+  duration_ms: 1326.392079
+  type: 'test'
+  ...
+# Subtest: platform billing: price changes need approval and notice, subscriber upgrades are prorated on the next invoice, dunning, revenue, access
+ok 36 - platform billing: price changes need approval and notice, subscriber upgrades are prorated on the next invoice, dunning, revenue, access
+  ---
+  duration_ms: 1477.347437
+  type: 'test'
+  ...
+# Subtest: quotes and invoices can be emailed to the customer from the record, only once issued and only after approval (T-041)
+ok 37 - quotes and invoices can be emailed to the customer from the record, only once issued and only after approval (T-041)
+  ---
+  duration_ms: 2227.906797
+  type: 'test'
+  ...
+# Subtest: exact decimal parsing rejects rounding, unsafe values and unsupported granularity
+ok 38 - exact decimal parsing rejects rounding, unsafe values and unsupported granularity
+  ---
+  duration_ms: 22.081503
+  type: 'test'
+  ...
+# Subtest: fractional JPY refund cannot enter the approval queue
+ok 39 - fractional JPY refund cannot enter the approval queue
+  ---
+  duration_ms: 236.157771
+  type: 'test'
+  ...
+# Subtest: fractional JPY saved-card charge is refused before creating a payment
+ok 40 - fractional JPY saved-card charge is refused before creating a payment
+  ---
+  duration_ms: 163.404982
+  type: 'test'
+  ...
+# Subtest: AUD: approved refund sends the currency's minor units
+ok 41 - AUD: approved refund sends the currency's minor units
+  ---
+  duration_ms: 168.163202
+  type: 'test'
+  ...
+# Subtest: AUD: signed cumulative refund updates hundredths once
+ok 42 - AUD: signed cumulative refund updates hundredths once
+  ---
+  duration_ms: 160.7255
+  type: 'test'
+  ...
+# Subtest: JPY: approved refund sends the currency's minor units
+ok 43 - JPY: approved refund sends the currency's minor units
+  ---
+  duration_ms: 156.490393
+  type: 'test'
+  ...
+# Subtest: JPY: signed cumulative refund updates hundredths once
+ok 44 - JPY: signed cumulative refund updates hundredths once
+  ---
+  duration_ms: 144.439748
+  type: 'test'
+  ...
+# Subtest: KWD: approved refund sends the currency's minor units
+ok 45 - KWD: approved refund sends the currency's minor units
+  ---
+  duration_ms: 120.807945
+  type: 'test'
+  ...
+# Subtest: KWD: signed cumulative refund updates hundredths once
+ok 46 - KWD: signed cumulative refund updates hundredths once
+  ---
+  duration_ms: 118.458478
+  type: 'test'
+  ...
+# Subtest: ISK: approved refund sends the currency's minor units
+ok 47 - ISK: approved refund sends the currency's minor units
+  ---
+  duration_ms: 113.745215
+  type: 'test'
+  ...
+# Subtest: ISK: signed cumulative refund updates hundredths once
+ok 48 - ISK: signed cumulative refund updates hundredths once
+  ---
+  duration_ms: 113.077412
+  type: 'test'
+  ...
+# Subtest: UGX: approved refund sends the currency's minor units
+ok 49 - UGX: approved refund sends the currency's minor units
+  ---
+  duration_ms: 110.531725
+  type: 'test'
+  ...
+# Subtest: UGX: signed cumulative refund updates hundredths once
+ok 50 - UGX: signed cumulative refund updates hundredths once
+  ---
+  duration_ms: 120.721477
+  type: 'test'
+  ...
+# Subtest: fractional JPY refund is rejected without dispatching a provider refund
+ok 51 - fractional JPY refund is rejected without dispatching a provider refund
+  ---
+  duration_ms: 123.493523
+  type: 'test'
+  ...
+# Subtest: unrepresentable signed refund is flagged once without changing balances
+ok 52 - unrepresentable signed refund is flagged once without changing balances
+  ---
+  duration_ms: 116.79359
+  type: 'test'
+  ...
+# Subtest: JPY: checkout cannot round requested precision or issue an invoice
+ok 53 - JPY: checkout cannot round requested precision or issue an invoice
+  ---
+  duration_ms: 118.047435
+  type: 'test'
+  ...
+# Subtest: AUD: checkout cannot round requested precision or issue an invoice
+ok 54 - AUD: checkout cannot round requested precision or issue an invoice
+  ---
+  duration_ms: 124.653243
+  type: 'test'
+  ...
+# Subtest: signed refund with a different currency leaves the ledger unchanged
+ok 55 - signed refund with a different currency leaves the ledger unchanged
+  ---
+  duration_ms: 89.356508
+  type: 'test'
+  ...
+# Subtest: inexact historical totals and missing provider currency preserve balances
+ok 56 - inexact historical totals and missing provider currency preserve balances
+  ---
+  duration_ms: 93.723919
+  type: 'test'
+  ...
+# Subtest: only the matching tenant refund receipt completes a submitted request
+ok 57 - only the matching tenant refund receipt completes a submitted request
+  ---
+  duration_ms: 108.995558
+  type: 'test'
+  ...
+# Subtest: ambiguous refund responses and foreign payments do not change local balances
+ok 58 - ambiguous refund responses and foreign payments do not change local balances
+  ---
+  duration_ms: 296.36733
+  type: 'test'
+  ...
+1..58
+# tests 58
+# suites 0
+# pass 58
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 24334.067103

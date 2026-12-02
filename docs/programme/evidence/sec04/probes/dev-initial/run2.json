@@ -1,0 +1,78 @@
+{
+ "node": "v22.22.0",
+ "results": {
+  "atomic": {
+   "before": {
+    "docs": 0,
+    "lines": 0,
+    "audit": 0,
+    "seq": null
+   },
+   "failedStatus": 500,
+   "failedBodyLeaksInternal": true,
+   "after": {
+    "docs": 0,
+    "lines": 0,
+    "audit": 0,
+    "seqRows": 0,
+    "enquiry": "open"
+   },
+   "firstNumber": "QUO-00001",
+   "secondNumber": "QUO-00002",
+   "secondQuoteOnSameEnquiry": 201,
+   "enquiryAfter": "quoted"
+  },
+  "isolation": {
+   "foreignQuote": 404,
+   "foreignRead": 404,
+   "employee": {
+    "quote": 403,
+    "financeRead": 403
+   },
+   "viewer": {
+    "quote": 403,
+    "financeRead": 403
+   },
+   "quotesInOwnerOrg": 1,
+   "quotesInForeignOrg": 0
+  },
+  "browser": {
+   "own": {
+    "detailText": "Quotation QUO-00001\n\nDraft Synthetic enquiry · Synthetic Buyer\n\nItem\tQty\tUnit pr",
+    "documentRequests": [
+     "4d96d980-9fb9-41f8-9f41-d8769d18faeb"
+    ],
+    "documentStatuses": [
+     200
+    ],
+    "errors": [],
+    "dialog": false
+   },
+   "foreign": {
+    "detailText": "Document not found.",
+    "documentRequests": [
+     "0645b44e-bd3f-45dc-88ac-645654af7a1c"
+    ],
+    "documentStatuses": [
+     404
+    ],
+    "errors": [],
+    "dialog": false
+   },
+   "malformed": {
+    "detailText": "",
+    "documentRequests": [],
+    "documentStatuses": [],
+    "errors": [],
+    "dialog": false
+   },
+   "script": {
+    "detailText": "",
+    "documentRequests": [],
+    "documentStatuses": [],
+    "errors": [],
+    "dialog": false
+   }
+  }
+ }
+}

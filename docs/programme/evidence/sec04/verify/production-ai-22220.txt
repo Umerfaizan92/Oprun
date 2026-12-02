@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: PRG-05A AI ranking: gated to production with the flag and a provider; sends only predefined identifiers; malformed or failing output falls back; owner and staleness rechecked; no side effects
+ok 1 - PRG-05A AI ranking: gated to production with the flag and a provider; sends only predefined identifiers; malformed or failing output falls back; owner and staleness rechecked; no side effects
+  ---
+  duration_ms: 12408.333614
+  type: 'test'
+  ...
+# Subtest: AI-01/AI-02 on production servers sharing SQLite: empty ranking falls back; 12 per user, 20 per tenant, one in flight across processes; failed attempts count; 429 with Retry-After; 8 s deadline; no secondary fallback; nothing sensitive in counters, logs or responses
+ok 2 - AI-01/AI-02 on production servers sharing SQLite: empty ranking falls back; 12 per user, 20 per tenant, one in flight across processes; failed attempts count; 429 with Retry-After; 8 s deadline; no secondary fallback; nothing sensitive in counters, logs or responses
+  ---
+  duration_ms: 13392.757695
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 29955.400781
