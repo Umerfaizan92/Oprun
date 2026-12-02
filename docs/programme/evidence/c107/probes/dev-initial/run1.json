@@ -1,0 +1,342 @@
+{
+ "node": "v22.22.0",
+ "results": {
+  "B.page2": {
+   "substituted": true,
+   "staleCursorIssuedByAnotherProcess": true,
+   "refusal": [
+    400,
+    "C03_INVALID_PAGE"
+   ],
+   "requestsAfterClick": [
+    "genuine->stale(substituted)",
+    null
+   ],
+   "rows": 10,
+   "alertRole": "alert",
+   "firstDisabled": true,
+   "nextEnabled": true,
+   "retryPresent": 0,
+   "url": "/saas/workspace.html#people/workers",
+   "oldMessagePresent": 0,
+   "shownMatchesFreshFirstPage": true,
+   "subsequentCursor": [
+    "fresh first-page nextCursor"
+   ],
+   "messageClearedOnNavigation": 0,
+   "pageErrors": []
+  },
+  "C": {
+   "recovery500": {
+    "requestsAfterNavigation": [
+     "cursor",
+     "cursor-free"
+    ],
+    "text": "Evidence register\n\nUnverified metadata only. Dates and declarations do not establish approval or eligibility.\n\nThe request failed. Try again.\n\nAdd evidence\nFirst page\nNext page\nRetry\n\nNo evidence recorded yet.",
+    "rows": 0,
+    "retry": 1,
+    "hidden": false,
+    "retryClicks": [
+     {
+      "requests": [
+       "cursor-free"
+      ],
+      "rows": 10,
+      "retryStill": 0,
+      "text": "Evidence register\n\nUnverified metadata only. Dates and declarations do not establish approval or eligibility.\n\nAdd evide"
+     }
+    ],
+    "totalListRequests": 4,
+    "pageErrors": []
+   },
+   "recovery500Retry": {
+    "requestsAfterNavigation": [
+     "cursor",
+     "cursor-free"
+    ],
+    "text": "Evidence register\n\nUnverified metadata only. Dates and declarations do not establish approval or eligibility.\n\nThe request failed. Try again.\n\nAdd evidence\nFirst page\nNext page\nRetry\n\nNo evidence recorded yet.",
+    "rows": 0,
+    "retry": 1,
+    "hidden": false,
+    "retryClicks": [
+     {
+      "requests": [
+       "cursor-free"
+      ],
+      "rows": 10,
+      "retryStill": 0,
+      "text": "Evidence register\n\nUnverified metadata only. Dates and declarations do not establish approval or eligibility.\n\nAdd evide"
+     }
+    ],
+    "totalListRequests": 4,
+    "pageErrors": []
+   },
+   "recoveryNetwork": {
+    "requestsAfterNavigation": [
+     "cursor",
+     "cursor-free"
+    ],
+    "text": "Evidence register\n\nUnverified metadata only. Dates and declarations do not establish approval or eligibility.\n\nThe request failed. Try again.\n\nAdd evidence\nFirst page\nNext page\nRetry\n\nNo evidence recorded yet.",
+    "rows": 0,
+    "retry": 1,
+    "hidden": false,
+    "retryClicks": [
+     {
+      "requests": [
+       "cursor-free"
+      ],
+      "rows": 10,
+      "retryStill": 0,
+      "text": "Evidence register\n\nUnverified metadata only. Dates and declarations do not establish approval or eligibility.\n\nAdd evide"
+     }
+    ],
+    "totalListRequests": 4,
+    "pageErrors": []
+   },
+   "recoveryInvalidPageAgain": {
+    "requestsAfterNavigation": [
+     "cursor",
+     "cursor-free"
+    ],
+    "text": "Evidence register\n\nUnverified metadata only. Dates and declarations do not establish approval or eligibility.\n\nThe request failed. Try again.\n\nAdd evidence\nFirst page\nNext page\nRetry\n\nNo evidence recorded yet.",
+    "rows": 0,
+    "retry": 1,
+    "hidden": false,
+    "retryClicks": [
+     {
+      "requests": [
+       "cursor-free"
+      ],
+      "rows": 10,
+      "retryStill": 0,
+      "text": "Evidence register\n\nUnverified metadata only. Dates and declarations do not establish approval or eligibility.\n\nAdd evide"
+     }
+    ],
+    "totalListRequests": 4,
+    "pageErrors": []
+   },
+   "repeatedFailures": {
+    "requestsAfterNavigation": [
+     "cursor",
+     "cursor-free"
+    ],
+    "text": "Evidence register\n\nUnverified metadata only. Dates and declarations do not establish approval or eligibility.\n\nThe request failed. Try again.\n\nAdd evidence\nFirst page\nNext page\nRetry\n\nNo evidence recorded yet.",
+    "rows": 0,
+    "retry": 1,
+    "hidden": false,
+    "retryClicks": [
+     {
+      "requests": [
+       "cursor-free"
+      ],
+      "rows": 0,
+      "retryStill": 1,
+      "text": "Evidence register\n\nUnverified metadata only. Dates and declarations do not establish approval or eligibility.\n\nThe reque"
+     },
+     {
+      "requests": [
+       "cursor-free"
+      ],
+      "rows": 0,
+      "retryStill": 1,
+      "text": "Evidence register\n\nUnverified metadata only. Dates and declarations do not establish approval or eligibility.\n\nThe reque"
+     },
+     {
+      "requests": [
+       "cursor-free"
+      ],
+      "rows": 0,
+      "retryStill": 1,
+      "text": "Evidence register\n\nUnverified metadata only. Dates and declarations do not establish approval or eligibility.\n\nThe reque"
+     },
+     {
+      "requests": [
+       "cursor-free"
+      ],
+      "rows": 10,
+      "retryStill": 0,
+      "text": "Evidence register\n\nUnverified metadata only. Dates and declarations do not establish approval or eligibility.\n\nAdd evide"
+     }
+    ],
+    "totalListRequests": 7,
+    "pageErrors": []
+   },
+   "recoveryForbidden": {
+    "requestsAfterNavigation": [
+     "cursor",
+     "cursor-free"
+    ],
+    "text": "Evidence register\n\nUnverified metadata only. Dates and declarations do not establish approval or eligibility.\n\nEvidence is unavailable.\n\nAdd evidence\nFirst page\nNext page\n\nNo evidence recorded yet.",
+    "rows": 0,
+    "retry": 0,
+    "hidden": false,
+    "retryClicks": [],
+    "totalListRequests": 3,
+    "pageErrors": []
+   },
+   "metadataValidation": {
+    "alert": "Check the evidence fields and dates.",
+    "retry": 0
+   },
+   "staleCommand": {
+    "alert": "The record or configuration changed. Reload it before editing again.",
+    "reloadLatest": 1,
+    "retry": 0
+   }
+  },
+  "D": {
+   "logout/delayedInvalid": {
+    "url": "/",
+    "registerHtml": 0,
+    "rows": 0,
+    "recoveryMessageShown": false,
+    "listRequestsStartedAfterBoundary": 0,
+    "totalList": [
+     "cursor-free",
+     "cursor"
+    ],
+    "pageErrors": []
+   },
+   "logout/delayedRecovery": {
+    "url": "/",
+    "registerHtml": 0,
+    "rows": 0,
+    "recoveryMessageShown": false,
+    "listRequestsStartedAfterBoundary": 0,
+    "totalList": [
+     "cursor-free",
+     "cursor",
+     "cursor-free"
+    ],
+    "pageErrors": []
+   },
+   "workspaceChange/delayedInvalid": {
+    "url": "/saas/workspace.html#people/workers",
+    "registerHtml": 0,
+    "rows": 0,
+    "recoveryMessageShown": false,
+    "listRequestsStartedAfterBoundary": 0,
+    "totalList": [
+     "cursor-free",
+     "cursor"
+    ],
+    "pageErrors": []
+   },
+   "workspaceChange/delayedRecovery": {
+    "url": "/saas/workspace.html#people/workers",
+    "registerHtml": 0,
+    "rows": 0,
+    "recoveryMessageShown": false,
+    "listRequestsStartedAfterBoundary": 0,
+    "totalList": [
+     "cursor-free",
+     "cursor",
+     "cursor-free"
+    ],
+    "pageErrors": []
+   },
+   "ownerAuthorityLoss/delayedInvalid": {
+    "url": "/saas/workspace.html#people/workers",
+    "registerHtml": 0,
+    "rows": 0,
+    "recoveryMessageShown": false,
+    "listRequestsStartedAfterBoundary": 0,
+    "totalList": [
+     "cursor-free",
+     "cursor"
+    ],
+    "pageErrors": []
+   },
+   "ownerAuthorityLoss/delayedRecovery": {
+    "url": "/saas/workspace.html#people/workers",
+    "registerHtml": 0,
+    "rows": 0,
+    "recoveryMessageShown": false,
+    "listRequestsStartedAfterBoundary": 0,
+    "totalList": [
+     "cursor-free",
+     "cursor",
+     "cursor-free"
+    ],
+    "pageErrors": []
+   },
+   "leaveWorkforce/delayedInvalid": {
+    "url": "/saas/workspace.html#today/home",
+    "registerHtml": 0,
+    "rows": 0,
+    "recoveryMessageShown": false,
+    "listRequestsStartedAfterBoundary": 0,
+    "totalList": [
+     "cursor-free",
+     "cursor"
+    ],
+    "pageErrors": []
+   },
+   "leaveWorkforce/delayedRecovery": {
+    "url": "/saas/workspace.html#today/home",
+    "registerHtml": 0,
+    "rows": 0,
+    "recoveryMessageShown": false,
+    "listRequestsStartedAfterBoundary": 0,
+    "totalList": [
+     "cursor-free",
+     "cursor",
+     "cursor-free"
+    ],
+    "pageErrors": []
+   }
+  },
+  "E": {
+   "en": {
+    "realRefusal": [
+     400
+    ],
+    "dir": "ltr",
+    "lang": "en",
+    "rows": 10,
+    "overflow": 0,
+    "alertText": "The list position expired. Showing the first page."
+   },
+   "hi": {
+    "realRefusal": [
+     400
+    ],
+    "dir": "ltr",
+    "lang": "en",
+    "rows": 10,
+    "overflow": 0,
+    "alertText": "सूची में आपकी पिछली स्थिति की समय-सीमा समाप्त हो गई। पहला पृष्ठ दिखाया जा रहा है।"
+   },
+   "ur": {
+    "realRefusal": [
+     400
+    ],
+    "dir": "rtl",
+    "lang": "en",
+    "rows": 10,
+    "overflow": 0,
+    "alertText": "فہرست میں آپ کی پچھلی جگہ کی میعاد ختم ہو گئی۔ پہلا صفحہ دکھایا جا رہا ہے۔"
+   },
+   "ar": {
+    "realRefusal": [
+     400
+    ],
+    "dir": "rtl",
+    "lang": "en",
+    "rows": 10,
+    "overflow": 0,
+    "alertText": "انتهت صلاحية موضعك في القائمة. تُعرض الآن الصفحة الأولى."
+   },
+   "ja": {
+    "realRefusal": [
+     400
+    ],
+    "dir": "ltr",
+    "lang": "en",
+    "rows": 10,
+    "overflow": 0,
+    "alertText": "The list position expired. Showing the first page."
+   }
+  }
+ }
+}

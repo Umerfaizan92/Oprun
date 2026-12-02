@@ -1,0 +1,61 @@
+{
+ "node": "v22.22.0",
+ "results": {
+  "B.page1": {
+   "substituted": true,
+   "staleCursorIssuedByAnotherProcess": true,
+   "refusal": [
+    400,
+    "C03_INVALID_PAGE"
+   ],
+   "requestsAfterClick": [
+    "genuine->stale(substituted)",
+    null
+   ],
+   "rows": 10,
+   "alertRole": "alert",
+   "firstDisabled": true,
+   "nextEnabled": true,
+   "retryPresent": 0,
+   "url": "/saas/workspace.html#people/workers",
+   "urlBefore": "/saas/workspace.html#people/workers",
+   "sameDocument": true,
+   "workforceVisible": true,
+   "oldMessagePresent": 0,
+   "shownMatchesFreshFirstPage": true,
+   "subsequentCursor": [
+    "fresh first-page nextCursor"
+   ],
+   "messageClearedOnNavigation": 0,
+   "pageErrors": []
+  },
+  "B.page2": {
+   "substituted": true,
+   "staleCursorIssuedByAnotherProcess": true,
+   "refusal": [
+    400,
+    "C03_INVALID_PAGE"
+   ],
+   "requestsAfterClick": [
+    "genuine->stale(substituted)",
+    null
+   ],
+   "rows": 10,
+   "alertRole": "alert",
+   "firstDisabled": true,
+   "nextEnabled": true,
+   "retryPresent": 0,
+   "url": "/saas/workspace.html#people/workers",
+   "urlBefore": "/saas/workspace.html#people/workers",
+   "sameDocument": true,
+   "workforceVisible": true,
+   "oldMessagePresent": 0,
+   "shownMatchesFreshFirstPage": true,
+   "subsequentCursor": [
+    "fresh first-page nextCursor"
+   ],
+   "messageClearedOnNavigation": 0,
+   "pageErrors": []
+  }
+ }
+}

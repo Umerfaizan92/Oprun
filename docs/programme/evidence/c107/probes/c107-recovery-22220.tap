@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: B genuine stale cursor on page 1: automatic cursor-free recovery, fresh first page, newly issued cursor
+ok 1 - B genuine stale cursor on page 1: automatic cursor-free recovery, fresh first page, newly issued cursor
+  ---
+  duration_ms: 6429.83123
+  type: 'test'
+  ...
+# Subtest: B genuine stale cursor on page 2: automatic cursor-free recovery, fresh first page, newly issued cursor
+ok 2 - B genuine stale cursor on page 2: automatic cursor-free recovery, fresh first page, newly issued cursor
+  ---
+  duration_ms: 5168.820638
+  type: 'test'
+  ...
+# Subtest: C bounded recovery: one automatic attempt per failed navigation, working Retry, no loop, unavailable path, unchanged validation and stale copy
+ok 3 - C bounded recovery: one automatic attempt per failed navigation, working Retry, no loop, unavailable path, unchanged validation and stale copy
+  ---
+  duration_ms: 46506.804179
+  type: 'test'
+  ...
+# Subtest: D private-state protection across logout, workspace change, real owner-authority loss and leaving Workforce, for delayed invalid and delayed recovery responses
+ok 4 - D private-state protection across logout, workspace change, real owner-authority loss and leaving Workforce, for delayed invalid and delayed recovery responses
+  ---
+  duration_ms: 96541.092526
+  type: 'test'
+  ...
+# Subtest: E recovery message in English, Hindi, Urdu, Arabic and English fallback with direction preserved
+ok 5 - E recovery message in English, Hindi, Urdu, Arabic and English fallback with direction preserved
+  ---
+  duration_ms: 12570.550751
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 170762.742658

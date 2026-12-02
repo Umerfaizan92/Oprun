@@ -1,0 +1,32 @@
+TAP version 13
+# Subtest: H states and recovery: empty, loading, unavailable, error, stale revision, pagination restart recovery, inert text
+not ok 1 - H states and recovery: empty, loading, unavailable, error, stale revision, pagination restart recovery, inert text
+  ---
+  duration_ms: 25913.71271
+  type: 'test'
+  location: '/home/claude/c105/docs/programme/evidence/c105/c105-browser.test.mjs:138:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /Revision 2/. Input:
+    
+    'Current record · Revision 1'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: 'Current record · Revision 1'
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (file:///home/claude/c105/docs/programme/evidence/c105/c105-browser.test.mjs:228:100)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 29294.340884

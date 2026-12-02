@@ -1,0 +1,73 @@
+# CP107 provenance (generated 2026-12-01T23:03:07Z)
+remote head:
+1ae879935bdd45432bcc534d4700bec89afd9fcf	refs/heads/codex/prg05c-c03-slice-c1-pagination-correction-106
+
+ancestry 0ac618a..1ae8799 (oldest first):
+412920c2ab3d5fd96eb479119346572243fc40be 2026-12-02T06:18:23+08:00 [skip render] Publish CP106 pagination correction plan
+bc7da52c9c2d6c9ce0dcc22b8e1a5844478d64da 2026-12-02T06:21:34+08:00 [skip render] Recover owner evidence pagination in place
+0dabd7a4873f5f0913bc5f8a3dafeea4ac8ab88d 2026-12-02T06:22:02+08:00 [skip render] Match the existing logout destination in the browser test
+1ae879935bdd45432bcc534d4700bec89afd9fcf 2026-12-02T06:33:03+08:00 [skip render] Publish CP106 pagination recovery evidence
+
+is-ancestor checks:
+0ac618a7d05fb86f246b10c1ef4e584272b7d5a0:412920c2ab3d5fd96eb479119346572243fc40be ancestor=yes
+412920c2ab3d5fd96eb479119346572243fc40be:0dabd7a4873f5f0913bc5f8a3dafeea4ac8ab88d ancestor=yes
+0dabd7a4873f5f0913bc5f8a3dafeea4ac8ab88d:1ae879935bdd45432bcc534d4700bec89afd9fcf ancestor=yes
+
+plan commit 412920c touches (must be docs only):
+M	SHA256SUMS.txt
+A	docs/programme/evidence/c106/plan.md
+
+each runtime-era commit:
+== bc7da52c9c2d6c9ce0dcc22b8e1a5844478d64da
+M	SHA256SUMS.txt
+M	saas/workspace-evidence-copy.js
+M	saas/workspace-evidence.js
+  (+1 c106 evidence files)
+== 0dabd7a4873f5f0913bc5f8a3dafeea4ac8ab88d
+M	SHA256SUMS.txt
+  (+1 c106 evidence files)
+== 1ae879935bdd45432bcc534d4700bec89afd9fcf
+M	.claude/project-memory/PROGRESS.md
+M	SHA256SUMS.txt
+A	docs/programme/PRG05C-C03-CHECKPOINT-106.md
+  (+29 c106 evidence files)
+
+runtime saas files 0dabd7a vs 1ae8799:
+(empty above = identical)
+tree 0dabd7a runtime paths vs 1ae8799:
+saas 47b54a9a3548fa2da0bf5923cf5130692618e3fa 47b54a9a3548fa2da0bf5923cf5130692618e3fa equal
+src 6ef5b6587f32c5577d4a7c42deddb34ad8d41c60 6ef5b6587f32c5577d4a7c42deddb34ad8d41c60 equal
+scripts cb92a7f13dcc9fad7c28f63505543e25a00c0f5c cb92a7f13dcc9fad7c28f63505543e25a00c0f5c equal
+qa 9778550a89455e2c8f80e4a253afc0d2043c56d8 9778550a89455e2c8f80e4a253afc0d2043c56d8 equal
+render.yaml 0cf6644b35a1e1ba22c102491eb3f9b452e14bb3 0cf6644b35a1e1ba22c102491eb3f9b452e14bb3 equal
+package.json 34805316fde38b934d207d9e3ac8c37f55dd3831 34805316fde38b934d207d9e3ac8c37f55dd3831 equal
+
+complete changed-file inventory 0ac618a..1ae8799 (non-c106 evidence):
+M	.claude/project-memory/PROGRESS.md
+M	SHA256SUMS.txt
+A	docs/programme/PRG05C-C03-CHECKPOINT-106.md
+M	saas/workspace-evidence-copy.js
+M	saas/workspace-evidence.js
+c106 evidence files: 31
+
+runtime code changes limited to:
+saas/workspace-evidence-copy.js
+saas/workspace-evidence.js
+
+unchanged since 0ac618a (empty diff required):
+src changed_files=0
+scripts changed_files=0
+qa changed_files=0
+render.yaml changed_files=0
+package.json changed_files=0
+package-lock.json changed_files=0
+saas/design-system.html changed_files=0
+saas/workspace-evidence.css changed_files=0
+saas/workspace.html changed_files=0
+saas/ds changed_files=0
+docs/programme/evidence/c104 changed_files=0
+docs/programme/evidence/c105 changed_files=0
+docs/programme/CLAUDE-PRG05C-C03-SLICE-C1-ACCEPTANCE-105.md changed_files=0
+
+stylesheets changed:
+0

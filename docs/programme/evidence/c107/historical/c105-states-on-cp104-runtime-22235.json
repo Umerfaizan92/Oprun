@@ -1,0 +1,63 @@
+{
+ "node": "v22.23.5",
+ "results": {
+  "H.states": {
+   "empty": "Evidence register\n\nUnverified metadata only. Dates and declarations do not establish approval or eligibility.\n\nAdd evidence\nFirst page\nNext page\n\nNo evidence recorded yet.",
+   "firstLoadWhileLoading": {
+    "hidden": true
+   },
+   "loadingVisible": true,
+   "controlsDisabledWhileLoading": true,
+   "unavailable": {
+    "hidden": true,
+    "html": "",
+    "pageErrors": []
+   },
+   "firstLoad500": {
+    "hidden": false,
+    "text": "Evidence register\n\nUnverified metadata only. Dates and declarations do not establish approval or eligibility.\n\nThe request failed. Try again.\n\nAdd evidence\nFirst page\nNext page\n\nNo evidence recorded y"
+   },
+   "firstLoadNetwork": {
+    "hidden": true,
+    "text": ""
+   },
+   "laterError": {
+    "alert": "The request failed. Try again.",
+    "rows": 10
+   },
+   "restartInvalidPageFromPage1": {
+    "alert": "Check the evidence fields and dates.",
+    "rows": 10,
+    "nextEnabled": true,
+    "firstEnabled": false,
+    "secondNextAlert": "Check the evidence fields and dates.",
+    "afterReenter": {
+     "rows": 10,
+     "alert": 0
+    }
+   },
+   "page2": 10,
+   "restartInvalidPageFromPage2": {
+    "alert": "Check the evidence fields and dates.",
+    "rows": 10,
+    "firstEnabled": true
+   },
+   "recoveredFirstPage": 10,
+   "stale": {
+    "heading": "Current record · Revision 1",
+    "alert": "The record or configuration changed. Reload it before editing again.",
+    "concurrentRevision": 2,
+    "fieldsDisabled": false,
+    "afterReload": "Current record · Revision 1",
+    "issuerShown": false,
+    "revisions": 2,
+    "editorValueNotSaved": true
+   },
+   "inert": {
+    "optionText": "<img src=x onerror=\"window.__c105xss=1\">Repairs & \"Checks\"",
+    "executed": false,
+    "imgElements": 0
+   }
+  }
+ }
+}
