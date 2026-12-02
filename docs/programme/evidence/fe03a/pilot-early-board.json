@@ -1,0 +1,4620 @@
+{
+  "commit": "96358ba1a5534f2e8a6d293c0e816fc5c242bc56",
+  "node": "v22.22.0",
+  "chromium": "156.0.8078.79",
+  "samples": [
+    {
+      "trial": 1,
+      "width": 390,
+      "screen": "dashboard",
+      "handoffMs": 67,
+      "layoutShift": 0.6042530828688448,
+      "cls": 0.6042530828688448,
+      "longTaskMs": 196,
+      "shifts": [
+        {
+          "at": 1648,
+          "value": 0.5874783377939191,
+          "sources": [
+            {
+              "id": "dashboard-view-companion-0-0",
+              "tag": "SECTION",
+              "previousY": 136.09375,
+              "currentY": 180.09375,
+              "previousHeight": 406.296875,
+              "currentHeight": 406.296875
+            },
+            {
+              "id": "dashboard-view-section-0",
+              "tag": "SECTION",
+              "previousY": 554.390625,
+              "currentY": 598.390625,
+              "previousHeight": 145.234375,
+              "currentHeight": 245.609375
+            },
+            {
+              "id": "sp-askbar",
+              "tag": "SECTION",
+              "previousY": 713.625,
+              "currentY": 0,
+              "previousHeight": 130.375,
+              "currentHeight": 0
+            }
+          ]
+        },
+        {
+          "at": 1767,
+          "value": 0.01677474507492575,
+          "sources": [
+            {
+              "id": "dashboard-view-section-0",
+              "tag": "SECTION",
+              "previousY": 598.390625,
+              "currentY": 554.484375,
+              "previousHeight": 245.609375,
+              "currentHeight": 289.515625
+            }
+          ]
+        }
+      ],
+      "geometry": [
+        {
+          "at": 933,
+          "state": [
+            [
+              "#dashboard-view",
+              null,
+              null,
+              null
+            ],
+            [
+              ".signature-overview",
+              null,
+              null,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              null,
+              null,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 1009,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 1209,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 1257,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 1361,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 1411,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              false,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 1523,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              false,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 1718,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              false,
+              null
+            ]
+          ]
+        }
+      ],
+      "dockHeight": 115,
+      "fontBytes": 25136,
+      "navigationMs": 1312,
+      "fcpMs": 1124,
+      "resourceCount": 43,
+      "transferBytes": 432472
+    },
+    {
+      "trial": 1,
+      "width": 390,
+      "screen": "finance",
+      "handoffMs": null,
+      "layoutShift": 0.03984027146653351,
+      "cls": 0.03984027146653351,
+      "longTaskMs": 189,
+      "shifts": [
+        {
+          "at": 955,
+          "value": 0.03598509260107158,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 127.75,
+              "currentY": 96.25,
+              "previousHeight": 19.5,
+              "currentHeight": 747.75
+            },
+            {
+              "id": "finsales-view-content-documents-1",
+              "tag": "SECTION",
+              "previousY": 0,
+              "currentY": 0,
+              "previousHeight": 146.25,
+              "currentHeight": 114.25
+            }
+          ]
+        },
+        {
+          "at": 1002,
+          "value": 0.0038551788654619342,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 750.9375,
+              "currentY": 785.625,
+              "previousHeight": 93.0625,
+              "currentHeight": 58.375
+            }
+          ]
+        }
+      ],
+      "geometry": [
+        {
+          "at": 118,
+          "state": [
+            [
+              "#dashboard-view",
+              null,
+              null,
+              null
+            ],
+            [
+              ".signature-overview",
+              null,
+              null,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              null,
+              null,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 241,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 332,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 422,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 535,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 601,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              false,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 704,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              false,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 835,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              true,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              false,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 884,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              true,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              false,
+              null
+            ]
+          ]
+        }
+      ],
+      "dockHeight": 115,
+      "fontBytes": 25136,
+      "navigationMs": 499,
+      "fcpMs": 296,
+      "resourceCount": 46,
+      "transferBytes": 461388
+    },
+    {
+      "trial": 1,
+      "width": 820,
+      "screen": "dashboard",
+      "handoffMs": null,
+      "layoutShift": 0.31390598200843123,
+      "cls": 0.31390598200843123,
+      "longTaskMs": 230,
+      "shifts": [
+        {
+          "at": 626,
+          "value": 0.00044492020475760314,
+          "sources": [
+            {
+              "id": "gds-copilot",
+              "tag": "DIV",
+              "previousY": 820,
+              "currentY": 846,
+              "previousHeight": 58.375,
+              "currentHeight": 48
+            },
+            {
+              "id": null,
+              "tag": "I",
+              "previousY": 875.1875,
+              "currentY": 870,
+              "previousHeight": 19.1875,
+              "currentHeight": 18
+            },
+            {
+              "id": null,
+              "tag": "SPAN",
+              "previousY": 856,
+              "currentY": 852,
+              "previousHeight": 35,
+              "currentHeight": 35
+            }
+          ]
+        },
+        {
+          "at": 853,
+          "value": 0.3134610618036736,
+          "sources": [
+            {
+              "id": "dashboard-view-companion-0-0",
+              "tag": "SECTION",
+              "previousY": 241.4375,
+              "currentY": 286.4375,
+              "previousHeight": 437.46875,
+              "currentHeight": 377.390625
+            },
+            {
+              "id": "dashboard-view-section-0",
+              "tag": "SECTION",
+              "previousY": 690.90625,
+              "currentY": 675.828125,
+              "previousHeight": 161.921875,
+              "currentHeight": 224.171875
+            },
+            {
+              "id": "sp-askbar",
+              "tag": "SECTION",
+              "previousY": 866.828125,
+              "currentY": 0,
+              "previousHeight": 33.171875,
+              "currentHeight": 0
+            },
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 16,
+              "currentY": 16,
+              "previousHeight": 40,
+              "currentHeight": 40
+            }
+          ]
+        }
+      ],
+      "geometry": [
+        {
+          "at": 101,
+          "state": [
+            [
+              "#dashboard-view",
+              null,
+              null,
+              null
+            ],
+            [
+              ".signature-overview",
+              null,
+              null,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              null,
+              null,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 206,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              null,
+              null,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              null,
+              null,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 295,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 338,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 391,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 511,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 583,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 661,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 833,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        }
+      ],
+      "dockHeight": 0,
+      "fontBytes": 25136,
+      "navigationMs": 445,
+      "fcpMs": 284,
+      "resourceCount": 44,
+      "transferBytes": 433102
+    },
+    {
+      "trial": 1,
+      "width": 820,
+      "screen": "finance",
+      "handoffMs": null,
+      "layoutShift": 0.036205036886479976,
+      "cls": 0.036205036886479976,
+      "longTaskMs": 148,
+      "shifts": [
+        {
+          "at": 648,
+          "value": 0.00044492020475760314,
+          "sources": [
+            {
+              "id": "gds-copilot",
+              "tag": "DIV",
+              "previousY": 820,
+              "currentY": 846,
+              "previousHeight": 58.375,
+              "currentHeight": 48
+            },
+            {
+              "id": null,
+              "tag": "I",
+              "previousY": 875.1875,
+              "currentY": 870,
+              "previousHeight": 19.1875,
+              "currentHeight": 18
+            },
+            {
+              "id": null,
+              "tag": "SPAN",
+              "previousY": 856,
+              "currentY": 852,
+              "previousHeight": 35,
+              "currentHeight": 35
+            }
+          ]
+        },
+        {
+          "at": 789,
+          "value": 0.0007292344173441736,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 16,
+              "currentY": 16,
+              "previousHeight": 40,
+              "currentHeight": 40
+            }
+          ]
+        },
+        {
+          "at": 912,
+          "value": 0.0032910448660042153,
+          "sources": [
+            {
+              "id": null,
+              "tag": "P",
+              "previousY": 358.5,
+              "currentY": 431.5,
+              "previousHeight": 19.5,
+              "currentHeight": 19.5
+            }
+          ]
+        },
+        {
+          "at": 954,
+          "value": 0.031739837398373986,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 179.078125,
+              "currentY": 147.578125,
+              "previousHeight": 19.5,
+              "currentHeight": 679.984375
+            },
+            {
+              "id": "finsales-view-content-documents-1",
+              "tag": "SECTION",
+              "previousY": 0,
+              "currentY": 0,
+              "previousHeight": 197.578125,
+              "currentHeight": 165.578125
+            }
+          ]
+        }
+      ],
+      "geometry": [
+        {
+          "at": 114,
+          "state": [
+            [
+              "#dashboard-view",
+              null,
+              null,
+              null
+            ],
+            [
+              ".signature-overview",
+              null,
+              null,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              null,
+              null,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 325,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 389,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 432,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 554,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 613,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 704,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 828,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              true,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 855,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              true,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        }
+      ],
+      "dockHeight": 0,
+      "fontBytes": 25136,
+      "navigationMs": 508,
+      "fcpMs": 328,
+      "resourceCount": 46,
+      "transferBytes": 461389
+    },
+    {
+      "trial": 1,
+      "width": 1440,
+      "screen": "dashboard",
+      "handoffMs": null,
+      "layoutShift": 0.09918594493473508,
+      "cls": 0.09918594493473508,
+      "longTaskMs": 154,
+      "shifts": [
+        {
+          "at": 598,
+          "value": 0.0001583483367626886,
+          "sources": [
+            {
+              "id": "gds-copilot",
+              "tag": "DIV",
+              "previousY": 820,
+              "currentY": 846,
+              "previousHeight": 58.375,
+              "currentHeight": 48
+            },
+            {
+              "id": null,
+              "tag": "I",
+              "previousY": 875.1875,
+              "currentY": 870,
+              "previousHeight": 19.1875,
+              "currentHeight": 18
+            },
+            {
+              "id": null,
+              "tag": "SPAN",
+              "previousY": 856,
+              "currentY": 852,
+              "previousHeight": 35,
+              "currentHeight": 35
+            }
+          ]
+        },
+        {
+          "at": 819,
+          "value": 0.09902759659797239,
+          "sources": [
+            {
+              "id": "dashboard-view-section-0",
+              "tag": "SECTION",
+              "previousY": 529.625,
+              "currentY": 497.109375,
+              "previousHeight": 181.1875,
+              "currentHeight": 402.890625
+            },
+            {
+              "id": "sp-askbar",
+              "tag": "SECTION",
+              "previousY": 724.8125,
+              "currentY": 0,
+              "previousHeight": 175.1875,
+              "currentHeight": 0
+            },
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 16,
+              "currentY": 16,
+              "previousHeight": 40,
+              "currentHeight": 40
+            }
+          ]
+        }
+      ],
+      "geometry": [
+        {
+          "at": 91,
+          "state": [
+            [
+              "#dashboard-view",
+              null,
+              null,
+              null
+            ],
+            [
+              ".signature-overview",
+              null,
+              null,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              null,
+              null,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 165,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 336,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 412,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 501,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 543,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 622,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 754,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        }
+      ],
+      "dockHeight": 0,
+      "fontBytes": 25136,
+      "navigationMs": 447,
+      "fcpMs": 316,
+      "resourceCount": 44,
+      "transferBytes": 433103
+    },
+    {
+      "trial": 1,
+      "width": 1440,
+      "screen": "finance",
+      "handoffMs": null,
+      "layoutShift": 0.0037703003766932446,
+      "cls": 0.0037703003766932446,
+      "longTaskMs": 120,
+      "shifts": [
+        {
+          "at": 654,
+          "value": 0.0001583483367626886,
+          "sources": [
+            {
+              "id": "gds-copilot",
+              "tag": "DIV",
+              "previousY": 820,
+              "currentY": 846,
+              "previousHeight": 58.375,
+              "currentHeight": 48
+            },
+            {
+              "id": null,
+              "tag": "I",
+              "previousY": 875.1875,
+              "currentY": 870,
+              "previousHeight": 19.1875,
+              "currentHeight": 18
+            },
+            {
+              "id": null,
+              "tag": "SPAN",
+              "previousY": 856,
+              "currentY": 852,
+              "previousHeight": 35,
+              "currentHeight": 35
+            }
+          ]
+        },
+        {
+          "at": 837,
+          "value": 0.0008086480034722222,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 16,
+              "currentY": 16,
+              "previousHeight": 40,
+              "currentHeight": 40
+            }
+          ]
+        },
+        {
+          "at": 1015,
+          "value": 0.0028033040364583337,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 696.15625,
+              "currentY": 730.84375,
+              "previousHeight": 98,
+              "currentHeight": 98
+            }
+          ]
+        }
+      ],
+      "geometry": [
+        {
+          "at": 89,
+          "state": [
+            [
+              "#dashboard-view",
+              null,
+              null,
+              null
+            ],
+            [
+              ".signature-overview",
+              null,
+              null,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              null,
+              null,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 184,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 344,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 407,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 555,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 628,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 678,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 800,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              true,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 841,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              true,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        }
+      ],
+      "dockHeight": 0,
+      "fontBytes": 25136,
+      "navigationMs": 444,
+      "fcpMs": 296,
+      "resourceCount": 46,
+      "transferBytes": 461389
+    },
+    {
+      "trial": 2,
+      "width": 390,
+      "screen": "dashboard",
+      "handoffMs": 59,
+      "layoutShift": 0.6042530828688448,
+      "cls": 0.6042530828688448,
+      "longTaskMs": 102,
+      "shifts": [
+        {
+          "at": 792,
+          "value": 0.5874783377939191,
+          "sources": [
+            {
+              "id": "dashboard-view-companion-0-0",
+              "tag": "SECTION",
+              "previousY": 136.09375,
+              "currentY": 180.09375,
+              "previousHeight": 406.296875,
+              "currentHeight": 406.296875
+            },
+            {
+              "id": "dashboard-view-section-0",
+              "tag": "SECTION",
+              "previousY": 554.390625,
+              "currentY": 598.390625,
+              "previousHeight": 145.234375,
+              "currentHeight": 245.609375
+            },
+            {
+              "id": "sp-askbar",
+              "tag": "SECTION",
+              "previousY": 713.625,
+              "currentY": 0,
+              "previousHeight": 130.375,
+              "currentHeight": 0
+            }
+          ]
+        },
+        {
+          "at": 852,
+          "value": 0.01677474507492575,
+          "sources": [
+            {
+              "id": "dashboard-view-section-0",
+              "tag": "SECTION",
+              "previousY": 598.390625,
+              "currentY": 554.484375,
+              "previousHeight": 245.609375,
+              "currentHeight": 289.515625
+            }
+          ]
+        }
+      ],
+      "geometry": [
+        {
+          "at": 104,
+          "state": [
+            [
+              "#dashboard-view",
+              null,
+              null,
+              null
+            ],
+            [
+              ".signature-overview",
+              null,
+              null,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              null,
+              null,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 147,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 348,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 430,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 528,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 596,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              false,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 655,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              false,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 838,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              false,
+              null
+            ]
+          ]
+        }
+      ],
+      "dockHeight": 115,
+      "fontBytes": 25136,
+      "navigationMs": 492,
+      "fcpMs": 324,
+      "resourceCount": 44,
+      "transferBytes": 433102
+    },
+    {
+      "trial": 2,
+      "width": 390,
+      "screen": "finance",
+      "handoffMs": null,
+      "layoutShift": 0.10982919631271675,
+      "cls": 0.10982919631271675,
+      "longTaskMs": 197,
+      "shifts": [
+        {
+          "at": 907,
+          "value": 0.0036545847853994575,
+          "sources": [
+            {
+              "id": null,
+              "tag": "P",
+              "previousY": 163.5,
+              "currentY": 236.5,
+              "previousHeight": 19.5,
+              "currentHeight": 19.5
+            }
+          ]
+        },
+        {
+          "at": 915,
+          "value": 0.06633434006078377,
+          "sources": [
+            {
+              "id": "finsales-view-content-documents-1",
+              "tag": "SECTION",
+              "previousY": 575.5625,
+              "currentY": 502.5625,
+              "previousHeight": 268.4375,
+              "currentHeight": 341.4375
+            },
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 316,
+              "currentY": 243,
+              "previousHeight": 175.5625,
+              "currentHeight": 175.5625
+            },
+            {
+              "id": "finsales-view-content-new-invoice-or-deposit-invoice-0",
+              "tag": "DETAILS",
+              "previousY": 493.5625,
+              "currentY": 420.5625,
+              "previousHeight": 112,
+              "currentHeight": 112
+            },
+            {
+              "id": null,
+              "tag": "P",
+              "previousY": 268,
+              "currentY": 195,
+              "previousHeight": 36,
+              "currentHeight": 36
+            },
+            {
+              "id": null,
+              "tag": "P",
+              "previousY": 236.5,
+              "currentY": 163.5,
+              "previousHeight": 19.5,
+              "currentHeight": 19.5
+            }
+          ]
+        },
+        {
+          "at": 938,
+          "value": 0.03598509260107158,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 127.75,
+              "currentY": 96.25,
+              "previousHeight": 19.5,
+              "currentHeight": 747.75
+            },
+            {
+              "id": "finsales-view-content-documents-1",
+              "tag": "SECTION",
+              "previousY": 0,
+              "currentY": 0,
+              "previousHeight": 146.25,
+              "currentHeight": 114.25
+            }
+          ]
+        },
+        {
+          "at": 967,
+          "value": 0.0038551788654619342,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 750.9375,
+              "currentY": 785.625,
+              "previousHeight": 93.0625,
+              "currentHeight": 58.375
+            }
+          ]
+        }
+      ],
+      "geometry": [
+        {
+          "at": 156,
+          "state": [
+            [
+              "#dashboard-view",
+              null,
+              null,
+              null
+            ],
+            [
+              ".signature-overview",
+              null,
+              null,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              null,
+              null,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 353,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 397,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 422,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 604,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 653,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              false,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 717,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              false,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 857,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              true,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              false,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 883,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              true,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              false,
+              null
+            ]
+          ]
+        }
+      ],
+      "dockHeight": 115,
+      "fontBytes": 25136,
+      "navigationMs": 492,
+      "fcpMs": 360,
+      "resourceCount": 46,
+      "transferBytes": 461389
+    },
+    {
+      "trial": 2,
+      "width": 820,
+      "screen": "dashboard",
+      "handoffMs": null,
+      "layoutShift": 0.3776854125263475,
+      "cls": 0.3776854125263475,
+      "longTaskMs": 190,
+      "shifts": [
+        {
+          "at": 624,
+          "value": 0.00044492020475760314,
+          "sources": [
+            {
+              "id": "gds-copilot",
+              "tag": "DIV",
+              "previousY": 820,
+              "currentY": 846,
+              "previousHeight": 58.375,
+              "currentHeight": 48
+            },
+            {
+              "id": null,
+              "tag": "I",
+              "previousY": 875.1875,
+              "currentY": 870,
+              "previousHeight": 19.1875,
+              "currentHeight": 18
+            },
+            {
+              "id": null,
+              "tag": "SPAN",
+              "previousY": 856,
+              "currentY": 852,
+              "previousHeight": 35,
+              "currentHeight": 35
+            }
+          ]
+        },
+        {
+          "at": 836,
+          "value": 0.36154040499849444,
+          "sources": [
+            {
+              "id": "dashboard-view-companion-0-0",
+              "tag": "SECTION",
+              "previousY": 241.4375,
+              "currentY": 285.4375,
+              "previousHeight": 437.46875,
+              "currentHeight": 437.46875
+            },
+            {
+              "id": "dashboard-view-section-0",
+              "tag": "SECTION",
+              "previousY": 690.90625,
+              "currentY": 734.90625,
+              "previousHeight": 161.921875,
+              "currentHeight": 165.09375
+            },
+            {
+              "id": "sp-askbar",
+              "tag": "SECTION",
+              "previousY": 866.828125,
+              "currentY": 0,
+              "previousHeight": 33.171875,
+              "currentHeight": 0
+            },
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 16,
+              "currentY": 16,
+              "previousHeight": 40,
+              "currentHeight": 40
+            }
+          ]
+        },
+        {
+          "at": 905,
+          "value": 0.015700087323095455,
+          "sources": [
+            {
+              "id": "dashboard-view-section-0",
+              "tag": "SECTION",
+              "previousY": 734.90625,
+              "currentY": 675.828125,
+              "previousHeight": 165.09375,
+              "currentHeight": 224.171875
+            }
+          ]
+        }
+      ],
+      "geometry": [
+        {
+          "at": 110,
+          "state": [
+            [
+              "#dashboard-view",
+              null,
+              null,
+              null
+            ],
+            [
+              ".signature-overview",
+              null,
+              null,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              null,
+              null,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 192,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 385,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 427,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 567,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 594,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 654,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 876,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        }
+      ],
+      "dockHeight": 0,
+      "fontBytes": 25136,
+      "navigationMs": 503,
+      "fcpMs": 368,
+      "resourceCount": 44,
+      "transferBytes": 433103
+    },
+    {
+      "trial": 2,
+      "width": 820,
+      "screen": "finance",
+      "handoffMs": null,
+      "layoutShift": 0.040152962021981334,
+      "cls": 0.040152962021981334,
+      "longTaskMs": 63,
+      "shifts": [
+        {
+          "at": 673,
+          "value": 0.00044492020475760314,
+          "sources": [
+            {
+              "id": "gds-copilot",
+              "tag": "DIV",
+              "previousY": 820,
+              "currentY": 846,
+              "previousHeight": 58.375,
+              "currentHeight": 48
+            },
+            {
+              "id": null,
+              "tag": "I",
+              "previousY": 875.1875,
+              "currentY": 870,
+              "previousHeight": 19.1875,
+              "currentHeight": 18
+            },
+            {
+              "id": null,
+              "tag": "SPAN",
+              "previousY": 856,
+              "currentY": 852,
+              "previousHeight": 35,
+              "currentHeight": 35
+            }
+          ]
+        },
+        {
+          "at": 839,
+          "value": 0.0007292344173441736,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 16,
+              "currentY": 16,
+              "previousHeight": 40,
+              "currentHeight": 40
+            }
+          ]
+        },
+        {
+          "at": 937,
+          "value": 0.0032910448660042153,
+          "sources": [
+            {
+              "id": null,
+              "tag": "P",
+              "previousY": 358.5,
+              "currentY": 431.5,
+              "previousHeight": 19.5,
+              "currentHeight": 19.5
+            }
+          ]
+        },
+        {
+          "at": 1006,
+          "value": 0.030450587172538394,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 180.078125,
+              "currentY": 148.578125,
+              "previousHeight": 19.5,
+              "currentHeight": 645.296875
+            },
+            {
+              "id": "finsales-view-content-documents-1",
+              "tag": "SECTION",
+              "previousY": 0,
+              "currentY": 0,
+              "previousHeight": 198.578125,
+              "currentHeight": 166.578125
+            }
+          ]
+        },
+        {
+          "at": 1039,
+          "value": 0.0052371753613369475,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 663.875,
+              "currentY": 698.5625,
+              "previousHeight": 98,
+              "currentHeight": 98
+            }
+          ]
+        }
+      ],
+      "geometry": [
+        {
+          "at": 135,
+          "state": [
+            [
+              "#dashboard-view",
+              null,
+              null,
+              null
+            ],
+            [
+              ".signature-overview",
+              null,
+              null,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              null,
+              null,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 343,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 442,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 492,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 621,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 649,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 698,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 881,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              true,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 906,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              true,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        }
+      ],
+      "dockHeight": 0,
+      "fontBytes": 25136,
+      "navigationMs": 581,
+      "fcpMs": 408,
+      "resourceCount": 46,
+      "transferBytes": 461389
+    },
+    {
+      "trial": 2,
+      "width": 1440,
+      "screen": "dashboard",
+      "handoffMs": null,
+      "layoutShift": 0.09918594493473508,
+      "cls": 0.09918594493473508,
+      "longTaskMs": 209,
+      "shifts": [
+        {
+          "at": 706,
+          "value": 0.0001583483367626886,
+          "sources": [
+            {
+              "id": "gds-copilot",
+              "tag": "DIV",
+              "previousY": 820,
+              "currentY": 846,
+              "previousHeight": 58.375,
+              "currentHeight": 48
+            },
+            {
+              "id": null,
+              "tag": "I",
+              "previousY": 875.1875,
+              "currentY": 870,
+              "previousHeight": 19.1875,
+              "currentHeight": 18
+            },
+            {
+              "id": null,
+              "tag": "SPAN",
+              "previousY": 856,
+              "currentY": 852,
+              "previousHeight": 35,
+              "currentHeight": 35
+            }
+          ]
+        },
+        {
+          "at": 925,
+          "value": 0.09902759659797239,
+          "sources": [
+            {
+              "id": "dashboard-view-section-0",
+              "tag": "SECTION",
+              "previousY": 529.625,
+              "currentY": 497.109375,
+              "previousHeight": 181.1875,
+              "currentHeight": 402.890625
+            },
+            {
+              "id": "sp-askbar",
+              "tag": "SECTION",
+              "previousY": 724.8125,
+              "currentY": 0,
+              "previousHeight": 175.1875,
+              "currentHeight": 0
+            },
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 16,
+              "currentY": 16,
+              "previousHeight": 40,
+              "currentHeight": 40
+            }
+          ]
+        }
+      ],
+      "geometry": [
+        {
+          "at": 103,
+          "state": [
+            [
+              "#dashboard-view",
+              null,
+              null,
+              null
+            ],
+            [
+              ".signature-overview",
+              null,
+              null,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              null,
+              null,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 386,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 432,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 464,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 614,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 649,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 736,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 836,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        }
+      ],
+      "dockHeight": 0,
+      "fontBytes": 25136,
+      "navigationMs": 547,
+      "fcpMs": 344,
+      "resourceCount": 44,
+      "transferBytes": 433103
+    },
+    {
+      "trial": 2,
+      "width": 1440,
+      "screen": "finance",
+      "handoffMs": null,
+      "layoutShift": 0.0037703003766932446,
+      "cls": 0.0037703003766932446,
+      "longTaskMs": 295,
+      "shifts": [
+        {
+          "at": 725,
+          "value": 0.0001583483367626886,
+          "sources": [
+            {
+              "id": "gds-copilot",
+              "tag": "DIV",
+              "previousY": 820,
+              "currentY": 846,
+              "previousHeight": 58.375,
+              "currentHeight": 48
+            },
+            {
+              "id": null,
+              "tag": "I",
+              "previousY": 875.1875,
+              "currentY": 870,
+              "previousHeight": 19.1875,
+              "currentHeight": 18
+            },
+            {
+              "id": null,
+              "tag": "SPAN",
+              "previousY": 856,
+              "currentY": 852,
+              "previousHeight": 35,
+              "currentHeight": 35
+            }
+          ]
+        },
+        {
+          "at": 925,
+          "value": 0.0008086480034722222,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 16,
+              "currentY": 16,
+              "previousHeight": 40,
+              "currentHeight": 40
+            }
+          ]
+        },
+        {
+          "at": 1080,
+          "value": 0.0028033040364583337,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 696.15625,
+              "currentY": 730.84375,
+              "previousHeight": 98,
+              "currentHeight": 98
+            }
+          ]
+        }
+      ],
+      "geometry": [
+        {
+          "at": 111,
+          "state": [
+            [
+              "#dashboard-view",
+              null,
+              null,
+              null
+            ],
+            [
+              ".signature-overview",
+              null,
+              null,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              null,
+              null,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 159,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 409,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              null,
+              null,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 449,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              null
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 606,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              null,
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 665,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 753,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              false,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 856,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              true,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board gx-in-view",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        },
+        {
+          "at": 932,
+          "state": [
+            [
+              "#dashboard-view",
+              "view",
+              true,
+              null
+            ],
+            [
+              ".signature-overview",
+              "operational-strip signature-overview focus-section",
+              false,
+              null
+            ],
+            [
+              "#sp-askbar",
+              "sp-askbar",
+              false,
+              null
+            ],
+            [
+              ".gx-board",
+              "gx-board",
+              false,
+              "true"
+            ],
+            [
+              "#mobile-workspace-dock",
+              "mobile-workspace-dock",
+              true,
+              null
+            ]
+          ]
+        }
+      ],
+      "dockHeight": 0,
+      "fontBytes": 25136,
+      "navigationMs": 535,
+      "fcpMs": 360,
+      "resourceCount": 46,
+      "transferBytes": 461388
+    }
+  ]
+}
