@@ -1,0 +1,17 @@
+PASS AI demo answers a typed question and returns to Ready
+PASS suggested prompts in the AI demo ask that question
+PASS approval-gate demo stops at the gate and finishes only after Approve
+PASS approval-gate tabs switch panels by click and arrow keys
+PASS newsletter rejects a bad address and accepts a good one
+PASS contact form validates, submits a support case and shows its reference
+PASS receptionist call plays, pauses and shows the full transcript
+PASS help search filters articles and reports when nothing matches
+PASS phone menu opens, links work and Escape closes it
+PASS desktop hides the menu button and shows the links
+PASS pricing buttons start the trial on the sign-up page with the plan
+PASS no testimonials are shown while none are approved
+PASS reduced motion shows the still hero picture and never loads WebGL
+PASS phone plays the muted inline film without loading WebGL
+PASS with motion allowed, content reveals and nothing stays hidden after scrolling
+PASS no browser errors on any public page
+SITE UI CHECKS PASSED: 16

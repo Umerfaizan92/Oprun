@@ -94,3 +94,7 @@ The [bounded correction and matched traces](OPRUN-FE-03A-MOBILE-STABILITY-COMPLE
 ### FE-04 connected operations
 
 The [FE-04 completion report](OPRUN-FE-04-CONNECTED-BUSINESS-OPERATIONS-COMPLETION.md) records bounded record navigation, Finance rendering, synthetic workflow evidence and the three workspace baseline assertions corrected from WEB-01. Mobile Finance's worst sampled CLS fell below 0.10. Its median stayed above the preferred 0.05 and wider Finance FCP regressed. Integrated performance qualification stays open. FE01B-O2, S4-O2, E19, existing provider and activation dependencies, and all previously reserved programme work remain open. Central confirmed **Faizan Sabir — Founder & CEO** as the official public designation. FE-04 made no public Founder or portrait changes.
+
+### INT-01 frontend consolidation
+
+The [INT-01 integration](OPRUN-INT-01-FRONTEND-CONSOLIDATION-COMPLETION.md) preserves FE-06 and the accepted WEB-01→WEB-02 lineage. Full primary-runtime verification and the pinned browser remain blocked by local preflight. FE04-P01 (preferred Finance median CLS), FE04-P02 (wider Finance first paint), FE06-P01 (mobile provider heading), and earlier performance findings remain tracked. The public reveal observation, historical CP108 and dock successor dispositions remain preserved. Founder and AI workforce publication approvals and all security, commercial, infrastructure and release gates are open. FE-05, WEB-03 and WEB-04 remain pending.

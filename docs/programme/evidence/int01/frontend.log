@@ -1,0 +1,317 @@
+TAP version 13
+# Subtest: CSS uses only the agreed breakpoints or already-listed legacy ones
+ok 1 - CSS uses only the agreed breakpoints or already-listed legacy ones
+  ---
+  duration_ms: 1.97715
+  type: 'test'
+  ...
+# Subtest: the platform script and adaptive layout are on every app page, before the first paint
+ok 2 - the platform script and adaptive layout are on every app page, before the first paint
+  ---
+  duration_ms: 2.74183
+  type: 'test'
+  ...
+# Subtest: design catalogue is up to date and loads exactly the workspace stylesheets
+ok 3 - design catalogue is up to date and loads exactly the workspace stylesheets
+  ---
+  duration_ms: 170.696364
+  type: 'test'
+  ...
+# Subtest: shared components have a style outside their pages
+ok 4 - shared components have a style outside their pages
+  ---
+  duration_ms: 0.490234
+  type: 'test'
+  ...
+# Subtest: every tagged element shows exactly the English dictionary text and has no child elements to lose
+ok 5 - every tagged element shows exactly the English dictionary text and has no child elements to lose
+  ---
+  duration_ms: 25.122482
+  type: 'test'
+  ...
+# Subtest: every Today key is tagged once in the page and every screen key exists in English
+ok 6 - every Today key is tagged once in the page and every screen key exists in English
+  ---
+  duration_ms: 1.317607
+  type: 'test'
+  ...
+# Subtest: pilot languages cover shell and Today, are marked unreviewed, and others fall back to English
+ok 7 - pilot languages cover shell and Today, are marked unreviewed, and others fall back to English
+  ---
+  duration_ms: 93.610273
+  type: 'test'
+  ...
+# Subtest: plurals and placeholders follow each language's rules and stay plain text
+ok 8 - plurals and placeholders follow each language's rules and stay plain text
+  ---
+  duration_ms: 43.957848
+  type: 'test'
+  ...
+# Subtest: live Today board patterns keep the exact English the board showed before and format in every pilot language
+ok 9 - live Today board patterns keep the exact English the board showed before and format in every pilot language
+  ---
+  duration_ms: 4.793091
+  type: 'test'
+  ...
+# Subtest: English industry vocabulary in the dictionary matches the server table for every industry group
+ok 10 - English industry vocabulary in the dictionary matches the server table for every industry group
+  ---
+  duration_ms: 3.908634
+  type: 'test'
+  ...
+# Subtest: English navigation names in the dictionary match the live menu exactly
+ok 11 - English navigation names in the dictionary match the live menu exactly
+  ---
+  duration_ms: 24.63283
+  type: 'test'
+  ...
+# Subtest: keys tagged by scripts exist and their English is the exact text those scripts already show
+ok 12 - keys tagged by scripts exist and their English is the exact text those scripts already show
+  ---
+  duration_ms: 5.82869
+  type: 'test'
+  ...
+# Subtest: language picker labels are short, unique and free of codes
+ok 13 - language picker labels are short, unique and free of codes
+  ---
+  duration_ms: 56.471064
+  type: 'test'
+  ...
+# Subtest: every configured page tab name has a dictionary key derived from its English name
+ok 14 - every configured page tab name has a dictionary key derived from its English name
+  ---
+  duration_ms: 1.50949
+  type: 'test'
+  ...
+# Subtest: notification panel phrase map matches the English dictionary exactly
+ok 15 - notification panel phrase map matches the English dictionary exactly
+  ---
+  duration_ms: 1.040417
+  type: 'test'
+  ...
+# Subtest: all 62 pages retain sidebar navigation and the approved primary dock
+ok 16 - all 62 pages retain sidebar navigation and the approved primary dock
+  ---
+  duration_ms: 8641.382729
+  type: 'test'
+  ...
+# Subtest: real page section handlers keep an unsaved field and adapt after native tabs rerender
+ok 17 - real page section handlers keep an unsaved field and adapt after native tabs rerender
+  ---
+  duration_ms: 1862.735615
+  type: 'test'
+  ...
+# Subtest: inactive nested sections stay out of the dock and desktop returns to original controls
+ok 18 - inactive nested sections stay out of the dock and desktop returns to original controls
+  ---
+  duration_ms: 940.425508
+  type: 'test'
+  ...
+# Subtest: brand moves into footer; one original sign-out button remains last in the drawer; duplicate search is removed
+ok 19 - brand moves into footer; one original sign-out button remains last in the drawer; duplicate search is removed
+  ---
+  duration_ms: 1188.696519
+  type: 'test'
+  ...
+# Subtest: chat permission changes and unread notifications stay in sync with the real launcher
+ok 20 - chat permission changes and unread notifications stay in sync with the real launcher
+  ---
+  duration_ms: 1482.702403
+  type: 'test'
+  ...
+# Subtest: mobile keyboard: the bar never moves with the viewport and hides only while typing
+ok 21 - mobile keyboard: the bar never moves with the viewport and hides only while typing
+  ---
+  duration_ms: 409.622227
+  type: 'test'
+  ...
+# Subtest: bottom Menu opens the drawer without the outside-click handler closing it
+ok 22 - bottom Menu opens the drawer without the outside-click handler closing it
+  ---
+  duration_ms: 582.492352
+  type: 'test'
+  ...
+# Subtest: business identity is static on mobile and nested sub-section groups share one scroller
+ok 23 - business identity is static on mobile and nested sub-section groups share one scroller
+  ---
+  duration_ms: 705.449471
+  type: 'test'
+  ...
+# Subtest: sidebar chat badge updates keep focus inside the open Menu
+ok 24 - sidebar chat badge updates keep focus inside the open Menu
+  ---
+  duration_ms: 1072.45132
+  type: 'test'
+  ...
+# Subtest: integrations and security pages are built, routed and in the footer
+ok 25 - integrations and security pages are built, routed and in the footer
+  ---
+  duration_ms: 1.031314
+  type: 'test'
+  ...
+# Subtest: every listed integration has code behind it
+ok 26 - every listed integration has code behind it
+  ---
+  duration_ms: 0.792731
+  type: 'test'
+  ...
+# Subtest: site plan prices match the server seed
+ok 27 - site plan prices match the server seed
+  ---
+  duration_ms: 0.525787
+  type: 'test'
+  ...
+# Subtest: generated site pages match scripts/site (run npm run build:site after editing copy)
+ok 28 - generated site pages match scripts/site (run npm run build:site after editing copy)
+  ---
+  duration_ms: 86.052044
+  type: 'test'
+  ...
+# Subtest: pre-compressed design-system files match their sources (run npm run build:ds)
+ok 29 - pre-compressed design-system files match their sources (run npm run build:ds)
+  ---
+  duration_ms: 12.905415
+  type: 'test'
+  ...
+# Subtest: every route maps to a generated page and every page has a route
+ok 30 - every route maps to a generated page and every page has a route
+  ---
+  duration_ms: 0.275237
+  type: 'test'
+  ...
+# Subtest: public site served by the real server
+    # Subtest: routes answer 200 with canonical, title, description and no unreplaced placeholders
+    ok 1 - routes answer 200 with canonical, title, description and no unreplaced placeholders
+      ---
+      duration_ms: 1074.13369
+      type: 'test'
+      ...
+    # Subtest: /start keeps a known plan and drops anything else
+    ok 2 - /start keeps a known plan and drops anything else
+      ---
+      duration_ms: 19.837566
+      type: 'test'
+      ...
+    # Subtest: sitemap lists every public route; robots hides the raw generated folder
+    ok 3 - sitemap lists every public route; robots hides the raw generated folder
+      ---
+      duration_ms: 13.068365
+      type: 'test'
+      ...
+    # Subtest: design-system assets are served compressed when the browser accepts it
+    ok 4 - design-system assets are served compressed when the browser accepts it
+      ---
+      duration_ms: 81.579231
+      type: 'test'
+      ...
+    # Subtest: no broken internal links, scripts, styles or images on any public page
+    ok 5 - no broken internal links, scripts, styles or images on any public page
+      ---
+      duration_ms: 1413.648231
+      type: 'test'
+      ...
+    # Subtest: icons referenced by pages exist in the sprite
+    ok 6 - icons referenced by pages exist in the sprite
+      ---
+      duration_ms: 1.614446
+      type: 'test'
+      ...
+    1..6
+ok 31 - public site served by the real server
+  ---
+  duration_ms: 5351.821444
+  type: 'test'
+  ...
+# Subtest: testimonials file holds only complete, approved entries
+ok 32 - testimonials file holds only complete, approved entries
+  ---
+  duration_ms: 0.198253
+  type: 'test'
+  ...
+# Subtest: the owner-approved founder identity and designation are recorded; other approvals stay pending
+ok 33 - the owner-approved founder identity and designation are recorded; other approvals stay pending
+  ---
+  duration_ms: 2.369602
+  type: 'test'
+  ...
+# Subtest: the founder stays unpublished today and drafts are never published
+ok 34 - the founder stays unpublished today and drafts are never published
+  ---
+  duration_ms: 0.699794
+  type: 'test'
+  ...
+# Subtest: the founder publishes only when every separate gate passes
+ok 35 - the founder publishes only when every separate gate passes
+  ---
+  duration_ms: 0.980459
+  type: 'test'
+  ...
+# Subtest: the 13 standard platform jobs are background jobs and never AI identities
+ok 36 - the 13 standard platform jobs are background jobs and never AI identities
+  ---
+  duration_ms: 0.232954
+  type: 'test'
+  ...
+# Subtest: no AI identity is published from the current registry, and the missing items are reported
+ok 37 - no AI identity is published from the current registry, and the missing items are reported
+  ---
+  duration_ms: 0.425028
+  type: 'test'
+  ...
+# Subtest: every missing or incomplete field holds a profile back
+ok 38 - every missing or incomplete field holds a profile back
+  ---
+  duration_ms: 0.465988
+  type: 'test'
+  ...
+# Subtest: unverified claims and private details are refused
+ok 39 - unverified claims and private details are refused
+  ---
+  duration_ms: 0.302316
+  type: 'test'
+  ...
+# Subtest: only allowlisted fields reach the public profile
+ok 40 - only allowlisted fields reach the public profile
+  ---
+  duration_ms: 0.222699
+  type: 'test'
+  ...
+# Subtest: classifications are labelled and proposed abilities are never shown as available
+ok 41 - classifications are labelled and proposed abilities are never shown as available
+  ---
+  duration_ms: 0.710549
+  type: 'test'
+  ...
+# Subtest: no maximum number of identities; departments group in order
+ok 42 - no maximum number of identities; departments group in order
+  ---
+  duration_ms: 1.871455
+  type: 'test'
+  ...
+# Subtest: videos need rights, captions and a transcript, and render with controls and a transcript
+ok 43 - videos need rights, captions and a transcript, and render with controls and a transcript
+  ---
+  duration_ms: 0.49377
+  type: 'test'
+  ...
+# Subtest: public text is escaped in markup
+ok 44 - public text is escaped in markup
+  ---
+  duration_ms: 0.259754
+  type: 'test'
+  ...
+# Subtest: the built public pages contain no founder or AI workforce section while approvals are missing
+ok 45 - the built public pages contain no founder or AI workforce section while approvals are missing
+  ---
+  duration_ms: 1.236477
+  type: 'test'
+  ...
+1..45
+# tests 51
+# suites 0
+# pass 51
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 25990.849251

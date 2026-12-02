@@ -1,0 +1,29 @@
+{
+  "commit": "dfabcbeb82d19f06a49b8ee42b1fa0b8c078bf59",
+  "tree": "152247cde7925586865a62c8a81ff1a64a77b633",
+  "workspaceChanges": false,
+  "lockSha256": "65432666bbea54a539f8a35af4da9da20356bc6980d640ed13bc0e67d130e721",
+  "node": "v22.22.0",
+  "platform": "linux",
+  "arch": "x64",
+  "profile": "contracts",
+  "args": [
+    "--test",
+    "--test-concurrency=1",
+    "scripts/workspace-activity-context.test.mjs",
+    "scripts/c02-foundation.test.mjs",
+    "docs/programme/evidence/c108/registry.test.mjs"
+  ],
+  "started": "2026-12-02T18:31:46.663Z",
+  "scratch": {
+    "root": "/dev/shm",
+    "freeBytes": "2521714688",
+    "requiredBytes": "67108864",
+    "filesystem": "0x1021994"
+  },
+  "outcome": "failed",
+  "exit": 1,
+  "finished": "2026-12-02T18:32:01.341Z",
+  "endCommit": "dfabcbeb82d19f06a49b8ee42b1fa0b8c078bf59",
+  "endWorkspaceChanges": false
+}
