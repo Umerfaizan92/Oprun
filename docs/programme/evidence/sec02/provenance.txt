@@ -1,0 +1,42 @@
+# SEC-02 provenance 2026-12-02T05:56:19Z
+8910fc4987fdef8aa2e95b7b790e5e764e2c9f2e	refs/heads/codex/accelerated-security-closure-05
+d154e08b34a7d00ab9ed9147f6e0ffb017960bb6 2026-12-02T13:12:46+08:00 [skip render] Close SEC-01 verification and integration corrections
+8910fc4987fdef8aa2e95b7b790e5e764e2c9f2e 2026-12-02T13:15:13+08:00 [skip render] Publish ENG-05 security verification evidence
+773d3b04cee7b4f1064307fe642f6117a01d29b8 -> d154e08b34a7d00ab9ed9147f6e0ffb017960bb6 ancestor=yes
+d154e08b34a7d00ab9ed9147f6e0ffb017960bb6 -> 8910fc4987fdef8aa2e95b7b790e5e764e2c9f2e ancestor=yes
+ENG-03 e2c1d89 ancestor of d154e08: no
+ENG-04 1436ada ancestor of d154e08: no
+
+tested vs published trees:
+saas equal
+src equal
+scripts equal
+qa equal
+.github equal
+render.yaml equal
+package.json equal
+package-lock.json equal
+
+changed 773d3b0..8910fc4:
+M	.claude/project-memory/PROGRESS.md
+M	.github/workflows/ci.yml
+M	SHA256SUMS.txt
+A	docs/programme/OPRUN-ENG-05-SECURITY-VERIFICATION-CLOSURE.md
+A	scripts/eng05-corrections.test.mjs
+M	scripts/engineering-check.mjs
+M	scripts/test-server.mjs
+M	src/integration-transports.js
+M	src/platform-pay.js
+M	src/server.js
+eng05 evidence files: 35
+
+unchanged assertion sources since 773d3b0 (changed-file count):
+scripts/eng02-integration-boundaries.test.mjs 0
+docs/programme/evidence/sec01 0
+qa/programme/prg05a-independent.test.mjs 0
+qa/programme/prg05a-reacceptance-independent.test.mjs 0
+scripts/workspace-adaptive-corrections.test.mjs 0
+scripts/verify-all.mjs 0
+scripts/engineering-harness.test.mjs 0
+qa/programme/current-route-inventory.test.mjs 0
+modified or deleted (non-added) files other than manifest/progress/workflow/ENG-05 runtime: 0
