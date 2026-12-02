@@ -91,3 +91,11 @@ html body #video-view #reel-maker-panel .rm-step {
   color: var(--sp-fg) !important;
   background: var(--sp-graphite-1) !important;
 }
+html body #video-view #reel-maker-panel .rm-grid,
+html body #video-view #reel-maker-panel .media-picker {
+  background: var(--sp-graphite-1) !important;
+}
+html body #video-view #reel-maker-panel .cx-label,
+html body #video-view #reel-maker-panel .mp-count {
+  color: var(--sp-fg) !important;
+}
