@@ -116,3 +116,7 @@ Unapproved wording, commercial claims, Founder biography and photography, origin
 ### INT-03 graphical refinement
 
 The [INT-03 candidate](OPRUN-INT-03-FINAL-GRAPHICAL-REFINEMENT-COMPLETION.md) records GF-01 through GF-11 dispositions and the unchanged original GEM-05 with a separate discrepancy receipt. Remaining items include full communications chrome coverage, duplicate and clipped navigation review, populated workforce and messaging visuals, performance and full integrated qualification. Commercial copy, content, portraits and videos require owner decisions. Existing release and independent acceptance gates remain open.
+
+### INT-03 bounded central acceptance and preservation handover
+
+INT-03 at `1773a0269947205f1e093ad0d2a440634c2d1421` is accepted within bounded frontend engineering scope. GF-06, GF-09, GF-10 and GF-11 remain partial. Secondary mobile Phone navigation, exact GEM-06 original preservation, Finance performance and the full graphical and release gates remain open. The Showroom applicability deferral is accepted. [Central reconciliation and evidence](OPRUN-INT-03-CENTRAL-RECONCILIATION.md)

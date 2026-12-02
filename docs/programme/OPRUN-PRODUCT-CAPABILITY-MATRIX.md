@@ -39,3 +39,12 @@ The ENG-07 inventory above remains historical. This overlay records the integrat
 | Original GEM-04, GROK-06 and Master Owner Requirements evidence | Original evidence unavailable in the supplied artifacts. | Preserve complete originals when supplied. |
 
 INT-03 adds bounded graphical review evidence for approved synthetic service, product and hybrid configurations, and improves the existing presentation of Phone, Chat, Central and private candidate review. The [INT-03 disposition register](OPRUN-INT-03-FINAL-GRAPHICAL-REFINEMENT-COMPLETION.md) identifies remaining visual and release coverage. No published capability or provider integration was activated.
+
+### INT-03 central acceptance overlay
+
+| Surface | Bounded disposition | Remaining evidence or gate |
+| --- | --- | --- |
+| GF-01–05, GF-07 and GF-08 | Corrections accepted in their tested engineering scope. | Independent graphical coverage limits, remaining secondary Phone navigation and release qualification. |
+| GF-06, GF-09, GF-10 and GF-11 | Partial. | Full communications and RTL chrome, dashboard presentation and timing, secondary navigation and populated workflow coverage. |
+| Private Founder, workforce and Showroom | Existing approval gates retained. | Owner content and release approval. Showroom model filtering remains deferred for lack of verified applicability metadata. |
+| Performance and production | Release gates remain open. | Evidence and preservation limits are recorded in the [central reconciliation](OPRUN-INT-03-CENTRAL-RECONCILIATION.md). |
