@@ -1,0 +1,53 @@
+/* FE-01 review only. Loaded by the synthetic Playwright capture. */
+:root[data-fe-preview][data-theme="dark"] {
+  --sp-midnight:#070b14;
+  --sp-graphite-1:#0f1522;
+  --sp-graphite-2:#161e2e;
+  --sp-fg-2:#c9ced8;
+  --sp-gold:#e6b455;
+}
+:root[data-fe-preview][data-theme="light"] {
+  --sp-midnight:#f7f6f2;
+  --sp-graphite-1:#fff;
+  --sp-graphite-2:#f0ece3;
+  --sp-graphite-3:#e8e0d3;
+  --sp-gold:#9a6b16;
+  --sp-gold-hover:#795010;
+  --sp-gold-press:#65420d;
+  --sp-gold-soft:rgba(154,107,22,.10);
+  --sp-focus:#795010;
+  --bg-soft:#f0ece3;
+  --line-soft:#e8e0d3;
+}
+:root[data-fe-preview] #workspace {
+  font-family:var(--sp-font-ui);
+}
+:root[data-fe-preview] #workspace .page-heading h1,
+:root[data-fe-preview] #workspace #page-title {
+  font-family:var(--sp-font-display);
+  font-weight:600;
+  letter-spacing:normal;
+}
+:root[data-fe-preview] #workspace :is(.dashboard-grid .panel,.fx-detail .fx-panel) {
+  border-block-start-color:var(--brand-line);
+}
+:root[data-fe-preview] #workspace :focus-visible {
+  outline:2px solid var(--sp-focus);
+  outline-offset:2px;
+}
+:root[data-fe-preview][data-preferred-locale^="hi"] {
+  --sp-font-ui:"Noto Sans Devanagari",system-ui,sans-serif;
+  --sp-font-display:"Noto Serif Devanagari",serif;
+}
+:root[data-fe-preview]:is([data-preferred-locale^="ar"],[data-preferred-locale^="ur"]) {
+  --sp-font-ui:"Noto Sans Arabic",system-ui,sans-serif;
+  --sp-font-display:"Noto Naskh Arabic","Noto Sans Arabic",serif;
+}
+:root[data-fe-preview] #workspace .page-heading {
+  border-block-end:1px solid var(--line);
+  padding-block-end:clamp(.75rem,2vw,1.25rem);
+}
+:root[data-fe-preview] #workspace .page-heading h1 {
+  font-size:clamp(1.75rem,3vw,2.65rem);
+  line-height:1.14;
+}

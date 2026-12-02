@@ -1,0 +1,12 @@
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+page.waitForFunction: Timeout 30000ms exceeded.
+    at capture (/dev/shm/fe01/docs/programme/evidence/fe01/capture.mjs:44:16)
+    at async file:///dev/shm/fe01/docs/programme/evidence/fe01/capture.mjs:106:7 {
+  log: [],
+  name: 'TimeoutError'
+}
+
+Node.js v22.22.0

@@ -1,0 +1,19 @@
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+'dark' !== 'light'
+
+    at capture (file:///dev/shm/fe01/docs/programme/evidence/fe01/capture.mjs:49:23)
+    at async file:///dev/shm/fe01/docs/programme/evidence/fe01/capture.mjs:103:7 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: 'dark',
+  expected: 'light',
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.22.0

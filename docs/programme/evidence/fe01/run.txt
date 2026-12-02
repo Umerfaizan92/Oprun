@@ -1,0 +1,2 @@
+Candidate capture exit 0. Exact command from repository root:
+TMPDIR=/dev/shm SUPERPRO_SKIP_DOTENV=1 UI_CHROMIUM_PATH=/usr/bin/chromium /tmp/oprun-node22220/node_modules/node/bin/node docs/programme/evidence/fe01/capture.mjs /dev/shm/fe01-candidate
