@@ -1,0 +1,4 @@
+browser 0
+node 0
+manifest 0
+secrets 0

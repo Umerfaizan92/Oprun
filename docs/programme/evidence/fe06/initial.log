@@ -1,0 +1,18 @@
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+locator.waitFor: Error: strict mode violation: locator('#console-content').getByText('Provider readiness', { exact: true }) resolved to 2 elements:
+    1) <button type="button" aria-controls="console-content-content-provider-readiness-0" data-section-link="console-content-content-provider-readiness-0">Provider readiness</button> aka getByRole('button', { name: 'Provider readiness' })
+    2) <h2>Provider readiness</h2> aka getByRole('heading', { name: 'Provider readiness' })
+
+Call log:
+[2m  - waiting for locator('#console-content').getByText('Provider readiness', { exact: true }) to be visible[22m
+
+    at /dev/shm/fe06/docs/programme/evidence/fe06/browser.mjs:54:91 {
+  log: [
+    "  - waiting for locator('#console-content').getByText('Provider readiness', { exact: true }) to be visible"
+  ]
+}
+
+Node.js v22.22.0

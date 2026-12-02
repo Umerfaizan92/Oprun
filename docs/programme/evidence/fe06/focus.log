@@ -1,0 +1,58 @@
+TAP version 13
+# Subtest: the thirteen agents in the brief exist, each with a scheduled job, and every job runs and leaves a visible result
+ok 1 - the thirteen agents in the brief exist, each with a scheduled job, and every job runs and leaves a visible result
+  ---
+  duration_ms: 187.140551
+  type: 'test'
+  ...
+# Subtest: reports count real records and never copy names or emails
+ok 2 - reports count real records and never copy names or emails
+  ---
+  duration_ms: 115.144989
+  type: 'test'
+  ...
+# Subtest: every agent report action is platform-only, read-only and handles missing tables
+ok 3 - every agent report action is platform-only, read-only and handles missing tables
+  ---
+  duration_ms: 234.562442
+  type: 'test'
+  ...
+# Subtest: crowded groups now have at most four menu pages
+ok 4 - crowded groups now have at most four menu pages
+  ---
+  duration_ms: 1.600736
+  type: 'test'
+  ...
+# Subtest: every earlier address still exists, and every tab points at a main page in its own group
+ok 5 - every earlier address still exists, and every tab points at a main page in its own group
+  ---
+  duration_ms: 0.307835
+  type: 'test'
+  ...
+# Subtest: founder sees every block with figures counted from recorded data
+ok 6 - founder sees every block with figures counted from recorded data
+  ---
+  duration_ms: 172.261439
+  type: 'test'
+  ...
+# Subtest: each platform role sees only the blocks it is granted
+ok 7 - each platform role sees only the blocks it is granted
+  ---
+  duration_ms: 113.431015
+  type: 'test'
+  ...
+# Subtest: console loads the dashboard script and keeps its fallback
+ok 8 - console loads the dashboard script and keeps its fallback
+  ---
+  duration_ms: 0.675399
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1180.516214
