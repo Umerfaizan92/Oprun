@@ -156,9 +156,9 @@ if (process.env.SUPERPRO_SKIP_DOTENV !== '1') dotenv.config({ path: path.join(ba
 
 const env = process.env;
 assertIsolatedPreview(env);
-const testReadiness = env.NODE_ENV === 'test' && process.connected &&
+const testReadiness = env.PORT === '0' && process.connected &&
   typeof process.send === 'function' && /^[a-f0-9]{64}$/.test(env.OPRUN_TEST_READINESS || '');
-const testListener = testReadiness && env.PORT === '0' ? createServer() : null;
+const testListener = testReadiness ? createServer() : null;
 if (testListener) {
   await new Promise((resolve, reject) => {
     testListener.once('error', reject);
@@ -6331,7 +6331,7 @@ let platformPay=null;
 // Phase 08: platform finance (plan price versions, plan changes, dunning, revenue). Its engine is attached below.
 const financeEngineRef={current:null};
 const platformFinance=createPlatformFinance({db,engineRef:financeEngineRef,notify:notifications,lifecycle});
-const billingOps=createBillingOps({db,env,lifecycle,entitlements,policy:subscriptionPolicy,extraAttention:visibility.attentionItems,payUrl:inv=>platformPay?platformPay.payUrl(inv):null,prorations:{lines:org=>platformFinance.prorationLines(org),invoiced:(ids,id)=>platformFinance.markProrationInvoiced(ids,id)}});
+const billingOps=createBillingOps({db,env,lifecycle,entitlements,policy:subscriptionPolicy,extraAttention:()=>[...visibility.attentionItems(),...(platformPay?.attentionItems()??[])],payUrl:inv=>platformPay?platformPay.payUrl(inv):null,prorations:{lines:org=>platformFinance.prorationLines(org),invoiced:(ids,id)=>platformFinance.markProrationInvoiced(ids,id)}});
 platformPay=createPlatformPay({db,env,runtime:integrationRuntime,policy:subscriptionPolicy,settle:billingOps.settle});
 platformPay.install(app,{requireAdmin,requireSaasUser,requireSaasRole});
 billingOps.install(app,{requireAdmin});

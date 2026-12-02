@@ -20,9 +20,9 @@ export async function startServer(extraEnv = {}) {
       PATH: process.env.PATH, TMPDIR: os.tmpdir(), HOME: temp, ...(fixedBase ? { PUBLIC_BASE_URL: fixedBase, ALLOWED_ORIGINS: fixedBase } : {}),
       DATABASE_PATH: database, UPLOAD_DIR: path.join(temp, 'uploads'), ADMIN_API_KEY: adminKey,
       SESSION_SECRET: randomBytes(24).toString('hex'), SAAS_SESSION_SECRET: randomBytes(24).toString('hex'), ADMIN_SESSION_SECRET: randomBytes(24).toString('hex'),
-      INTEGRATION_ENCRYPTION_KEY: randomBytes(32).toString('hex'), FREE_AI_MODE: '0', MARKETING_SEND_WINDOW: 'off',
+      INTEGRATION_ENCRYPTION_KEY: randomBytes(32).toString('hex'), FREE_AI_MODE: '0', MARKETING_SEND_WINDOW: 'off', NODE_ENV: 'test',
       ...(process.env.OPRUN_TEST_STRIPE_COMPAT === '1' ? { OPRUN_TEST_STRIPE_COMPAT: '1' } : {}), ...extraEnv,
-      PORT:String(port), NODE_ENV:'test', OPRUN_TEST_READINESS:readiness, SUPERPRO_SKIP_DOTENV:'1',
+      PORT:String(port), OPRUN_TEST_READINESS:readiness, SUPERPRO_SKIP_DOTENV:'1',
     }
   });
   let log = '';

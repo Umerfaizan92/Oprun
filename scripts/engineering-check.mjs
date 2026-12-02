@@ -10,6 +10,10 @@ const profiles = {
   harness:['--test','scripts/engineering-harness.test.mjs','qa/programme/current-route-inventory.test.mjs'],
   contracts:['--test','--test-concurrency=1','scripts/workspace-activity-context.test.mjs',
     'scripts/c02-foundation.test.mjs','docs/programme/evidence/c108/registry.test.mjs'],
+  security:['--test','--test-concurrency=1','scripts/eng02-integration-boundaries.test.mjs',
+    'scripts/eng05-corrections.test.mjs','docs/programme/evidence/sec01/sec01-negative.test.mjs'],
+  'production-ai':['--test','--test-concurrency=1','--test-name-pattern=^PRG-05A AI ranking|^AI-01/AI-02',
+    'qa/programme/prg05a-independent.test.mjs','qa/programme/prg05a-reacceptance-independent.test.mjs'],
   live:['scripts/verify-all.mjs','--only=live'],
   'c02-v3':['--test','qa/programme/c02-v4-acceptance-v7-successor.test.mjs'],
   browser:['scripts/test-ui.mjs'],
@@ -18,7 +22,7 @@ const profiles = {
 };
 const mode=process.argv[2];
 const args=Object.hasOwn(profiles,mode)?profiles[mode]:null;
-if(!args || process.argv.length!==3)throw new Error('Use harness, contracts, live, c02-v3, browser, full or manifest.');
+if(!args || process.argv.length!==3)throw new Error('Use harness, contracts, security, production-ai, live, c02-v3, browser, full or manifest.');
 
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
 process.chdir(git('rev-parse','--show-toplevel'));

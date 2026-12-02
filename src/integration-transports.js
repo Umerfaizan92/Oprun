@@ -23,10 +23,18 @@ export function createTenantTransports({db,runtime,lookupTxt=resolveTxt}) {
     if(record.status!=='connected')throw reconnect();
     const own=credentials(org);
     if(!own||(!own.email?.api_key&&!own.sms?.api_key))throw reconnect();
-    return {...base,SMTP_HOST:'',SMTP_USER:'',SMTP_PASS:'',RESEND_OUTBOUND_API_KEY:'',RESEND_API_KEY:own?.email?.api_key||'',SAAS_VERIFY_FROM:own?.email?.sender||'',
+    // Subscriber transport currently supports SMS messaging and its receipt signature.
+    // Credentials and product identifiers for other Telnyx services stay platform-only.
+    const shared = Object.fromEntries(Object.entries(base).filter(([name]) =>
+      !name.startsWith('TELNYX_') && !name.startsWith('ENQUIRY_SMS_')));
+    const sms = own.sms;
+    const number = sms?.number || '';
+    // A numeric sender can use its provider-assigned profile. A sender name requires an explicit owned profile.
+    const sender = /^\+[1-9]\d{7,14}$/.test(number) || sms?.messaging_profile_id ? number : '';
+    return {...shared,SMTP_HOST:'',SMTP_USER:'',SMTP_PASS:'',RESEND_OUTBOUND_API_KEY:'',RESEND_API_KEY:own?.email?.api_key||'',SAAS_VERIFY_FROM:own?.email?.sender||'',
       PLATFORM_NOTICE_FROM:own?.email?.sender||'',NOTIFY_FROM:own?.email?.sender||'',SUPPORT_FROM:own?.email?.sender||'',
       RESEND_WEBHOOK_SECRET:own?.email?.webhook_secret||'',TELNYX_API_KEY:own?.sms?.api_key||'',
-      TELNYX_FROM_NUMBER:own?.sms?.number||'',TELNYX_PHONE_NUMBER:own?.sms?.number||'',
+      TELNYX_FROM_NUMBER:sender,TELNYX_PHONE_NUMBER:sender,
       TELNYX_PUBLIC_KEY:own?.sms?.public_key||'',TELNYX_MESSAGING_PROFILE_ID:own?.sms?.messaging_profile_id||'',RESEND_API_BASE_URL:'https://api.resend.com',TELNYX_API_BASE_URL:'https://api.telnyx.com/v2'};
   }
   // Provider checks use an API key, not a sign-in, so a refused key gets a plain explanation instead of

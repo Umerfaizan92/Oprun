@@ -101,14 +101,25 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
   }
 
   async function settleAttempt(invoice,attempt,reference,provider) {
-    if(attempt.status==='paid')return;
+    if(attempt.status==='paid'||attempt.status==='review')return;
     // A receipt-notification failure can occur after the billing transaction commits.
     // Reconcile only the exact recorded reference, without replaying settlement.
     if(['sent','approved'].includes(invoice.status))await settleOnce(invoice,reference,provider);
     const current=db.prepare('SELECT status,payment_ref FROM platform_invoices WHERE id=?').get(invoice.id);
-    if(current?.status==='paid'&&current.payment_ref===reference){
-      db.prepare("UPDATE platform_pay_attempts SET status='paid',error=NULL WHERE id=?").run(attempt.id);
-    }
+    if(current?.status!=='paid')return;
+    const samePayment=current.payment_ref===reference;
+    db.prepare(`UPDATE platform_pay_attempts SET status=?,error=?
+      WHERE id=? AND invoice_id=? AND provider=? AND external_id=? AND status NOT IN ('paid','review')`)
+      .run(samePayment?'paid':'review',samePayment?null:'Additional verified payment requires reconciliation',
+        attempt.id,invoice.id,provider,attempt.external_id);
+  }
+
+  function attentionItems() {
+    return db.prepare(`SELECT i.organisation_id AS org,i.id AS invoice_id,i.number,a.id AS attempt_id,a.created_at AS "when"
+      FROM platform_pay_attempts a JOIN platform_invoices i ON i.id=a.invoice_id
+      WHERE a.status='review'`).all().map(({number,...item})=>({
+      ...item,kind:'platform_payment_review',level:'action',text:`Invoice ${number}: additional verified payment requires reconciliation`
+    }));
   }
 
   function install(app, { requireAdmin, requireSaasUser, requireSaasRole }) {
@@ -171,7 +182,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
         const expected=c.signature_key?crypto.createHmac('sha256',c.signature_key).update(url+(req.rawBody||'')).digest('base64'):'';
         if(!sig||!expected||!safeEqual(sig,expected))return res.status(400).json({ok:false});
         const pay=req.body?.data?.object?.payment;
-        if(pay?.status==='COMPLETED'&&pay.order_id&&pay.location_id===c.location_id&&c.location_id){
+        if(pay?.status==='COMPLETED'&&typeof pay.id==='string'&&pay.id.trim()&&pay.order_id&&pay.location_id===c.location_id&&c.location_id){
           const binding=providerAttempt('square',pay.order_id);
           const inv=binding&&db.prepare('SELECT * FROM platform_invoices WHERE id=?').get(binding.invoice_id);
           if(inv&&pay.amount_money?.currency==='AUD'&&pay.amount_money.amount===inv.total_cents){
@@ -236,5 +247,5 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
       inv ? res.json({ ok: true, url: payUrl(inv) }) : res.status(409).json({ ok: false, error: 'Only an approved or sent invoice has a payment link.' });
     });
   }
-  return { install, payUrl, start, methodsFor, order, usable };
+  return { install, payUrl, start, methodsFor, order, usable, attentionItems };
 }

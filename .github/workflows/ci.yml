@@ -37,6 +37,14 @@ jobs:
         env:
           OPRUN_RECEIPT: ${{ runner.temp }}/oprun-harness.json
         run: node scripts/engineering-check.mjs harness
+      - name: Verify security boundaries
+        env:
+          OPRUN_RECEIPT: ${{ runner.temp }}/oprun-security.json
+        run: node scripts/engineering-check.mjs security
+      - name: Verify production AI controls
+        env:
+          OPRUN_RECEIPT: ${{ runner.temp }}/oprun-production-ai.json
+        run: node scripts/engineering-check.mjs production-ai
       - name: Verify everything
         env:
           OPRUN_RECEIPT: ${{ runner.temp }}/oprun-full.json
