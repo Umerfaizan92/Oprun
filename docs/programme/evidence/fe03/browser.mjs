@@ -87,15 +87,22 @@ try {
         await page.waitForFunction(() => document.getElementById('signature-ai-status')?.textContent.includes('Live generation unavailable'));
         records.push({ locale, dir });
       }
+      db.prepare("INSERT INTO memberships (organisation_id,user_id,role,created_at) VALUES (?,?,'owner',?)").run(owners[0].org, owner.uid, new Date().toISOString());
+      await page.evaluate(id => window.SuperProWorkspaceContext.switchTo(id), owners[0].org);
+      await page.waitForFunction(id => window.GDS_SESSION?.organisation?.id === id, owners[0].org);
+      await page.locator('#signature-activities').getByText(/Installation/).waitFor();
+      assert.equal(await page.locator('#signature-activities').getByText(/Retail parts/).count(), 0);
+      assert.equal(await page.locator('#signature-activities li').count(), 1);
       await context.route('**' + path, async route => {
         await new Promise(resolve => setTimeout(resolve, 450));
-        await route.fulfill({ json: { revision: 999, configuration: { activities: [{ label: 'Stale private activity' }] } } });
+        await route.fulfill({ json: { revision: 999, configuration: { activities: [{ label: 'Stale private activity' }] } } }).catch(() => {});
       });
-      await page.goto(pageUrl + '#today/home');
+      await page.reload();
       await page.locator('#signature-context').getByText(/Checking approved/).waitFor();
       await page.evaluate(() => window.SuperProWorkspaceContext.clear());
       await page.waitForTimeout(550);
       assert.equal(await page.locator('#signature-activities li').count(), 0);
+      records.push({ authority: 'workspace switch and delayed response invalidation' });
     }
     await context.close();
   }

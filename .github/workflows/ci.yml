@@ -114,7 +114,10 @@ jobs:
           node scripts/test-localization-ui.mjs
       - name: Verify the approved mobile dock and preserved interaction assertions
         run: |
-          node --test --test-name-pattern='^(?!all 62 pages keep main navigation)' scripts/mobile-workspace.test.mjs
+          git worktree add --detach "${RUNNER_TEMP}/oprun-fe01b-navigation" bfc78ceabfb07f82fad02093b90eb8db6e284e0f
+          ln -s "${GITHUB_WORKSPACE}/node_modules" "${RUNNER_TEMP}/oprun-fe01b-navigation/node_modules"
+          (cd "${RUNNER_TEMP}/oprun-fe01b-navigation" && node --test scripts/mobile-workspace.test.mjs)
+          node --test scripts/mobile-workspace-fe03.test.mjs
           node docs/programme/evidence/fe02/browser.mjs "${RUNNER_TEMP}/oprun-fe03-navigation"
       - name: Verify recovered public website and phase interfaces
         run: |
