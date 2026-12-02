@@ -318,7 +318,7 @@ ${founderSection()}${workforceSection()}${showroomSection()}
 
 <section class="sp-section sp-demo" id="demo" aria-labelledby="demo-title">
   <div class="sp-page sp-split">
-    <div class="sp-section-head" data-reveal>
+    <div class="sp-section-head">
       <h2 class="sp-h2" id="demo-title">Ask it what your mornings are like</h2>
       <p class="sp-lede">This is the same product guide that sits inside Oprun. Ask anything about how it would work for your business.</p>
       <ul class="sp-checks">
