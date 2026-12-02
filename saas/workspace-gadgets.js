@@ -95,8 +95,8 @@
   }
   async function load(){
     if(!board)return;
-    try{const data=await api('/api/saas/command-centre');lastOk=Date.now();lastFailed=false;lastData=data;render(data);board.removeAttribute('aria-busy');document.querySelector('.operational-strip')?.classList.add('gx-replaced')}
-    catch{/* workers and unconnected data keep the simple strip */if(lastOk){lastFailed=true;board.querySelector('.gx-live')?.replaceWith(liveBadge())}else{board.replaceChildren();board.removeAttribute('aria-busy');document.querySelector('.operational-strip')?.classList.remove('gx-replaced')}}
+    try{const data=await api('/api/saas/command-centre');lastOk=Date.now();lastFailed=false;lastData=data;render(data);board.removeAttribute('aria-busy')}
+    catch{/* workers and unconnected data keep the simple strip */if(lastOk){lastFailed=true;board.querySelector('.gx-live')?.replaceWith(liveBadge())}else{board.replaceChildren();board.removeAttribute('aria-busy')}}
   }
   // The workspace shortcut collection now lives in All Features (the navigation drawer), not on the Command Centre.
   window.OprunFeatureShortcuts=shortcuts;
@@ -106,13 +106,18 @@
     const n=['owner','admin','super_admin'].includes(String(window.GDS_SESSION?.user?.role||'').toLowerCase())?5:4;
     const ghost=()=>el('div',{class:'gx-tile gx-skeleton','aria-hidden':'true'},el('div',{class:'gx-tile-head'},el('span',{class:'gx-label',text:'\u00a0'})),el('div',{class:'gx-main'},el('div',{class:'gx-figure'},el('strong',{class:'gx-num',text:'\u2013'}))),el('span',{class:'gx-sub',text:'\u00a0'}));
     board.replaceChildren(el('div',{class:'gx-head'},el('p',{class:'gx-status-line',text:tr('gx.loading',{},'Loading live figures\u2026')})),el('div',{class:'gx-grid'},Array.from({length:n},ghost)));
-    board.setAttribute('aria-busy','true');document.querySelector('.operational-strip')?.classList.add('gx-replaced');
+    board.setAttribute('aria-busy','true');
   }
   function mount(){
     if(board)return;
-    const heading=document.querySelector('#dashboard-view .dashboard-heading');if(!heading)return;
-    board=el('section',{class:'gx-board','aria-label':'Live business gadgets'});heading.after(board);placeholder();const observer=new IntersectionObserver(([entry])=>board.classList.toggle('gx-in-view',entry.isIntersecting),{threshold:.05});observer.observe(board);
+    board=document.querySelector('#dashboard-view > .gx-board');
+    if(!board)return;
+    placeholder();
+    const observer=new IntersectionObserver(([entry])=>board.classList.toggle('gx-in-view',entry.isIntersecting),{threshold:.05});observer.observe(board);
   }
+  // The workspace-ready event runs before the browser paints the authenticated
+  // shell. Give the existing role-based skeleton its final place in the flow.
+  window.addEventListener('superpro:workspace-ready', mount, { once: true });
   onView('dashboard',{enter(){mount();load();clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)load()},30000)},leave(){clearInterval(timer)}});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&board&&!board.closest('[hidden]'))load()});
   // A language change redraws the board from the figures already loaded (no extra request).
