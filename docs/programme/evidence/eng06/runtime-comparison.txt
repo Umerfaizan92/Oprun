@@ -1,0 +1,15 @@
+Exact input blob preserved .github/workflows/ci.yml 100644 blob 68c9d34f622feb28ecc1c45ad87acc196bf324ef
+Exact input blob preserved qa/programme/c03-registry-d2.test.mjs 100644 blob 85467866cc54e6cb42b75fc9337beb758cb66582
+ENG-06 test-only refinement qa/programme/c03-registry-isolation-d2-successor.test.mjs
+Exact input blob preserved scripts/c04-foundation.test.mjs 100644 blob 197d09a77678dfec21098db074758e026235d0d2
+Exact input blob preserved scripts/eng05-corrections.test.mjs 100644 blob 20caa844bf4977d8963e527577714f838f0e3cdb
+Exact input blob preserved scripts/engineering-check.mjs 100644 blob e05c5a438bc40d920def0bd9aee0b026adb55c0f
+Exact input blob preserved scripts/test-server.mjs 100644 blob 2a4b1f3f40aa0aaaa8c60d42d6be8f2472699e81
+Exact input blob preserved src/c03-requirement-registry-d2.js 100644 blob 2c7a1a9f08472f5735aa85d44843fbdfa5378cee
+Exact input blob preserved src/c03-requirement-registry-d2.sql 100644 blob a607a9b627c6cd8d700cd05c8afd2a71b1b59d90
+Exact input blob preserved src/finance/c04-foundation.js 100644 blob 863debe46989a5af8f537482a2e11809eac57d2c
+Exact input blob preserved src/finance/c04-foundation.sql 100644 blob bb78d687b1bf5d22ef651019b095f1c9d1fdcc3b
+Exact input blob preserved src/integration-transports.js 100644 blob 06501a2267a8bbe8d902bdbc12601267d62bba5d
+Exact input blob preserved src/platform-pay.js 100644 blob 02a84e4c940cf998b7da7c051c00a69b1dc88ad5
+Exact input blob preserved src/server.js 100644 blob b6d1052e0664a5d1c16b1a9d20bdef3e0f04e45a
+Verified tracked runtime and test inventory against input union.
