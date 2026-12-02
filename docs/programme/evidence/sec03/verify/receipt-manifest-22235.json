@@ -1,0 +1,27 @@
+{
+  "commit": "80a3894eef168ec1c2d182be2768f48e7515349d",
+  "tree": "30d264481bdb1762f228dea8c6e3699f3fea3d6d",
+  "workspaceChanges": false,
+  "lockSha256": "65432666bbea54a539f8a35af4da9da20356bc6980d640ed13bc0e67d130e721",
+  "node": "v22.23.5",
+  "platform": "linux",
+  "arch": "x64",
+  "profile": "manifest",
+  "args": [
+    "scripts/verify-all.mjs",
+    "--manifest"
+  ],
+  "started": "2026-12-02T06:33:13.860Z",
+  "scratch": {
+    "root": "/tmp",
+    "freeBytes": "24717824000",
+    "requiredBytes": "536870912",
+    "filesystem": "0xef53"
+  },
+  "litestreamSha256": "bbd8b9baa5bd9ae35318bececace384247b71fed4269a3e3cb8a8ac3f6c957bb",
+  "outcome": "passed",
+  "exit": 0,
+  "finished": "2026-12-02T06:42:08.658Z",
+  "endCommit": "80a3894eef168ec1c2d182be2768f48e7515349d",
+  "endWorkspaceChanges": true
+}

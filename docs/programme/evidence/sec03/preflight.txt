@@ -1,0 +1,6 @@
+# SEC-03 preflight 2026-12-02T06:05:57Z
+Filesystem        1B-blocks        Used   Available Use% Mounted on
+/dev/vda       270553174016 20330065920 24816701440  46% /
+TARGET SOURCE   FSTYPE
+/      /dev/vda ext4
+sec01v HEAD 80a3894eef168ec1c2d182be2768f48e7515349d clean=0

@@ -1,0 +1,265 @@
+{
+ "node": "v22.23.5",
+ "results": {
+  "linkage": {
+   "afterSupersession": {
+    "latestRevision": 4,
+    "activePublishedRevision": 4,
+    "pendingDraftRevision": null,
+    "withdrawnRevision": null,
+    "lifecycleState": "published"
+   },
+   "afterWithdrawal": {
+    "latestRevision": 5,
+    "activePublishedRevision": null,
+    "pendingDraftRevision": null,
+    "withdrawnRevision": 5,
+    "lifecycleState": "withdrawn"
+   },
+   "publishWithoutDraft": "refused: registry draft required",
+   "withdrawAgain": "refused: registry revision conflict",
+   "draftWithoutLinkage": "refused: registry withdrawal reference mismatch",
+   "draftLinkedToOldPublication": "refused: registry withdrawal reference mismatch",
+   "draftLinked": 6,
+   "republish": 7,
+   "chain": [
+    [
+     1,
+     "draft",
+     null,
+     null,
+     null
+    ],
+    [
+     2,
+     "published",
+     1,
+     null,
+     null
+    ],
+    [
+     3,
+     "draft",
+     null,
+     null,
+     null
+    ],
+    [
+     4,
+     "published",
+     3,
+     2,
+     null
+    ],
+    [
+     5,
+     "withdrawn",
+     4,
+     null,
+     null
+    ],
+    [
+     6,
+     "draft",
+     null,
+     null,
+     5
+    ],
+    [
+     7,
+     "published",
+     6,
+     null,
+     5
+    ]
+   ],
+   "final": {
+    "latestRevision": 7,
+    "activePublishedRevision": 7,
+    "pendingDraftRevision": null,
+    "withdrawnRevision": null,
+    "lifecycleState": "published"
+   },
+   "sqlResurrectOldDraft": "refused: invalid registry revision"
+  },
+  "queued": {
+   "withdraw": 5,
+   "chain": [
+    [
+     1,
+     "draft",
+     null,
+     null,
+     "fixture-author"
+    ],
+    [
+     2,
+     "published",
+     null,
+     null,
+     "fixture-reviewer"
+    ],
+    [
+     3,
+     "draft",
+     null,
+     null,
+     "fixture-author-two"
+    ],
+    [
+     4,
+     "abandoned",
+     "abandoned_by_withdrawal",
+     5,
+     "fixture-reviewer-two"
+    ],
+    [
+     5,
+     "withdrawn",
+     null,
+     null,
+     "fixture-reviewer-two"
+    ]
+   ],
+   "sqlWithdrawOverQueuedDraft": "refused: invalid registry revision",
+   "sqlOrphanAbandonment": "refused: FOREIGN KEY constraint failed",
+   "sqlPairedOtherActor": "refused: invalid registry revision",
+   "sqlPairedOtherTime": "refused: invalid registry revision",
+   "sqlPairedExact": "ok"
+  },
+  "authority": {
+   "expiredCompetence": "refused: registry reviewer competence required",
+   "inactiveCompetence": "refused: registry authority denied",
+   "noCompetence": "refused: registry reviewer competence required",
+   "noConflictDeclaration": "refused: [",
+   "custodianPublish": "refused: registry authority denied",
+   "custodianRead": 1,
+   "formerDrafterPublishes": "refused: registry independent publication required",
+   "stalePublish": "refused: registry revision conflict",
+   "reentry": "refused: registry operation already running",
+   "reentrantPublish": 6,
+   "publisherWithdraws": "refused: registry independent withdrawal required",
+   "history": [
+    [
+     1,
+     "draft",
+     "fixture-author"
+    ],
+    [
+     2,
+     "abandoned",
+     "fixture-author"
+    ],
+    [
+     3,
+     "draft",
+     "fixture-dual"
+    ],
+    [
+     4,
+     "abandoned",
+     "fixture-reviewer-two"
+    ],
+    [
+     5,
+     "draft",
+     "fixture-author-two"
+    ],
+    [
+     6,
+     "published",
+     "fixture-reviewer-two"
+    ]
+   ]
+  },
+  "ownership": {
+   "exactReopen": 1,
+   "worldReadable": "refused: registry ownership mismatch",
+   "hardLinked": "refused: registry ownership mismatch",
+   "replacedInode": "refused: registry ownership mismatch",
+   "wrongIdentity": "refused: registry identity or schema mismatch",
+   "symlinkedLedger": "refused: registry ownership mismatch",
+   "foreignDirectory": "refused: [",
+   "missingFence": "refused: [",
+   "fenceFalse": "refused: registry restore fenced",
+   "fenceString": "refused: registry restore fenced",
+   "fenceThrows": "refused: witness offline",
+   "fenceArgs": 1,
+   "fenceSaw": [
+    {
+     "id": "1494ff45-73de-47a5-923e-a8c13db3079d",
+     "stream": "fixture-stream",
+     "head": 1,
+     "fingerprint": 64
+    }
+   ],
+   "afterTampering": 1
+  },
+  "sources": {
+   "service": {
+    "official": "refused: [",
+    "govUrl": "refused: [",
+    "lookalike": "refused: [",
+    "http": "refused: [",
+    "digestField": "refused: ["
+   },
+   "sqlWithoutValidator": "refused: no such function: registry_valid_spec",
+   "sqlOfficialWithPermissiveValidator": "refused: invalid registry revision",
+   "sqlReformattedSpecPermissiveValidator": "refused: invalid registry revision",
+   "sqlDigestMismatchPermissiveValidator": "refused: invalid registry revision"
+  },
+  "c04": {
+   "profile": 1,
+   "replaySame": 1,
+   "replayOtherActorSameKey": "refused: commerce command conflict",
+   "staleProfile": "refused: profile revision or effective date conflict",
+   "backdatedProfile": "refused: profile revision or effective date conflict",
+   "otherEntityRead": null,
+   "otherTenantRead": null,
+   "subscriberRole": "refused: commerce authority denied",
+   "rounding": [
+    [
+     5,
+     "exclusive",
+     1,
+     6
+    ],
+    [
+     11,
+     "inclusive",
+     1,
+     11
+    ],
+    [
+     5,
+     "inclusive",
+     0,
+     5
+    ],
+    [
+     "total",
+     2,
+     22
+    ]
+   ],
+   "snapshotProfileCopy": 1,
+   "snapshotAfterProfileChange": 1000,
+   "resnapshot": "refused: immutable commerce reference already recorded",
+   "wrongProfileRevisionForDate": "refused: effective profile revision conflict",
+   "unresolvedLine": "refused: tax review required",
+   "missingEvidence": "refused: tax review required",
+   "mixedSingle": "refused: tax review required",
+   "mixedReviewed": "reviewed_fixture",
+   "compositeConflict": "refused: tax review required",
+   "currencyConflict": "refused: commerce currency conflict",
+   "unresolvedAccountingBasis": "reviewed_fixture",
+   "purchaseResolved": "refused: [",
+   "api": [
+    "close",
+    "execute",
+    "preview",
+    "read"
+   ]
+  }
+ }
+}

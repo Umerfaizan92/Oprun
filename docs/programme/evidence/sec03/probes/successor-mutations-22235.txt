@@ -1,0 +1,15 @@
+baseline pass
+M01-server-import FAIL
+M02-startup-ddl FAIL
+M03-package-script FAIL
+M04-render-start FAIL
+M05-ci-wiring FAIL
+M06-cross-library FAIL
+M07-moved-library FAIL
+M08-duplicate-self FAIL
+M09-frontend-reference FAIL
+M10-new-tracked-script FAIL
+M11-dockerfile FAIL
+M12-finance-call FAIL
+M13-untracked-file pass
+M14-string-concatenation pass

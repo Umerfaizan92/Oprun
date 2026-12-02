@@ -1,0 +1,7 @@
+import { createDurableRequirementRegistry } from '/home/claude/sec03/src/c03-requirement-registry-d2.js';
+import { rmSync } from 'node:fs';
+const r=createDurableRequirementRegistry({authorize:c=>c,verifyRestoreFloor:()=>true});
+const A={actor:'fixture-author',capability:'registry_author',sessionEpoch:'fixture-session'};
+const spec={jurisdiction:{country:'AU',subdivision:null,localAuthorityCode:null,regulatorCode:null,instrumentScopeCode:null,geographicScope:'national'},activity:'fixture_activity',operation:'fixture_operation',businessStructure:null,locationClass:null,workerRole:null,subject:'organisation',requirementCategory:'fixture_requirement',evidenceCategory:'licence',origin:'platform_policy',applicability:'specified',conditions:[],temporalMode:'calendar_date_range',effectiveOn:'0999-01-01',expiresOn:null,transitionalRuleCode:null,verificationMethod:'none',authorityLimit:'synthetic_only',retentionPolicy:'p1_pending',privacy:'no_subscriber_data',replacesWithdrawnRevision:null,source:{kind:'synthetic',reference:'https://registry.example.test/source',provision:'fixture:source',publishedOn:null,retrievedOn:'0999-01-01',snapshot:'Synthetic fixture: original.',custodyReceiptId:null}};
+try{console.log('year 0999 draft accepted, revision',r.draft(A,'fixture-s',0,spec).revision)}catch(e){console.log('refused',e.message.slice(0,80))}
+r.close(); rmSync(r.ticket.directory,{recursive:true,force:true});

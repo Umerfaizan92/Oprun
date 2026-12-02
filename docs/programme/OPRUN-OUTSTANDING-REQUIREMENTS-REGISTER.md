@@ -44,3 +44,15 @@ Status is assessed at accepted CP109. Accepted work remains closed within the re
 | S2-O3 | Payment attempts flagged for review have no in-app resolution workflow. | Existing payment reconciliation work. |
 
 All three are deferred from ENG-06. [SEC-02](CLAUDE-SEC02-TARGETED-SECURITY-CLOSURE.md)
+
+### SEC-03 observations
+
+| ID | Open observation | Disposition |
+| --- | --- | --- |
+| S3-O1 | The CP108 isolation successor scans tracked deployed files only. An untracked file and a string-concatenated dynamic import (`'c03-requirement-' + 'registry-d2.js'`) are not detected. Committed files are scanned, and route inventory and functional isolation tests remain. | Non-blocking static-guard limitation. |
+| S3-O2 | The D2 ledger's SQL specification checks rely on the connection registering `registry_valid_spec`. A connection without it cannot write, but a writer holding the file can register a permissive function and append a non-canonical draft. Publication and withdrawal still require the exact draft and publication content. | Trusted synthetic writer boundary. Production custody under D1 and PRG08. |
+| S3-O3 | D2 author cancellation requires the author to have drafted some revision in the stream, not necessarily the pending draft. | Production role policy decision. |
+| S3-O4 | C04 snapshots with `accountingBasis: 'unresolved'` are still calculated as `reviewed_fixture`. Only registration and line classification fail closed. | Programme D2 and accountant authority. |
+| S3-O5 | The D2 date validator accepts years below 1000 (for example `0999-01-01`). | Non-blocking validation refinement. |
+
+[SEC-03](CLAUDE-SEC03-CONSOLIDATED-ENGINEERING-ACCEPTANCE.md)

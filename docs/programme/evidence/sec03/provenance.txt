@@ -1,0 +1,59 @@
+# SEC-03 provenance 2026-12-02T06:48:51Z
+09244631ec636c780cd8bf2157fbc5e24dc31944	refs/heads/codex/accelerated-consolidated-integration-06
+eaf0cb074e35f58347ba258324d0ba058214cbcb cbdae1f9f80051897338509f8e35a41193e1cef6 2026-12-02T12:32:20+08:00 [skip render] Establish bounded C04 ownership and implementation scope
+2c3b4420829bb4e4316497103f907187bf247a3c eaf0cb074e35f58347ba258324d0ba058214cbcb 2026-12-02T12:35:46+08:00 [skip render] Implement isolated C04 commerce foundation
+e2c1d892cfc5c2886800e9b8774e4f3caa100374 2c3b4420829bb4e4316497103f907187bf247a3c 2026-12-02T12:37:25+08:00 [skip render] Publish ENG-03 commerce foundation evidence
+773d3b04cee7b4f1064307fe642f6117a01d29b8 cbdae1f9f80051897338509f8e35a41193e1cef6 2026-12-02T05:02:22+00:00 [skip render] SEC-01 consolidated independent security acceptance of ENG-01 and ENG-02
+1436ada5ee06ad43278ea182b366d6f284fccaa5 e2c1d892cfc5c2886800e9b8774e4f3caa100374 2026-12-02T13:02:29+08:00 [skip render] Record ENG-04 mandatory architecture source blocker
+d154e08b34a7d00ab9ed9147f6e0ffb017960bb6 773d3b04cee7b4f1064307fe642f6117a01d29b8 2026-12-02T13:12:46+08:00 [skip render] Close SEC-01 verification and integration corrections
+8910fc4987fdef8aa2e95b7b790e5e764e2c9f2e d154e08b34a7d00ab9ed9147f6e0ffb017960bb6 2026-12-02T13:15:13+08:00 [skip render] Publish ENG-05 security verification evidence
+dfba5103a2497d524ef32fbbc305f49ee6cdbc75 1436ada5ee06ad43278ea182b366d6f284fccaa5 2026-12-02T13:26:39+08:00 [skip render] Preserve returned GEM-01 V2 unchanged
+a112dd09c402a410f4c3149d49f5c0d0306dcef2 dfba5103a2497d524ef32fbbc305f49ee6cdbc75 2026-12-02T13:31:31+08:00 [skip render] Implement isolated durable C03 requirement registry
+b33ad1f6179adf10d21b1bdb6d180c334ca5ca1c a112dd09c402a410f4c3149d49f5c0d0306dcef2 2026-12-02T13:32:07+08:00 [skip render] Add D2-aware registry isolation successor
+58eeaf7a000af24cd7b5c5765cb668b80ed0d948 b33ad1f6179adf10d21b1bdb6d180c334ca5ca1c 2026-12-02T13:33:28+08:00 [skip render] Publish ENG-04 durable registry verification
+24c3443ed6af1a6ec5aea2199d598959bbc2d735 8910fc4987fdef8aa2e95b7b790e5e764e2c9f2e 58eeaf7a000af24cd7b5c5765cb668b80ed0d948 2026-12-02T13:41:01+08:00 [skip render] Integrate ENG-03 and ENG-04 on ENG-05
+80a3894eef168ec1c2d182be2768f48e7515349d 24c3443ed6af1a6ec5aea2199d598959bbc2d735 2026-12-02T13:42:08+08:00 [skip render] Verify isolation and consolidate integration dependencies
+ea81620ac0596529121e1dc1d62c87c43bf02de1 80a3894eef168ec1c2d182be2768f48e7515349d 2026-12-02T13:43:50+08:00 [skip render] Publish ENG-06 integration evidence
+c69024bc856c4c5fe1839e79dd1e41d26b4896eb 8910fc4987fdef8aa2e95b7b790e5e764e2c9f2e 2026-12-02T05:57:15+00:00 [skip render] SEC-02 targeted independent security closure of ENG-05
+09244631ec636c780cd8bf2157fbc5e24dc31944 ea81620ac0596529121e1dc1d62c87c43bf02de1 c69024bc856c4c5fe1839e79dd1e41d26b4896eb 2026-12-02T14:05:36+08:00 [skip render] Carry accepted SEC-02 evidence into ENG-06
+
+ENG-03 commits reachable only via ENG-04 lineage:
+eaf0cb0 in ENG-05 lineage: no; in ENG-04: yes
+2c3b442 in ENG-05 lineage: no; in ENG-04: yes
+e2c1d89 in ENG-05 lineage: no; in ENG-04: yes
+merge 24c3443 parents: 8910fc4987fdef8aa2e95b7b790e5e764e2c9f2e 58eeaf7a000af24cd7b5c5765cb668b80ed0d948
+merge-base of parents: cbdae1f9f80051897338509f8e35a41193e1cef6
+files changed on both sides: .claude/project-memory/PROGRESS.md SHA256SUMS.txt 
+
+tested 80a3894 vs publications (executable paths):
+ea81620 executable paths equal to 80a3894
+0924463 executable paths equal to 80a3894
+
+runtime changes 8910fc4..80a3894 (executable paths):
+A	qa/programme/c03-registry-d2.test.mjs
+A	qa/programme/c03-registry-isolation-d2-successor.test.mjs
+A	scripts/c04-foundation.test.mjs
+A	src/c03-requirement-registry-d2.js
+A	src/c03-requirement-registry-d2.sql
+A	src/finance/c04-foundation.js
+A	src/finance/c04-foundation.sql
+
+accepted runtime files modified (non-added) since ENG-05 8910fc4 and ENG-04 58eeaf7:
+(only ENG-05-origin files above)
+
+GEM-01: 32100 bytes sha256 e82e9896c48364ff3cf0c235aa1c52fb11312094c1608bcdd48bf86d7d3ac969; unchanged since dfba510: yes
+CP108 assertion file unchanged since eb65a46: yes
+SEC-01 and SEC-02 evidence and reports unchanged: sec01 yes sec02 yes sec02-report yes
+docs/programme/evidence/eng03 changed after its origin: 0 commits touching (ENG-06 lineage)
+docs/programme/evidence/eng04 changed after its origin: 0 commits touching (ENG-06 lineage)
+docs/programme/evidence/eng05 changed after its origin: 1 commits touching (ENG-06 lineage)
+docs/programme/evidence/c108 changed after its origin: 0 commits touching (ENG-06 lineage)
+docs/programme/evidence/c109 changed after its origin: 0 commits touching (ENG-06 lineage)
+eng05 at 8910fc4 vs 0924463: equal
+eng03 at 58eeaf7 vs 0924463: equal
+eng04 at 58eeaf7 vs 0924463: equal
+eng02 at 8910fc4 vs 0924463: equal
+eng02 at 58eeaf7 vs 0924463: equal
+eng01 at 8910fc4 vs 0924463: equal
+eng01 at 58eeaf7 vs 0924463: equal
+sec01 at 8910fc4 vs 0924463: equal
