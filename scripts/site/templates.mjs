@@ -1,11 +1,12 @@
 // HTML templates for the public website. Pure functions that return strings; no runtime framework.
 import { SITE, NAV, PLANS, DOMAINS, INDUSTRIES, SCENARIOS, FAQ, HELP, RECEPTIONIST_CALL, INTEGRATIONS, SECURITY, FOUNDER, PUBLIC_WORKFORCE, SHOWROOM } from './content.mjs';
 import fs from 'node:fs';
+import { evaluateFounder, publicWorkforce } from './workforce.mjs';
 
 const BASE = '__PUBLIC_BASE_URL__';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const icon = (id, cls = 'sp-icon') => `<svg class="${cls}" aria-hidden="true"><use href="/saas/ds/icons.svg#${id}"/></svg>`;
-const V = '20261202.web01';
+const V = '20261202.web02';
 const ld = (obj) => `<script type="application/ld+json">${JSON.stringify(obj).replace(/</g, '\\u003c')}</script>`;
 const ORG = { '@type': 'Organization', '@id': `${BASE}/#organization`, name: SITE.name, url: `${BASE}/`, logo: `${BASE}/saas/oprun-icon-512.png` };
 const faqLd = (items) => ({ '@type': 'FAQPage', mainEntity: items.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) });
@@ -122,29 +123,79 @@ const posterSvg = () => `<svg class="sp-hero3d__poster" viewBox="0 0 1200 700" p
   <circle cx="420" cy="230" r="7" fill="var(--sp-cyan)"/><circle cx="520" cy="335" r="7" fill="var(--sp-cyan)"/><circle cx="980" cy="230" r="7" fill="var(--sp-gold)"/>
 </svg>`;
 
-// WEB-01 prepared sections. Each renders nothing until its content is explicitly approved in content.mjs, so no
-// unverified founder title, portrait, AI identity or showroom claim can reach the public site.
-function founderSection() {
-  if (!FOUNDER.approved || !FOUNDER.designation || !FOUNDER.vision) return '';
-  const portrait = FOUNDER.portrait ? `<img class="sp-founder__portrait" src="${esc(FOUNDER.portrait.src)}" alt="${esc(FOUNDER.portrait.alt)}" width="${FOUNDER.portrait.width}" height="${FOUNDER.portrait.height}" loading="lazy">` : '';
+// WEB-01/WEB-02 prepared sections. They render only from profiles that passed every gate in workforce.mjs, so no
+// unverified founder title, portrait, AI identity or claim can reach the public site. The markup functions are exported
+// for the synthetic preview check (scripts/web02-preview.mjs), which never writes into saas/site/.
+const media = (v, id, label) => v ? `<figure class="sp-intro-video" data-intro-video>
+      <video id="${id}-video" src="${esc(v.src)}"${v.poster ? ` poster="${esc(v.poster)}"` : ''} controls playsinline preload="none" aria-describedby="${id}-transcript-title"><track kind="captions" src="${esc(v.captions)}" srclang="${esc(v.lang.slice(0, 2))}" label="English captions" default></video>
+      <figcaption><details class="sp-transcript"><summary id="${id}-transcript-title">Read the transcript of ${esc(label)}</summary><div class="sp-transcript__body">${esc(v.transcript).split(/\n{2,}/).map((x) => `<p>${x}</p>`).join('')}</div></details></figcaption>
+    </figure>` : '';
+const img = (p, cls, eager = false) => `<img class="${cls}" src="${esc(p.src)}" alt="${esc(p.alt)}" width="${p.width}" height="${p.height}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`;
+
+export function founderMarkup(f) {
+  if (!f) return '';
   return `
-<section class="sp-section" id="founder" aria-labelledby="founder-title">
-  <div class="sp-page sp-founder" data-reveal>${portrait}
-    <div><h2 class="sp-h2" id="founder-title">${esc(FOUNDER.name)}</h2><p class="sp-founder__role">${esc(FOUNDER.designation)}</p><p class="sp-lede">${esc(FOUNDER.vision)}</p><p class="sp-footer__slogan">${esc(FOUNDER.closing)}</p></div>
+<section class="sp-section sp-founder-wrap" id="founder" aria-labelledby="founder-title">
+  <div class="sp-page sp-founder">
+    <div class="sp-founder__frame" data-reveal>${img(f.portrait, 'sp-founder__portrait')}<span class="sp-founder__human">Founder</span></div>
+    <div class="sp-founder__copy" data-reveal>
+      <p class="sp-cine__slogan">Meet the founder</p>
+      <h2 class="sp-h2" id="founder-title">${esc(f.name)}</h2>
+      <p class="sp-founder__role">${esc(f.designation)}, ${esc(f.company)}</p>
+      <p class="sp-lede">${esc(f.introduction)}</p>
+      ${f.biography ? `<p>${esc(f.biography)}</p>` : ''}
+      <dl class="sp-founder__pillars">
+        <div><dt>Vision</dt><dd>${esc(f.vision)}</dd></div>
+        <div><dt>Mission</dt><dd>${esc(f.mission)}</dd></div>
+        <div><dt>RUN THE WORLD.</dt><dd>${esc(f.philosophy)}</dd></div>
+      </dl>
+      ${media(f.video, 'founder', `${f.name}'s introduction`)}
+      <p class="sp-footer__slogan">${esc(f.closing)}</p>
+    </div>
   </div>
 </section>`;
 }
-function workforceSection() {
-  const approved = PUBLIC_WORKFORCE.filter((w) => w.approved && w.name && w.role && w.classification);
-  if (!approved.length) return '';
+
+const STATUS_CLASS = { verified_ai: 'is-live', provider_dependent: 'is-provider', configured_inactive: 'is-off', proposed: 'is-proposed' };
+const profileMarkup = (p) => `<article class="sp-ai-profile" id="ai-${esc(p.id)}" aria-labelledby="ai-${esc(p.id)}-name">
+        <div class="sp-ai-profile__media">${img(p.portrait, 'sp-ai-profile__portrait')}<span class="sp-ai-profile__disclosure">AI identity · illustrated portrait</span></div>
+        <div class="sp-ai-profile__body">
+          <p class="sp-ai-status ${STATUS_CLASS[p.classification]}"><span>${esc(p.status)}</span>${p.provider ? `<span class="sp-ai-status__provider">${esc(p.provider)}</span>` : ''}</p>
+          <h3 class="sp-h3" id="ai-${esc(p.id)}-name">${esc(p.name)}</h3>
+          <p class="sp-ai-profile__role">${esc(p.role)} · ${esc(p.department)}</p>
+          <p>${esc(p.introduction)}</p>
+          <details class="sp-ai-profile__more"><summary>Full profile</summary>
+            <p>${esc(p.biography)}</p>
+            <h4>Responsibilities</h4><ul>${p.responsibilities.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+            <h4>${p.capabilitiesVerified ? 'What it can do today' : 'Planned abilities (not available yet)'}</h4><ul>${p.capabilities.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+            <h4>Your approval</h4><p>${esc(p.humanApproval)}</p>
+            <p class="sp-ai-profile__note">${esc(p.statusNote)}</p>
+          </details>
+          ${media(p.video, `ai-${p.id}`, `${p.name}'s introduction`)}
+        </div>
+      </article>`;
+
+export function workforceMarkup(wf) {
+  if (!wf || !wf.profiles.length) return '';
+  const many = wf.departments.length > 1;
   return `
-<section class="sp-section" id="ai-workforce" aria-labelledby="workforce-title">
+<section class="sp-section sp-workforce-wrap" id="ai-workforce" aria-labelledby="workforce-title">
   <div class="sp-page">
-    <div class="sp-section-head" data-reveal><h2 class="sp-h2" id="workforce-title">Your AI workforce</h2><p class="sp-lede">Every action that leaves your business still waits for your approval.</p></div>
-    <ul class="sp-workforce">${approved.map((w) => `<li class="sp-ai-card" data-reveal><span class="sp-ai-card__label">${esc(w.classification)}</span><h3 class="sp-h3">${esc(w.name)}</h3><p>${esc(w.role)}</p></li>`).join('')}</ul>
+    <div class="sp-section-head" data-reveal><h2 class="sp-h2" id="workforce-title">Your AI workforce</h2><p class="sp-lede">Each AI identity has a clear role and a clear limit. Anything that leaves your business still waits for a person to approve it.</p></div>
+    <div data-workforce>
+      ${many ? `<div class="sp-tabs sp-dept-tabs" role="tablist" aria-label="Departments">${wf.departments.map((d, i) => `<button type="button" role="tab" id="dept-tab-${d.slug}" aria-controls="dept-panel-${d.slug}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}" data-dept-tab>${esc(d.name)} <span class="sp-dept-count">${d.profiles.length}</span></button>`).join('')}</div>` : ''}
+      ${wf.departments.map((d, i) => `<div class="sp-dept-panel"${many ? ` role="tabpanel" id="dept-panel-${d.slug}" aria-labelledby="dept-tab-${d.slug}" tabindex="0"${i ? ' hidden' : ''}` : ''}>
+      ${many ? '' : `<h3 class="sp-dept-title">${esc(d.name)}</h3>`}<div class="sp-ai-grid">${d.profiles.map(profileMarkup).join('\n      ')}</div>
+      </div>`).join('\n      ')}
+    </div>
   </div>
 </section>`;
 }
+
+const FOUNDER_PUBLIC = evaluateFounder(FOUNDER).profile;
+const WORKFORCE_PUBLIC = publicWorkforce(PUBLIC_WORKFORCE);
+function founderSection() { return founderMarkup(FOUNDER_PUBLIC); }
+function workforceSection() { return workforceMarkup(WORKFORCE_PUBLIC); }
 function showroomSection() {
   const approved = SHOWROOM.filter((x) => x.approved && x.title && x.description);
   if (!approved.length) return '';
@@ -308,7 +359,7 @@ ${storiesSection(true)}
 
 ${newsletter()}
 ${cta()}`;
-  return page({ path: '/', title: SITE.tagline, description: 'The AI office manager for Australian service businesses: enquiries, quotes, jobs, invoices and staff compliance in one place, with you approving what goes out.', body, scripts: ['/saas/product-guide.js?v=20261111.1', '/saas/homepage-film.js?v=20261128.1'], graph: [{ '@type': 'WebSite', name: SITE.name, url: `${BASE}/` }, { '@type': 'SoftwareApplication', name: SITE.name, applicationCategory: 'BusinessApplication', operatingSystem: 'Web', offers: offers() }, faqLd(FAQ)] });
+  return page({ path: '/', title: SITE.tagline, description: 'The AI office manager for Australian service businesses: enquiries, quotes, jobs, invoices and staff compliance in one place, with you approving what goes out.', body, scripts: ['/saas/product-guide.js?v=20261111.1', '/saas/homepage-film.js?v=20261128.1', ...(WORKFORCE_PUBLIC.departments.length > 1 ? [`/saas/ds/workforce.js?v=${V}`] : [])], graph: [{ '@type': 'WebSite', name: SITE.name, url: `${BASE}/` }, { '@type': 'SoftwareApplication', name: SITE.name, applicationCategory: 'BusinessApplication', operatingSystem: 'Web', offers: offers() }, faqLd(FAQ)] });
 }
 
 function workflowDemo() {
