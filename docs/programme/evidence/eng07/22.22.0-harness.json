@@ -1,0 +1,27 @@
+{
+  "commit": "ab90d080ba6cd24ee91efcaf0aefc889aef33566",
+  "tree": "8185dda6429f34f67006fc5929edc17f41b9ea74",
+  "workspaceChanges": false,
+  "lockSha256": "65432666bbea54a539f8a35af4da9da20356bc6980d640ed13bc0e67d130e721",
+  "node": "v22.22.0",
+  "platform": "linux",
+  "arch": "x64",
+  "profile": "harness",
+  "args": [
+    "--test",
+    "scripts/engineering-harness.test.mjs",
+    "qa/programme/current-route-inventory.test.mjs"
+  ],
+  "started": "2026-12-02T07:13:17.136Z",
+  "scratch": {
+    "root": "/dev/shm",
+    "freeBytes": "4181143552",
+    "requiredBytes": "67108864",
+    "filesystem": "0x1021994"
+  },
+  "outcome": "passed",
+  "exit": 0,
+  "finished": "2026-12-02T07:13:20.698Z",
+  "endCommit": "ab90d080ba6cd24ee91efcaf0aefc889aef33566",
+  "endWorkspaceChanges": false
+}

@@ -1,0 +1,139 @@
+TAP version 13
+# [payments] PayPal decline notification failed
+# Subtest: OAuth (live server): app rotation, app removal and owner demotion between authorise and callback stop before any token exchange
+ok 1 - OAuth (live server): app rotation, app removal and owner demotion between authorise and callback stop before any token exchange
+  ---
+  duration_ms: 6406.404243
+  type: 'test'
+  ...
+# Subtest: Backup pairs and primary-storage isolation: identical copies, conflicts, partial pairs, diagnostics without a destination
+ok 2 - Backup pairs and primary-storage isolation: identical copies, conflicts, partial pairs, diagnostics without a destination
+  ---
+  duration_ms: 1.36272
+  type: 'test'
+  ...
+# Subtest: Owned transport: malformed settings fail closed; inherited platform keys are recorded
+ok 3 - Owned transport: malformed settings fail closed; inherited platform keys are recorded
+  ---
+  duration_ms: 1.245266
+  type: 'test'
+  ...
+# Subtest: PayPal decline: paid payment, reused event with different content, notification failure after commit
+ok 4 - PayPal decline: paid payment, reused event with different content, notification failure after commit
+  ---
+  duration_ms: 120.377068
+  type: 'test'
+  ...
+# Subtest: Platform Stripe and Square: ambiguity, contradictory evidence, no downgrade, concurrent redelivery, double payment
+ok 5 - Platform Stripe and Square: ambiguity, contradictory evidence, no downgrade, concurrent redelivery, double payment
+  ---
+  duration_ms: 46.067349
+  type: 'test'
+  ...
+# Subtest: Tenant receipts: cross-tenant and contradictory duplicates cannot retarget an applied or pending event
+ok 6 - Tenant receipts: cross-tenant and contradictory duplicates cannot retarget an applied or pending event
+  ---
+  duration_ms: 2.074415
+  type: 'test'
+  ...
+# [payments] PayPal decline processing failed
+# [platform payments] stripe webhook processing failed
+# Subtest: F01 corrupt workspace OAuth material cannot select a platform or foreign credential
+ok 7 - F01 corrupt workspace OAuth material cannot select a platform or foreign credential
+  ---
+  duration_ms: 4.351349
+  type: 'test'
+  ...
+# Subtest: F01/F08 production callback requires trusted host and authority, even across an already-consumed flow
+ok 8 - F01/F08 production callback requires trusted host and authority, even across an already-consumed flow
+  ---
+  duration_ms: 3.321613
+  type: 'test'
+  ...
+# Subtest: F02 owned transport cannot silently reuse platform SMTP or decrypt a corrupt bundle
+ok 9 - F02 owned transport cannot silently reuse platform SMTP or decrypt a corrupt bundle
+  ---
+  duration_ms: 1.210505
+  type: 'test'
+  ...
+# Subtest: F03 active backup configuration rejects cross-family and ambiguous credentials before normalizing
+ok 10 - F03 active backup configuration rejects cross-family and ambiguous credentials before normalizing
+  ---
+  duration_ms: 0.730152
+  type: 'test'
+  ...
+# Subtest: F04 verifies tenant, provider and exact PayPal order before declining a pending payment
+ok 11 - F04 verifies tenant, provider and exact PayPal order before declining a pending payment
+  ---
+  duration_ms: 138.338338
+  type: 'test'
+  ...
+# Subtest: F05/F06 signed platform settlement needs the attempt, is retryable after an error and reconciles once
+ok 12 - F05/F06 signed platform settlement needs the attempt, is retryable after an error and reconciles once
+  ---
+  duration_ms: 3.613636
+  type: 'test'
+  ...
+# Subtest: F07 failed owned receipt rolls back effects, keeps pending admission and applies once on retry
+ok 13 - F07 failed owned receipt rolls back effects, keeps pending admission and applies once on retry
+  ---
+  duration_ms: 1.731837
+  type: 'test'
+  ...
+# Subtest: production IPC harness exercises configured callback host checks
+ok 14 - production IPC harness exercises configured callback host checks
+  ---
+  duration_ms: 930.665508
+  type: 'test'
+  ...
+# Subtest: ordinary startup with no IPC does not emit harness readiness
+ok 15 - ordinary startup with no IPC does not emit harness readiness
+  ---
+  duration_ms: 967.156573
+  type: 'test'
+  ...
+# Subtest: ordinary startup with no token does not emit harness readiness
+ok 16 - ordinary startup with no token does not emit harness readiness
+  ---
+  duration_ms: 915.650754
+  type: 'test'
+  ...
+# Subtest: ordinary startup with invalid token does not emit harness readiness
+ok 17 - ordinary startup with invalid token does not emit harness readiness
+  ---
+  duration_ms: 941.712441
+  type: 'test'
+  ...
+# Subtest: ordinary startup with noncanonical port does not emit harness readiness
+ok 18 - ordinary startup with noncanonical port does not emit harness readiness
+  ---
+  duration_ms: 894.446442
+  type: 'test'
+  ...
+# Subtest: owned messaging uses only subscriber identifiers and platform transport remains explicit
+ok 19 - owned messaging uses only subscriber identifiers and platform transport remains explicit
+  ---
+  duration_ms: 0.678644
+  type: 'test'
+  ...
+# Subtest: stripe concurrent verified attempts preserve one settlement and one durable operator review
+ok 20 - stripe concurrent verified attempts preserve one settlement and one durable operator review
+  ---
+  duration_ms: 8.582709
+  type: 'test'
+  ...
+# Subtest: square concurrent verified attempts preserve one settlement and one durable operator review
+ok 21 - square concurrent verified attempts preserve one settlement and one durable operator review
+  ---
+  duration_ms: 3.321616
+  type: 'test'
+  ...
+1..21
+# tests 21
+# suites 0
+# pass 21
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 11783.49155

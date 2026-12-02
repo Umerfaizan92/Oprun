@@ -56,3 +56,7 @@ All three are deferred from ENG-06. [SEC-02](CLAUDE-SEC02-TARGETED-SECURITY-CLOS
 | S3-O5 | The D2 date validator accepts years below 1000 (for example `0999-01-01`). | Non-blocking validation refinement. |
 
 [SEC-03](CLAUDE-SEC03-CONSOLIDATED-ENGINEERING-ACCEPTANCE.md)
+
+## ENG-07 C05 bounded engineering
+
+The consent and approval fixture models private synthetic evidence, suppression, exact-content approval and readiness. C05 live consent intake, sender and provider qualification, jurisdiction and telemarketing controls, recording, production role and queue integration remain open. ENG-07 awaits central engineering acceptance.
