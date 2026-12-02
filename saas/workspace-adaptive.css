@@ -36,3 +36,36 @@
   body.portal-workspace #workspace:not([hidden]) { padding-bottom: calc(122px + env(safe-area-inset-bottom)); }
   body.portal-workspace.mobile-keyboard-open #workspace:not([hidden]) { padding-bottom: 12px; }
 }
+
+@media (max-width: 760px) {
+  html body.portal-workspace .mobile-workspace-dock { align-items: stretch; }
+  html body.portal-workspace .mobile-workspace-dock .mobile-workspace-sections {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    flex: 0 1 auto;
+  }
+  html body.portal-workspace .mobile-workspace-dock .signature-mobile-primary .mobile-workspace-item {
+    flex: 1 1 0 !important;
+    flex-direction: column;
+    gap: 2px;
+    min-inline-size: 0;
+    max-inline-size: none;
+    min-block-size: 48px;
+    padding: 3px 2px;
+    border-radius: 10px;
+  }
+  html body.portal-workspace .mobile-workspace-dock .signature-mobile-primary .mobile-workspace-label {
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    clip: auto;
+    font-size: 10px;
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  html body.portal-workspace .mobile-workspace-dock .signature-mobile-primary .signature-call {
+    background: var(--brand);
+    color: var(--brand-ink, #111);
+  }
+}
