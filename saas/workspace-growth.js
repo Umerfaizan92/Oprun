@@ -1,9 +1,9 @@
 // Growth > Growth Hub: business profile, content plans, 30-day calendar with approval, and post reuse. DOM built with textContent only.
 (()=>{
-  const {el,api,onView,note}=window.SuperProUI;
+  const {el,api,onView,note,currentWorkspace}=window.SuperProUI;
   const $=s=>document.querySelector(s);
   const APPROVERS=['owner','admin','super_admin'];
-  const STATUS={draft:['Draft','warn'],approved:['Approved','ok'],publishing:['Sending','neutral'],published:['Posted','ok'],due:['Ready to post','warn'],failed:['Failed','bad'],uncertain:['Check delivery','warn'],skipped:['Skipped','neutral']};
+  const STATUS={draft:['Draft','warn'],approved:['Approved · not posted','warn'],publishing:['Sending','neutral'],published:['Posted','ok'],due:['Ready to post','warn'],failed:['Failed','bad'],uncertain:['Check delivery','warn'],skipped:['Skipped','neutral']};
   const PLATFORMS=[['facebook','Facebook'],['instagram','Instagram'],['x','X'],['youtube','YouTube'],['tiktok','TikTok'],['snapchat','Snapchat'],['whatsapp','WhatsApp']];
   const TYPE={text:'Text',image:'Image',carousel:'Carousel',reel:'Reel',color_bg:'Colour background'};
   let O=null,items=[];
@@ -113,10 +113,25 @@
     }
     host.replaceChildren(...kids);
   }
+  let overviewRequest = 0;
   async function load(){
-    try{O=await api('/api/saas/growth/overview')}catch(e){note(e.message,true);return}
-    renderChannels();renderPlan();renderAbout();renderReuse();
-    if(!$('#gr-calendar').hidden)loadCalendar();
+    const request = ++overviewRequest;
+    const current = currentWorkspace();
+    const host = $('#gr-channels');
+    host.setAttribute('aria-busy', 'true');
+    try {
+      const overview = await api('/api/saas/growth/overview');
+      if (!current() || request !== overviewRequest) return;
+      O = overview;
+      renderChannels();renderPlan();renderAbout();renderReuse();
+      if(!$('#gr-calendar').hidden)loadCalendar();
+    } catch {
+      if (!current() || request !== overviewRequest) return;
+      host.replaceChildren(el('p', { role:'status', text:'The content plan could not be loaded.' }),
+        el('button', { type:'button', class:'secondary-button compact', text:'Try again', onclick:load }));
+    } finally {
+      if (current() && request === overviewRequest) host.removeAttribute('aria-busy');
+    }
   }
-  onView('growth',{enter:load});
+  onView('growth',{enter:load,leave:()=>{overviewRequest++; $('#gr-channels').removeAttribute('aria-busy')}});
 })();

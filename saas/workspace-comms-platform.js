@@ -17,17 +17,23 @@
   };
   const when = (v) => (v ? new Date(v).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' }) : '');
   const CH = { voice: 'Call', email: 'Email', sms: 'SMS', whatsapp: 'WhatsApp', facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', x: 'X', snapchat: 'Snapchat', website: 'Website form', social: 'Social' };
-  const STATUS = { received: 'Received', needs_reply: 'Needs reply', open: 'Open', closed: 'Closed', draft: 'Draft', pending_approval: 'Waiting for approval', approved: 'Approved', rejected: 'Rejected', sending: 'Sending', sent: 'Sent', delivered: 'Delivered', opened: 'Opened', failed: 'Failed', partly_failed: 'Partly failed', scheduled: 'Scheduled', cancelled: 'Cancelled', waiting: 'Scheduled' };
-  const TONE = { needs_reply: 'pl-issued', pending_approval: 'pl-issued', scheduled: 'pl-issued', failed: 'pl-cancelled', partly_failed: 'pl-cancelled', rejected: 'pl-cancelled', sent: 'pl-paid', delivered: 'pl-paid', approved: 'pl-paid', urgent: 'pl-cancelled', high: 'pl-issued', hot: 'pl-paid', warm: 'pl-issued', negative: 'pl-cancelled', positive: 'pl-paid' };
+  const STATUS = { received: 'Received', needs_reply: 'Needs reply', open: 'Open', closed: 'Closed', draft: 'Draft', pending_approval: 'Waiting for approval', approved: 'Approved · not sent', rejected: 'Rejected', queued: 'Queued', sending: 'Sending', sent: 'Sent', delivered: 'Delivered', opened: 'Opened', failed: 'Failed', partly_failed: 'Partly failed', scheduled: 'Scheduled', cancelled: 'Cancelled', waiting: 'Scheduled' };
+  const TONE = { needs_reply: 'pl-issued', pending_approval: 'pl-issued', scheduled: 'pl-issued', failed: 'pl-cancelled', partly_failed: 'pl-cancelled', rejected: 'pl-cancelled', sent: 'pl-paid', delivered: 'pl-paid', approved: 'pl-issued', urgent: 'pl-cancelled', high: 'pl-issued', hot: 'pl-paid', warm: 'pl-issued', negative: 'pl-cancelled', positive: 'pl-paid' };
   const chip = (key, text) => el('span', { class: 'portal-status ' + (TONE[key] || 'pl-draft'), text: text || STATUS[key] || key });
   const FOLDERS = [['inbox', 'Inbox'], ['sent', 'Sent'], ['drafts', 'Drafts'], ['scheduled', 'Scheduled'], ['archived', 'Archived'], ['failed', 'Failed'], ['spam', 'Spam']];
   const CHANNELS_IN = [['all', 'All channels'], ['email', 'Email'], ['sms', 'SMS'], ['whatsapp', 'WhatsApp'], ['calls', 'Calls and voicemail'], ['website', 'Website forms'], ['social', 'Social']];
   const VIEWS_IN = [['all', 'Everything'], ['customers', 'Customers'], ['enquiries', 'Enquiries'], ['invoices', 'Invoices'], ['marketing', 'Marketing']];
   const VIEWS = {
     unifiedinbox: ['Unified Inbox', 'Email, SMS, WhatsApp, calls, voicemail, website forms and social messages in one place. Oprun sorts and summarises each conversation and drafts replies; nothing is sent until an authorised person approves it.'],
-    voiceflow: ['Call Handling', 'How your number answers: the AI receptionist, transfer to a person, voicemail, and what happens if a step fails. Every call is logged in the Unified Inbox with its transcript.'],
+    voiceflow: ['Call Handling', 'How your number answers: the AI receptionist, transfer to a person, voicemail, and what happens if a step fails. Review available call history and transcripts when your phone setup supports them.'],
     campaignstudio: ['Campaign Studio', 'Email, SMS and social campaigns. Only people who agreed to marketing receive them, every message has a working unsubscribe, and nothing is sent until an authorised person approves it.'],
     consent: ['Consent & Unsubscribes', 'Who agreed to marketing, on which channel and how, plus everyone who unsubscribed or replied STOP. Suppressed addresses are never sent marketing.']
+  };
+  const RELATED = {
+    unifiedinbox: [['mail', 'Email'], ['dialer', 'Phone'], ['teamchat', 'Team chat']],
+    voiceflow: [['receptionist', 'Receptionist setup'], ['dialer', 'Phone']],
+    campaignstudio: [['growth', 'Content plan'], ['consent', 'Marketing consent'], ['integrations', 'Connections']],
+    consent: [['campaignstudio', 'Campaigns']]
   };
   const HASH = { unifiedinbox: 'communications/inbox', voiceflow: 'communications/call-handling', campaignstudio: 'growth/campaigns', consent: 'growth/consent' };
   const localInput = (iso) => { if (!iso) return ''; const d = new Date(iso); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
@@ -54,7 +60,16 @@
 
     async function render(view, arg) {
       host.dataset.cxView = view;
+      if (!founder && !nested) {
+        host.querySelector('[data-cx-related]')?.remove();
+        const links = RELATED[view].map(([target, label]) =>
+          window.SuperProUI?.recordLink(target, null, label)).filter(Boolean);
+        if (links.length) host.querySelector('.page-heading')?.after(
+          el('nav', { class: 'cx-related', 'data-cx-related': '', 'aria-label': 'Related tools' }, links)
+        );
+      }
       if (!host.querySelector('[data-cx-status]')) host.append(el('p', { class: 'portal-note pl-status', role: 'status', 'aria-live': 'polite', 'data-cx-status': '' }));
+      const isCurrent = founder ? () => true : window.SuperProUI?.currentWorkspace() || (() => true);
       const sequence = ++renderSequence, previous = host.querySelector('[data-cx-body]'), b = body();
       b.append(el('p', { class: 'pl-meta', text: 'Loading…' }));
       // Keep the last result visible during refresh. Build its replacement off
@@ -63,8 +78,11 @@
       const place = (node) => { const tail = host.querySelector(':scope > [data-cx-after]'); if (tail) host.insertBefore(node, tail); else host.append(node); };
       if (!previous) place(b);
       host.setAttribute('aria-busy', 'true');
-      try { await R[view](b, arg); b.querySelector(':scope > .pl-meta')?.remove(); } catch (e) { b.replaceChildren(el('p', { class: 'portal-note', 'data-tone': 'bad', text: e.message })); }
-      if (sequence !== renderSequence) return;
+      try { await R[view](b, arg); b.querySelector(':scope > .pl-meta')?.remove(); } catch (e) { b.replaceChildren(
+        el('p', { class: 'portal-note', role: 'status', 'data-tone': 'bad', text: 'This view could not be loaded.' }),
+        el('button', { type: 'button', class: 'portal-button', text: 'Try again', onclick: () => render(view, arg) })
+      ); }
+      if (!isCurrent() || sequence !== renderSequence) return;
       const current = host.querySelector('[data-cx-body]');
       if (current !== b) { if (current) current.replaceWith(b); else place(b); }
       host.setAttribute('aria-busy', 'false');
@@ -86,8 +104,8 @@
         const list = el('ul', { class: 'cx-list', 'aria-label': 'Conversations' });
         const detail = el('div', { class: 'cx-detail', 'aria-live': 'polite' });
         for (const it of d.items) {
-          const open = () => { state.open = it.type === 'message' ? it.thread_id : it.type === 'conversation' ? it.id : null; if (state.open) showThread(state.open, detail); else if (it.type === 'campaign') location.hash = HASH.campaignstudio; else location.hash = 'communications/email'; };
-          list.append(el('li', {}, el('button', { type: 'button', class: 'cx-item', 'aria-current': String(state.open && state.open === (it.thread_id || it.id)), onclick: open },
+          const open = (event) => { list.querySelector('[aria-current=true]')?.removeAttribute('aria-current'); event.currentTarget.setAttribute('aria-current', 'true'); state.open = it.type === 'message' ? it.thread_id : it.type === 'conversation' ? it.id : null; if (state.open) showThread(state.open, detail); else if (it.type === 'campaign') location.hash = HASH.campaignstudio; else location.hash = 'communications/email'; };
+          list.append(el('li', {}, el('button', { type: 'button', class: 'cx-item', 'aria-current': state.open === (it.thread_id || it.id) ? 'true' : null, onclick: open },
             el('span', { class: 'cx-row' }, el('b', { text: it.contact || 'Unknown' }), el('small', { text: when(it.at) })),
             el('span', { class: 'cx-row' }, el('small', { text: `${CH[it.channel] || it.channel}${it.source ? ' · ' + it.source : ''}${it.subject ? ' · ' + it.subject : ''}` }), chip(it.status)),
             el('span', { class: 'cx-preview', text: it.preview || '' }),
@@ -95,7 +113,11 @@
             it.scheduled_for ? el('small', { text: 'Sends ' + when(it.scheduled_for) }) : null, it.error ? el('small', { class: 'cx-error', text: it.error }) : null)));
         }
         b.append(el('div', { class: 'cx-split' }, d.items.length ? list : empty(state.channel !== 'all' ? 'Nothing from this channel in this folder.' : state.folder === 'inbox' ? 'No conversations here yet. Messages, calls and website forms appear as they arrive.' : 'Nothing in this folder.'), detail));
-        if (state.open) showThread(state.open, detail);
+        if (state.open && d.items.some(it => state.open === (it.thread_id || it.id))) showThread(state.open, detail);
+        else {
+          state.open = null;
+          if (d.items.length) detail.append(empty('Select a conversation to read its messages.'));
+        }
       },
       // ---------------- Call Handling ----------------
       async voiceflow(b) {
@@ -156,9 +178,24 @@
         el('p', { class: 'sx-source', text: rem.upcoming.length ? `${rem.upcoming.length} booking(s) in the next 2 days. Appointment reminders are ${rem.rule_on ? 'on' : 'off'}${rem.rule_on ? '' : '; turn them on in AI Automations'}.` : `No bookings in the next 2 days. Appointment reminders are ${rem.rule_on ? 'on' : 'off'}.` }));
     }
 
+    const threadRequests = new WeakMap();
     async function showThread(tid, box) {
+      const request = Symbol();
+      threadRequests.set(box, request);
+      const isCurrent = window.SuperProUI?.currentWorkspace() || (() => true);
+      const latest = () => isCurrent() && threadRequests.get(box) === request;
       box.replaceChildren(el('p', { class: 'pl-meta', text: 'Loading conversation…' }));
-      let d; try { d = await api('/api/saas/comms/unified/threads/' + encodeURIComponent(tid)); } catch (e) { box.replaceChildren(el('p', { class: 'portal-note', 'data-tone': 'bad', text: e.message })); return; }
+      let d;
+      try {
+        d = await api('/api/saas/comms/unified/threads/' + encodeURIComponent(tid));
+      } catch {
+        if (latest()) box.replaceChildren(
+          el('p', { class: 'portal-note', 'data-tone': 'bad', text: 'The conversation could not be loaded.' }),
+          el('button', { type: 'button', class: 'portal-button', text: 'Try again', onclick: () => showThread(tid, box) })
+        );
+        return;
+      }
+      if (!latest()) return;
       const t = d.thread, m = d.meta || {};
       const refresh = () => showThread(tid, box);
       const msgs = el('ol', { class: 'cx-msgs', 'aria-label': 'Messages' }, d.messages.map((x) => el('li', { class: 'cx-msg ' + (x.direction === 'inbound' ? 'in' : 'out') },
@@ -279,7 +316,16 @@
       b.querySelector('.cx-opened')?.remove(); box.className = 'cx-opened'; b.prepend(box); box.scrollIntoView({ block: 'start' });
     }
 
-    return { render };
+    function clear() {
+      renderSequence++;
+      Object.assign(state, { folder: 'inbox', view: 'all', channel: 'all', q: '', open: null });
+      host.querySelector('[data-cx-body]')?.remove();
+      host.querySelector('[data-cx-related]')?.remove();
+      host.querySelector('[data-cx-status]')?.replaceChildren();
+      host.removeAttribute('aria-busy');
+    }
+
+    return { render, clear };
   }
 
   // ---------------- workspace wiring ----------------
@@ -291,6 +337,9 @@
     return s;
   }
   if (document.getElementById('workspace') || document.querySelector('.content-wrap')) {
+    const clear = () => Object.values(instances).forEach(instance => instance.clear());
+    window.addEventListener('superpro:access-changed', clear);
+    window.addEventListener('superpro:context-invalidated', clear);
     for (const vid of Object.keys(VIEWS)) view(vid);
     window.addEventListener('gds:viewchange', (e) => { const vid = e.detail?.view; if (!VIEWS[vid]) return; const s = view(vid); (instances[vid] ||= Comms(s)).render(vid); });
   }

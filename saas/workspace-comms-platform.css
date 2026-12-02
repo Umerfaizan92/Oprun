@@ -46,3 +46,35 @@
 .cx-transcript{white-space:pre-wrap;max-height:240px;overflow:auto;font-size:13px}
 .cx-opened{margin:0 0 14px}
 @media print{.cx-folders,.cx-filters,.cx-form{display:none}}
+
+/* Keep inbox controls and conversation text usable without page-level scroll. */
+#unifiedinbox-view .cx-item,
+#unifiedinbox-view .cx-linkbtn { text-align: start; }
+#unifiedinbox-view .cx-item,
+#unifiedinbox-view .cx-row > * { min-inline-size: 0; overflow-wrap: anywhere; }
+#unifiedinbox-view .cx-item,
+#unifiedinbox-view .cx-folders button { min-block-size: 44px; }
+#unifiedinbox-view .cx-count { margin-left: 0; margin-inline-start: 6px; }
+#unifiedinbox-view .cx-detail {
+  padding-inline-start: clamp(12px, 2vw, 24px);
+  border-inline-start: 1px solid var(--sp-line, var(--line));
+}
+@media (max-width: 899px) {
+  #unifiedinbox-view .cx-detail {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+    padding-block-start: 12px;
+    border-block-start: 1px solid var(--sp-line, var(--line));
+  }
+}
+.cx-related {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-end: 16px;
+}
+.cx-related a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+}

@@ -45,16 +45,29 @@
   async function render() {
     const s = shell('websitehub', 'Website', 'Build a new website or bring in the one you have, connect your own domain and business email, and grow honestly with search and listings. Everything is saved as a draft until you publish it.');
     const nav = el('div', { class: 'ws-tabs', role: 'tablist', 'aria-label': 'Website sections' }, TABS.map(([k, label]) => el('button', { type: 'button', role: 'tab', class: 'portal-button' + (k === tab ? ' primary' : ''), 'aria-selected': String(k === tab), text: label, onclick: () => { tab = k; render().catch((e) => say(s, e.message, true)); } })));
-    const body = el('div', { class: 'ws-body' }, el('p', { class: 'pl-meta', text: 'Loading…' }));
+    const body = el('div', { class: 'ws-body', 'aria-busy': 'true' }, el('p', { class: 'pl-meta', role: 'status', text: 'Loading…' }));
     s.append(nav, body);
-    const o = await api('/api/saas/website/overview');
-    body.replaceChildren();
-    if (tab === 'overview') overview(s, body, o);
-    else if (tab === 'build') await build(s, body, o);
-    else if (tab === 'domain') domain(s, body, o);
-    else if (tab === 'email') email(s, body, o);
-    else if (tab === 'growth') await growth(s, body);
-    else await activity(s, body);
+    const selected = tab;
+    const current = window.SuperProUI?.currentWorkspace() || (() => true);
+    try {
+      const o = await api('/api/saas/website/overview');
+      if (!current() || !body.isConnected) return;
+      body.replaceChildren();
+      if (selected === 'overview') overview(s, body, o);
+      else if (selected === 'build') await build(s, body, o);
+      else if (selected === 'domain') domain(s, body, o);
+      else if (selected === 'email') email(s, body, o);
+      else if (selected === 'growth') await growth(s, body);
+      else await activity(s, body);
+    } catch {
+      if (!current() || !body.isConnected) return;
+      body.replaceChildren(
+        el('p', { class: 'portal-note', role: 'status', text: 'This website section could not be loaded.' }),
+        el('button', { type: 'button', class: 'portal-button', text: 'Try again', onclick: go(selected) })
+      );
+    } finally {
+      if (current()) body.removeAttribute('aria-busy');
+    }
   }
   const go = (k) => () => { tab = k; render().catch((e) => say(document.getElementById('websitehub-view'), e.message, true)); };
 

@@ -36,3 +36,32 @@ html body #st-library .media-meta{padding:8px 10px 10px}
 html body #video-view .media-picker .mp-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 html body #video-view .media-picker .mp-count{font-size:.85rem;color:var(--sp-fg-muted,inherit)}
 @media (hover:hover) and (pointer:fine){html body #st-library .media-library-grid > *:hover{border-color:var(--rf-edge-strong)}}
+
+html body #video-view .st-tabs [role=tab] {
+  min-block-size: 44px;
+  white-space: normal;
+}
+@media (max-width: 480px) {
+  html body #video-view .st-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+html body #video-view .aiv-provider > .secondary-button {
+  color: var(--sp-fg) !important;
+  background: var(--sp-graphite-1) !important;
+  border-color: var(--sp-line);
+}
+html body #video-view .ms-editor {
+  color: var(--sp-fg);
+  background: var(--sp-graphite-1);
+}
+html body #video-view .ms-editor label,
+html body #video-view .ms-editor .portal-button:not(.primary),
+html body #video-view .ms-editor .secondary-button {
+  color: var(--sp-fg) !important;
+}
+html body #video-view .ms-editor .portal-button:not(.primary),
+html body #video-view .ms-editor .secondary-button {
+  background: var(--sp-graphite-1) !important;
+}
