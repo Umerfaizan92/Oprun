@@ -2770,6 +2770,7 @@ c25456d265a5f0c65b3dc9a2d796d9ada9a735b7bcbf0aa041670990335f8639  qa/programme/c
 dcf950635a5647a41e52f55c97f87681a69612e02093bce81495c64bfb2dc176  qa/programme/c02-v7-independent.test.mjs
 6eb728992ba2f3176a3dc82522de12b185117c4c6a7409bc276adb456cfb245d  qa/programme/c03-f7-identity-successor.test.mjs
 fae18418d49d23e8b93925d86b3b07dbb90692f13e4c21d6f45ca41c1ba2fc78  qa/programme/c03-registry-d2.test.mjs
+c99c9b2d4b0f704f89f8b6d79735e210fbc5fba83805c89c5975bd335c278e00  qa/programme/c03-registry-isolation-d2-successor.test.mjs
 0053c6d7985e0b27fa10ce9b63b707fed62a991c4b0c750c03466348908c39a3  qa/programme/c03-route-f6-successor.test.mjs
 c9aa4e97b8e066d03bce534f0505cf79e427b1c781a3f5a4048584a1507cc98a  qa/programme/c03-slice-a-independent.test.mjs
 fa2e632e4e131a59e5a5bfc70d1163fb6b80bcebed171287736d48d9a64ff6f1  qa/programme/c03-slice-a.test.mjs
