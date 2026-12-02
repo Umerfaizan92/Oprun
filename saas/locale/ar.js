@@ -20,7 +20,7 @@ export default Object.freeze({
   "int03.no-contacts": "لا توجد جهات اتصال بأرقام هاتف بعد. أضف الأرقام في قسم العملاء.",
   "int03.incoming": "واردة",
   "int03.outgoing": "صادرة",
-  "int03.chat": "محادثة فريق المكتب",
+  "int03.chat-title": "محادثة فريق المكتب",
   "int03.chat-subtitle": "فريقك في مكان واحد",
   "int03.chat-close": "إغلاق محادثة الفريق",
   "int03.chat-minimise": "تصغير محادثة الفريق",

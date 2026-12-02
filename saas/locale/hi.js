@@ -20,7 +20,7 @@ export default Object.freeze({
   "int03.no-contacts": "फ़ोन नंबर वाला कोई संपर्क नहीं है। ग्राहक अनुभाग में नंबर जोड़ें।",
   "int03.incoming": "इनकमिंग",
   "int03.outgoing": "आउटगोइंग",
-  "int03.chat": "ऑफ़िस टीम चैट",
+  "int03.chat-title": "ऑफ़िस टीम चैट",
   "int03.chat-subtitle": "आपकी टीम, एक जगह",
   "int03.chat-close": "टीम चैट बंद करें",
   "int03.chat-minimise": "टीम चैट छोटी करें",

@@ -75,7 +75,7 @@ html.sp-motion .sp-cine__stage{animation:sp-cine-in 1100ms 120ms var(--sp-ease-o
   html.sp-motion .sp-cine__slogan,html.sp-motion .sp-hero--cinematic .sp-hero__approve,html.sp-motion .sp-cine__proof,html.sp-motion .sp-cine__stage{animation:none}
   .sp-hero--cinematic .sp-film__video{visibility:hidden}
   .sp-hero--cinematic .sp-film{background:#070B14}
-  .sp-hero--cinematic .sp-film::before{content:"";position:absolute;inset-block:0;inset-inline:0;margin-inline:auto;aspect-ratio:1;max-inline-size:100%;background:url('/saas/oprun-icon-512.png') center/contain no-repeat;border-radius:25%;pointer-events:none}
+  .sp-hero--cinematic .sp-film::before{content:"";position:absolute;inset-block-start:0;left:50%;transform:translateX(-50%);block-size:100%;aspect-ratio:1;max-inline-size:100%;background:url('/saas/oprun-icon-512.png') center/contain no-repeat;border-radius:25%;pointer-events:none}
   .sp-hero--cinematic .sp-film__caption{display:none}
 }
 

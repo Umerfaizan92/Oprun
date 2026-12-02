@@ -25,8 +25,8 @@
     const ta=el('textarea',{rows:'1',maxlength:'4000',placeholder:'Message your team…',required:true,'data-i18n-attr':'aria-label=int03.chat-compose;placeholder=int03.chat-placeholder','aria-label':'Message your team'});
     const send=el('button',{class:'sc-send',type:'submit','data-i18n-attr':'aria-label=int03.chat-send-label','aria-label':'Send message'},el('span',{'data-i18n':'int03.chat-send',text:'Send'}));
     const form=el('form',{class:'sc-compose'},ta,send);
-    const panel=el('section',{class:'sc-panel',id:'gds-staff-chat-panel',hidden:true,role:'dialog','aria-modal':'false','data-i18n-attr':'aria-label=int03.chat','aria-label':'Office staff chat'},
-      el('header',{class:'sc-head'},el('span',{class:'sc-orb','aria-hidden':'true',text:'◎'}),el('div',{class:'sc-title'},el('b',{'data-i18n':'int03.chat',text:'Office staff chat'}),el('small',{class:'sc-sub','data-i18n':'int03.chat-subtitle',text:'Your team, one place'})),el('div',{class:'sc-actions'},bMin,bMax,bClose)),
+    const panel=el('section',{class:'sc-panel',id:'gds-staff-chat-panel',hidden:true,role:'dialog','aria-modal':'false','data-i18n-attr':'aria-label=int03.chat-title','aria-label':'Office staff chat'},
+      el('header',{class:'sc-head'},el('span',{class:'sc-orb','aria-hidden':'true',text:'◎'}),el('div',{class:'sc-title'},el('b',{'data-i18n':'int03.chat-title',text:'Office staff chat'}),el('small',{class:'sc-sub','data-i18n':'int03.chat-subtitle',text:'Your team, one place'})),el('div',{class:'sc-actions'},bMin,bMax,bClose)),
       el('div',{class:'sc-body'},team,log,form));
     const intro=el('p',{class:'sc-intro','data-i18n': 'fe05.chat-info', text:'Messages are shared with staff who have Team Chat access.'});
     panel.querySelector('.sc-head').after(intro);

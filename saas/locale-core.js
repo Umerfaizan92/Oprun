@@ -40,7 +40,7 @@ export const MESSAGES = {
   "int03.no-contacts": "No contacts with a phone number yet. Add phone numbers to customers in Customers.",
   "int03.incoming": "Incoming",
   "int03.outgoing": "Outgoing",
-  "int03.chat": "Office staff chat",
+  "int03.chat-title": "Office staff chat",
   "int03.chat-subtitle": "Your team, one place",
   "int03.chat-close": "Close staff chat",
   "int03.chat-minimise": "Minimise staff chat",

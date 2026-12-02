@@ -20,7 +20,7 @@ export default Object.freeze({
   "int03.no-contacts": "ابھی کسی رابطے کا فون نمبر نہیں ہے۔ گاہکوں کے حصے میں نمبر شامل کریں۔",
   "int03.incoming": "آنے والی",
   "int03.outgoing": "جانے والی",
-  "int03.chat": "دفتری ٹیم چیٹ",
+  "int03.chat-title": "دفتری ٹیم چیٹ",
   "int03.chat-subtitle": "آپ کی ٹیم، ایک جگہ",
   "int03.chat-close": "ٹیم چیٹ بند کریں",
   "int03.chat-minimise": "ٹیم چیٹ چھوٹی کریں",

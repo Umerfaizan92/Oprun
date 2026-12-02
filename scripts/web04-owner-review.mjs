@@ -124,7 +124,6 @@ const sections = [
   ['workforce', 'AI workforce presentation (13 proposed candidates)', `<p class="rv-note">Names come from the GROK-05B reconciliation and are not approved. Department groupings, designations and every text here are placeholders for review. None of these candidates is operating, and no capability has been verified. Portraits are placeholders, not people. The layout has no limit on the number of identities.</p>${workforceMarkup(wf)}`],
   ['showroom', 'Proposed dedicated showroom page (/showroom, not registered)', `<p class="rv-note">This is the proposed layout for a dedicated showroom page. The route is not registered and the sitemap is unchanged. Every demonstration is synthetic.</p>
     <div class="rv-proposed"><div class="rv-proposed__bar">Proposed page · oprun.com.au/showroom</div>
-      <section class="sp-section"><div class="sp-page"><p class="sp-cine__slogan">Run the world.</p><h2 class="sp-display rv-h">See every part of Oprun at work</h2><p class="sp-lede">Short previews of each feature, and a full step-by-step demonstration you can open at any time. All examples are made up.</p></div></section>
       ${showroomMarkup(model)}
       <section class="sp-section"><div class="sp-page"><p class="sp-lede">Ready to try it with your own business? Start your free trial, and nothing leaves your business until you approve it.</p></div></section>
     </div>`]
