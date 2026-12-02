@@ -1,0 +1,423 @@
+TAP version 13
+# Subtest: finance formalisation failure rolls back the quotation and enquiry transition
+ok 1 - finance formalisation failure rolls back the quotation and enquiry transition
+  ---
+  duration_ms: 3799.947802
+  type: 'test'
+  ...
+# Subtest: service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 2 - service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 4720.618334
+  type: 'test'
+  ...
+# Subtest: product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 3 - product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 4113.599794
+  type: 'test'
+  ...
+# Subtest: hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 4 - hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 4446.385016
+  type: 'test'
+  ...
+# Subtest: every tagged element shows exactly the English dictionary text and has no child elements to lose
+ok 5 - every tagged element shows exactly the English dictionary text and has no child elements to lose
+  ---
+  duration_ms: 4.438982
+  type: 'test'
+  ...
+# Subtest: every Today key is tagged once in the page and every screen key exists in English
+ok 6 - every Today key is tagged once in the page and every screen key exists in English
+  ---
+  duration_ms: 1.031896
+  type: 'test'
+  ...
+# Subtest: pilot languages cover shell and Today, are marked unreviewed, and others fall back to English
+ok 7 - pilot languages cover shell and Today, are marked unreviewed, and others fall back to English
+  ---
+  duration_ms: 177.126615
+  type: 'test'
+  ...
+# Subtest: plurals and placeholders follow each language's rules and stay plain text
+ok 8 - plurals and placeholders follow each language's rules and stay plain text
+  ---
+  duration_ms: 22.786078
+  type: 'test'
+  ...
+# Subtest: live Today board patterns keep the exact English the board showed before and format in every pilot language
+ok 9 - live Today board patterns keep the exact English the board showed before and format in every pilot language
+  ---
+  duration_ms: 4.076887
+  type: 'test'
+  ...
+# Subtest: English industry vocabulary in the dictionary matches the server table for every industry group
+ok 10 - English industry vocabulary in the dictionary matches the server table for every industry group
+  ---
+  duration_ms: 5.955766
+  type: 'test'
+  ...
+# Subtest: English navigation names in the dictionary match the live menu exactly
+ok 11 - English navigation names in the dictionary match the live menu exactly
+  ---
+  duration_ms: 62.034335
+  type: 'test'
+  ...
+# Subtest: keys tagged by scripts exist and their English is the exact text those scripts already show
+not ok 12 - keys tagged by scripts exist and their English is the exact text those scripts already show
+  ---
+  duration_ms: 5.311252
+  type: 'test'
+  location: '/dev/shm/int03/scripts/localization-dictionary.test.mjs:100:1'
+  failureType: 'testCodeFailure'
+  error: 'workspace-chat.js: int03.chat not assigned to a screen'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/int03/scripts/localization-dictionary.test.mjs:111:16)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: language picker labels are short, unique and free of codes
+ok 13 - language picker labels are short, unique and free of codes
+  ---
+  duration_ms: 29.35524
+  type: 'test'
+  ...
+# Subtest: every configured page tab name has a dictionary key derived from its English name
+ok 14 - every configured page tab name has a dictionary key derived from its English name
+  ---
+  duration_ms: 0.888554
+  type: 'test'
+  ...
+# Subtest: notification panel phrase map matches the English dictionary exactly
+ok 15 - notification panel phrase map matches the English dictionary exactly
+  ---
+  duration_ms: 0.604184
+  type: 'test'
+  ...
+# Subtest: all 62 pages retain sidebar navigation and the approved primary dock
+ok 16 - all 62 pages retain sidebar navigation and the approved primary dock
+  ---
+  duration_ms: 7552.397605
+  type: 'test'
+  ...
+# Subtest: real page section handlers keep an unsaved field and adapt after native tabs rerender
+ok 17 - real page section handlers keep an unsaved field and adapt after native tabs rerender
+  ---
+  duration_ms: 1006.103531
+  type: 'test'
+  ...
+# Subtest: inactive nested sections stay out of the dock and desktop returns to original controls
+ok 18 - inactive nested sections stay out of the dock and desktop returns to original controls
+  ---
+  duration_ms: 559.321606
+  type: 'test'
+  ...
+# Subtest: brand moves into footer; one original sign-out button remains last in the drawer; duplicate search is removed
+ok 19 - brand moves into footer; one original sign-out button remains last in the drawer; duplicate search is removed
+  ---
+  duration_ms: 480.157425
+  type: 'test'
+  ...
+# Subtest: chat permission changes and unread notifications stay in sync with the real launcher
+ok 20 - chat permission changes and unread notifications stay in sync with the real launcher
+  ---
+  duration_ms: 672.176579
+  type: 'test'
+  ...
+# Subtest: mobile keyboard: the bar never moves with the viewport and hides only while typing
+ok 21 - mobile keyboard: the bar never moves with the viewport and hides only while typing
+  ---
+  duration_ms: 281.68435
+  type: 'test'
+  ...
+# Subtest: bottom Menu opens the drawer without the outside-click handler closing it
+ok 22 - bottom Menu opens the drawer without the outside-click handler closing it
+  ---
+  duration_ms: 262.106222
+  type: 'test'
+  ...
+# Subtest: business identity is static on mobile and nested sub-section groups share one scroller
+ok 23 - business identity is static on mobile and nested sub-section groups share one scroller
+  ---
+  duration_ms: 420.539419
+  type: 'test'
+  ...
+# Subtest: sidebar chat badge updates keep focus inside the open Menu
+ok 24 - sidebar chat badge updates keep focus inside the open Menu
+  ---
+  duration_ms: 502.499584
+  type: 'test'
+  ...
+# Subtest: generated site pages match scripts/site (run npm run build:site after editing copy)
+ok 25 - generated site pages match scripts/site (run npm run build:site after editing copy)
+  ---
+  duration_ms: 39.995167
+  type: 'test'
+  ...
+# Subtest: pre-compressed design-system files match their sources (run npm run build:ds)
+ok 26 - pre-compressed design-system files match their sources (run npm run build:ds)
+  ---
+  duration_ms: 8.814511
+  type: 'test'
+  ...
+# Subtest: every route maps to a generated page and every page has a route
+ok 27 - every route maps to a generated page and every page has a route
+  ---
+  duration_ms: 0.273635
+  type: 'test'
+  ...
+# Subtest: public site served by the real server
+    # Subtest: routes answer 200 with canonical, title, description and no unreplaced placeholders
+    ok 1 - routes answer 200 with canonical, title, description and no unreplaced placeholders
+      ---
+      duration_ms: 174.957585
+      type: 'test'
+      ...
+    # Subtest: /start keeps a known plan and drops anything else
+    ok 2 - /start keeps a known plan and drops anything else
+      ---
+      duration_ms: 5.898841
+      type: 'test'
+      ...
+    # Subtest: sitemap lists every public route; robots hides the raw generated folder
+    ok 3 - sitemap lists every public route; robots hides the raw generated folder
+      ---
+      duration_ms: 3.174594
+      type: 'test'
+      ...
+    # Subtest: design-system assets are served compressed when the browser accepts it
+    ok 4 - design-system assets are served compressed when the browser accepts it
+      ---
+      duration_ms: 20.192946
+      type: 'test'
+      ...
+    # Subtest: no broken internal links, scripts, styles or images on any public page
+    ok 5 - no broken internal links, scripts, styles or images on any public page
+      ---
+      duration_ms: 447.992714
+      type: 'test'
+      ...
+    # Subtest: icons referenced by pages exist in the sprite
+    ok 6 - icons referenced by pages exist in the sprite
+      ---
+      duration_ms: 1.405859
+      type: 'test'
+      ...
+    1..6
+ok 28 - public site served by the real server
+  ---
+  duration_ms: 1547.950958
+  type: 'test'
+  ...
+# Subtest: testimonials file holds only complete, approved entries
+ok 29 - testimonials file holds only complete, approved entries
+  ---
+  duration_ms: 0.186676
+  type: 'test'
+  ...
+# Subtest: the owner-approved founder identity and designation are recorded; other approvals stay pending
+ok 30 - the owner-approved founder identity and designation are recorded; other approvals stay pending
+  ---
+  duration_ms: 1.138873
+  type: 'test'
+  ...
+# Subtest: the founder stays unpublished today and drafts are never published
+ok 31 - the founder stays unpublished today and drafts are never published
+  ---
+  duration_ms: 0.364849
+  type: 'test'
+  ...
+# Subtest: the founder publishes only when every separate gate passes
+ok 32 - the founder publishes only when every separate gate passes
+  ---
+  duration_ms: 0.409265
+  type: 'test'
+  ...
+# Subtest: the 13 standard platform jobs are background jobs and never AI identities
+ok 33 - the 13 standard platform jobs are background jobs and never AI identities
+  ---
+  duration_ms: 0.201738
+  type: 'test'
+  ...
+# Subtest: no AI identity is published from the current registry, and the missing items are reported
+ok 34 - no AI identity is published from the current registry, and the missing items are reported
+  ---
+  duration_ms: 0.452389
+  type: 'test'
+  ...
+# Subtest: the 13 GROK-05B candidates are recorded as unapproved, unpublished candidates with no capability evidence
+ok 35 - the 13 GROK-05B candidates are recorded as unapproved, unpublished candidates with no capability evidence
+  ---
+  duration_ms: 0.352712
+  type: 'test'
+  ...
+# Subtest: every missing or incomplete field holds a profile back
+ok 36 - every missing or incomplete field holds a profile back
+  ---
+  duration_ms: 0.743009
+  type: 'test'
+  ...
+# Subtest: unverified claims and private details are refused
+ok 37 - unverified claims and private details are refused
+  ---
+  duration_ms: 0.235128
+  type: 'test'
+  ...
+# Subtest: only allowlisted fields reach the public profile
+ok 38 - only allowlisted fields reach the public profile
+  ---
+  duration_ms: 0.440421
+  type: 'test'
+  ...
+# Subtest: classifications are labelled and proposed abilities are never shown as available
+ok 39 - classifications are labelled and proposed abilities are never shown as available
+  ---
+  duration_ms: 0.728557
+  type: 'test'
+  ...
+# Subtest: no maximum number of identities; departments group in order
+ok 40 - no maximum number of identities; departments group in order
+  ---
+  duration_ms: 1.768054
+  type: 'test'
+  ...
+# Subtest: videos need rights, captions and a transcript, and render with controls and a transcript
+ok 41 - videos need rights, captions and a transcript, and render with controls and a transcript
+  ---
+  duration_ms: 0.430517
+  type: 'test'
+  ...
+# Subtest: public text is escaped in markup
+ok 42 - public text is escaped in markup
+  ---
+  duration_ms: 0.29112
+  type: 'test'
+  ...
+# Subtest: the built public pages contain no founder or AI workforce section while approvals are missing
+ok 43 - the built public pages contain no founder or AI workforce section while approvals are missing
+  ---
+  duration_ms: 1.282656
+  type: 'test'
+  ...
+# Subtest: the inventory covers every requested subscriber capability and every entry is valid
+ok 44 - the inventory covers every requested subscriber capability and every entry is valid
+  ---
+  duration_ms: 2.512925
+  type: 'test'
+  ...
+# Subtest: every internal source reference points at a file in this tree
+ok 45 - every internal source reference points at a file in this tree
+  ---
+  duration_ms: 0.434212
+  type: 'test'
+  ...
+# Subtest: labels are truthful: four separate dimensions, release never claimed, partial and provider needs shown
+ok 46 - labels are truthful: four separate dimensions, release never claimed, partial and provider needs shown
+  ---
+  duration_ms: 1.145934
+  type: 'test'
+  ...
+# Subtest: the Operator Console and internal details are never part of the showroom
+ok 47 - the Operator Console and internal details are never part of the showroom
+  ---
+  duration_ms: 3.752828
+  type: 'test'
+  ...
+# Subtest: feature-page links point at existing public pages and anchors
+ok 48 - feature-page links point at existing public pages and anchors
+  ---
+  duration_ms: 0.684723
+  type: 'test'
+  ...
+# Subtest: the showroom stays unpublished until the owner approves content and public visibility, separately
+ok 49 - the showroom stays unpublished until the owner approves content and public visibility, separately
+  ---
+  duration_ms: 3.993745
+  type: 'test'
+  ...
+# Subtest: the default preview time is 10 seconds and visitors can choose another
+ok 50 - the default preview time is 10 seconds and visitors can choose another
+  ---
+  duration_ms: 1.450014
+  type: 'test'
+  ...
+# Subtest: incomplete or unsafe entries are refused
+ok 51 - incomplete or unsafe entries are refused
+  ---
+  duration_ms: 1.294454
+  type: 'test'
+  ...
+# Subtest: demonstrations are synthetic, labelled and isolated
+ok 52 - demonstrations are synthetic, labelled and isolated
+  ---
+  duration_ms: 2.368502
+  type: 'test'
+  ...
+# Subtest: every category has features and the markup offers keyboard-reachable controls
+ok 53 - every category has features and the markup offers keyboard-reachable controls
+  ---
+  duration_ms: 1.678492
+  type: 'test'
+  ...
+# Subtest: WEB-04: eight reconciled features are present and no engineering label can read as release-qualified
+ok 54 - WEB-04: eight reconciled features are present and no engineering label can read as release-qualified
+  ---
+  duration_ms: 0.295237
+  type: 'test'
+  ...
+# Subtest: founder identity stays approved; the revised drafts describe the broader platform and stay unpublished
+ok 55 - founder identity stays approved; the revised drafts describe the broader platform and stay unpublished
+  ---
+  duration_ms: 1.819359
+  type: 'test'
+  ...
+# Subtest: all 13 GROK-05B candidates stay unapproved and unpublished
+ok 56 - all 13 GROK-05B candidates stay unapproved and unpublished
+  ---
+  duration_ms: 0.302928
+  type: 'test'
+  ...
+# Subtest: profiles support a designation and operational limitations, published only when well formed
+ok 57 - profiles support a designation and operational limitations, published only when well formed
+  ---
+  duration_ms: 0.726424
+  type: 'test'
+  ...
+# Subtest: the showroom stays gated and keeps nine categories
+ok 58 - the showroom stays gated and keeps nine categories
+  ---
+  duration_ms: 0.762117
+  type: 'test'
+  ...
+# Subtest: the owner approval register is generated from the source data and up to date
+ok 59 - the owner approval register is generated from the source data and up to date
+  ---
+  duration_ms: 28.537261
+  type: 'test'
+  ...
+# Subtest: Light appearance uses a deeper gold on the public site only, meeting 4.5:1 for small text
+ok 60 - Light appearance uses a deeper gold on the public site only, meeting 4.5:1 for small text
+  ---
+  duration_ms: 0.307665
+  type: 'test'
+  ...
+1..60
+# tests 66
+# suites 0
+# pass 65
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 35651.690481

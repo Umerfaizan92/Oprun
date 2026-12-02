@@ -112,3 +112,7 @@ INT-02 integrates the accepted FE-05R and WEB-04 lineages without duplicating WE
 Central GEM-04 findings are recorded in the INT-02 report. The complete original GEM-04 and GROK-06 artifacts were unavailable. Preserve them in their named programme files when supplied. GROK-06 is expected to be 9,691 bytes with SHA-256 `f5c34909971cc721bc40b60b2f4d0ec57da7e62f4d1ce308c594080bbc7b359f`. The separate Master Owner Requirements preservation dependency remains open.
 
 Unapproved wording, commercial claims, Founder biography and photography, original AI portraits, introduction and feature videos, AI identity activation, dedicated showroom routing and regulated international operations remain deferred. Business-model showroom filters stay a recommended enhancement. All previous production activation gates stay open.
+
+### INT-03 graphical refinement
+
+The [INT-03 candidate](OPRUN-INT-03-FINAL-GRAPHICAL-REFINEMENT-COMPLETION.md) records GF-01 through GF-11 dispositions and the unchanged original GEM-05 with a separate discrepancy receipt. Remaining items include full communications chrome coverage, duplicate and clipped navigation review, populated workforce and messaging visuals, performance and full integrated qualification. Commercial copy, content, portraits and videos require owner decisions. Existing release and independent acceptance gates remain open.

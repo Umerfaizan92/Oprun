@@ -1,0 +1,8 @@
+v22.22.0 151.0.7922.34
+PASS rendered setup and chat composer en 390 dark
+PASS rendered setup and chat composer hi 820 light
+PASS rendered setup and chat composer ur 1440 dark
+PASS rendered setup and chat composer ar 390 light
+PASS populated synthetic service 390
+PASS populated synthetic product 820
+PASS populated synthetic hybrid 1440

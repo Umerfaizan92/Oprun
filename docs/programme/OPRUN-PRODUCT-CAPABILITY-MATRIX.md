@@ -37,3 +37,5 @@ The ENG-07 inventory above remains historical. This overlay records the integrat
 | Member wallets, additional payment rails and international regulated operations | Outstanding or designed only. | No INT-02 activation or implementation authority. |
 | Full integrated, hosted CI, native-device and production qualification | Blocked or outstanding. | Durable scratch below minimum. Focused pinned-browser runs establish only their recorded scope. |
 | Original GEM-04, GROK-06 and Master Owner Requirements evidence | Original evidence unavailable in the supplied artifacts. | Preserve complete originals when supplied. |
+
+INT-03 adds bounded graphical review evidence for approved synthetic service, product and hybrid configurations, and improves the existing presentation of Phone, Chat, Central and private candidate review. The [INT-03 disposition register](OPRUN-INT-03-FINAL-GRAPHICAL-REFINEMENT-COMPLETION.md) identifies remaining visual and release coverage. No published capability or provider integration was activated.
