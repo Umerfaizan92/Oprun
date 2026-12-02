@@ -1,0 +1,1 @@
+PASS AI receptionist live steps: build, answer and approve knowledge, booking rules, approvals with masked numbers, honest go-live refusal, three widths, accessibility.

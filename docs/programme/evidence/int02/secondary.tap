@@ -1,0 +1,112 @@
+TAP version 13
+# Subtest: the inventory covers every requested subscriber capability and every entry is valid
+ok 1 - the inventory covers every requested subscriber capability and every entry is valid
+  ---
+  duration_ms: 8.694786
+  type: 'test'
+  ...
+# Subtest: every internal source reference points at a file in this tree
+ok 2 - every internal source reference points at a file in this tree
+  ---
+  duration_ms: 1.044193
+  type: 'test'
+  ...
+# Subtest: labels are truthful: four separate dimensions, release never claimed, partial and provider needs shown
+ok 3 - labels are truthful: four separate dimensions, release never claimed, partial and provider needs shown
+  ---
+  duration_ms: 7.222321
+  type: 'test'
+  ...
+# Subtest: the Operator Console and internal details are never part of the showroom
+ok 4 - the Operator Console and internal details are never part of the showroom
+  ---
+  duration_ms: 17.187093
+  type: 'test'
+  ...
+# Subtest: feature-page links point at existing public pages and anchors
+ok 5 - feature-page links point at existing public pages and anchors
+  ---
+  duration_ms: 43.20948
+  type: 'test'
+  ...
+# Subtest: the showroom stays unpublished until the owner approves content and public visibility, separately
+ok 6 - the showroom stays unpublished until the owner approves content and public visibility, separately
+  ---
+  duration_ms: 22.102335
+  type: 'test'
+  ...
+# Subtest: the default preview time is 10 seconds and visitors can choose another
+ok 7 - the default preview time is 10 seconds and visitors can choose another
+  ---
+  duration_ms: 7.323641
+  type: 'test'
+  ...
+# Subtest: incomplete or unsafe entries are refused
+ok 8 - incomplete or unsafe entries are refused
+  ---
+  duration_ms: 1.940167
+  type: 'test'
+  ...
+# Subtest: demonstrations are synthetic, labelled and isolated
+ok 9 - demonstrations are synthetic, labelled and isolated
+  ---
+  duration_ms: 10.185068
+  type: 'test'
+  ...
+# Subtest: every category has features and the markup offers keyboard-reachable controls
+ok 10 - every category has features and the markup offers keyboard-reachable controls
+  ---
+  duration_ms: 3.287167
+  type: 'test'
+  ...
+# Subtest: WEB-04: eight reconciled features are present and no engineering label can read as release-qualified
+ok 11 - WEB-04: eight reconciled features are present and no engineering label can read as release-qualified
+  ---
+  duration_ms: 8.734825
+  type: 'test'
+  ...
+# Subtest: founder identity stays approved; the revised drafts describe the broader platform and stay unpublished
+ok 12 - founder identity stays approved; the revised drafts describe the broader platform and stay unpublished
+  ---
+  duration_ms: 6.30089
+  type: 'test'
+  ...
+# Subtest: all 13 GROK-05B candidates stay unapproved and unpublished
+ok 13 - all 13 GROK-05B candidates stay unapproved and unpublished
+  ---
+  duration_ms: 0.494781
+  type: 'test'
+  ...
+# Subtest: profiles support a designation and operational limitations, published only when well formed
+ok 14 - profiles support a designation and operational limitations, published only when well formed
+  ---
+  duration_ms: 0.834333
+  type: 'test'
+  ...
+# Subtest: the showroom stays gated and keeps nine categories
+ok 15 - the showroom stays gated and keeps nine categories
+  ---
+  duration_ms: 0.767084
+  type: 'test'
+  ...
+# Subtest: the owner approval register is generated from the source data and up to date
+ok 16 - the owner approval register is generated from the source data and up to date
+  ---
+  duration_ms: 205.130353
+  type: 'test'
+  ...
+# Subtest: Light appearance uses a deeper gold on the public site only, meeting 4.5:1 for small text
+ok 17 - Light appearance uses a deeper gold on the public site only, meeting 4.5:1 for small text
+  ---
+  duration_ms: 0.391428
+  type: 'test'
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1594.532234

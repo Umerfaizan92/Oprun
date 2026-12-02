@@ -1,0 +1,51 @@
+TAP version 13
+# Subtest: PRG-05A AI ranking: gated to production with the flag and a provider; sends only predefined identifiers; malformed or failing output falls back; owner and staleness rechecked; no side effects
+ok 1 - PRG-05A AI ranking: gated to production with the flag and a provider; sends only predefined identifiers; malformed or failing output falls back; owner and staleness rechecked; no side effects
+  ---
+  duration_ms: 19927.821421
+  type: 'test'
+  ...
+# Subtest: AI-01/AI-02 on production servers sharing SQLite: empty ranking falls back; 12 per user, 20 per tenant, one in flight across processes; failed attempts count; 429 with Retry-After; 8 s deadline; no secondary fallback; nothing sensitive in counters, logs or responses
+ok 2 - AI-01/AI-02 on production servers sharing SQLite: empty ranking falls back; 12 per user, 20 per tenant, one in flight across processes; failed attempts count; 429 with Retry-After; 8 s deadline; no secondary fallback; nothing sensitive in counters, logs or responses
+  ---
+  duration_ms: 14779.755513
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 39306.56712
+{
+  "commit": "589dde31807ff0a9f271965a832f7eb5e54d2616",
+  "tree": "59b4b15560b920f9b20a9a6696c9d36f97eb28cf",
+  "workspaceChanges": true,
+  "lockSha256": "65432666bbea54a539f8a35af4da9da20356bc6980d640ed13bc0e67d130e721",
+  "node": "v22.22.0",
+  "platform": "linux",
+  "arch": "x64",
+  "profile": "production-ai",
+  "args": [
+    "--test",
+    "--test-concurrency=1",
+    "--test-name-pattern=^PRG-05A AI ranking|^AI-01/AI-02",
+    "qa/programme/prg05a-independent.test.mjs",
+    "qa/programme/prg05a-reacceptance-independent.test.mjs"
+  ],
+  "started": "2026-12-02T21:14:13.770Z",
+  "scratch": {
+    "root": "/dev/shm",
+    "freeBytes": "2097786880",
+    "requiredBytes": "67108864",
+    "filesystem": "0x1021994"
+  },
+  "outcome": "passed",
+  "exit": 0,
+  "finished": "2026-12-02T21:14:53.222Z",
+  "endCommit": "589dde31807ff0a9f271965a832f7eb5e54d2616",
+  "endWorkspaceChanges": true
+}

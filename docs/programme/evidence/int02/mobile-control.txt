@@ -1,0 +1,3 @@
+FE-05R control desktop preview visibility 360 false
+FE-05R control desktop preview visibility 768 false
+FE-05R control desktop preview visibility 1440 true

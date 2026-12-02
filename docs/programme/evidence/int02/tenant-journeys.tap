@@ -1,0 +1,138 @@
+TAP version 13
+# Subtest: finance formalisation failure rolls back the quotation and enquiry transition
+ok 1 - finance formalisation failure rolls back the quotation and enquiry transition
+  ---
+  duration_ms: 4476.288751
+  type: 'test'
+  ...
+# Subtest: service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 2 - service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 3880.704184
+  type: 'test'
+  ...
+# Subtest: product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 3 - product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 4633.532645
+  type: 'test'
+  ...
+# Subtest: hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 4 - hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 3878.345135
+  type: 'test'
+  ...
+# Subtest: workers, contractors and other businesses stay inside their boundaries
+    # Subtest: a worker sees only jobs assigned to them, without prices or customer links
+    ok 1 - a worker sees only jobs assigned to them, without prices or customer links
+      ---
+      duration_ms: 118.769068
+      type: 'test'
+      ...
+    # Subtest: a contractor with no accepted offer sees no jobs
+    ok 2 - a contractor with no accepted offer sees no jobs
+      ---
+      duration_ms: 49.869041
+      type: 'test'
+      ...
+    # Subtest: job media follows the assignment
+    ok 3 - job media follows the assignment
+      ---
+      duration_ms: 92.736786
+      type: 'test'
+      ...
+    # Subtest: workerA is refused customers, money, messaging and owner tools
+    ok 4 - workerA is refused customers, money, messaging and owner tools
+      ---
+      duration_ms: 113.253043
+      type: 'test'
+      ...
+    # Subtest: contractorA is refused customers, money, messaging and owner tools
+    ok 5 - contractorA is refused customers, money, messaging and owner tools
+      ---
+      duration_ms: 134.287925
+      type: 'test'
+      ...
+    # Subtest: owner-only data exports are tenant-scoped, sanitised and audited
+    ok 6 - owner-only data exports are tenant-scoped, sanitised and audited
+      ---
+      duration_ms: 87.270649
+      type: 'test'
+      ...
+    # Subtest: another business cannot read or change records by id
+    ok 7 - another business cannot read or change records by id
+      ---
+      duration_ms: 75.811847
+      type: 'test'
+      ...
+    # Subtest: a workspace id sent by the browser is never trusted
+    ok 8 - a workspace id sent by the browser is never trusted
+      ---
+      duration_ms: 12.616182
+      type: 'test'
+      ...
+    # Subtest: the owner cannot lift a worker above the field-role ceiling
+    ok 9 - the owner cannot lift a worker above the field-role ceiling
+      ---
+      duration_ms: 21.557185
+      type: 'test'
+      ...
+    # Subtest: a stored grant beyond the ceiling is ignored at request time
+    ok 10 - a stored grant beyond the ceiling is ignored at request time
+      ---
+      duration_ms: 62.273662
+      type: 'test'
+      ...
+    # Subtest: office employees keep owner-granted customer access (existing behaviour)
+    ok 11 - office employees keep owner-granted customer access (existing behaviour)
+      ---
+      duration_ms: 26.13498
+      type: 'test'
+      ...
+    # Subtest: business sessions never reach founder APIs
+    ok 12 - business sessions never reach founder APIs
+      ---
+      duration_ms: 71.277947
+      type: 'test'
+      ...
+    1..12
+ok 5 - workers, contractors and other businesses stay inside their boundaries
+  ---
+  duration_ms: 3139.576835
+  type: 'test'
+  ...
+# Subtest: Phase 02 sign-in rules apply only when switched on
+    # Subtest: the founder key alone is refused and sign-in fails closed without an authenticator
+    ok 1 - the founder key alone is refused and sign-in fails closed without an authenticator
+      ---
+      duration_ms: 69.143501
+      type: 'test'
+      ...
+    # Subtest: a session older than the absolute limit is ended
+    ok 2 - a session older than the absolute limit is ended
+      ---
+      duration_ms: 7.573412
+      type: 'test'
+      ...
+    # Subtest: strict matching accepts the exact password and refuses a case-swapped one
+    ok 3 - strict matching accepts the exact password and refuses a case-swapped one
+      ---
+      duration_ms: 212.645601
+      type: 'test'
+      ...
+    1..3
+ok 6 - Phase 02 sign-in rules apply only when switched on
+  ---
+  duration_ms: 2910.955091
+  type: 'test'
+  ...
+1..6
+# tests 21
+# suites 0
+# pass 21
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 23344.792702

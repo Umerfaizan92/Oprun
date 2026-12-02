@@ -1,0 +1,27 @@
+Insufficient scratch at /tmp: 41603072 bytes available, 536870912 required.
+{
+  "commit": "96cfa4262075131a79122a39d85ea2a958680c99",
+  "tree": "d4c29d67f7c282eb63cf361fc35272139edc3458",
+  "workspaceChanges": true,
+  "lockSha256": "65432666bbea54a539f8a35af4da9da20356bc6980d640ed13bc0e67d130e721",
+  "node": "v22.22.0",
+  "platform": "linux",
+  "arch": "x64",
+  "profile": "full",
+  "args": [
+    "scripts/verify-all.mjs"
+  ],
+  "started": "2026-12-02T21:17:36.757Z",
+  "scratch": {
+    "root": "/tmp",
+    "freeBytes": "41603072",
+    "requiredBytes": "536870912",
+    "filesystem": "0x794c7630"
+  },
+  "outcome": "preflight-error",
+  "error": "Insufficient scratch at /tmp: 41603072 bytes available, 536870912 required.",
+  "exit": 2,
+  "finished": "2026-12-02T21:17:36.814Z",
+  "endCommit": "96cfa4262075131a79122a39d85ea2a958680c99",
+  "endWorkspaceChanges": true
+}

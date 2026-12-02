@@ -1,0 +1,168 @@
+TAP version 13
+# [payments] PayPal decline notification failed
+# Subtest: OAuth (live server): app rotation, app removal and owner demotion between authorise and callback stop before any token exchange
+ok 1 - OAuth (live server): app rotation, app removal and owner demotion between authorise and callback stop before any token exchange
+  ---
+  duration_ms: 8917.196635
+  type: 'test'
+  ...
+# Subtest: Backup pairs and primary-storage isolation: identical copies, conflicts, partial pairs, diagnostics without a destination
+ok 2 - Backup pairs and primary-storage isolation: identical copies, conflicts, partial pairs, diagnostics without a destination
+  ---
+  duration_ms: 1.845948
+  type: 'test'
+  ...
+# Subtest: Owned transport: malformed settings fail closed; inherited platform keys are recorded
+ok 3 - Owned transport: malformed settings fail closed; inherited platform keys are recorded
+  ---
+  duration_ms: 1.821462
+  type: 'test'
+  ...
+# Subtest: PayPal decline: paid payment, reused event with different content, notification failure after commit
+ok 4 - PayPal decline: paid payment, reused event with different content, notification failure after commit
+  ---
+  duration_ms: 656.215063
+  type: 'test'
+  ...
+# Subtest: Platform Stripe and Square: ambiguity, contradictory evidence, no downgrade, concurrent redelivery, double payment
+ok 5 - Platform Stripe and Square: ambiguity, contradictory evidence, no downgrade, concurrent redelivery, double payment
+  ---
+  duration_ms: 86.061893
+  type: 'test'
+  ...
+# Subtest: Tenant receipts: cross-tenant and contradictory duplicates cannot retarget an applied or pending event
+ok 6 - Tenant receipts: cross-tenant and contradictory duplicates cannot retarget an applied or pending event
+  ---
+  duration_ms: 2.701612
+  type: 'test'
+  ...
+# [payments] PayPal decline processing failed
+# [platform payments] stripe webhook processing failed
+# Subtest: F01 corrupt workspace OAuth material cannot select a platform or foreign credential
+ok 7 - F01 corrupt workspace OAuth material cannot select a platform or foreign credential
+  ---
+  duration_ms: 47.595502
+  type: 'test'
+  ...
+# Subtest: F01/F08 production callback requires trusted host and authority, even across an already-consumed flow
+ok 8 - F01/F08 production callback requires trusted host and authority, even across an already-consumed flow
+  ---
+  duration_ms: 6.298357
+  type: 'test'
+  ...
+# Subtest: F02 owned transport cannot silently reuse platform SMTP or decrypt a corrupt bundle
+ok 9 - F02 owned transport cannot silently reuse platform SMTP or decrypt a corrupt bundle
+  ---
+  duration_ms: 6.383924
+  type: 'test'
+  ...
+# Subtest: F03 active backup configuration rejects cross-family and ambiguous credentials before normalizing
+ok 10 - F03 active backup configuration rejects cross-family and ambiguous credentials before normalizing
+  ---
+  duration_ms: 1.210289
+  type: 'test'
+  ...
+# Subtest: F04 verifies tenant, provider and exact PayPal order before declining a pending payment
+ok 11 - F04 verifies tenant, provider and exact PayPal order before declining a pending payment
+  ---
+  duration_ms: 437.008923
+  type: 'test'
+  ...
+# Subtest: F05/F06 signed platform settlement needs the attempt, is retryable after an error and reconciles once
+ok 12 - F05/F06 signed platform settlement needs the attempt, is retryable after an error and reconciles once
+  ---
+  duration_ms: 4.322428
+  type: 'test'
+  ...
+# Subtest: F07 failed owned receipt rolls back effects, keeps pending admission and applies once on retry
+ok 13 - F07 failed owned receipt rolls back effects, keeps pending admission and applies once on retry
+  ---
+  duration_ms: 45.98378
+  type: 'test'
+  ...
+# Subtest: production IPC harness exercises configured callback host checks
+ok 14 - production IPC harness exercises configured callback host checks
+  ---
+  duration_ms: 3224.308073
+  type: 'test'
+  ...
+# Subtest: ordinary startup with no IPC does not emit harness readiness
+ok 15 - ordinary startup with no IPC does not emit harness readiness
+  ---
+  duration_ms: 2039.3445
+  type: 'test'
+  ...
+# Subtest: ordinary startup with no token does not emit harness readiness
+ok 16 - ordinary startup with no token does not emit harness readiness
+  ---
+  duration_ms: 2155.926185
+  type: 'test'
+  ...
+# Subtest: ordinary startup with invalid token does not emit harness readiness
+ok 17 - ordinary startup with invalid token does not emit harness readiness
+  ---
+  duration_ms: 2692.65201
+  type: 'test'
+  ...
+# Subtest: ordinary startup with noncanonical port does not emit harness readiness
+ok 18 - ordinary startup with noncanonical port does not emit harness readiness
+  ---
+  duration_ms: 1983.724292
+  type: 'test'
+  ...
+# Subtest: owned messaging uses only subscriber identifiers and platform transport remains explicit
+ok 19 - owned messaging uses only subscriber identifiers and platform transport remains explicit
+  ---
+  duration_ms: 0.664973
+  type: 'test'
+  ...
+# Subtest: stripe concurrent verified attempts preserve one settlement and one durable operator review
+ok 20 - stripe concurrent verified attempts preserve one settlement and one durable operator review
+  ---
+  duration_ms: 9.739434
+  type: 'test'
+  ...
+# Subtest: square concurrent verified attempts preserve one settlement and one durable operator review
+ok 21 - square concurrent verified attempts preserve one settlement and one durable operator review
+  ---
+  duration_ms: 3.372785
+  type: 'test'
+  ...
+1..21
+# tests 21
+# suites 0
+# pass 21
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 23955.837245
+{
+  "commit": "589dde31807ff0a9f271965a832f7eb5e54d2616",
+  "tree": "59b4b15560b920f9b20a9a6696c9d36f97eb28cf",
+  "workspaceChanges": true,
+  "lockSha256": "65432666bbea54a539f8a35af4da9da20356bc6980d640ed13bc0e67d130e721",
+  "node": "v22.22.0",
+  "platform": "linux",
+  "arch": "x64",
+  "profile": "security",
+  "args": [
+    "--test",
+    "--test-concurrency=1",
+    "scripts/eng02-integration-boundaries.test.mjs",
+    "scripts/eng05-corrections.test.mjs",
+    "docs/programme/evidence/sec01/sec01-negative.test.mjs"
+  ],
+  "started": "2026-12-02T21:14:13.756Z",
+  "scratch": {
+    "root": "/dev/shm",
+    "freeBytes": "2097786880",
+    "requiredBytes": "67108864",
+    "filesystem": "0x1021994"
+  },
+  "outcome": "passed",
+  "exit": 0,
+  "finished": "2026-12-02T21:14:37.872Z",
+  "endCommit": "589dde31807ff0a9f271965a832f7eb5e54d2616",
+  "endWorkspaceChanges": true
+}

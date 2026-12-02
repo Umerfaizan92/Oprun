@@ -1,0 +1,17 @@
+v22.22.0 151.0.7922.34
+PASS public geometry, reduced-motion poster and navigation 360
+Sign-in contrast findings []
+PASS public geometry, reduced-motion poster and navigation 768
+PASS public geometry, reduced-motion poster and navigation 1440
+PASS private Showroom Off / Manual and timer restoration
+Captured dashboard today/home
+Captured onboarding setup/settings
+Captured customers customers/directory
+Captured enquiries work/enquiries
+Captured jobs work/jobs
+Captured products work/stock
+Captured finance money/ledger
+Captured inbox communications/inbox
+Captured growth growth/hub
+Captured studio growth/media
+Captured subscriber-website website/home

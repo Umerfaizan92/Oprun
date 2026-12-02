@@ -1,0 +1,17 @@
+PASS dark desktop: theme=dark overflow=0 network=0 errors=0 profiles=13 features=29 pages=28
+PASS appearance button switches to Light (light)
+PASS a full showroom demonstration opens offline
+PASS workforce department tabs (5)
+PASS keyboard End shows the last department
+PASS founder shows the approved designation and a labelled placeholder portrait
+PASS no credentials, internal identifiers or Operator Console references
+PASS labelled private and simulated
+PASS dark tablet: theme=dark overflow=0 network=0 errors=0 profiles=13 features=29 pages=28
+PASS dark mobile: theme=dark overflow=0 network=0 errors=0 profiles=13 features=29 pages=28
+PASS light desktop: theme=light overflow=0 network=0 errors=0 profiles=13 features=29 pages=28
+PASS light tablet: theme=light overflow=0 network=0 errors=0 profiles=13 features=29 pages=28
+PASS light mobile: theme=light overflow=0 network=0 errors=0 profiles=13 features=29 pages=28
+PASS system desktop: theme=light overflow=0 network=0 errors=0 profiles=13 features=29 pages=28
+PASS system tablet: theme=light overflow=0 network=0 errors=0 profiles=13 features=29 pages=28
+PASS system mobile: theme=light overflow=0 network=0 errors=0 profiles=13 features=29 pages=28
+OWNER REVIEW CHECKS PASSED: 16

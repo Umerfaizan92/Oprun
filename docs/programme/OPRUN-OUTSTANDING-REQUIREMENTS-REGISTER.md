@@ -104,3 +104,11 @@ The [INT-01 integration](OPRUN-INT-01-FRONTEND-CONSOLIDATION-COMPLETION.md) pres
 The [FE-05R engineering package](OPRUN-FE-05R-COMMUNICATIONS-MEDIA-COMPLETION.md) is submitted for central review. Full integrated qualification still requires durable scratch and the complete pinned-browser gate. Focused pinned Chromium launched successfully. Keep the intermittent public reveal observation, FE04-P01/P02, FE06-P01, INT-01 mobile Finance first paint, FE-05R new-copy localisation coverage and all existing provider, consent, regulatory and release gates open. The unpublished Grok artifacts remain unavailable for reconciliation.
 
 FE-05R's [final candidate](OPRUN-FE-05R-FINAL-ACCEPTANCE-CANDIDATE.md) preserves the original Grok handover and records O01–O04 for review. O05 remains open for full integrated qualification on adequate durable scratch. Integrated pinned-browser qualification and the existing release gates remain open.
+
+### INT-02 integration and independent review
+
+INT-02 integrates the accepted FE-05R and WEB-04 lineages without duplicating WEB-01/02. FE05R-O05 and full integrated qualification remain open on durable scratch. The focused pinned Chromium results are local evidence. Hosted CI, native devices and release qualification remain separate. FE04-P01/P02, FE06-P01, INT-01 Finance first paint and the intermittent public reveal stay registered.
+
+Central GEM-04 findings are recorded in the INT-02 report. The complete original GEM-04 and GROK-06 artifacts were unavailable. Preserve them in their named programme files when supplied. GROK-06 is expected to be 9,691 bytes with SHA-256 `f5c34909971cc721bc40b60b2f4d0ec57da7e62f4d1ce308c594080bbc7b359f`. The separate Master Owner Requirements preservation dependency remains open.
+
+Unapproved wording, commercial claims, Founder biography and photography, original AI portraits, introduction and feature videos, AI identity activation, dedicated showroom routing and regulated international operations remain deferred. Business-model showroom filters stay a recommended enhancement. All previous production activation gates stay open.

@@ -1,0 +1,3 @@
+{"trial":1,"unrevealed":1}
+{"trial":2,"unrevealed":1}
+{"trial":3,"unrevealed":0}

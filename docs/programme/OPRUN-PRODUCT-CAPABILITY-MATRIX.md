@@ -19,3 +19,21 @@ Inventory at ENG-07 publication `d64e9f79f6de7b4730d17bb4539bda743c2a2fda`. Oper
 | Operator Console | Separate `/office/console.html`, `/api/operator/overview`, `/api/operator/subscribers` and scoped support access use platform identity. [Console](https://github.com/Umerfaizan92/Oprun/blob/d64e9f7/office/console.html) · [Routes](https://github.com/Umerfaizan92/Oprun/blob/d64e9f7/src/operator-console.js) · [Platform identity](https://github.com/Umerfaizan92/Oprun/blob/d64e9f7/src/platform-identity.js) | D1, audit custody and access review remain open. Operator observation does not confer subscriber consent, registry publication or legal approval authority. |
 
 The [integration plan](OPRUN-ENG-08-OPERATIONAL-INTEGRATION-PLAN.md) identifies rollout prerequisites and C06–C11 boundaries.
+
+## INT-02 qualification overlay
+
+The ENG-07 inventory above remains historical. This overlay records the integrated frontend state and the scope of INT-02 evidence.
+
+| Capability | Integrated status | Evidence and remaining boundary |
+| --- | --- | --- |
+| Public homepage, feature pages, registration and sign-in | Implemented, bounded engineering accepted. Integration locally exercised. | Public route and browser suites, mobile preview and sign-in contrast checks. Full release qualification open. |
+| Founder, AI workforce and interactive showroom | Private presentation and approval infrastructure implemented. Public activation outstanding. | Synthetic review only. The showroom route and public sitemap entry remain absent. Portrait, rights, content, identity, visibility and release approval gates remain independent. |
+| Adaptive onboarding, service/product/hybrid configuration and trade workflow | Implemented, bounded engineering accepted. Integration locally exercised. | ENG-09 workflow and quotation handoff checks. C02 storage and valuation gates, E19 and provider readiness stay open. |
+| Finance, invoice drafting and payment readiness | Implemented but production and integration release qualification outstanding. | Tenant and synthetic workflow tests. Historical reconciliation, financial authority, provider authorisations and latency observations remain open. |
+| Inbox, Phone, Team Chat and approval navigation | Implemented, bounded engineering accepted. Integration locally exercised. | FE-05R browser tests on English, Hindi, Urdu and Arabic. Scoped staff access and provider readiness remain in effect. |
+| Growth, Media Studio, subscriber Website and SEO | Implemented with partial release evidence. | Authenticated view captures and retained workflow evidence. Live release, publishing rights, spend and provider controls remain open. |
+| Oprun Central | Implemented, bounded engineering accepted. Integration locally exercised. | Synthetic operator scope checks. D1, audit custody and support-access review remain open. |
+| Worker identity, evidence registry, C04 tax, C05 consent foundation | Isolated or partially implemented under existing decisions. | Existing programme approvals and activation gates apply. |
+| Member wallets, additional payment rails and international regulated operations | Outstanding or designed only. | No INT-02 activation or implementation authority. |
+| Full integrated, hosted CI, native-device and production qualification | Blocked or outstanding. | Durable scratch below minimum. Focused pinned-browser runs establish only their recorded scope. |
+| Original GEM-04, GROK-06 and Master Owner Requirements evidence | Original evidence unavailable in the supplied artifacts. | Preserve complete originals when supplied. |
