@@ -1,0 +1,29 @@
+2026-12-02T01:48:20Z start selection/cp108-registry-22220
+2026-12-02T01:48:31Z end selection/cp108-registry-22220 exit=0
+2026-12-02T01:48:31Z start selection/c01-22220
+2026-12-02T01:48:38Z end selection/c01-22220 exit=0
+2026-12-02T01:48:38Z start selection/c02-22220
+2026-12-02T01:48:49Z end selection/c02-22220 exit=0
+2026-12-02T01:48:49Z start selection/c03-slice-a-22220
+2026-12-02T01:48:56Z end selection/c03-slice-a-22220 exit=0
+2026-12-02T01:48:56Z start selection/c1-route-successor-22220
+2026-12-02T01:48:57Z end selection/c1-route-successor-22220 exit=0
+2026-12-02T01:48:57Z start probes/c109-registry-22220
+2026-12-02T01:48:57Z end probes/c109-registry-22220 exit=0
+2026-12-02T01:48:57Z start probes/sandbox-22220
+2026-12-02T01:48:57Z end probes/sandbox-22220 exit=0
+2026-12-02T01:48:57Z start selection/cp108-registry-22235
+2026-12-02T01:48:58Z end selection/cp108-registry-22235 exit=0
+2026-12-02T01:48:58Z start selection/c01-22235
+2026-12-02T01:49:04Z end selection/c01-22235 exit=0
+2026-12-02T01:49:04Z start selection/c02-22235
+2026-12-02T01:49:14Z end selection/c02-22235 exit=0
+2026-12-02T01:49:14Z start selection/c03-slice-a-22235
+2026-12-02T01:49:21Z end selection/c03-slice-a-22235 exit=0
+2026-12-02T01:49:21Z start selection/c1-route-successor-22235
+2026-12-02T01:49:21Z end selection/c1-route-successor-22235 exit=0
+2026-12-02T01:49:21Z start probes/c109-registry-22235
+2026-12-02T01:49:21Z end probes/c109-registry-22235 exit=0
+2026-12-02T01:49:21Z start probes/sandbox-22235
+2026-12-02T01:49:21Z end probes/sandbox-22235 exit=0
+2026-12-02T01:49:21Z done

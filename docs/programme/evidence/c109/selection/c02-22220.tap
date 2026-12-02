@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: hybrid billing waits for independent product and service evidence
+ok 1 - hybrid billing waits for independent product and service evidence
+  ---
+  duration_ms: 1132.798936
+  type: 'test'
+  ...
+# Subtest: authenticated Finance routes draft, approve and issue a service invoice and recheck replay authority
+ok 2 - authenticated Finance routes draft, approve and issue a service invoice and recheck replay authority
+  ---
+  duration_ms: 1258.410132
+  type: 'test'
+  ...
+# Subtest: owner inventory and remedy adapters preserve tenant scope and keep private case text local
+ok 3 - owner inventory and remedy adapters preserve tenant scope and keep private case text local
+  ---
+  duration_ms: 1109.814265
+  type: 'test'
+  ...
+# Subtest: v6 fixed discount, abandoned draft, and preserved historical mappings through authenticated routes
+ok 4 - v6 fixed discount, abandoned draft, and preserved historical mappings through authenticated routes
+  ---
+  duration_ms: 1878.996016
+  type: 'test'
+  ...
+# Subtest: v6 links compatible independently frozen correction lines and replays the receipt without stock effects
+ok 5 - v6 links compatible independently frozen correction lines and replays the receipt without stock effects
+  ---
+  duration_ms: 1801.220217
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 10509.499051

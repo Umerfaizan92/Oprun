@@ -1,0 +1,417 @@
+{
+ "node": "v22.22.0",
+ "results": {
+  "authority": {
+   "resolverCalls": [
+    "draft",
+    "history",
+    "published",
+    "withdrawn"
+   ],
+   "unauthorised": {
+    "none": {
+     "history": "registry authority denied",
+     "draft": "registry authority denied",
+     "publish": "registry authority denied"
+    },
+    "nul": {
+     "history": "registry authority denied",
+     "draft": "registry authority denied",
+     "publish": "registry authority denied"
+    },
+    "empty": {
+     "history": "registry authority denied",
+     "draft": "registry authority denied",
+     "publish": "registry authority denied"
+    },
+    "subscriber": {
+     "history": "registry authority denied",
+     "draft": "registry authority denied",
+     "publish": "registry authority denied"
+    },
+    "owner": {
+     "history": "registry authority denied",
+     "draft": "registry authority denied",
+     "publish": "registry authority denied"
+    },
+    "uuid": {
+     "history": "registry authority denied",
+     "draft": "registry authority denied",
+     "publish": "registry authority denied"
+    },
+    "admin": {
+     "history": "registry authority denied",
+     "draft": "registry authority denied",
+     "publish": "registry authority denied"
+    },
+    "both": {
+     "history": "registry authority denied",
+     "draft": "registry authority denied",
+     "publish": "registry authority denied"
+    },
+    "promise": {
+     "history": "registry authority denied",
+     "draft": "registry authority denied",
+     "publish": "registry authority denied"
+    },
+    "upper": {
+     "history": "registry authority denied",
+     "draft": "registry authority denied",
+     "publish": "registry authority denied"
+    }
+   },
+   "authorMayWithdrawWithReviewGrant": true,
+   "publishedBy": "fixture-reviewer",
+   "rowsAfter": 3
+  },
+  "separation": {
+   "publishedExactDraft": true,
+   "withdrawWhileDraftQueued": "registry independent review required",
+   "republishAfterWithdrawal": {
+    "supersedes": 5,
+    "withdrawnRevision": 6,
+    "publishedRevisionBeforeWithdrawal": 5
+   },
+   "events": [
+    [
+     1,
+     "draft",
+     "fixture-author",
+     null,
+     null
+    ],
+    [
+     2,
+     "draft",
+     "fixture-author-two",
+     1,
+     null
+    ],
+    [
+     3,
+     "published",
+     "fixture-reviewer",
+     2,
+     null
+    ],
+    [
+     4,
+     "draft",
+     "fixture-author",
+     3,
+     null
+    ],
+    [
+     5,
+     "published",
+     "fixture-reviewer-two",
+     4,
+     3
+    ],
+    [
+     6,
+     "withdrawn",
+     "fixture-reviewer",
+     5,
+     null
+    ],
+    [
+     7,
+     "draft",
+     "fixture-author",
+     6,
+     null
+    ],
+    [
+     8,
+     "published",
+     "fixture-reviewer-two",
+     7,
+     5
+    ]
+   ],
+   "rows": 8
+  },
+  "reentrancy": {
+   "nested": 2,
+   "outer": "registry revision conflict",
+   "history": [
+    [
+     1,
+     "draft",
+     "2027-01-01"
+    ]
+   ]
+  },
+  "history": {
+   "rows": [
+    {
+     "revision": 1,
+     "event": "draft",
+     "actor": "fixture-author",
+     "predecessor": null,
+     "supersedes": null,
+     "recordedAtIso": true
+    },
+    {
+     "revision": 2,
+     "event": "published",
+     "actor": "fixture-reviewer",
+     "predecessor": 1,
+     "supersedes": null,
+     "recordedAtIso": true
+    },
+    {
+     "revision": 3,
+     "event": "draft",
+     "actor": "fixture-author",
+     "predecessor": 2,
+     "supersedes": null,
+     "recordedAtIso": true
+    },
+    {
+     "revision": 4,
+     "event": "published",
+     "actor": "fixture-reviewer-two",
+     "predecessor": 3,
+     "supersedes": 2,
+     "recordedAtIso": true
+    }
+   ]
+  },
+  "sql": {
+   "refused": {
+    "revision0": "invalid requirement revision",
+    "firstWithdrawn": "invalid requirement revision",
+    "nonObjectSpec": "CHECK constraint failed: json_valid(specification) AND json_type(specification)='object'",
+    "invalidJson": "CHECK constraint failed: json_valid(specification) AND json_type(specification)='object'",
+    "unknownEvent": "invalid requirement revision",
+    "draftWithSupersedes": "CHECK constraint failed: event='published' OR supersedes IS NULL",
+    "predecessorGap": "CHECK constraint failed: (revision=1 AND predecessor IS NULL) OR\n        (revision>1 AND predecessor IS NOT NULL AND predecessor=revision-1)",
+    "predecessorWrong": "invalid requirement revision",
+    "withdrawDraft": "invalid requirement revision",
+    "publishSameActor": "invalid requirement revision",
+    "publishEditedSpec": "invalid requirement revision",
+    "publishFirstWithSupersedes": "invalid requirement revision",
+    "withdrawByPublisher": "invalid requirement revision",
+    "withdrawEditedSpec": "invalid requirement revision",
+    "publishSupersedesNull": "invalid requirement revision",
+    "publishSupersedesWrong": "invalid requirement revision",
+    "otherStreamSupersedesNumber": "invalid requirement revision",
+    "update": "invalid requirement revision",
+    "updateSpec": "immutable requirement revision",
+    "delete": "immutable requirement revision",
+    "replace": "invalid requirement revision",
+    "upsert": "invalid requirement revision"
+   },
+   "serviceOnly": {
+    "publishedWithoutEffectiveDateOrNamespace": "accepted by DDL",
+    "capabilityColumn": 0,
+    "dropTrigger": "possible for a connection holder (out of scope: no DBA protection)"
+   }
+  },
+  "source": {
+   "digests": [
+    [
+     1,
+     "draft",
+     "2bbd43ed58c4",
+     "fixture:part-2.s-14"
+    ],
+    [
+     2,
+     "published",
+     "2bbd43ed58c4",
+     "fixture:part-2.s-14"
+    ],
+    [
+     3,
+     "draft",
+     "fb22a15a86cb",
+     "fixture:part-2.s-14a"
+    ],
+    [
+     4,
+     "published",
+     "fb22a15a86cb",
+     "fixture:part-2.s-14a"
+    ],
+    [
+     5,
+     "withdrawn",
+     "fb22a15a86cb",
+     "fixture:part-2.s-14a"
+    ]
+   ],
+   "rejected": {
+    "suppliedDigest": "invalid synthetic requirement",
+    "verifiedFlag": "invalid synthetic requirement",
+    "officialKind": "invalid synthetic requirement",
+    "httpScheme": "invalid synthetic requirement",
+    "realHost": "invalid synthetic requirement",
+    "lookalikeHost": "invalid synthetic requirement",
+    "userinfo": "invalid synthetic requirement",
+    "query": "invalid synthetic requirement",
+    "provisionFree": "invalid synthetic requirement",
+    "snapshotUnlabelled": "invalid synthetic requirement",
+    "snapshotMarkup": "invalid synthetic requirement",
+    "snapshotNewline": "invalid synthetic requirement",
+    "snapshotTooLong": "invalid synthetic requirement",
+    "publishedAfterRetrieved": "invalid synthetic requirement",
+    "retrievedMissing": "invalid synthetic requirement",
+    "retrievedInvalid": "invalid synthetic requirement",
+    "sourceMissing": "invalid synthetic requirement"
+   },
+   "observedAccepted": {
+    "retrievedInFuture": "accepted",
+    "publishedOnUnknown": "accepted",
+    "effectiveBeforeSourcePublication": "accepted"
+   }
+  },
+  "scope": {
+   "accepted": {
+    "national": true,
+    "subdivision": true,
+    "unresolved": true,
+    "organisation": true,
+    "nullOptionalCodes": true,
+    "omittedOptionalCodes": true,
+    "platformPolicy": true,
+    "recommendedPractice": true,
+    "twelveConditions": true,
+    "category_business_identity": true,
+    "category_licence": true,
+    "category_professional_registration": true,
+    "category_insurance": true,
+    "category_training": true,
+    "category_competency": true,
+    "category_work_eligibility": true,
+    "category_operating_condition": true
+   },
+   "rejected": {
+    "countryUnknown": "invalid synthetic requirement",
+    "countryLower": "invalid synthetic requirement",
+    "countryName": "invalid synthetic requirement",
+    "subdivisionLower": "invalid synthetic requirement",
+    "nationalWithSubdivision": "invalid synthetic requirement",
+    "subdivisionScopeWithoutCode": "invalid synthetic requirement",
+    "unresolvedScopeSpecifiedApplicability": "invalid synthetic requirement",
+    "unresolvedScopeWithSubdivision": "invalid synthetic requirement",
+    "organisationWithWorkerRole": "invalid synthetic requirement",
+    "subjectCustomer": "invalid synthetic requirement",
+    "activityUpper": "invalid synthetic requirement",
+    "activityFreeText": "invalid synthetic requirement",
+    "activityMissing": "invalid synthetic requirement",
+    "requirementCategoryFree": "invalid synthetic requirement",
+    "evidenceCategoryUnknown": "invalid synthetic requirement",
+    "originUnknown": "invalid synthetic requirement",
+    "applicabilityInferred": "invalid synthetic requirement",
+    "conditionsThirteen": "invalid synthetic requirement",
+    "conditionObject": "invalid synthetic requirement",
+    "extraScopeField": "invalid synthetic requirement",
+    "inferenceHint": "invalid synthetic requirement",
+    "qualificationField": "invalid synthetic requirement",
+    "locationId": "invalid synthetic requirement"
+   },
+   "observed": {
+    "subdivisionNotInCountry": "accepted",
+    "duplicateConditions": "accepted",
+    "activityEqualsOperation": "accepted"
+   },
+   "vocabularyEqualsC03": true
+  },
+  "dates": {
+   "dates": {
+    "leapValid": "accepted",
+    "leapInvalid": "invalid synthetic requirement",
+    "month13": "invalid synthetic requirement",
+    "april31": "invalid synthetic requirement",
+    "year0999": "invalid synthetic requirement",
+    "unpadded": "invalid synthetic requirement",
+    "spaced": "invalid synthetic requirement",
+    "isoTime": "invalid synthetic requirement",
+    "slashes": "invalid synthetic requirement",
+    "empty": "invalid synthetic requirement"
+   },
+   "unresolvedWithDatePublishable": true,
+   "chain": [
+    [
+     1,
+     "draft",
+     "2027-01-01",
+     null
+    ],
+    [
+     2,
+     "published",
+     "2027-01-01",
+     null
+    ],
+    [
+     3,
+     "draft",
+     "2028-01-01",
+     null
+    ],
+    [
+     4,
+     "published",
+     "2028-01-01",
+     2
+    ],
+    [
+     5,
+     "withdrawn",
+     "2028-01-01",
+     null
+    ]
+   ]
+  },
+  "privacy": {
+   "rejected": {
+    "tenant": "invalid synthetic requirement",
+    "organisationId": "invalid synthetic requirement",
+    "workerId": "invalid synthetic requirement",
+    "customerId": "invalid synthetic requirement",
+    "evidenceId": "invalid synthetic requirement",
+    "email": "invalid synthetic requirement",
+    "attachment": "invalid synthetic requirement",
+    "providerToken": "invalid synthetic requirement",
+    "credential": "invalid synthetic requirement",
+    "verifiedBy": "invalid synthetic requirement",
+    "aiGenerated": "invalid synthetic requirement",
+    "exportable": "invalid synthetic requirement",
+    "marker_verificationMethod": "invalid synthetic requirement",
+    "marker_authorityLimit": "invalid synthetic requirement",
+    "marker_retention": "invalid synthetic requirement",
+    "marker_privacy": "invalid synthetic requirement"
+   },
+   "api": [
+    "close",
+    "draft",
+    "history",
+    "publish",
+    "withdraw"
+   ],
+   "noEvaluatorOrExport": true
+  },
+  "isolation": {
+   "instance2SeesInstance1": 0,
+   "appTables": [
+    "application_marker"
+   ],
+   "filesInDir": [
+    "application.db"
+   ],
+   "cwdHasNoRegistryFile": true,
+   "registryImports": [
+    "better-sqlite3",
+    "node:crypto",
+    "node:fs",
+    "zod",
+    "./workspace-activity-context.js",
+    "./country-profile.js"
+   ]
+  }
+ }
+}

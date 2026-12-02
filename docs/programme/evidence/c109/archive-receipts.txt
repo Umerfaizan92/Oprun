@@ -1,0 +1,15 @@
+# CP109 PRG06 archive receipt check (read-only; no research repeated) 2026-12-02T00:50:30Z
+f37f3555d5bdbc3a99bfadb71f6c473e244bc073	refs/heads/codex/prg06-original-archive-preservation-20261201
+897106e ancestor of f37f355: yes
+zip blob at f37f355: dee5ceb34f3a51e4f05cba790686cc3a9d491ab7
+zip sha256: 6631bc355811ce42c5211e42af5e7b436dda8460864fb7478729ce57ed46edfc
+zip blob at 897106e: dee5ceb34f3a51e4f05cba790686cc3a9d491ab7
+c441f7ad1a5c78dcac50a499c2ae393039547210 commit 2026-11-29T10:13:08+08:00 [skip render] Checkpoint 046: bounded PRG06 evidence and PRG05C 
+724ba3af3cba3f460fd215dee49eba5c3197cae5 commit 2026-11-29T10:16:21+08:00 [skip render] CP047 append PRG06 source register and C02 C03 rea
+dd0c6229dd215867e8717c3df5c063ea77fe699c commit 2026-11-29T10:18:40+08:00 [skip render] CP048 regulated research and C04 C05 readiness
+8b01bbca6239424a0948e7481629fcb0985bb483 commit 2026-11-29T10:21:12+08:00 [skip render] CP049 targeted research and consolidated industry 
+3c9e93a7e5db59b0949393126dc175c0c02b7a2b commit 2026-11-29T10:26:08+08:00 [skip render] CP050 static integration inventory and authorisati
+01d4c96ed6c30a0db6c358d91ec96ca207c837f7 commit 2026-11-29T10:28:45+08:00 [skip render] CP051 bounded integration security and release gat
+44e9951f362e50db722ef9d2f46a9c3c54153262 commit 2026-11-29T10:31:41+08:00 [skip render] CP052 security findings register and programme han
+testzip: None
+19 entries

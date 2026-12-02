@@ -1,0 +1,92 @@
+# CP109 provenance (generated 2026-12-02T01:49:41Z)
+eb65a467524eae3b3e5ec6225b5d46cd8d0b0db6	refs/heads/codex/prg05c-c03-slice-d-registry-foundation-108
+
+ff4adc0df707d7afd8e00d8312711254988b518d 2026-12-02T08:38:49+08:00 [skip render] Publish CP108 registry foundation plan
+d32044c7fc60c9e131c28359ac584cac166f8c26 2026-12-02T08:41:14+08:00 [skip render] Implement isolated synthetic C03 requirement registry ledger
+eb65a467524eae3b3e5ec6225b5d46cd8d0b0db6 2026-12-02T08:42:57+08:00 [skip render] Publish CP108 synthetic registry foundation and verification
+b90bedd35093ba1ab069c959f6c5feecb8042d32 -> ff4adc0df707d7afd8e00d8312711254988b518d ancestor=yes
+ff4adc0df707d7afd8e00d8312711254988b518d -> d32044c7fc60c9e131c28359ac584cac166f8c26 ancestor=yes
+d32044c7fc60c9e131c28359ac584cac166f8c26 -> eb65a467524eae3b3e5ec6225b5d46cd8d0b0db6 ancestor=yes
+
+plan commit ff4adc0 (must not touch runtime):
+M	SHA256SUMS.txt
+A	docs/programme/evidence/c108/plan.md
+
+runtime commit d32044c:
+M	SHA256SUMS.txt
+A	docs/programme/evidence/c108/registry.test.mjs
+A	src/c03-requirement-registry.js
+A	src/c03-requirement-registry.sql
+
+tested runtime vs publication tree hashes:
+saas 47b54a9a3548fa2da0bf5923cf5130692618e3fa 47b54a9a3548fa2da0bf5923cf5130692618e3fa equal
+src 1571824372f3a18d471f2d1094bee5615244d695 1571824372f3a18d471f2d1094bee5615244d695 equal
+scripts cb92a7f13dcc9fad7c28f63505543e25a00c0f5c cb92a7f13dcc9fad7c28f63505543e25a00c0f5c equal
+qa 9778550a89455e2c8f80e4a253afc0d2043c56d8 9778550a89455e2c8f80e4a253afc0d2043c56d8 equal
+render.yaml 0cf6644b35a1e1ba22c102491eb3f9b452e14bb3 0cf6644b35a1e1ba22c102491eb3f9b452e14bb3 equal
+package.json 34805316fde38b934d207d9e3ac8c37f55dd3831 34805316fde38b934d207d9e3ac8c37f55dd3831 equal
+package-lock.json 4fe760badd03264604b9103ed94d483b4e87f54a 4fe760badd03264604b9103ed94d483b4e87f54a equal
+
+complete changed-file inventory b90bedd..eb65a46:
+M	.claude/project-memory/PROGRESS.md
+M	SHA256SUMS.txt
+A	docs/programme/PRG05C-C03-CHECKPOINT-108.md
+A	docs/programme/evidence/c108/22.22.0-c01.txt
+A	docs/programme/evidence/c108/22.22.0-c02.txt
+A	docs/programme/evidence/c108/22.22.0-c03.txt
+A	docs/programme/evidence/c108/22.22.0-c1-inventory.txt
+A	docs/programme/evidence/c108/22.22.0-initial.exit
+A	docs/programme/evidence/c108/22.22.0-initial.txt
+A	docs/programme/evidence/c108/22.22.0-manifest.txt
+A	docs/programme/evidence/c108/22.22.0-registry.txt
+A	docs/programme/evidence/c108/22.22.0-secrets.txt
+A	docs/programme/evidence/c108/22.22.0.receipt
+A	docs/programme/evidence/c108/22.23.5-c01.txt
+A	docs/programme/evidence/c108/22.23.5-c02.txt
+A	docs/programme/evidence/c108/22.23.5-c03.txt
+A	docs/programme/evidence/c108/22.23.5-c1-inventory.txt
+A	docs/programme/evidence/c108/22.23.5-initial.exit
+A	docs/programme/evidence/c108/22.23.5-initial.txt
+A	docs/programme/evidence/c108/22.23.5-manifest.txt
+A	docs/programme/evidence/c108/22.23.5-registry.txt
+A	docs/programme/evidence/c108/22.23.5-secrets.txt
+A	docs/programme/evidence/c108/22.23.5.receipt
+A	docs/programme/evidence/c108/archive-check.txt
+A	docs/programme/evidence/c108/capacity.txt
+A	docs/programme/evidence/c108/changed-files.txt
+A	docs/programme/evidence/c108/plan.md
+A	docs/programme/evidence/c108/preservation.txt
+A	docs/programme/evidence/c108/registry.test.mjs
+A	docs/programme/evidence/c108/run.sh
+A	src/c03-requirement-registry.js
+A	src/c03-requirement-registry.sql
+
+runtime-tree additions:
+A	src/c03-requirement-registry.js
+A	src/c03-requirement-registry.sql
+
+preservation (changed files per path since b90bedd):
+saas changed=0
+scripts changed=0
+qa changed=0
+render.yaml changed=0
+package.json changed=0
+package-lock.json changed=0
+docs/programme/evidence/c104 changed=0
+docs/programme/evidence/c105 changed=0
+docs/programme/evidence/c106 changed=0
+docs/programme/evidence/c107 changed=0
+docs/programme/CLAUDE-PRG05C-C03-SLICE-C1-FINAL-ACCEPTANCE-107.md changed=0
+docs/programme/PRG05C-C03-CHECKPOINT-076.md changed=0
+docs/programme/PRG05C-C03-CHECKPOINT-103.md changed=0
+src changes other than the two registry files: 0
+modified or deleted (not added) files outside SHA256SUMS/PROGRESS: 0
+
+references to the registry outside its own file and c108 evidence:
+(none above = no application import or route)
+
+seeded rows in DDL (INSERT statements): 0
+data rows / seed strings in registry JS: 0  (the single INSERT is the parameterised append statement)
+
+evidence/c108/preservation.txt bytes: 0
+CP108 launcher TMPDIR: TMPDIR=/dev/shm

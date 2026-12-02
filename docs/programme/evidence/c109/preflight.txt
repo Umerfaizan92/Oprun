@@ -1,0 +1,8 @@
+# CP109 preflight 2026-12-02T00:52:58Z
+Filesystem        1B-blocks        Used   Available Use% Mounted on
+/dev/vda       270553174016 19574857728 25571909632  44% /
+TARGET SOURCE   FSTYPE
+/      /dev/vda ext4
+c109v HEAD eb65a467524eae3b3e5ec6225b5d46cd8d0b0db6
+v22.22.0
+v22.23.5
