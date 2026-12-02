@@ -27,3 +27,10 @@ Status is assessed at accepted CP109. Accepted work remains closed within the re
 **Cross-cutting open dependencies** D1 production authentication and trusted writers; D2 purchase tax and valuation; P1 privacy, deletion and retention; P1-C03-EXPORT; PRG08 recovery, custody, reconciliation and durability; O4 infrastructure qualification; E19 legacy stock idempotency; ACT-LT identity transaction availability; V-10 review quality; V-11 complete real-route writer coverage.
 
 [CP109](CLAUDE-PRG05C-C03-SLICE-D1-ACCEPTANCE-109.md) · [CP103](PRG05C-C03-CHECKPOINT-103.md) · [Research register](PRG06-PRG05C-CHECKPOINT-046.md) · [Release gates](PRG08-PRODUCTION-READINESS-2026-11-28.md) · [Detailed tasks](../../.claude/project-memory/PENDING_TASKS.md)
+
+## ENG-06 integration dispositions
+
+- C04 ordinary commerce (ENG-03) and the durable C03 registry (ENG-04 Boundary A) are provisionally accepted as isolated synthetic engineering. Production tax rules, accountant authority, programme D2 valuation, C03 platform authority and custody, formal applicability and operational integration remain open.
+- ENG-05 security and production-mode verification corrections are provisionally accepted. SEC-02, hosted CI and full dual-runtime qualification (73/73 and 74/74) remain open. The durable scratch minimum remains 512 MiB.
+- CP108's historical isolation assertion and the ENG-04 contracts 11/12 receipts are retained. The proposed ENG-06 successor covers both registries and the C04 foundation, with negative fixtures for deployment references. Its disposition requires independent acceptance.
+- Historical OAuth migration, legacy shared transport authority, provider account-version custody, historical payment reconciliation, notification recovery, callback configuration, provider sandbox and multi-instance refresh qualification, backup custody and restoration remain open. All cross-cutting dependencies above are carried forward.

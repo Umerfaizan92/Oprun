@@ -244,3 +244,7 @@ ENG-05 implements C-1 through C-4 against the ENG-02 runtime with the SEC-01 rev
 ## ENG-03 — Ordinary business tax and commerce foundation
 
 The isolated synthetic C04 foundation covers effective-dated profiles, reviewed supply classifications, immutable tax snapshots in native minor units and linked purchase and adjustment evidence. Existing Finance and payment paths are preserved. D2 valuation, production tax rules, authenticated accountant authority and application integration remain open. Both Node versions passed the focused and selected integration checks. Full verification remains blocked by durable scratch capacity. See `docs/programme/OPRUN-ENG-03-COMMERCE-FOUNDATION-COMPLETION.md`.
+
+## ENG-06 — Consolidated engineering integration
+
+ENG-06 integrates ENG-03 and ENG-04 on ENG-05, preserving prior reports and original CP108 failure evidence. The C03 and C04 foundations continue as isolated fixtures. The proposed isolation successor covers deployment files and negative import and installer cases. SEC-02, hosted CI, full durable qualification and all production activation gates remain open.

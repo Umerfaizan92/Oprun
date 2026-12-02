@@ -21,3 +21,12 @@ Engineering dependencies are sequenced below. ENG-01 implements test infrastruct
 Critical path is trusted custody and writer authority, then migration and verified restore, then isolated provider/staging acceptance, then an independent release decision. D2, E19, O4, ACT-LT and applicable licensing and privacy gates qualify the relevant surfaces independently. Production rollback needs an executable pin and a verified database recovery/reconciliation plan for its exact schema. A code rollback alone cannot reverse committed provider effects.
 
 [PRG08 release qualification](PRG08-PRODUCTION-READINESS-2026-11-28.md) · [Integration checks](PRG08-INTEGRATION-VERIFICATION-2026-11-28.md) · [P1](PRG08-ACCOUNT-DELETION-P1-2026-11-28.md) · [Scoped queue design](T274-SCOPED-KEY-DESIGN-2026-11-28.md)
+
+## ENG-06 integration qualification
+
+| Boundary | Remaining sequence |
+| --- | --- |
+| Integrated engineering | Focused synthetic verification → SEC-02 independent acceptance → hosted CI and full dual-runtime qualification with at least 512 MiB durable scratch → separate release decision. |
+| Isolated C03 registry | D1 platform operator and writer authority → PRG08 custody, restore and authoritative source controls → legal applicability and approved tenant adapters. P1, O4 and existing workforce activation gates remain open. |
+| Isolated C04 foundation | Approved tax and accountant authority → programme D2 purchase tax and valuation, currency and ledger decisions → approved finance integration and recovery. |
+| Integration security | Preserve ENG-05 operator review and owned transport boundaries. Qualify historical token migration, shared transport authority, provider account-version custody, callback configuration, refund and settlement reconciliation, notification recovery, multi-instance refresh and provider sandbox use before release. |
