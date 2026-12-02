@@ -27,7 +27,10 @@
       invalidate();
       sessionStorage.setItem(key,id);
       window.SuperProAIClient?.stopSpeech?.();
-      location.replace('workspace.html#dashboard');
+      // A fragment-only replacement stays in this document. Retire it even
+      // when the user was already on the dashboard or moved from another hash.
+      history.replaceState(null, '', 'workspace.html#dashboard');
+      location.reload();
     }
   };
 })();
