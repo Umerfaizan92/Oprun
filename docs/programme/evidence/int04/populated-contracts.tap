@@ -1,0 +1,270 @@
+TAP version 13
+# Subtest: unified inbox: inbound SMS is categorised, scored, linked and escalated; STOP suppresses; replies need approval and can be scheduled
+ok 1 - unified inbox: inbound SMS is categorised, scored, linked and escalated; STOP suppresses; replies need approval and can be scheduled
+  ---
+  duration_ms: 6184.378428
+  type: 'test'
+  ...
+# Subtest: website contact form creates an enquiry and an inbox conversation, records consent only when ticked, ignores bots
+ok 2 - website contact form creates an enquiry and an inbox conversation, records consent only when ticked, ignores bots
+  ---
+  duration_ms: 2252.105557
+  type: 'test'
+  ...
+# Subtest: voice: routed per number, assistant with business context, transcript, fallback to transfer, voicemail, apology, duplicates
+ok 3 - voice: routed per number, assistant with business context, transcript, fallback to transfer, voicemail, apology, duplicates
+  ---
+  duration_ms: 4344.803039
+  type: 'test'
+  ...
+# Subtest: campaigns: consent-only audiences, approval before any send, unsubscribe and STOP honoured, scheduling, edits after submit, tracking
+ok 4 - campaigns: consent-only audiences, approval before any send, unsubscribe and STOP honoured, scheduling, edits after submit, tracking
+  ---
+  duration_ms: 10052.774618
+  type: 'test'
+  ...
+# Subtest: founder separation: platform campaigns go only to newsletter subscribers, from the platform sender, and never mix with business data
+ok 5 - founder separation: platform campaigns go only to newsletter subscribers, from the platform sender, and never mix with business data
+  ---
+  duration_ms: 2253.441157
+  type: 'test'
+  ...
+# Subtest: provider receipts: a Resend hard bounce or spam complaint suppresses the address for that business only
+ok 6 - provider receipts: a Resend hard bounce or spam complaint suppresses the address for that business only
+  ---
+  duration_ms: 1015.911431
+  type: 'test'
+  ...
+# Subtest: own verified website: form snippet, CORS only for that origin, return to the same site (S5)
+ok 7 - own verified website: form snippet, CORS only for that origin, return to the same site (S5)
+  ---
+  duration_ms: 1091.97125
+  type: 'test'
+  ...
+# Subtest: contact form refuses posts from websites that are not the verified site (S5)
+ok 8 - contact form refuses posts from websites that are not the verified site (S5)
+  ---
+  duration_ms: 962.641106
+  type: 'test'
+  ...
+# Subtest: website visit counts: verified site only, no personal data, bots and do-not-track skipped (S5b)
+ok 9 - website visit counts: verified site only, no personal data, bots and do-not-track skipped (S5b)
+  ---
+  duration_ms: 1163.846685
+  type: 'test'
+  ...
+# Subtest: campaigns: "Select all" sends one campaign to every ready channel, each with its own approval (T-178)
+ok 10 - campaigns: "Select all" sends one campaign to every ready channel, each with its own approval (T-178)
+  ---
+  duration_ms: 1050.715606
+  type: 'test'
+  ...
+# Subtest: media studio: "Select all platforms" saves one render per platform in that platform's shape (T-178)
+ok 11 - media studio: "Select all platforms" saves one render per platform in that platform's shape (T-178)
+  ---
+  duration_ms: 1034.867295
+  type: 'test'
+  ...
+# Subtest: campaigns and posts: several photos and a video travel with a campaign, appear in the email and the calendar (T-179)
+ok 12 - campaigns and posts: several photos and a video travel with a campaign, appear in the email and the calendar (T-179)
+  ---
+  duration_ms: 2254.954661
+  type: 'test'
+  ...
+# Subtest: inbox messages become enquiries only with the owner rule on, once per conversation, never for spam, marketing replies or ambiguous senders (T-040)
+ok 13 - inbox messages become enquiries only with the owner rule on, once per conversation, never for spam, marketing replies or ambiguous senders (T-040)
+  ---
+  duration_ms: 2238.946489
+  type: 'test'
+  ...
+# Subtest: legacy publisher blocks access or selection changed during refresh
+ok 14 - legacy publisher blocks access or selection changed during refresh
+  ---
+  duration_ms: 10.925362
+  type: 'test'
+  ...
+# Subtest: legacy publisher blocks access or selection changed during page-token
+ok 15 - legacy publisher blocks access or selection changed during page-token
+  ---
+  duration_ms: 2.051181
+  type: 'test'
+  ...
+# Subtest: legacy publisher blocks access or selection changed during selection
+ok 16 - legacy publisher blocks access or selection changed during selection
+  ---
+  duration_ms: 1.702145
+  type: 'test'
+  ...
+# Subtest: manual sender needs publish permission independently of approver authority
+ok 17 - manual sender needs publish permission independently of approver authority
+  ---
+  duration_ms: 1.774913
+  type: 'test'
+  ...
+# Subtest: missing channel authority fails closed
+ok 18 - missing channel authority fails closed
+  ---
+  duration_ms: 1.958264
+  type: 'test'
+  ...
+# Subtest: unconfirmed delivery is held and cannot be retried by timer or double click
+ok 19 - unconfirmed delivery is held and cannot be retried by timer or double click
+  ---
+  duration_ms: 3.629483
+  type: 'test'
+  ...
+# Subtest: valid approval publishes exactly once and records its business
+ok 20 - valid approval publishes exactly once and records its business
+  ---
+  duration_ms: 1.695836
+  type: 'test'
+  ...
+# Subtest: X also rechecks revoked authority after refresh
+ok 21 - X also rechecks revoked authority after refresh
+  ---
+  duration_ms: 1.594686
+  type: 'test'
+  ...
+# Subtest: X cannot send with a stale selected account after refresh
+ok 22 - X cannot send with a stale selected account after refresh
+  ---
+  duration_ms: 1.930923
+  type: 'test'
+  ...
+# Subtest: hourly posting from 6am to 9pm gives 16 slots a day
+ok 23 - hourly posting from 6am to 9pm gives 16 slots a day
+  ---
+  duration_ms: 1.066906
+  type: 'test'
+  ...
+# Subtest: one post a day lands mid-window and local hours follow the owner time zone
+ok 24 - one post a day lands mid-window and local hours follow the owner time zone
+  ---
+  duration_ms: 0.233966
+  type: 'test'
+  ...
+# Subtest: never more than 16 a day and slots stay in order
+ok 25 - never more than 16 a day and slots stay in order
+  ---
+  duration_ms: 8.999677
+  type: 'test'
+  ...
+# Subtest: creative projects are tenant scoped, versioned, idempotent and conflict safe
+ok 26 - creative projects are tenant scoped, versioned, idempotent and conflict safe
+  ---
+  duration_ms: 1160.186577
+  type: 'test'
+  ...
+# Subtest: workers, contractors and other businesses stay inside their boundaries
+    # Subtest: a worker sees only jobs assigned to them, without prices or customer links
+    ok 1 - a worker sees only jobs assigned to them, without prices or customer links
+      ---
+      duration_ms: 48.893749
+      type: 'test'
+      ...
+    # Subtest: a contractor with no accepted offer sees no jobs
+    ok 2 - a contractor with no accepted offer sees no jobs
+      ---
+      duration_ms: 7.958388
+      type: 'test'
+      ...
+    # Subtest: job media follows the assignment
+    ok 3 - job media follows the assignment
+      ---
+      duration_ms: 17.848541
+      type: 'test'
+      ...
+    # Subtest: workerA is refused customers, money, messaging and owner tools
+    ok 4 - workerA is refused customers, money, messaging and owner tools
+      ---
+      duration_ms: 52.54261
+      type: 'test'
+      ...
+    # Subtest: contractorA is refused customers, money, messaging and owner tools
+    ok 5 - contractorA is refused customers, money, messaging and owner tools
+      ---
+      duration_ms: 47.23002
+      type: 'test'
+      ...
+    # Subtest: owner-only data exports are tenant-scoped, sanitised and audited
+    ok 6 - owner-only data exports are tenant-scoped, sanitised and audited
+      ---
+      duration_ms: 28.614087
+      type: 'test'
+      ...
+    # Subtest: another business cannot read or change records by id
+    ok 7 - another business cannot read or change records by id
+      ---
+      duration_ms: 23.888965
+      type: 'test'
+      ...
+    # Subtest: a workspace id sent by the browser is never trusted
+    ok 8 - a workspace id sent by the browser is never trusted
+      ---
+      duration_ms: 4.516634
+      type: 'test'
+      ...
+    # Subtest: the owner cannot lift a worker above the field-role ceiling
+    ok 9 - the owner cannot lift a worker above the field-role ceiling
+      ---
+      duration_ms: 11.03888
+      type: 'test'
+      ...
+    # Subtest: a stored grant beyond the ceiling is ignored at request time
+    ok 10 - a stored grant beyond the ceiling is ignored at request time
+      ---
+      duration_ms: 7.989073
+      type: 'test'
+      ...
+    # Subtest: office employees keep owner-granted customer access (existing behaviour)
+    ok 11 - office employees keep owner-granted customer access (existing behaviour)
+      ---
+      duration_ms: 9.989149
+      type: 'test'
+      ...
+    # Subtest: business sessions never reach founder APIs
+    ok 12 - business sessions never reach founder APIs
+      ---
+      duration_ms: 8.363652
+      type: 'test'
+      ...
+    1..12
+ok 27 - workers, contractors and other businesses stay inside their boundaries
+  ---
+  duration_ms: 1204.256674
+  type: 'test'
+  ...
+# Subtest: Phase 02 sign-in rules apply only when switched on
+    # Subtest: the founder key alone is refused and sign-in fails closed without an authenticator
+    ok 1 - the founder key alone is refused and sign-in fails closed without an authenticator
+      ---
+      duration_ms: 20.784462
+      type: 'test'
+      ...
+    # Subtest: a session older than the absolute limit is ended
+    ok 2 - a session older than the absolute limit is ended
+      ---
+      duration_ms: 6.43598
+      type: 'test'
+      ...
+    # Subtest: strict matching accepts the exact password and refuses a case-swapped one
+    ok 3 - strict matching accepts the exact password and refuses a case-swapped one
+      ---
+      duration_ms: 140.29902
+      type: 'test'
+      ...
+    1..3
+ok 28 - Phase 02 sign-in rules apply only when switched on
+  ---
+  duration_ms: 1181.581937
+  type: 'test'
+  ...
+1..28
+# tests 43
+# suites 0
+# pass 43
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 40029.545136

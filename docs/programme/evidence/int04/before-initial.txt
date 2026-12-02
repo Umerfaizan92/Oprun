@@ -1,0 +1,20 @@
+v22.22.0 151.0.7922.34
+Jobs dock visible at view readiness: false
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+2 !== 5
+
+    at file:///dev/shm/int04-control/scripts/test-int04-phone-jobs.mjs:34:10 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: 2,
+  expected: 5,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.22.0

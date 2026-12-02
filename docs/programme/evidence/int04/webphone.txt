@@ -1,0 +1,1 @@
+Web phone UI: dial, ringing, timer, mute, tones, hold, record with consent, hang up, Recents and recording passed.

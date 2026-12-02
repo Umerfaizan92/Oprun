@@ -120,3 +120,7 @@ The [INT-03 candidate](OPRUN-INT-03-FINAL-GRAPHICAL-REFINEMENT-COMPLETION.md) re
 ### INT-03 bounded central acceptance and preservation handover
 
 INT-03 at `1773a0269947205f1e093ad0d2a440634c2d1421` is accepted within bounded frontend engineering scope. GF-06, GF-09, GF-10 and GF-11 remain partial. Secondary mobile Phone navigation, exact GEM-06 original preservation, Finance performance and the full graphical and release gates remain open. The Showroom applicability deferral is accepted. [Central reconciliation and evidence](OPRUN-INT-03-CENTRAL-RECONCILIATION.md)
+
+### INT-04 targeted frontend candidate
+
+The [INT-04 completion report](OPRUN-INT-04-TARGETED-FRONTEND-COMPLETION.md) records bounded Phone secondary-navigation, RTL dialling and dynamic copy corrections. Keep broader locale/SEO review, the populated density and permission visual matrix, matched Finance root-cause investigation, original GEM-06 preservation and full integrated qualification open. Prior owner and release gates remain in place.

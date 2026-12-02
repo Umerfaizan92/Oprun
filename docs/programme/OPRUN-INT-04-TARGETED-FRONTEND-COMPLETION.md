@@ -1,0 +1,26 @@
+# INT-04 targeted frontend candidate
+
+The isolated branch `codex/integrated-frontend-int04-20261203` starts at remote-verified INT-03 preservation `3b4b2ec30a7fde0d3c01ece10760757d65b71657`. The task branch was absent from the remote before work began. Existing coordination notes and reservations were inspected. The tested tree is `04fb6f72b59be215d1b1ce501ea135ff4283cfa9`. Publication adds documentation, evidence and the generated manifest. The exact publication and verified head are in the handover.
+
+| Priority | Disposition | Evidence and limits |
+| --- | --- | --- |
+| 1. Mobile navigation | Corrected within tested Phone scope | One dedicated, evenly spaced contextual row keeps Keypad, Recents and Contacts together below Home, Work, Call, AI and More. The mobile proxy continues to use the original Phone tabs, deep links and permissions. The populated Jobs view can appear before the dock on both trees. All five authorised destinations render after navigation readiness. The capture now waits for the controls and documents the transient condition rather than claiming a persistent Jobs defect. Unrelated duplicate or obstructed navigation remains open. |
+| 2. Localisation and RTL | Corrected for tested strings. Broader label coverage partial. | Phone keypad and active-call tone grid keep conventional left-to-right digit positions under Arabic and Urdu. In the matched 390 px Arabic capture, digit 1 moved from x=251 to x=71 and digit 3 from x=71 to x=251. Tapping the first three digits enters 123. Call states, controls, recording prompts, Phone history controls and Chat receipt, notification and error strings use locale copy rather than raw provider errors where changed. Actual sent, delivered and seen receipts and a synthetic send failure passed in English, Hindi, Urdu and Arabic. The existing loopback webphone test passed call-state, tone and recording flows in English. Individual delivery notification transitions, provider-specific result details and all legacy labels were not independently exercised in all locales. Mixed-language organisation names are isolated and expose the full name. Remaining SEO clipping and broad navigation sweeps stay open. Native-speaker certification is outside this evidence. |
+| 3. Populated business workflows | Partial | Added a booked Jobs browser fixture through real customer, enquiry, Finance quotation, acceptance and booking endpoints, then exercised Phone and Team Chat with synthetic responses. Existing service, product and hybrid ENG-09 contracts and existing tenant, consent, Growth and Studio tests ran in the focused regression selection. Coverage includes exercised operations and permissions in those suites. A new independently populated visual matrix across workforce assignments, fulfilment, approvals, Inbox, Growth and Studio across all three models is still outstanding. |
+| 4. Performance | Measured, cause unresolved | Control and candidate ran serially with the same fixture harness, Node and pinned browser. The 820 px Finance median first paint was 132 → 154 ms and the 1440 px median was 166 → 210 ms. Mobile dashboard median CLS was 0.07518 → 0.01677 in this sample. The two observations per combination, with dispersion, do not isolate a cause or certify a sustained gain. No performance-only runtime patch or threshold change was made. |
+| 5. Preservation | Continued | Prior acceptance material remains intact. The complete original GEM-06 was unavailable in the supplied workspace and accepted source. The central reconciliation and original GEM-05 remain untouched. No independent review or release gate was closed. |
+
+## Focused results
+
+- **60/60** contract assertions passed, covering locale dictionaries, navigation, public and publication gates, and service/product/hybrid ENG-09 paths.
+- **43/43** additional assertions passed for tenant and permission boundaries, Growth, Studio and communications.
+- All four live-rendered locale scenarios passed at 390 px with synthetic Chat receipts and a send failure. The existing Phone/Chat browser suite passed on all four locales, including scoped access and a retired workspace response.
+- The existing loopback webphone browser test passed ringing, call timer, mute, tones, hold, consent prompt, recording and Recents.
+- Node 22.22.0, Playwright 1.62.1 and Chromium 151.0.7922.34 (revision 1234). The common durable overlay had 9,400,320 bytes available against the 512 MiB minimum. The full integrated suite was not run.
+- Design catalogue and site build checks, manifest verification and secret scanning passed.
+
+[Before/after PNGs and provenance](evidence/int04/REVIEW.md) · [Matched samples](evidence/int04/PERFORMANCE.md) · [Commands and receipts](evidence/int04/) · [Complete changed-file inventory](evidence/int04/changed-files.txt)
+
+## Remaining blockers and releases
+
+Keep GF-06, GF-09, GF-10 and GF-11 partial to the extent described above. Finance performance, FE04-P01/P02, FE06-P01, intermittent public reveal, full integrated qualification, hosted CI, native-device coverage and original GEM-06 preservation remain open. All prior security, commercial, financial, identity, recovery and regulatory gates remain in force. Founder, AI workforce and Showroom remain unpublished. No main merge, deployment, live provider action or production data change occurred.

@@ -1,0 +1,4 @@
+v22.22.0 151.0.7922.34
+Jobs dock visible at view readiness: false
+RTL keypad one and three x: 71 251
+PASS populated Jobs, five navigation controls, RTL keypad, phone sections and Team Chat

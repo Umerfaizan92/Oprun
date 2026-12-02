@@ -1,0 +1,10 @@
+PASS staff message stays in its original organisation and requires a session
+v22.22.0 151.0.7922.34
+AXE en []
+PASS en 390px system: rendered locale, Phone and history, Team Chat keyboard and layout
+AXE hi []
+PASS hi 820px light: rendered locale, Phone and history, Team Chat keyboard and layout
+AXE ur []
+PASS ur 1440px dark: rendered locale, Phone and history, Team Chat keyboard and layout
+AXE ar []
+PASS ar 390px system: rendered locale, Phone and history, Team Chat keyboard and layout
