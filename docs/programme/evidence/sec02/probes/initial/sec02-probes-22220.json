@@ -1,0 +1,17 @@
+{
+ "node": "v22.22.0",
+ "results": {
+  "c1": {
+   "production": "NODE_ENV=production",
+   "default": "NODE_ENV=test",
+   "explicitFreePort": "test server readiness timed out",
+   "explicitFreePortMs": 22535
+  },
+  "c4": {
+   "leaked": [],
+   "resend": "owner-resend",
+   "platformContactRetained": "+61400000002",
+   "legacyIsBase": true
+  }
+ }
+}

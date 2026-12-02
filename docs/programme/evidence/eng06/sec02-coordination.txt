@@ -1,0 +1,6 @@
+ENG-06 pre-update publication ea81620ac0596529121e1dc1d62c87c43bf02de1
+SEC-02 remote publication c69024bc856c4c5fe1839e79dd1e41d26b4896eb
+Conflict: programme progress preserved both entries. Checksum manifest regenerated.
+c69024bc856c4c5fe1839e79dd1e41d26b4896eb	refs/heads/claude/targeted-security-closure-sec02
+Filesystem       1-blocks       Used Available Capacity Mounted on
+overlay        8417406976 7927504896  43630592     100% /

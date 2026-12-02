@@ -240,6 +240,7 @@ ENG-02 reconciles CP051-F01–F08 and publishes synthetic evidence for the bound
 ## ENG-05 — SEC-01 security and verification corrections
 
 ENG-05 implements C-1 through C-4 against the ENG-02 runtime with the SEC-01 review preserved. Production-mode fixtures and CI security profiles are restored. Additional verified Stripe and Square payments receive durable operator review, and subscriber-owned Telnyx settings exclude inherited platform identifiers. Both Node versions passed the focused and contract selections. Established full verification remains blocked by durable scratch capacity, and hosted CI and targeted independent acceptance remain open. See `docs/programme/OPRUN-ENG-05-SECURITY-VERIFICATION-CLOSURE.md`.
+- 2026-12-02: SEC-02 Claude targeted security closure of ENG-05 (d154e08): C-1 to C-4 accepted; full 73/73, manifest 74/74, security 21/21, production-ai 2/2, adaptive 3/3, harness 3/3 on Node 22.22.0 and 22.23.5 with fresh commit-bound receipts on durable ext4 /tmp. ENG-01, ENG-02 and ENG-05 finally accepted as engineering only; no production release authorisation. Hosted CI and all earlier release dependencies remain open; observations S2-O1..O3 non-blocking.
 
 ## ENG-03 — Ordinary business tax and commerce foundation
 
@@ -247,4 +248,4 @@ The isolated synthetic C04 foundation covers effective-dated profiles, reviewed 
 
 ## ENG-06 — Consolidated engineering integration
 
-ENG-06 integrates ENG-03 and ENG-04 on ENG-05, preserving prior reports and original CP108 failure evidence. The C03 and C04 foundations continue as isolated fixtures. The proposed isolation successor covers deployment files and negative import and installer cases. SEC-02, hosted CI, full durable qualification and all production activation gates remain open.
+ENG-06 integrates ENG-03 and ENG-04 on ENG-05, preserving prior reports and original CP108 failure evidence. The C03 and C04 foundations continue as isolated fixtures. The proposed isolation successor covers deployment files and negative import and installer cases. Hosted CI, full durable qualification and all production activation gates remain open. SEC-02 is accepted for ENG-05. Full verification of ENG-06 remains separate.

@@ -26,7 +26,7 @@ Critical path is trusted custody and writer authority, then migration and verifi
 
 | Boundary | Remaining sequence |
 | --- | --- |
-| Integrated engineering | Focused synthetic verification → SEC-02 independent acceptance → hosted CI and full dual-runtime qualification with at least 512 MiB durable scratch → separate release decision. |
+| Integrated engineering | Focused synthetic verification and accepted SEC-02 evidence for ENG-05 → independent disposition of the CP108 successor and full dual-runtime qualification of ENG-06, plus hosted CI with at least 512 MiB durable scratch → separate release decision. |
 | Isolated C03 registry | D1 platform operator and writer authority → PRG08 custody, restore and authoritative source controls → legal applicability and approved tenant adapters. P1, O4 and existing workforce activation gates remain open. |
 | Isolated C04 foundation | Approved tax and accountant authority → programme D2 purchase tax and valuation, currency and ledger decisions → approved finance integration and recovery. |
 | Integration security | Preserve ENG-05 operator review and owned transport boundaries. Qualify historical token migration, shared transport authority, provider account-version custody, callback configuration, refund and settlement reconciliation, notification recovery, multi-instance refresh and provider sandbox use before release. |

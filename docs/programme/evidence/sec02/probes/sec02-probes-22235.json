@@ -1,0 +1,55 @@
+{
+ "node": "v22.23.5",
+ "results": {
+  "c1": {
+   "production": "NODE_ENV=production",
+   "default": "NODE_ENV=test",
+   "explicitFreePort": "test server readiness timed out",
+   "explicitFreePortMs": 22527
+  },
+  "c3": {
+   "operatorThenStripe": {
+    "attempt": {
+     "status": "review",
+     "error": "Additional verified payment requires reconciliation"
+    },
+    "invoice": {
+     "status": "paid",
+     "payment_ref": "Bank transfer 42",
+     "total_cents": 1000
+    }
+   },
+   "reviewAfterRedeliveryAndAsyncFailure": {
+    "status": "review",
+    "error": "Additional verified payment requires reconciliation"
+   },
+   "secondPaymentWrongAmount": {
+    "a1": {
+     "status": "paid",
+     "error": null
+    },
+    "a2": {
+     "status": "created",
+     "error": null
+    }
+   },
+   "squareEmptyId": "sent",
+   "squareValid": "paid",
+   "settlements": 2,
+   "attention": [
+    [
+     "i-op",
+     "a-op",
+     "platform_payment_review",
+     "action"
+    ]
+   ]
+  },
+  "c4": {
+   "leaked": [],
+   "resend": "owner-resend",
+   "platformContactRetained": "+61400000002",
+   "legacyIsBase": true
+  }
+ }
+}

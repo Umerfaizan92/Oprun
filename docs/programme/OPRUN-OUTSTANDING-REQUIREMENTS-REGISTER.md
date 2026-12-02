@@ -31,6 +31,16 @@ Status is assessed at accepted CP109. Accepted work remains closed within the re
 ## ENG-06 integration dispositions
 
 - C04 ordinary commerce (ENG-03) and the durable C03 registry (ENG-04 Boundary A) are provisionally accepted as isolated synthetic engineering. Production tax rules, accountant authority, programme D2 valuation, C03 platform authority and custody, formal applicability and operational integration remain open.
-- ENG-05 security and production-mode verification corrections are provisionally accepted. SEC-02, hosted CI and full dual-runtime qualification (73/73 and 74/74) remain open. The durable scratch minimum remains 512 MiB.
+- ENG-01, ENG-02 and ENG-05 are finally accepted as engineering following SEC-02. Hosted CI and full dual-runtime qualification of the combined ENG-06 executable (73/73 and 74/74) remain open. The durable scratch minimum remains 512 MiB.
 - CP108's historical isolation assertion and the ENG-04 contracts 11/12 receipts are retained. The proposed ENG-06 successor covers both registries and the C04 foundation, with negative fixtures for deployment references. Its disposition requires independent acceptance.
 - Historical OAuth migration, legacy shared transport authority, provider account-version custody, historical payment reconciliation, notification recovery, callback configuration, provider sandbox and multi-instance refresh qualification, backup custody and restoration remain open. All cross-cutting dependencies above are carried forward.
+
+### SEC-02 observations
+
+| ID | Open observation | Disposition |
+| --- | --- | --- |
+| S2-O1 | Starting a test server on a chosen free fixed port times out because IPC readiness requires port 0. No current test relies on a free fixed port. | Non-blocking harness observation. |
+| S2-O2 | A differently sized verified second payment fails amount binding and creates no operator review record. | Historical payment reconciliation. |
+| S2-O3 | Payment attempts flagged for review have no in-app resolution workflow. | Existing payment reconciliation work. |
+
+All three are deferred from ENG-06. [SEC-02](CLAUDE-SEC02-TARGETED-SECURITY-CLOSURE.md)
