@@ -1,0 +1,4 @@
+Verified source links docs/programme/OPRUN-ENG-08-OPERATIONAL-INTEGRATION-PLAN.md
+Verified source links docs/programme/OPRUN-PRODUCT-CAPABILITY-MATRIX.md
+Verified all fourteen ranges and digests against the pinned source commit.
+68001 dbc96d0050176b0c9fb4c59c2bdd2324b8a4c1c5747a78bdc2e6cc908237f19b docs/programme/handover/OPRUN-GEM02-FRONTEND-REVIEW-PACKAGE.txt

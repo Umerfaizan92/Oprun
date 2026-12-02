@@ -254,3 +254,7 @@ ENG-06 integrates ENG-03 and ENG-04 on ENG-05, preserving prior reports and orig
 ## ENG-07 — Communications consent and approval foundation
 
 The isolated C05 fixture models scoped consent, suppression, exact-draft approval and read-only readiness without a dispatch path. SEC-03 and its accepted isolation successor are preserved. Both Node versions passed focused verification. Provider qualification, real contact and sender authority, dispatch integration and all activation gates remain open.
+
+## ENG-08 — Operational integration readiness
+
+Published the source-backed operational integration plan, capability matrix and GEM-02 frontend source package. Existing runtime, historical evidence and activation boundaries are preserved. The complete original Master Owner Requirements document remains a separate missing source.

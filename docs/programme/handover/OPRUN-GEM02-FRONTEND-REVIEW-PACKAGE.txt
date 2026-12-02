@@ -1,0 +1,778 @@
+OPRUN GEM-02 FRONTEND REVIEW PACKAGE
+Source commit: d64e9f79f6de7b4730d17bb4539bda743c2a2fda
+Scope: source review for Gemini Pro, without redesign or activation.
+
+Start with the subscriber shell and navigation. The browser entry is /saas/workspace.html.
+Hash aliases resolve to existing views. Review Home and AI Command, Setup and onboarding,
+configuration review, and responsive navigation at desktop, tablet and mobile widths.
+Inspect keyboard and focus handling, accessible drawer and active-route labels, reduced
+motion, locale fallback and right-to-left behaviour. Preserve existing route meanings and
+API grants. Evaluate the Operator Console separately at /office/console.html with its
+platform role model. A hidden navigation item does not enforce API authorisation.
+
+Inputs below are selected original source ranges, with inclusive 1-based line numbers.
+SHA-256 identifies the full Git blob bytes and the included excerpt bytes. Reviewers can
+retrieve missing context from the stated commit. No production records, provider
+configuration values, binaries or dependency bundles are included. The original complete
+Master Owner Requirements document was unavailable and is a separate dependency.
+
+===== BEGIN SOURCE: saas/workspace.html =====
+Topic: Workspace shell and home
+Lines: 89-149
+Source commit: d64e9f79f6de7b4730d17bb4539bda743c2a2fda
+Full source SHA-256: 414120b1acab1411e36fc37c194d736d5b519878d8a0f1a41dcb3c64c67daf1a
+Excerpt SHA-256: 0408852c524f5f35daaece1b8b22dca814016010847f728d0a00cc2c4f941d87
+
+<section class="app-shell" hidden="" id="workspace">
+<aside class="sidebar" id="sidebar">
+<div class="sidebar-head">
+<a class="brand" href="/saas/workspace.html#dashboard" data-workspace-home><span class="brand-mark sp-workspace-mark" aria-hidden="true">O</span><span>Oprun<small>AI Operations OS</small></span></a>
+<button aria-label="Close navigation" class="icon-button sidebar-close" id="close-sidebar" type="button"><span>×</span></button>
+</div>
+<div class="workspace-switcher workspace-context" id="workspace-context"><span class="workspace-avatar" id="org-avatar-side" aria-hidden="true"></span><span class="workspace-context-body"><b id="org-name-side">Workspace</b><small class="ctx-sub" id="workspace-member-name">Oprun AI</small><small class="ctx-designation" id="workspace-member-designation" hidden></small><span class="role-badge" id="org-role-side" data-role="">Member</span><label for="business-switcher" class="sr-only">Switch business</label><select id="business-switcher" aria-label="Switch business" hidden></select><a class="sp-founder-shortcut" id="workspace-operator-link" href="operator-sign-in.html" hidden>Open operator console ↗</a></span><span class="pulse-dot" role="img" aria-label="Secure session active" title="Secure session active"></span></div>
+<nav aria-label="Workspace navigation" class="workspace-nav"></nav>
+<button class="sidebar-trial-card" data-tip="Review your 14-day trial and plan access" data-view="billing" type="button"><span><small>14-DAY TRIAL</small><b><strong id="sidebar-trial-days">14</strong> days left</b></span><em>View plan →</em></button><div class="sidebar-footer">
+<div class="security-mini"><span class="security-ring"><svg><use href="#i-shield"></use></svg></span><span><b>Account security</b><small id="mfa-status-side">Checking…</small></span><button class="mini-action" id="setup-mfa" type="button">Secure account</button></div>
+</div>
+</aside>
+<div class="sidebar-scrim" id="sidebar-scrim"></div>
+<div class="app-main">
+<header class="app-topbar">
+<div class="topbar-left">
+<button aria-label="Open navigation" class="icon-button mobile-menu" id="open-sidebar" type="button"><svg><use href="#i-menu"></use></svg></button>
+<div class="page-context"><span id="page-eyebrow">OPERATIONS</span><strong id="page-title">Command centre</strong></div>
+</div>
+<div class="topbar-actions">
+<button class="language-trigger" id="workspace-language" aria-haspopup="dialog" type="button">Language</button>
+<button class="search-button" type="button" aria-label="Ask or search workspace" data-tip="Type or speak what you want to find" data-i18n-attr="aria-label=chrome.search;data-tip=chrome.searchTip"><svg><use href="#i-search"></use></svg><span data-i18n="chrome.search">Ask or search workspace</span><kbd aria-hidden="true" data-keys="⌘ K"></kbd></button><button class="icon-button" id="replay-tour" type="button" aria-label="Replay guided tour" data-tip="Replay the complete software walkthrough" data-i18n-attr="aria-label=chrome.tourLabel;data-tip=chrome.tourTip">?</button><button class="manual-top-button" id="open-digital-manual" type="button" aria-label="Open digital user manual" data-i18n-attr="aria-label=chrome.manualLabel"><span>◎</span><b data-i18n="manual">User Manual</b></button>
+<button aria-label="Notifications" class="icon-button" type="button"><svg><use href="#i-bell"></use></svg><span class="notification-dot"></span></button>
+<button aria-label="Toggle appearance" class="icon-button theme-toggle" type="button"><svg class="theme-icon"><use href="#i-sun"></use></svg></button>
+<div class="profile-menu"><span class="profile-avatar" id="profile-avatar">FS</span><span class="profile-copy"><b id="profile-name">User</b><small id="profile-role">Owner</small></span></div>
+<button class="text-button" id="logout" data-i18n="signOut" type="button">Sign out</button>
+</div>
+</header>
+<main class="content-wrap">
+<p aria-live="polite" class="message floating-message" id="notice"></p>
+<section class="view" id="dashboard-view">
+<div class="page-heading dashboard-heading">
+<div><p class="kicker" data-i18n="today.kicker">COMMAND CENTRE</p><h1><span data-i18n="today.greeting">Good day,</span> <span id="first-name">there</span>.</h1><p id="user-line">Your workspace is ready.</p></div>
+<div class="heading-actions"><button class="secondary-button" data-jump="jobs" type="button" data-i18n="today.openJobPool">Open job pool</button><button class="primary-button compact" data-jump="assistant" type="button"><svg><use href="#i-spark"></use></svg> <span data-i18n="today.askAi">Ask AI Operations</span></button></div>
+</div>
+<div class="operational-strip">
+<article class="metric-card"><div class="metric-icon"><svg><use href="#i-users"></use></svg></div><div><small>Total workforce</small><strong id="m-workers">0</strong><span>active profiles</span></div></article>
+<article class="metric-card"><div class="metric-icon success"><svg><use href="#i-check"></use></svg></div><div><small>Ready to schedule</small><strong id="m-ready">0</strong><span>compliant workers</span></div></article>
+<article class="metric-card"><div class="metric-icon warning"><svg><use href="#i-shield"></use></svg></div><div><small>Compliance attention</small><strong id="m-attention">0</strong><span>needs review · <b id="m-expiring">0</b> expiring within 30 days</span></div></article>
+<article class="metric-card"><div class="metric-icon"><svg><use href="#i-briefcase"></use></svg></div><div><small>Awaiting allocation</small><strong id="m-jobs">0</strong><span>open jobs</span></div></article>
+
+</div>
+<section class="cc-section cc-features" id="workspace-features" aria-labelledby="workspace-features-title"><div class="cc-section-head"><div><p class="kicker" data-i18n="today.featuresKicker">YOUR WORKSPACE</p><h2 id="workspace-features-title" data-i18n="today.featuresTitle">Everything your business runs on</h2></div></div><div class="cc-features-body" data-cc-features><p class="muted">Loading your features…</p></div></section>
+<section class="cc-section cc-priorities" id="priorities" aria-labelledby="priorities-title"><h2 class="sr-only" id="priorities-title" data-i18n="today.priorities">Priorities</h2>
+<section id="workspace-start" class="workspace-start" aria-label="Suggested next steps" hidden></section>
+<article class="panel ai-brief-panel">
+<div class="panel-head"><div><span class="panel-kicker"><svg><use href="#i-spark"></use></svg> <span data-i18n="today.briefKicker">AI OPERATIONS BRIEF</span></span><h2 data-i18n="today.briefTitle">What needs your attention</h2></div><span class="status-pill neutral">Live workspace data</span></div>
+<div class="briefing-box"><span class="ai-orb">AI</span><p id="briefing">Your operational risks and actions will appear here from live workspace data.</p></div>
+<div class="brief-actions"><button class="secondary-button compact" data-jump="assistant" type="button" data-i18n="today.openAi">Open AI Operations</button><span data-i18n="today.approvalNote">AI actions remain approval-controlled.</span></div>
+</article>
+</section>
+<section class="cc-section cc-guidance" id="workflow-guidance" aria-labelledby="workflow-guidance-title">
+<div class="cc-section-head"><div><p class="kicker" data-i18n="today.guidanceKicker">WORKFLOW GUIDANCE</p><h2 id="workflow-guidance-title" data-i18n="today.guidanceTitle">From enquiry to paid job</h2></div><span class="status-pill neutral" data-wg-status>Live workspace data</span></div>
+<div class="wg-flow" data-cc-workflow aria-live="polite"><ol class="workflow-track"><li><b>Enquiry</b></li><li><b>Quotation</b></li><li><b>Booking</b></li><li><b>Allocation</b></li><li><b>Execution</b></li><li><b>Completion</b></li><li><b>Invoice</b></li><li><b>Payment</b></li></ol></div>
+<div class="cc-readiness" id="workspace-readiness" data-tip="cc-setup-checklist@1" data-tip-label="Hide the setup checklist here" data-tip-text="Hide" data-tip-note="Checklist hidden here. It stays in Brand &amp; Settings." aria-labelledby="workspace-readiness-title"><div class="cc-readiness-head"><p class="kicker" data-i18n="today.readinessKicker">WORKSPACE READINESS</p><h3 id="workspace-readiness-title" data-i18n="today.readinessTitle">Setup checklist</h3></div>
+<div class="panel setup-check" data-setup-checklist><p class="setup-state muted" role="status">Checking your setup…</p></div></div>
+</section>
+</section>
+<section class="view" hidden="" id="onboarding-view">
+<div class="page-heading"><div><h1>Business settings</h1><p>Keep business identity, service scope and AI controls organised in one place.</p></div><span class="status-pill neutral">Save changes when ready</span></div>
+<form class="settings-layout" id="onboarding-form">
+===== END SOURCE: saas/workspace.html =====
+
+===== BEGIN SOURCE: saas/app.js =====
+Topic: Dashboard renderer
+Lines: 195-211
+Source commit: d64e9f79f6de7b4730d17bb4539bda743c2a2fda
+Full source SHA-256: 3074489c910f67ac30aeb0f6617fa1f0a0fdd9d69b3653f6c04a855a8658a841
+Excerpt SHA-256: abaaa3d0d4fb36706ecd32c7724bbbecd823299818d1f12f8ca292ac8cfd51e9
+
+});
+$('#cancel-account-deletion')?.addEventListener('click',async()=>{
+  if(!confirm('Cancel the scheduled account deletion and keep this workspace and all data?'))return;
+  try{const d=await api('/api/saas/account/deletion/cancel',{method:'POST',body:JSON.stringify({})});note(d.message);await loadAccountLifecycle()}catch(err){note(err.message,true)}
+});
+$('#close-account-deletion')?.addEventListener('click',()=>{$('#account-deletion-confirm').hidden=true;accountDeletionRequestId=''});
+async function loadDashboard(){const d=await api('/api/saas/dashboard'),m=d.metrics;$('#m-workers').textContent=m.workers;$('#m-ready').textContent=m.ready;$('#m-attention').textContent=m.attention;$('#m-jobs').textContent=m.jobs;$('#m-expiring').textContent=m.expiring;$('#nav-jobs').textContent=m.jobs;$('#briefing').textContent=m.attention||m.jobs||m.expiring?`${m.attention} worker${m.attention===1?'':'s'} need compliance attention, ${m.jobs} job${m.jobs===1?'':'s'} await allocation, and ${m.expiring} document${m.expiring===1?'':'s'} expire within 30 days.`:'No immediate workforce or allocation risks detected. Your operational foundation is clear.'}
+
+let industryRegistryCache=[];
+let selectedIndustryCode='custom';
+function refreshWorkerRoleSuggestions(){
+  const list=$('#worker-role-suggestions');
+  if(!list)return;
+  const selected=industryRegistryCache.find(row=>row.code===selectedIndustryCode);
+  const description=[selected?.label,selected?.group,$('#business-type')?.value].filter(Boolean).join(' ').toLowerCase();
+  const groups=[
+    [/polish|metal|fabricat|weld|manufactur/,['Metal Polisher','Fabricator','Workshop Technician','Quality Inspector']],
+===== END SOURCE: saas/app.js =====
+
+===== BEGIN SOURCE: saas/workspace-nav.js =====
+Topic: Canonical navigation and aliases
+Lines: 59-123
+Source commit: d64e9f79f6de7b4730d17bb4539bda743c2a2fda
+Full source SHA-256: 4c7c3915ee30995a28c9852723dccb499bac1c845ff27d8e7d5183ec74b6a2eb
+Excerpt SHA-256: 4de7f115115f5e39ef0e3551025fbdf3f4d84be611c9b06f2be18eb1d8c2c9e5
+
+  // Clean, unnumbered navigation (Master prompt 2026-11-12). The B01–B09 inventory groups above stay only as
+  // legacy route sources: every old b0x/... hash, earlier path and alias still resolves to the same view.
+  const originalDomains = DOMAINS;
+  const legacy = view => originalDomains.flatMap(d => d.items).find(i => i.view === view);
+  const at = (view, path, label) => { const i = legacy(view); return {...i, path, alias:[...new Set([i.path, ...(i.alias||[])].filter(a => a !== path))], ...(label ? {label} : {})}; };
+  const mv = (view, path, label, previous) => { const i = at(view, path, label); if (previous && !i.alias.includes(previous)) i.alias.push(previous); return i; };
+  DOMAINS = [
+    {id:'today',label:'Today',kicker:'TODAY',icon:'i-grid',items:[at('dashboard','today/home','Command Centre'),at('assistant','today/assistant'),at('approvals','today/approvals'),at('automations','today/automations')]},
+    {id:'work',label:'Work',kicker:'WORK',icon:'i-briefcase',items:[at('enquiries','work/enquiries'),at('quotes','work/quotes'),at('bookings','work/bookings'),at('jobs','work/jobs'),at('stock','work/stock','Stock & Supplies'),at('archive','work/archive','Archived records')]},
+    {id:'customers',label:'Customers',kicker:'CUSTOMERS',icon:'i-users',items:[at('customers','customers/directory','Customer Directory')]},
+    {id:'people',label:'People',kicker:'PEOPLE',icon:'i-users',items:[at('workforce','people/workers'),at('team','people/staff'),at('hiring','people/hiring','Hiring'),at('offshore','people/offshore')]},
+    {id:'communications',label:'Communications',kicker:'COMMUNICATIONS',icon:'i-bell',items:[at('unifiedinbox','communications/inbox'),extra('dialer','communications/phone','Phone','i-phone'),at('voiceflow','communications/call-handling'),at('receptionist','communications/receptionist'),at('meetings','communications/meetings'),at('teamchat','communications/team-chat'),at('mail','communications/email','Email folder'),at('comms','communications/channels','Channel inbox'),at('phone','communications/numbers','Phone numbers setup'),at('calls','communications/calls-sms','Calls & SMS setup')]},
+    // T-147: Website is one section inside Growth. Every earlier address (b06/..., growth/seo..., growth/website-...) still opens the same screen.
+    {id:'growth',label:'Growth',kicker:'GROWTH',icon:'i-video',items:[at('growth','growth/hub','Growth Hub'),at('campaignstudio','growth/campaigns','Campaign Studio'),at('video','growth/media'),at('consent','growth/consent'),{view:'websitehub',path:'website/home',alias:[],label:'Website',icon:'i-link',roles:SENIOR_ROLES},mv('seocentre','website/search','Search & AI visibility','growth/seo'),mv('seobuilder','website/pages','Pages & editor','growth/website-builder'),mv('seoaudit','website/seo-audit','SEO · Audit','growth/seo-audit'),mv('seoclusters','website/seo-keywords','SEO · Keywords','growth/seo-keywords'),mv('seogoogle','website/seo-google','SEO · Google','growth/seo-google'),mv('seostudio','website/seo-content','SEO · Content','growth/seo-content'),mv('seolocal','website/seo-local','SEO · Local','growth/seo-local'),mv('seoanalytics','website/seo-analytics','SEO · Analytics','growth/seo-analytics'),mv('seoreports','website/seo-reports','SEO · Reports','growth/seo-reports'),mv('visibility','website/search-readiness','Search readiness','growth/search-readiness'),mv('searchconsole','website/search-connection','Search connection','growth/search-connection'),mv('backlinks','website/backlinks','Links & listings','growth/backlinks'),mv('website','website/domain','Website & domain','growth/website-domain'),at('businesscampaigns','growth/drafts','Campaign drafts')]},
+    {id:'money',label:'Money',kicker:'MONEY',icon:'i-briefcase',items:[at('finance','money/ledger'),at('businessinvoices','money/invoices','Invoices'),at('finpayments','money/payments'),at('finreconcile','money/reconcile'),at('finreports','money/reports'),at('fincompliance','money/settings'),at('finsales','money/sales','Sales documents')]},
+    {id:'setup',label:'Setup',kicker:'SETUP',icon:'i-shield',utility:true,items:[at('onboarding','setup/settings'),at('integrations','setup/connections'),at('billing','setup/plans','Plans, Billing & Add-ons'),at('governance','setup/trust'),at('automation','setup/automation'),at('support','setup/help'),at('manual','setup/manual'),at('migration','setup/import'),at('exports','setup/export'),at('supportaccess','setup/support-access'),at('finplan','setup/change-plan')]}
+  ];
+  // Marketing permissions belong with customers (they are about people, not campaigns).
+  { const g = DOMAINS.find(d => d.id === 'growth'), c = DOMAINS.find(d => d.id === 'customers'), i = g?.items.findIndex(x => x.view === 'consent');
+    if (g && c && i >= 0) c.items.push(...g.items.splice(i, 1)); }
+  // Legacy/request screens and individual SEO tools belong under More; keep their routes and grants intact.
+  // Phase 2 clean-up (docs/product-redesign/03 §1): duplicates and specialist tools move under each group's "More" list.
+  // They keep their routes, aliases, grants and element IDs; only the main menu gets shorter.
+  const contextualOnly = new Set(['offshore','voiceflow','growth','seocentre','seobuilder','finreconcile','finreports','automation','manual','archive','comms','mail','phone','calls','businesscampaigns','seoaudit','seoclusters','seogoogle','seostudio','seolocal','seoanalytics','seoreports','website','visibility','searchconsole','backlinks','finsales','migration','exports','supportaccess','finplan']);
+  DOMAINS.forEach(d => d.items.forEach(i => { i.secondary = contextualOnly.has(i.view); }));
+  // TR-21: every secondary page now belongs to one main page and opens as a tab of it (second tab row, and nested
+  // under that page in the menu). Routes, aliases, grants, element IDs and stored data are unchanged.
+  const PARENT = {archive:'jobs',offshore:'workforce',voiceflow:'receptionist',mail:'unifiedinbox',comms:'unifiedinbox',phone:'dialer',calls:'dialer',
+    growth:'campaignstudio',businesscampaigns:'campaignstudio',seocentre:'websitehub',seobuilder:'websitehub',seoaudit:'websitehub',seoclusters:'websitehub',seogoogle:'websitehub',seostudio:'websitehub',seolocal:'websitehub',seoanalytics:'websitehub',seoreports:'websitehub',visibility:'websitehub',searchconsole:'websitehub',backlinks:'websitehub',website:'websitehub',
+    finreconcile:'finance',finreports:'finance',finsales:'businessinvoices',automation:'automations',manual:'support',migration:'onboarding',exports:'onboarding',supportaccess:'governance',finplan:'billing'};
+  DOMAINS.forEach(d => d.items.forEach(i => { if (i.secondary && PARENT[i.view]) i.parent = PARENT[i.view]; }));
+  // TR-60: pages folded into another page. Phone Numbers and Calls & SMS were pointers to AI Receptionist, Call
+  // Handling is now its step 3, and the Channel inbox is the Unified Inbox with channel filters. They leave the menu,
+  // but their routes, legacy names and aliases still open the page they became (resolve below), and their sections
+  // and element IDs stay in the page. If the new page is not available to a role, the old page shows as before.
+  const MERGED = {phone:'receptionist',calls:'receptionist',voiceflow:'receptionist',comms:'unifiedinbox'};
+  DOMAINS.forEach(d => d.items.forEach(i => { if (MERGED[i.view]) i.merged = MERGED[i.view]; }));
+  let redirectedFrom = null;
+  // The main page a view belongs to for this role (itself when it is a main page, or when its main page is not available).
+  const parentOf = (view, role) => { const p = PARENT[view]; return p && visibleItems(role).some(i => i.view === p) ? p : null; };
+  const childrenOf = (view, role) => visibleItems(role).filter(i => i.parent === view);
+  // Consolidation happens through related workflows, never by deleting stores/forms.
+  const WORKFLOWS = [
+    {label:'Work pipeline', views:['enquiries','customers','quotes','bookings','jobs','businessinvoices','archive']},
+    {label:'Unified Inbox', views:['unifiedinbox','mail','comms','teamchat','consent']},
+    {label:'Communications setup', views:['dialer','receptionist','voiceflow','meetings']},
+    {label:'Growth Hub', views:['growth','campaignstudio','video','consent','businesscampaigns']},
+    {label:'Website', views:['websitehub','seocentre','seobuilder','seoaudit','seoclusters','seogoogle','seostudio','seolocal','seoanalytics','seoreports','visibility','searchconsole','backlinks','website']},
+    {label:'Documents & payments', views:['finance','businessinvoices','finsales','finpayments','finreconcile','finreports','fincompliance']},
+    {label:'Connections & setup', views:['integrations','website','receptionist','voiceflow','onboarding']},
+    {label:'Plans', views:['billing','finplan']},
+    {label:'People', views:['workforce','team','hiring','offshore']}
+  ];
+  // The related-pages row shows main pages only (T-174); an older or specialist page appears there only while open.
+  const contexts = (view, role) => WORKFLOWS.filter(w => w.views.includes(view)).map(w => ({label:w.label,items:visibleItems(role).filter(i => w.views.includes(i.view) && (!i.secondary || (i.view === view && !parentOf(view, role)))).sort((a,b) => w.views.indexOf(a.view)-w.views.indexOf(b.view))}));
+  // Bare legacy group links remain valid after re-grouping.
+  for(const [old,view] of Object.entries({today:'dashboard',work:'enquiries',customers:'customers',people:'workforce',communications:'unifiedinbox',marketing:'video',growth:'growth',money:'finance',setup:'onboarding'})){const item=DOMAINS.flatMap(d=>d.items).find(i=>i.view===view);if(!item.alias.includes(old))item.alias.push(old)}
+  const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const featureFor={websitehub:'visibility',finsales:'finance',finpayments:'finance',finreconcile:'finance',finreports:'finance',fincompliance:'finance',finplan:'billing',unifiedinbox:'inbox',voiceflow:'settings',campaignstudio:'growth',consent:'growth',offshore:'workforce',automation:'settings',automations:'settings',seocentre:'visibility',seoaudit:'visibility',seoclusters:'visibility',seogoogle:'visibility',seostudio:'visibility',seobuilder:'visibility',seolocal:'visibility',seoanalytics:'visibility',seoreports:'visibility',mail:'mail',enquiries:'customers',quotes:'customers',bookings:'jobs',archive:'customers',phone:'settings',calls:'inbox',receptionist:'settings',meetings:'inbox',teamchat:'staff_chat',businesscampaigns:'growth',website:'settings',searchconsole:'visibility',backlinks:'visibility',businessinvoices:'finance',supportaccess:'governance',dashboard:'dashboard',assistant:'ai',approvals:'approvals',customers:'customers',stock:'stock',comms:'inbox',jobs:'jobs',workforce:'workforce',hiring:'hiring',video:'content',growth:'growth',visibility:'visibility',integrations:'integrations',finance:'finance',billing:'billing',onboarding:'settings',governance:'governance'};
+  const allowed=(item,role)=>{if((window.GDS_SESSION?.modules_off||[]).includes(item.view))return false; // TR-24: module switched off for this business
+    if(item.view==='integrations')return role==='owner'||Boolean(window.GDS_SESSION?.channel_access?.length);const access=window.GDS_SESSION?.access;if(role!=='owner'&&['inbox','mail','content','growth','visibility'].includes(featureFor[item.view]))return Boolean(access?.grants?.includes(featureFor[item.view]+'.read'));if(access?.mode==='custom'&&featureFor[item.view])return access.grants.includes(featureFor[item.view]+'.read');return !item.roles||item.roles.includes(role)};
+  window.SuperProCan=(feature,action='read')=>{const a=window.GDS_SESSION?.access;return a?.mode==='owner'||a?.grants?.includes(feature+'.'+action)||false};
+  const icon=name=>`<svg aria-hidden="true"><use href="#${name}"></use></svg>`;
+  const ROLE_LABELS={owner:'Owner',admin:'Admin',super_admin:'Super admin',manager:'Manager',director:'Director',employee:'Employee',contractor:'Contractor'};
+
+===== END SOURCE: saas/workspace-nav.js =====
+
+===== BEGIN SOURCE: saas/navigation-shell.js =====
+Topic: Navigation accessibility and responsive drawer
+Lines: 38-79
+Source commit: d64e9f79f6de7b4730d17bb4539bda743c2a2fda
+Full source SHA-256: 7e8ae249ac835def12c2f88e41b2ab64167e41339243b350768ede1960c3fc2d
+Excerpt SHA-256: 449aa4256a676525208ee3a1be1d568235b2e8a0d314ae71617de93aa98fb246
+
+  class Navigation {
+    constructor({ rail, toggle, triggerHost, key, background = [], onSelect, autoHide = false, returnFocus }) {
+      Object.assign(this, { rail, toggle, key, background, onSelect, autoHide, returnFocus });
+      this.groups = []; this.active = ''; this.open = ''; this.drawer = false;
+      document.body.dataset.navigation = 'nested';
+      if (autoHide) document.body.dataset.navigationAutohide = 'true';
+      rail.classList.add('nested-rail'); rail.id ||= 'business-navigation';
+      this.nav = rail.querySelector('nav') || rail.appendChild(make('nav'));
+      this.nav.setAttribute('aria-label', 'Pages');
+      this.scrim = make('button', 'navigation-scrim'); this.scrim.type = 'button'; this.scrim.setAttribute('aria-label', 'Close navigation'); this.scrim.hidden = true; document.body.append(this.scrim);
+      this.trigger = make('button', 'navigation-mobile-trigger', '☰ Menu'); this.trigger.type = 'button'; this.trigger.setAttribute('aria-controls', rail.id); this.trigger.setAttribute('aria-expanded', 'false'); triggerHost.prepend(this.trigger);
+      toggle.setAttribute('aria-label', 'Collapse navigation'); toggle.setAttribute('aria-controls', this.nav.id ||= rail.id + '-pages');
+      toggle.onclick = () => (autoHide || media.matches) ? this.setDrawer(false) : this.setCollapsed(!this.collapsed);
+      if (autoHide) this.trigger.setAttribute('aria-label', '☰ Menu');
+      this.trigger.onclick = () => this.setDrawer(!this.drawer);
+      this.scrim.onclick = () => this.setDrawer(false);
+      this.nav.addEventListener('click', e => {
+        const b = e.target.closest('[data-nav-group]');
+        if (b) { this.open = this.open === b.dataset.navGroup ? '' : b.dataset.navGroup; this.paint(); return; }
+        const a = e.target.closest('a[data-nav-page]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button) return;
+        if (!canLeave()) { e.preventDefault(); return; }
+        this.onSelect?.(a.dataset.navPage); if (autoHide || media.matches) this.setDrawer(false, autoHide);
+      });
+      this.rail.addEventListener('keydown', e => {
+        if (e.key === 'Escape') { e.preventDefault(); if (this.drawer) this.setDrawer(false); else if (this.collapsed) { const id = this.open; this.open = ''; this.paint(); this.nav.querySelector(`[data-nav-group="${CSS.escape(id)}"]`)?.focus(); } }
+        if (e.key === 'Tab' && this.drawer) { const list = [...rail.querySelectorAll('a[href],button,select')].filter(x => !x.hidden && !x.disabled && x.getClientRects().length); const first = list[0], last = list.at(-1); if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); } }
+      });
+      document.addEventListener('click', e => { if (autoHide && this.drawer && !rail.contains(e.target) && !this.trigger.contains(e.target)) { this.setDrawer(false); return; } if (this.collapsed && !rail.contains(e.target)) { this.open = ''; this.paint(); } });
+      this.onMedia = () => { if (this.drawer) this.setDrawer(false); this.paint(); }; media.addEventListener('change', this.onMedia);
+      // Moving to another page by link, notification, Back or Forward closes an open drawer, so its scrim never stays over the new page.
+      this.onHash = () => { if (this.drawer) this.setDrawer(false, false); }; window.addEventListener('hashchange', this.onHash);
+      this.setCollapsed(read(key) === 'collapsed');
+    }
+    setCollapsed(value) { if (this.autoHide) value = false; this.collapsed = !!value; this.rail.dataset.expanded = String(!value); this.rail.dataset.compact = String(value); delete this.rail.dataset.collapsed; this.toggle.setAttribute('aria-expanded', String(!value)); this.toggle.setAttribute('aria-label', this.autoHide ? 'Close navigation' : value ? 'Expand navigation' : 'Collapse navigation'); this.toggle.querySelector('span:last-child')?.replaceChildren(document.createTextNode(this.autoHide ? 'Close navigation' : value ? 'Expand navigation' : 'Collapse navigation')); write(this.key, value ? 'collapsed' : 'expanded'); if (value) this.open = ''; this.paint(); }
+    setDrawer(value, restore = true) {
+      this.drawer = !!value; this.rail.dataset.drawer = String(value); this.trigger.setAttribute('aria-expanded', String(value)); this.scrim.hidden = !value; document.body.classList.toggle('navigation-drawer-open', value);
+      this.background.forEach(e => { if (e) { if (value) { e.dataset.navWasInert = String(e.inert); e.inert = true; } else { e.inert = e.dataset.navWasInert === 'true'; delete e.dataset.navWasInert; } } });
+      if (value) { this.rail.setAttribute('role', 'dialog'); this.rail.setAttribute('aria-modal', 'true'); } else { this.rail.removeAttribute('role'); this.rail.removeAttribute('aria-modal'); }
+      this.paint(); if (value) this.toggle.focus(); else if (restore) (this.returnFocus?.() || this.trigger).focus();
+    }
+    setGroups(groups) {
+      this.groups = groups; this.nav.replaceChildren();
+===== END SOURCE: saas/navigation-shell.js =====
+
+===== BEGIN SOURCE: saas/ds/tokens.css =====
+Topic: Design-system tokens
+Lines: 1-50
+Source commit: d64e9f79f6de7b4730d17bb4539bda743c2a2fda
+Full source SHA-256: b6d6b0c23b366036de59bc18996422b130d757e329b6e3f17fef81eb1b585e7e
+Excerpt SHA-256: d01ed4763b156ccfcf048fd7a488be2eb100180a59d61138bec96c1109849a38
+
+/* Oprun design tokens (Phase 03).
+   Midnight and graphite surfaces. Gold is the one action colour. Cyan means live or AI. Violet appears only in data.
+   Every text/background pair below passes WCAG 2.2 AA in both themes (checked in docs/design/DESIGN_SYSTEM.md). */
+@font-face{font-family:'Bodoni Moda';src:url('../fonts/bodoni-moda-latin-500-normal.woff2') format('woff2');font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:'Bodoni Moda';src:url('../fonts/bodoni-moda-latin-600-normal.woff2') format('woff2');font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:'Manrope';src:url('../fonts/manrope-latin-wght-normal.woff2') format('woff2');font-weight:200 800;font-style:normal;font-display:swap}
+
+:root{
+  color-scheme:dark;
+  /* surfaces */
+  --sp-midnight:#070B14;
+  --sp-graphite-1:#0F1522;
+  --sp-graphite-2:#161E2E;
+  --sp-graphite-3:#1F2940;
+  --sp-glass:rgba(22,30,46,.62);
+  --sp-glass-strong:rgba(15,21,34,.82);
+  --sp-glass-edge:rgba(237,241,248,.09);
+  --sp-glass-highlight:rgba(237,241,248,.14);
+  --sp-line:#26314A;
+  --sp-line-soft:rgba(149,161,182,.16);
+  /* text */
+  --sp-fg:#EDF1F8;
+  --sp-fg-2:#C9D1DF;
+  --sp-fg-muted:#95A1B6;
+  /* meaning */
+  --sp-gold:#E6B455;          /* actions, the approval gate */
+  --sp-gold-hover:#F0C46E;
+  --sp-gold-press:#D29E3E;
+  --sp-on-gold:#17120A;
+  --sp-gold-soft:rgba(230,180,85,.14);
+  /* One gold scale (TR-10). The same values in both themes, so older screens keep their look; new work uses
+     --sp-gold, which changes per theme. Lightest 100 → darkest 800. */
+  --sp-gold-100:#FFE9A8;--sp-gold-200:#F6D98C;--sp-gold-300:#F0C46E;--sp-gold-400:#E6B455;
+  --sp-gold-500:#D29E3E;--sp-gold-600:#A87829;--sp-gold-700:#7A5410;--sp-gold-800:#5C3F0C;
+  /* MB-23 (brief 26 Nov 2026): gold and black only. The old cyan and violet accents are now silver; the token
+     names stay so nothing that uses them breaks. */
+  --sp-cyan:#C9CED8;          /* live, AI working, incoming signal (silver) */
+  --sp-cyan-soft:rgba(201,206,216,.10);
+  --sp-violet:#A9AFBC;        /* data series only (grey) */
+  --sp-good:#4CC38A;
+  --sp-warn:#F0A848;
+  --sp-bad:#F2716B;
+  --sp-focus:#F0C46E;
+  /* type */
+  --sp-font-display:'Bodoni Moda','Iowan Old Style','Times New Roman',serif;
+  --sp-font-ui:'Manrope','Segoe UI',system-ui,-apple-system,sans-serif;
+  --sp-fs-xs:.75rem;   /* 12 */
+  --sp-fs-sm:.875rem;  /* 14 */
+  --sp-fs-md:1rem;     /* 16 body */
+  --sp-fs-lg:1.125rem; /* 18 */
+===== END SOURCE: saas/ds/tokens.css =====
+
+===== BEGIN SOURCE: saas/workspace-mobile.css =====
+Topic: Responsive workspace layout
+Lines: 1-54
+Source commit: d64e9f79f6de7b4730d17bb4539bda743c2a2fda
+Full source SHA-256: 1da2b7bb19d01ce40a7f933a8e296511fe687531874515965a0412d6526225a1
+Excerpt SHA-256: 6aba92837315b0ad79635dabaeef1d3467aa2dd4ee333a5ffccea48713dcbe62
+
+/* Business workspace only. Desktop keeps contextual controls in the page. */
+body.portal-workspace .app-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;margin-top:16px;padding:12px clamp(16px,3vw,32px);border-top:1px solid var(--line);background:var(--bg);color:var(--muted);font-family:inherit;font-size:12px;line-height:1.5}
+body.portal-workspace .app-footer .workspace-platform-brand{display:inline-flex;align-items:center;gap:8px;color:var(--text);font-size:16px;text-decoration:none}
+body.portal-workspace .app-footer .portal-mark{width:28px;height:28px}
+body.portal-workspace .app-footer>small{font-size:12px}
+body.portal-workspace #subscription-footer{flex-basis:100%;order:4;font-size:12px;line-height:1.5}
+body.portal-workspace .app-footer .workspace-trust-links{display:block!important;width:auto!important;margin:0!important;padding:0!important;background:transparent;border:0;color:var(--muted)}
+body.portal-workspace .workspace-trust-links nav{display:flex;flex-wrap:wrap;gap:0 14px;justify-content:flex-start}
+body.portal-workspace .workspace-trust-links a{display:inline-flex;align-items:center;min-height:44px;color:var(--muted);font-size:12px}
+body.portal-workspace .workspace-trust-links a:is(:hover,:focus-visible){color:var(--text)}
+body.portal-workspace .nested-rail>.sidebar-footer{margin-top:12px}
+body.portal-workspace .navigation-signout{display:flex;align-items:center;justify-content:center;flex:none;min-height:44px;width:100%;margin-top:auto;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);font:inherit;cursor:pointer}
+.mobile-workspace-dock,.workspace-mobile-identity,.mobile-workspace-actions{display:none}
+@media(max-width:760px){
+ body.portal-workspace{--mobile-workspace-dock-height:84px}
+ body.portal-workspace #workspace:not([hidden]){padding-bottom:calc(var(--mobile-workspace-dock-height) + 12px)}
+ body.portal-workspace .content-wrap{padding-bottom:20px!important}
+ body.portal-workspace .app-footer{gap:2px 12px;padding:10px 16px;margin-top:8px}
+ body.portal-workspace .app-footer .workspace-trust-links{flex-basis:100%}
+ body.portal-workspace .workspace-trust-links nav{justify-content:space-between;gap:0 8px}
+ body.portal-workspace .view .mobile-workspace-source,
+ body.portal-workspace #workspace-workflows,
+ body.portal-workspace #flow-nav,
+ body.portal-workspace #gds-staff-chat .sc-launch,
+ body.portal-workspace #gds-copilot .copilot-launch{display:none!important}
+ body.portal-workspace .topbar-left .navigation-business-trigger{display:none!important}
+ body.portal-workspace .workspace-mobile-identity{display:flex;align-items:center;gap:9px;min-width:0;max-width:100%;padding:4px 0;color:var(--text)}
+ body.portal-workspace .workspace-mobile-identity .navigation-identity-logo{width:36px!important;height:36px!important;min-width:36px}
+ body.portal-workspace .workspace-mobile-identity .navigation-identity-name{font-size:14px;font-weight:700;white-space:normal;line-height:1.35;overflow-wrap:anywhere}
+ body.portal-workspace .mobile-workspace-dock{position:fixed;inset:auto 0 var(--mobile-workspace-keyboard-offset,0px);z-index:85;display:flex;flex-direction:row;align-items:stretch;gap:6px;max-height:calc(var(--mobile-workspace-viewport-height,100dvh) * .4);padding:6px 8px max(6px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--panel);box-shadow:0 -6px 22px #0002;color:var(--text)}
+ body.portal-workspace .mobile-workspace-dock[hidden],body.portal-workspace .mobile-workspace-sections[hidden],body.portal-workspace .mobile-workspace-actions[hidden]{display:none}
+ .mobile-workspace-sections{display:flex;flex:1;min-width:0;gap:4px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:thin;scroll-padding-inline:4px;scroll-behavior:smooth}
+ .mobile-workspace-section-group{display:flex;align-items:stretch;gap:4px;flex:none}
+ .mobile-workspace-section-group+.mobile-workspace-section-group{border-left:1px solid var(--line);padding-left:5px}
+ .mobile-workspace-item{position:relative;display:flex;flex:none;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:80px;max-width:124px;min-height:64px;padding:5px 9px;border:1px solid transparent;border-radius:12px;background:transparent;color:var(--muted);text-align:center;text-decoration:none;font-family:inherit;font-size:11px;font-weight:600;line-height:1.3;cursor:pointer;touch-action:manipulation}
+ .mobile-workspace-label{max-width:106px;overflow-wrap:anywhere;font-size:11px;line-height:1.3;font-weight:600}
+ .mobile-workspace-icon{display:grid;place-items:center;flex:none;width:30px;height:28px;border-radius:9px;background:var(--panel-2);color:inherit}
+ .mobile-workspace-icon svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+ .mobile-workspace-item[aria-current]{background:var(--brand-soft);border-color:var(--brand-line);color:var(--text)}
+ .mobile-workspace-item[aria-current] .mobile-workspace-icon{background:var(--brand);color:var(--brand-ink,#111)}
+ .mobile-workspace-menu{min-width:60px;max-width:66px;margin-right:2px;border-color:var(--brand-line);background:var(--brand-soft);color:var(--text);box-shadow:2px 0 8px #0001}
+ .mobile-workspace-menu .mobile-workspace-icon{background:var(--brand);color:var(--brand-ink,#111)}
+ .mobile-workspace-item:active{transform:translateY(1px)}
+ .mobile-workspace-badge{position:absolute;top:2px;right:2px;min-width:17px;padding:2px 4px;border-radius:8px;background:var(--brand);color:var(--brand-ink,#111);font-size:10px;line-height:1.2}
+ .mobile-workspace-item:disabled{opacity:.45;cursor:default}
+ .mobile-workspace-item:focus-visible,.navigation-signout:focus-visible{outline:2px solid var(--brand-2);outline-offset:-2px}
+ body.portal-workspace .mobile-workspace-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0}
+ body.portal-workspace .mobile-workspace-actions .mobile-workspace-item{width:100%;min-width:0;max-width:none;border-color:var(--line);color:var(--text)}
+ body.portal-workspace.navigation-drawer-open .mobile-workspace-dock{visibility:hidden}
+ body.portal-workspace :is(input,select,textarea){scroll-margin-block:90px calc(var(--mobile-workspace-dock-height) + 24px)}
+ body.portal-workspace .focus-section{scroll-margin-block:90px calc(var(--mobile-workspace-dock-height) + 24px)}
+ body.portal-workspace #gds-copilot{bottom:calc(var(--mobile-workspace-dock-height) + var(--mobile-workspace-keyboard-offset,0px) + 8px)!important}
+ body.portal-workspace #gds-copilot .copilot-panel{bottom:calc(var(--mobile-workspace-dock-height) + var(--mobile-workspace-keyboard-offset,0px) + 8px)!important;display:flex;flex-direction:column;max-height:calc(var(--mobile-workspace-viewport-height,100dvh) - var(--mobile-workspace-dock-height) - 24px)!important;overflow-y:auto}
+ body.portal-workspace #gds-copilot .copilot-log{flex:1;min-height:0;height:auto;overflow:auto}
+===== END SOURCE: saas/workspace-mobile.css =====
+
+===== BEGIN SOURCE: saas/ds/layout.css =====
+Topic: Responsive design-system layout
+Lines: 1-22
+Source commit: d64e9f79f6de7b4730d17bb4539bda743c2a2fda
+Full source SHA-256: 9e012d853367b5843ae164672fa67221a6529806374ec0bf38a2019dda35b824
+Excerpt SHA-256: 9e012d853367b5843ae164672fa67221a6529806374ec0bf38a2019dda35b824
+
+/* Oprun adaptive layout rules (T-172, docs/product-redesign/05_ADAPTIVE_UI_SYSTEM.md).
+   Keyed on the attributes set by ds/platform.js: data-device (phone|tablet|desktop), data-shell
+   (browser|pwa|android-app|ios-app) and data-pointer (touch|fine). Width breakpoints: 700, 1024, 1440 only. */
+
+/* Touch screens: inputs at 16px so iOS does not zoom in on focus; main buttons at least 44px tall. */
+html[data-pointer="touch"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),select,textarea){font-size:max(16px,1em)}
+html[data-pointer="touch"] :is(.primary-button,.secondary-button,.portal-button,.danger-button){min-height:44px}
+
+/* Inside the installed apps and the home-screen app there is no browser toolbar: no grey tap flash, no
+   rubber-band scrolling of the whole page behind fixed bars, and room for the home indicator. */
+html:is([data-shell="android-app"],[data-shell="ios-app"],[data-shell="pwa"]) body{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none}
+html:is([data-shell="ios-app"],[data-shell="pwa"]) body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+html[data-shell="ios-app"] .mobile-workspace-dock{padding-bottom:max(8px,env(safe-area-inset-bottom))}
+
+/* Hover effects only where a mouse or trackpad is used. */
+html[data-pointer="touch"] :is(.panel,.metric-card,.record-card,.integration-card,.approval-card):hover{transform:none}
+
+/* Long words and links never push a phone page sideways. */
+html[data-device="phone"] :is(p,li,dd,td,h1,h2,h3){overflow-wrap:anywhere}
+
+/* Motion plays once and respects the system setting everywhere. */
+@media (prefers-reduced-motion: reduce){html *{scroll-behavior:auto!important}}
+===== END SOURCE: saas/ds/layout.css =====
+
+===== BEGIN SOURCE: saas/workspace-interview.js =====
+Topic: Adaptive onboarding and approved configuration UI
+Lines: 145-222
+Source commit: d64e9f79f6de7b4730d17bb4539bda743c2a2fda
+Full source SHA-256: de469d34d7db11ac162e47f2cb18bbf182577a4401cc700b30c67866f057162f
+Excerpt SHA-256: b4e003378daf81b79798901e2aeba758c737fea7fb03af2ec808dcf2f198cb83
+
+    form.append(section(t('ob.p.consentHeading'), make('label', { class: 'ob-check' }, make('input', { type: 'checkbox', name: 'consent', 'aria-describedby': 'ob-p-status' }), make('span', { text: d.consent.text }))),
+      make('div', { class: 'ob-actions' },
+        make('button', { type: 'button', class: 'secondary-button', text: t('ob.p.decline'), onclick: async () => { try { await api(`/api/saas/onboarding/proposal/${p.id}/decline`, { method: 'POST', body: '{}' }); await loadProposal(host); } catch (x) { status.textContent = x.message; } } }),
+        make('button', { type: 'submit', class: 'primary-button', text: t('ob.p.approve') })), status);
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      if (!form.elements.consent.checked) { status.textContent = t('ob.p.needConsent'); return; }
+      const all = (n) => [...form.querySelectorAll(`input[name="${n}"]`)];
+      const choices = { profile: form.elements.profile.checked, services: all('service').filter((x) => x.checked).map((x) => x.value), modules: Object.fromEntries(all('module').map((x) => [x.value, x.checked])),
+        stages: all('stage').filter((x) => x.checked || x.disabled).map((x) => x.value), templates: all('template').filter((x) => x.checked).map((x) => x.value) };
+      const button = form.querySelector('[type=submit]'); button.disabled = true;
+      try { const r = await api(`/api/saas/onboarding/proposal/${p.id}/approve`, { method: 'POST', body: JSON.stringify({ consent: true, consent_version: d.consent.version, choices }) }); setTimeout(() => location.reload(), 1500); host.replaceChildren(applied(r.proposal)); }
+      catch (x) { status.textContent = x.message; button.disabled = false; }
+    };
+    return form;
+  }
+
+  function applied(p) {
+    const when = p.decided_at ? new Date(p.decided_at).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+    const out = make('div', { class: 'ob-applied' }, make('p', { class: 'ob-resume', role: 'status', text: t('ob.p.applied', { date: when, name: p.decided_by || '' }) }));
+    api('/api/saas/workspace-templates').then((d) => { if (!d.templates.length) return;
+      out.append(make('h3', { text: t('ob.p.templates') }), ...d.templates.map((tp) => { const copy = make('button', { type: 'button', class: 'secondary-button', text: t('ob.p.copy'), 'aria-label': `${t('ob.p.copy')}: ${tp.title}` });
+        copy.onclick = async () => { try { await navigator.clipboard.writeText(tp.body); copy.textContent = t('ob.p.copied'); } catch { /* clipboard blocked: the text stays selectable */ } };
+        return make('div', { class: 'ob-template' }, make('div', { class: 'ob-actions' }, make('b', { text: tp.title }), copy), make('pre', { class: 'ob-template-body', text: tp.body })); })); }).catch(() => {});
+    return out;
+  }
+
+  const configPath = '/api/saas/workspace-configuration';
+
+  function adaptivePanel() {
+    const detail = make('details', { class: 'ob-answers' }, make('summary', { text: copy('panel') }));
+    const content = make('div', { class: 'ob-body' });
+    detail.append(content);
+    detail.addEventListener('toggle', () => { if (detail.open && !content.hasChildNodes()) loadAdaptive(content); });
+    return detail;
+  }
+
+  async function loadAdaptive(host) {
+    const status = make('p', { role: 'status', 'aria-live': 'polite', text: copy('loading') });
+    host.replaceChildren(status);
+    const trigger = (text, callback, disabledWhen = () => false) => {
+      const button = make('button', { type: 'button', class: 'secondary-button', text });
+      button.onclick = async () => {
+        button.disabled = true;
+        try { await callback(); } catch (error) { status.textContent = adaptiveError(error); }
+        finally { button.disabled = disabledWhen(); }
+      };
+      return button;
+    };
+    const list = (title, rows) => make('section', {}, make('h4', { text: title }),
+      rows.length ? make('ul', {}, rows.map(item => make('li', {}, item))) : make('p', { class: 'muted', text: copy('none') }));
+    try {
+      const { proposal, current, approved_navigation, ai_available } = await api(configPath + '/adaptive-proposal');
+      const c = proposal.composition;
+      const expect = { expected_revision: current.revision, expected_context: current.context };
+      const packs = Object.fromEntries(proposal.configuration.packs.map(pack => [pack.key, pack.label]));
+      const moduleViews = { stock: 'stock', hiring: 'hiring', offshore: 'offshore', receptionist: 'receptionist',
+        meetings: 'meetings', media: 'video', growth: 'campaignstudio', website: 'websitehub' };
+      const moduleLabel = item => moduleViews[item.key] ? t('nav.page.' + moduleViews[item.key]) : item.label;
+      const models = new Map(c.models.map((item, index) => [item.activity_key, { model: item.model, primary: index === 0 }]));
+      const consent = make('input', { type: 'checkbox' });
+      const approve = trigger(copy('approve'), async () => {
+        if (!consent.checked) { status.textContent = copy('confirm'); return; }
+        await api(configPath + '/adaptive-proposal/approve', { method: 'POST',
+          body: JSON.stringify({ ...expect, consent: true, proposal_token: proposal.proposal_token }) });
+        await loadAdaptive(host);
+      });
+      approve.disabled = !proposal.can_approve;
+      const ai = ai_available ? trigger(copy('askAI'), async () => {
+        const d = await api(configPath + '/adaptive-proposal/rank', { method: 'POST',
+          body: JSON.stringify({ consent: true, proposal_token: proposal.proposal_token }) });
+        const items = d.priorities.map(key => c.modules.find(item => item.key === key)).filter(Boolean).map(moduleLabel).join(', ');
+        status.textContent = items ? copy(d.source === 'ai_review' ? 'ai' : 'rules', { items }) : copy('none');
+      }) : null;
+      const history = make('section', {}, make('h4', { text: copy('history') }));
+      const loadHistory = async before => {
+        const info = await api(configPath + '/revisions' + (before ? '?before=' + encodeURIComponent(before) : ''));
+        for (const row of info.revisions) {
+===== END SOURCE: saas/workspace-interview.js =====
+
+===== BEGIN SOURCE: saas/workspace-context.js =====
+Topic: Workspace context display
+Lines: 1-31
+Source commit: d64e9f79f6de7b4730d17bb4539bda743c2a2fda
+Full source SHA-256: 877bb66abfaf814412dcf7285906b4813b1536a675c45243181e377fc8b524d0
+Excerpt SHA-256: 877bb66abfaf814412dcf7285906b4813b1536a675c45243181e377fc8b524d0
+
+// One business per document. Switching reloads the page so old forms and timers
+// cannot submit records to the newly selected business.
+(()=>{
+  const key='superpro_active_organisation';
+  let active=sessionStorage.getItem(key)||'';
+  const nativeFetch=window.fetch.bind(window);
+  window.fetch=(input,options={})=>{
+    const url=new URL(input instanceof Request?input.url:input,location.href);
+    if(active&&url.origin===location.origin&&url.pathname.startsWith('/api/')){
+      const headers=new Headers(options.headers||(input instanceof Request?input.headers:undefined));
+      if(!headers.has('X-Organisation-Id'))headers.set('X-Organisation-Id',active);
+      return nativeFetch(input,{...options,headers});
+    }
+    return nativeFetch(input,options);
+  };
+  window.SuperProWorkspaceContext={
+    bind(id){if(active&&active!==id)throw new Error('Workspace selection mismatch. Reload before continuing.');active=id;sessionStorage.setItem(key,id)},
+    clear(){sessionStorage.removeItem(key)},
+    async switchTo(id){
+      if(id===active)return;
+      // Server membership validation is authoritative, including revoked access.
+      const response=await nativeFetch('/api/saas/me',{credentials:'same-origin',headers:{'X-Organisation-Id':id}});
+      if(!response.ok)throw new Error('You no longer have access to that business.');
+      const data=await response.json();
+      if(data.organisation?.id!==id)throw new Error('Business selection could not be verified.');
+      sessionStorage.setItem(key,id);
+      window.SuperProAIClient?.stopSpeech?.();
+      location.replace('workspace.html#dashboard');
+    }
+  };
+})();
+===== END SOURCE: saas/workspace-context.js =====
+
+===== BEGIN SOURCE: saas/locale-core.js =====
+Topic: Locale catalogue and direction
+Lines: 206-247
+Source commit: d64e9f79f6de7b4730d17bb4539bda743c2a2fda
+Full source SHA-256: 9ae8fbc21f871256ec0521582502d9756b365c010c1bcb4bd9d58c421368a409
+Excerpt SHA-256: 338cd1d11b5bcd18cfb65a85e0f20850531018f8106ed232323ae9259fd8d6b8
+
+    i = end + 1;
+  }
+  return out;
+}
+// Lookup uses the base language, so a regional or unlisted variant (ur-PK, hi-IN) still finds its language's text.
+const baseCache = new Map();
+const baseLanguage = locale => {
+  const k = String(locale ?? ''); if (baseCache.has(k)) return baseCache.get(k);
+  let result; try { result = new Intl.Locale(canonicalLocale(locale) || Intl.getCanonicalLocales(k)[0] || 'en').language; } catch { result = 'en'; }
+  if (baseCache.size < 500) baseCache.set(k, result);
+  return result;
+};
+const formatterCache = new Map();
+function formatters(lang) { let f = formatterCache.get(lang); if (!f) { f = { rules: new Intl.PluralRules(lang), numbers: new Intl.NumberFormat(lang) }; formatterCache.set(lang, f); } return f; }
+export function message(locale, key) { return MESSAGES[baseLanguage(locale)]?.[key] ?? MESSAGES.en[key] ?? key; }
+// Picker labels: each language once, in its own name, written the standard way ("English (Australia)",
+// "Español (México)"). Non-Latin names add the English name so anyone can find them ("اردو · Urdu"). No codes.
+// Browsers name Twi as Akan (its language family), which would show two identical entries.
+const NAME_OVERRIDES = { tw: 'Twi' };
+function capitalise(name, code) { try { return name.charAt(0).toLocaleUpperCase(code) + name.slice(1); } catch { return name; } }
+function pickerLabel(nativeName, englishName) {
+  const latin = !/[^\p{Script=Latin}\p{P}\p{Z}\p{N}]/u.test(nativeName);
+  return latin || !englishName || englishName === nativeName ? nativeName : `${nativeName} · ${englishName}`;
+}
+export function localeCatalogue(displayLocale = 'en') {
+  const names = new Intl.DisplayNames([canonicalLocale(displayLocale) || 'en', 'en'], { type: 'language', languageDisplay: 'standard' });
+  const english = new Intl.DisplayNames(['en'], { type: 'language', languageDisplay: 'standard' });
+  return SELECTABLE_LOCALES.map(code => {
+    let nativeName = code;
+    try { nativeName = new Intl.DisplayNames([code, 'en'], { type: 'language', languageDisplay: 'standard' }).of(code); } catch {}
+    nativeName = NAME_OVERRIDES[code] || capitalise(nativeName, code);
+    return { code, name: names.of(code), native_name: nativeName, label: pickerLabel(nativeName, english.of(code)), direction: localeDirection(code), translation_status: 'partial', translated_scope: MESSAGES[code.split('-')[0]] ? screenCoverage(code).filter(c => c.translated === c.total).map(c => c.screen).join(', ') + ' (machine draft, unreviewed)' : 'English-fallback', workspace_translation_certified: false };
+  });
+}
+
+// Loads one language's dictionary in the browser before it is used (no-op for English or an unknown language).
+const pending = {};
+export function loadLanguage(locale) {
+  const lang = baseLanguage(locale);
+  if (MESSAGES[lang] || !LOADABLE.includes(lang)) return Promise.resolve();
+  return (pending[lang] ||= import(`./locale/${lang}.js`).then((m) => { registerMessages(lang, m.default); }, (e) => { delete pending[lang]; throw e; }));
+}
+===== END SOURCE: saas/locale-core.js =====
+
+===== BEGIN SOURCE: saas/workspace-locale.js =====
+Topic: Locale application
+Lines: 1-47
+Source commit: d64e9f79f6de7b4730d17bb4539bda743c2a2fda
+Full source SHA-256: d63f204602d28cfa42ee050de879828f4a017560da209dbe21f78562cf797f88
+Excerpt SHA-256: d5e985cd894ed71a8a9c16c32cbda0372386eee4684cde235d639d72d9a00fcd
+
+// TR-72: the core catalogue holds English; the reader's language loads on demand (loadLanguage).
+import { message, formatMessage, loadLanguage } from './locale-core.js?v=20261125.tr72';
+const trigger = document.getElementById('workspace-language');
+const dialog = document.getElementById('workspace-language-dialog');
+const form = dialog?.querySelector('form');
+// revision: newest GET/PUT wins. context: bumps on business switch or sign-out, so a response that belongs to the
+// previous business or session can never repaint the page, set a status, or re-enable the save button (CG-001).
+let preference = null, loading = null, revision = 0, context = 0, activeSave = 0;
+const api = async (options = {}) => {
+  const response = await fetch('/api/saas/preferences/language', { credentials: 'same-origin', ...options });
+  if (!response.ok) throw new Error('Language preference unavailable');
+  return response.json();
+};
+// Tagged elements: data-i18n="key" sets the text; data-i18n-attr="aria-label=key;placeholder=key;data-tip=key" sets
+// attributes. lang marks text that really is in the reader's language (English fallback stays lang="en").
+function translateOne(element, locale) {
+  const inLanguage = key => message(locale, key) !== message('en', key) || /^en\b/.test(locale);
+  const key = element.dataset.i18n;
+  if (key && message('en', key) !== key) { const text = message(locale, key); if (element.textContent !== text) element.textContent = text; const lang = inLanguage(key) ? locale : 'en'; if (element.lang !== lang) element.lang = lang; } // TR-72: unchanged values are not written again
+  for (const pair of (element.dataset.i18nAttr || '').split(';')) {
+    const [attr, attrKey] = pair.split('=').map(x => x?.trim());
+    if (attr && attrKey && message('en', attrKey) !== attrKey && /^(aria-label|placeholder|title|data-tip)$/.test(attr)) { const value = message(locale, attrKey); if (element.getAttribute(attr) !== value) element.setAttribute(attr, value); }
+  }
+}
+function translateTree(root, locale) {
+  if (root.matches?.('[data-i18n],[data-i18n-attr]')) translateOne(root, locale);
+  for (const element of root.querySelectorAll('[data-i18n],[data-i18n-attr]')) translateOne(element, locale);
+  if (root.matches?.('[data-i18n-phrases]')) watchPhrases(root);
+  for (const element of root.querySelectorAll('[data-i18n-phrases]')) watchPhrases(element);
+  if (root === document) for (const phraseRoot of phraseRoots) translatePhrases(phraseRoot, locale); // language change only
+}
+// Phrase translation for older screens built from HTML strings: an element with data-i18n-phrases="name" uses the
+// map window.OprunPhraseMaps[name] = { 'Exact English text': 'dictionary.key', 'Prefix ': 'key' (trailing space =
+// prefix) }. Text and aria-label/placeholder/title that exactly match are swapped; the English is remembered so a
+// later language switch (including back to English) works. Data that is not in the map is never touched.
+const englishText = new WeakMap(), englishAttr = new WeakMap(), phraseRoots = new Set();
+function translatePhrases(root, locale) {
+  const map = window.OprunPhraseMaps?.[root.dataset.i18nPhrases]; if (!map) return;
+  const swap = english => {
+    const trimmed = english.trim(); if (!trimmed) return english;
+    if (map[trimmed]) return english.replace(trimmed, message(locale, map[trimmed]));
+    for (const [prefix, key] of Object.entries(map)) if (prefix.endsWith(' ') && trimmed.startsWith(prefix)) return english.replace(prefix.trim(), message(locale, key));
+    return english;
+  };
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.parentElement?.closest('script,style,textarea,input,[contenteditable]')) continue;
+===== END SOURCE: saas/workspace-locale.js =====
+
+===== BEGIN SOURCE: office/console.html =====
+Topic: Operator Console shell
+Lines: 14-64
+Source commit: d64e9f79f6de7b4730d17bb4539bda743c2a2fda
+Full source SHA-256: 07934bbd26206d8f73cd00249a2f74e8f9326e536609f5e270aaeaa5a34b9888
+Excerpt SHA-256: 5cdc0df3b924d219cd2d2a431e5707cd6a115fe25088a277a976df1441b25684
+
+    <script defer src="../saas/navigation-shell.js?v=20261123.tr21"></script><script defer src="../saas/page-sections.js?v=20261031"></script><script defer src="../saas/mail-centre.js?v=20261031"></script>
+    <script defer src="../saas/workspace-seo-platform.js?v=20261030"></script><script defer src="../saas/workspace-comms-platform.js?v=20261111.1"></script><script defer src="../saas/workspace-finance-platform.js?v=20261030"></script><script defer src="console-reliability.js?v=20261030"></script><script defer src="console-platform.js?v=20261125.t045"></script><script defer src="console-tables.js?v=20261113"></script><script defer src="console-executive.js?v=20261123.tr30"></script><script defer src="console-team.js?v=20261124.tr32"></script><script defer src="console-assignments.js?v=20261124.tr32"></script><script defer src="console-agents.js?v=20261126.mb13"></script><script defer src="console.js?v=20261124.tr42"></script>
+  <link rel="stylesheet" href="../saas/ds/tokens.css?v=20261123.gold"><link rel="stylesheet" href="../saas/ds/retheme.css?v=20261123.tr20"><link rel="stylesheet" href="console-platform.css?v=20261126.mb13"><link rel="stylesheet" href="../saas/workspace-automations.css?v=20261123.gold"><link rel="stylesheet" href="../saas/workspace-seo-platform.css?v=20261123.gold"><link rel="stylesheet" href="../saas/workspace-comms-platform.css?v=20261123.gold"><link rel="stylesheet" href="../saas/workspace-finance-platform.css?v=20261030"><link rel="stylesheet" href="../saas/workspace-pipeline.css?v=20261123.gold"><script src="../saas/ds/motion.js?v=20261030" defer></script><script src="../saas/ds/app-motion.js?v=20261030" defer></script><link rel="stylesheet" href="../saas/navigation-shell.css?v=20261112"><link rel="stylesheet" href="../saas/ds/kit.css?v=20261113.1"></head>
+  <body>
+    <a href="#console-main" class="sr-only">Skip to content</a>
+    <aside
+      class="portal-rail"
+      id="console-rail"
+      aria-label="Founder main sections"
+    >
+      <a class="portal-brand" href="#f01"
+        ><span class="portal-mark"><img src="/saas/oprun-icon.svg?v=20261031" alt="" width="40" height="40" style="display:block;width:100%;height:100%;border-radius:inherit"></span><span>Oprun</span></a
+      ><button
+        type="button"
+        class="portal-main-button"
+        id="rail-toggle"
+        aria-label="Collapse navigation"
+      >
+        <span class="portal-icon">☰</span><span>Collapse navigation</span>
+      </button>
+      <nav id="console-nav"></nav>
+    </aside>
+    <div class="console-header" style="margin-left: var(--portal-rail)">
+      <header class="portal-topbar">
+        <div>
+          <small id="console-role">PLATFORM OPERATIONS</small>
+          <h1 id="console-title">Founder Console</h1>
+        </div>
+        <div class="portal-toolbar">
+          <input
+            class="portal-search"
+            id="console-search"
+            type="search"
+            aria-label="Find a console section"
+            placeholder="Search sections"
+          /><button
+            class="portal-button"
+            id="console-notifications"
+            type="button"
+          >
+            Notifications</button
+          ><button class="portal-button" id="console-live" type="button">
+            Live update</button
+          ><button class="portal-button" id="console-update" type="button">
+            App update</button
+          ><button
+            class="portal-button"
+            id="console-theme"
+            type="button"
+            aria-label="Toggle light or dark theme"
+          ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor"/></svg></button
+===== END SOURCE: office/console.html =====
+
+===== BEGIN SOURCE: src/operator-console.js =====
+Topic: Operator route boundary
+Lines: 1-35
+Source commit: d64e9f79f6de7b4730d17bb4539bda743c2a2fda
+Full source SHA-256: 388adb737507d1cea221fd2cda7cd6358a883ab1e1b352e1331e1786209e006b
+Excerpt SHA-256: 69d67ad7e4520cfa5d38f1128da37032fdf95b460e461d341f9336003bff174a
+
+import crypto from "node:crypto";
+import { z } from "zod";
+import { localeCatalogue, MESSAGES, DICTIONARY_VERSION, DICTIONARY_REVIEW, screenCoverage } from '../saas/locale-catalog.js';
+const iso = () => new Date().toISOString();
+export function installOperatorConsole(
+  app,
+  {
+    db,
+    env,
+    platform,
+    policy,
+    requireSaasUser,
+    requireSaasRole,
+    saasAudit,
+    entitlements,
+  },
+) {
+  db.exec(`CREATE TABLE IF NOT EXISTS platform_records(id TEXT PRIMARY KEY,kind TEXT NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'open',assigned_to TEXT,revision INTEGER NOT NULL DEFAULT 1,created_by TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+ CREATE INDEX IF NOT EXISTS platform_records_kind ON platform_records(kind,status,created_at);
+ CREATE TABLE IF NOT EXISTS support_access_requests(id TEXT PRIMARY KEY,organisation_id TEXT NOT NULL REFERENCES organisations(id),requested_by TEXT NOT NULL,purpose TEXT NOT NULL,scope_json TEXT NOT NULL,hours INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',approved_by TEXT,expires_at TEXT,revoked_at TEXT,created_at TEXT NOT NULL);
+ CREATE INDEX IF NOT EXISTS support_access_org ON support_access_requests(organisation_id,status);`);
+  const guard = (section, action = "read") => [
+    platform.identity,
+    platform.permit(section, action),
+  ];
+  app.get('/api/operator/localization', ...guard('operations'), (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const exists = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='user_locale_preferences'").get();
+    res.json({ ok: true, evidence: 'Catalogue and stored preference counts; not full-screen translation certification.',
+      locales: localeCatalogue('en'),
+      dictionary_version: DICTIONARY_VERSION,
+      dictionaries: Object.entries(MESSAGES).map(([locale, messages]) => ({ locale, translated_keys: Object.keys(messages).length, version: DICTIONARY_VERSION, review: DICTIONARY_REVIEW[locale] || 'machine-draft-unreviewed',
+        scope: screenCoverage(locale).map(c => `${c.screen} ${c.translated}/${c.total}`).join(', '), reviewed: DICTIONARY_REVIEW[locale] === 'source' })),
+      preference_counts: exists ? db.prepare('SELECT locale,COUNT(*) count FROM user_locale_preferences GROUP BY locale ORDER BY count DESC,locale').all() : [],
+      release_gates: ['Extract and migrate all interface strings', 'Native-speaker review', 'Screen-level RTL and accessibility tests', 'Localized emails, notifications and legal copy review', 'Provider-specific speech language tests']
+===== END SOURCE: src/operator-console.js =====
+
+===== BEGIN SOURCE: src/workspace-configuration.js =====
+Topic: Approved configuration route and authority
+Lines: 1-40
+Source commit: d64e9f79f6de7b4730d17bb4539bda743c2a2fda
+Full source SHA-256: 1f3dcaa8380e7e4d3cd25d579cff447530986fce5ea9c9b194343124818f552c
+Excerpt SHA-256: 0b8e60d90a7a7fd4dc3178bdc1959e3de46841e493287d7843626af3d5919e63
+
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+import { appendAuditLog } from './db.js';
+import { initialiseWorkspaceConfigurationSchema } from './workspace-configuration-schema.js';
+import { currencyFor, RULES_REVIEWED_AT } from './country-rules.js';
+import { buildWorkspaceComposition, compositionNavigation, compositionSchema, readWorkspaceRanking } from './workspace-composition.js';
+import { createWorkspaceRankingLimit, WORKSPACE_RANKING_TIMEOUT_MS } from './workspace-ranking-limit.js';
+import { activityContext, activityContextEdits, activityKey, applyActivityContext } from './workspace-activity-context.js';
+import { affectedIdentity, createWorkspaceRevisionHistory } from './workspace-identity-history.js';
+import { INDUSTRY_REGISTRY, industrySources } from './industry-registry.js';
+
+const path = '/api/saas/workspace-configuration';
+const key = activityKey;
+const generatedKey = /^activity-r\d+-\d+$/;
+const revision = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+const expectation = {
+  expected_revision: revision,
+  expected_context: z.string().regex(/^[a-f0-9]{64}$/),
+};
+const providerReference = z.object({ provider: key, capability: key }).strict();
+const pack = z.object({
+  key,
+  label: z.string().trim().min(1).max(120),
+  industry: key,
+  provider_references: z.array(providerReference).max(16).default([]),
+}).strict();
+const activity = z.object({
+  key,
+  label: z.string().trim().min(1).max(120),
+  pack_key: key,
+  operating_context: activityContext.optional(),
+}).strict();
+const config = z.object({
+  packs: z.array(pack).max(24),
+  activities: z.array(activity).max(48),
+}).strict();
+const approval = z.object({ ...expectation, configuration: config }).strict();
+const operatingEdits = z.object({ ...expectation, activities: activityContextEdits.min(1) }).strict();
+const operatingApproval = operatingEdits.extend({ consent: z.literal(true), operating_token: expectation.expected_context });
+const rollback = z.object({ ...expectation, target_revision: revision }).strict();
+===== END SOURCE: src/workspace-configuration.js =====

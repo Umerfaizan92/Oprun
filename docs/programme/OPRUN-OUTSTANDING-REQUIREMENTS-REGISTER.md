@@ -60,3 +60,7 @@ All three are deferred from ENG-06. [SEC-02](CLAUDE-SEC02-TARGETED-SECURITY-CLOS
 ## ENG-07 C05 bounded engineering
 
 The consent and approval fixture models private synthetic evidence, suppression, exact-content approval and readiness. C05 live consent intake, sender and provider qualification, jurisdiction and telemarketing controls, recording, production role and queue integration remain open. ENG-07 awaits central engineering acceptance.
+
+## ENG-08 operational readiness
+
+The [integration plan](OPRUN-ENG-08-OPERATIONAL-INTEGRATION-PLAN.md) and [capability matrix](OPRUN-PRODUCT-CAPABILITY-MATRIX.md) identify existing application integration seams and release prerequisites. Existing guards, isolated foundations and provisional C05 acceptance are preserved. The GEM-02 source package is ready for review. The complete original Master Owner Requirements document remains unavailable and requires separate preservation. Hosted CI, provider qualification, SEC-02 and SEC-03 observations, and all activation and release dependencies retain their existing dispositions.

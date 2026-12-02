@@ -1,0 +1,8 @@
+M	.claude/project-memory/PROGRESS.md
+M	SHA256SUMS.txt
+A	docs/programme/OPRUN-ENG-08-OPERATIONAL-INTEGRATION-PLAN.md
+M	docs/programme/OPRUN-OUTSTANDING-REQUIREMENTS-REGISTER.md
+A	docs/programme/OPRUN-PRODUCT-CAPABILITY-MATRIX.md
+A	docs/programme/evidence/eng08/changed-files.txt
+A	docs/programme/evidence/eng08/verification.txt
+A	docs/programme/handover/OPRUN-GEM02-FRONTEND-REVIEW-PACKAGE.txt
