@@ -1,0 +1,39 @@
+PASS MB-10: the retired old landing page address opens the current home page
+PASS sign-in at 390px: no horizontal overflow; shared font and separate business form
+PASS sign-in at 768px: no horizontal overflow; shared font and separate business form
+PASS sign-in at 1440px: no horizontal overflow; shared font and separate business form
+PASS sign-in desktop mode removes tall blank columns and keeps MFA reachable
+PASS legacy operator deep link opens separate founder sign-in
+PASS terms dialog fits its content on mobile and tall desktop-mode screens
+Business routes checked: 62
+PASS business navigation resolves every owner route to one visible view
+PASS AI Receptionist is one self-service section; old phone and calls routes point to it
+PASS Website is one self-service section; older website, SEO and backlink addresses still open
+PASS Business setup is step by step and saved per step; Add worker is three steps on a phone
+PASS Bookings has reminder and confirmation settings that save
+PASS Jobs uses visible shared depth, heading icons and actual hover feedback
+PASS live card heading updates retain one shared icon without mutation loops
+PASS short dashboard pages do not push the footer down with blank viewport space
+PASS seven groups plus Setup preserve nested submenu pages and selected state
+PASS nested navigation supports keyboard and a mobile drawer
+PASS live update notice stays clear of the folded rail on phones and tablets
+PASS email centre separates folders and keeps drafts behind review
+PASS live motion is automatic, bounded and uses existing colours
+PASS connectors page two stays selected while readiness details update
+PASS connected TikTok resources stay separate from controls and save exact selections
+PASS Import help opens on mobile and supported files reach the dry-run review
+PASS Finance, Billing, setup and exports stay organised across phone and desktop widths
+PASS customer dialog fits mobile and Cancel works with required fields empty
+PASS Smart setup and Eligibility engine controls reach their working sections
+PASS owner can find role authorisation and save employee permissions
+PASS employee sends an AI question and receives a text answer
+PASS notification preferences and delivery activity are visible on mobile
+PASS staff sender identity, sent/seen receipts and compact availability work across sessions
+PASS closing AI before playback context resumes prevents late audio
+PASS light and dark chat controls keep readable text and contained layout
+PASS reduced motion disables decorative animation
+PASS founder uses ten isolated groups (nine areas plus My work) and nested pages
+PASS founder API requests succeed across all sections
+PASS only the independently verified founder sees the workspace operator shortcut
+PASS no browser JavaScript exceptions
+UI CHECKS PASSED: 37

@@ -1,0 +1,82 @@
+TAP version 13
+# Subtest: C03-03/04/12/15 synthetic provenance and revision history survive explicit supersession and withdrawal
+ok 1 - C03-03/04/12/15 synthetic provenance and revision history survive explicit supersession and withdrawal
+  ---
+  duration_ms: 20.970659
+  type: 'test'
+  ...
+# Subtest: C03-09/10/11 platform capabilities are renewed per operation and independent
+ok 2 - C03-09/10/11 platform capabilities are renewed per operation and independent
+  ---
+  duration_ms: 1.585332
+  type: 'test'
+  ...
+# Subtest: C03-03/04/07/08/13/14/15 rejects live sources, tenant data, malformed scope and calendar dates
+ok 3 - C03-03/04/07/08/13/14/15 rejects live sources, tenant data, malformed scope and calendar dates
+  ---
+  duration_ms: 2.748509
+  type: 'test'
+  ...
+# Subtest: CP076-A03/A10 exact private SQLite objects, version, relational links and immutable history
+ok 4 - CP076-A03/A10 exact private SQLite objects, version, relational links and immutable history
+  ---
+  duration_ms: 1.396303
+  type: 'test'
+  ...
+# Subtest: C03-01/14 the synthetic registry is not imported by deployed source or scripts
+ok 5 - C03-01/14 the synthetic registry is not imported by deployed source or scripts
+  ---
+  duration_ms: 30.674729
+  type: 'test'
+  ...
+# Subtest: C02 quantities preserve explicit quanta and fail closed on legacy residue and overflow
+ok 6 - C02 quantities preserve explicit quanta and fail closed on legacy residue and overflow
+  ---
+  duration_ms: 1.32716
+  type: 'test'
+  ...
+# Subtest: C02 installer preserves legacy data, validates exact schema, and restores an empty extension
+ok 7 - C02 installer preserves legacy data, validates exact schema, and restores an empty extension
+  ---
+  duration_ms: 2312.616664
+  type: 'test'
+  ...
+# Subtest: C02 installation refuses disabled settings, partial objects and rolls back a failed migration
+ok 8 - C02 installation refuses disabled settings, partial objects and rolls back a failed migration
+  ---
+  duration_ms: 6.062593
+  type: 'test'
+  ...
+# Subtest: C02 guarded commands commit or roll back evidence, holdings and receipts together
+ok 9 - C02 guarded commands commit or roll back evidence, holdings and receipts together
+  ---
+  duration_ms: 1400.730045
+  type: 'test'
+  ...
+# Subtest: the existing stock adapter revalidates tenant, entitlement and session before replay
+ok 10 - the existing stock adapter revalidates tenant, entitlement and session before replay
+  ---
+  duration_ms: 1487.445566
+  type: 'test'
+  ...
+# Subtest: C01: approved activity locations, stable identity, legacy settings, immutable revisions and synthetic recovery
+ok 11 - C01: approved activity locations, stable identity, legacy settings, immutable revisions and synthetic recovery
+  ---
+  duration_ms: 2575.397253
+  type: 'test'
+  ...
+# Subtest: C01: location declarations remain descriptive across supported and unresolved cases
+ok 12 - C01: location declarations remain descriptive across supported and unresolved cases
+  ---
+  duration_ms: 174.020978
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8464.19704

@@ -1,0 +1,4 @@
+syntax exit=0
+memory exit=0
+standalone-manifest exit=0
+secrets exit=0

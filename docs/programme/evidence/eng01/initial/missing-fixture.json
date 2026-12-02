@@ -1,0 +1,27 @@
+{
+  "commit": "85dacb406f5f316a781ff0199cc5807023c537cd",
+  "tree": "6d986c6e264e3037b8232da62b710a277062165d",
+  "workspaceChanges": false,
+  "lockSha256": "65432666bbea54a539f8a35af4da9da20356bc6980d640ed13bc0e67d130e721",
+  "node": "v22.23.5",
+  "platform": "linux",
+  "arch": "x64",
+  "profile": "c02-v3",
+  "args": [
+    "--test",
+    "qa/programme/c02-v4-acceptance-v7-successor.test.mjs"
+  ],
+  "started": "2026-12-02T02:16:53.705Z",
+  "scratch": {
+    "root": "/dev/shm",
+    "freeBytes": "4863635456",
+    "requiredBytes": "67108864",
+    "filesystem": "0x1021994"
+  },
+  "outcome": "preflight-error",
+  "error": "OPRUN_C02_V3_TREE must name the absolute CP064 checkout at be97ef7f7571632f95c662f25c3398bdeb6dfb87.",
+  "exit": 2,
+  "finished": "2026-12-02T02:16:53.719Z",
+  "endCommit": "85dacb406f5f316a781ff0199cc5807023c537cd",
+  "endWorkspaceChanges": false
+}

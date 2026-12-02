@@ -1,0 +1,7 @@
+harness exit=0
+contracts exit=0
+live exit=0
+c02-v3 exit=0
+full exit=2
+manifest exit=2
+browser exit=0

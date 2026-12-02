@@ -1,0 +1,26 @@
+{
+  "commit": "85dacb406f5f316a781ff0199cc5807023c537cd",
+  "tree": "6d986c6e264e3037b8232da62b710a277062165d",
+  "workspaceChanges": false,
+  "lockSha256": "65432666bbea54a539f8a35af4da9da20356bc6980d640ed13bc0e67d130e721",
+  "node": "v22.23.5",
+  "platform": "linux",
+  "arch": "x64",
+  "profile": "browser",
+  "args": [
+    "scripts/test-ui.mjs"
+  ],
+  "started": "2026-12-02T02:16:53.812Z",
+  "scratch": {
+    "root": "/dev/shm",
+    "freeBytes": "4863623168",
+    "requiredBytes": "67108864",
+    "filesystem": "0x1021994"
+  },
+  "outcome": "preflight-error",
+  "error": "Cannot launch the lockfile-pinned Chromium. Run npm exec -- playwright install chromium with the same PLAYWRIGHT_BROWSERS_PATH.",
+  "exit": 2,
+  "finished": "2026-12-02T02:16:54.817Z",
+  "endCommit": "85dacb406f5f316a781ff0199cc5807023c537cd",
+  "endWorkspaceChanges": false
+}

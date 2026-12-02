@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: historical v3 defects reproduce and anomalous associations refuse upgrade
+ok 1 - historical v3 defects reproduce and anomalous associations refuse upgrade
+  ---
+  duration_ms: 1314.867312
+  type: 'test'
+  ...
+# Subtest: v3 upgrade preserves valid anchors and rolls back independently at three stages
+ok 2 - v3 upgrade preserves valid anchors and rolls back independently at three stages
+  ---
+  duration_ms: 1333.187414
+  type: 'test'
+  ...
+# Subtest: v4 rejects replacement and linked identity edits while preserving service and product bindings
+ok 3 - v4 rejects replacement and linked identity edits while preserving service and product bindings
+  ---
+  duration_ms: 1358.227748
+  type: 'test'
+  ...
+# Subtest: consolidated partial product invoice uses one draft and one immutable line mapping
+ok 4 - consolidated partial product invoice uses one draft and one immutable line mapping
+  ---
+  duration_ms: 1261.770481
+  type: 'test'
+  ...
+# Subtest: owner stock enrolment verifies legacy movement precision before storing a profile
+ok 5 - owner stock enrolment verifies legacy movement precision before storing a profile
+  ---
+  duration_ms: 1347.84466
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6717.844896

@@ -1,0 +1,29 @@
+{
+  "commit": "97ae7f3b61620ca42220e346ec049bb9eb0ae282",
+  "tree": "cd1c57856f475b5821071effac6e0a41800c516f",
+  "workspaceChanges": false,
+  "lockSha256": "65432666bbea54a539f8a35af4da9da20356bc6980d640ed13bc0e67d130e721",
+  "node": "v22.22.0",
+  "platform": "linux",
+  "arch": "x64",
+  "profile": "c02-v3",
+  "args": [
+    "--test",
+    "qa/programme/c02-v4-acceptance-v7-successor.test.mjs"
+  ],
+  "started": "2026-12-02T02:19:29.811Z",
+  "scratch": {
+    "root": "/dev/shm",
+    "freeBytes": "4855308288",
+    "requiredBytes": "67108864",
+    "filesystem": "0x1021994"
+  },
+  "fixtureRevisions": {
+    "OPRUN_C02_V3_TREE": "be97ef7f7571632f95c662f25c3398bdeb6dfb87"
+  },
+  "outcome": "passed",
+  "exit": 0,
+  "finished": "2026-12-02T02:19:36.356Z",
+  "endCommit": "97ae7f3b61620ca42220e346ec049bb9eb0ae282",
+  "endWorkspaceChanges": false
+}
