@@ -1,6 +1,6 @@
 // Growth > Growth Hub: business profile, content plans, 30-day calendar with approval, and post reuse. DOM built with textContent only.
 (()=>{
-  const {el,api,onView,note,currentWorkspace}=window.SuperProUI;
+  const {el,api,onView,note,currentWorkspace,recordLink}=window.SuperProUI;
   const $=s=>document.querySelector(s);
   const APPROVERS=['owner','admin','super_admin'];
   const STATUS={draft:['Draft','warn'],approved:['Approved · not posted','warn'],publishing:['Sending','neutral'],published:['Posted','ok'],due:['Ready to post','warn'],failed:['Failed','bad'],uncertain:['Check delivery','warn'],skipped:['Skipped','neutral']};
@@ -28,7 +28,7 @@
     return el('article',{class:'panel gr-plan'},el('h3',{text:k.title}),...(p?[badge(p.source==='ai'?'Written by AI':'Starter template',p.source==='ai'?'ok':'neutral'),renderContent(p.content)]:[el('p',{class:'muted',text:'Not created yet.'})]),...(extra?[extra]:[]),el('div',{class:'gr-actions'},run,...(p?[el('button',{class:'secondary-button compact',type:'button',text:'Copy',onclick:()=>copy(p.content.summary+'\n\n'+all)})]:[])));
   }
   function renderChannels(){
-    $('#gr-channels').replaceChildren(...O.channels.map(c=>badge(`${c.label}: ${c.connected?'connected':'not connected'}${c.connected&&!c.auto_publish?' (copy and post)':''}`,c.connected?'ok':'neutral')),el('a',{class:'secondary-button compact',href:'#marketing/connections',text:'Manage connections'}));
+    $('#gr-channels').replaceChildren(...O.channels.map(c=>badge(`${c.label}: ${c.connected?'connected':'not connected'}${c.connected&&!c.auto_publish?' (copy and post)':''}`,c.connected?'ok':'neutral')),recordLink('integrations', null, 'Manage connections'));
   }
   function renderPlan(){
     const noProfile=!O.profile.niche&&!O.profile.product;

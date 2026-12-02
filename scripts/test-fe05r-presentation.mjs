@@ -41,6 +41,25 @@ try {
       fs.mkdirSync(process.env.UI_SCREENSHOT_DIR, { recursive: true });
       await page.screenshot({ path: path.join(process.env.UI_SCREENSHOT_DIR, `inbox-${mode}-${width}.png`) });
     }
+    if (mode === 'system') {
+      let resume;
+      const gate = new Promise(resolve => { resume = resolve; });
+      await page.route('**/api/saas/comms/unified?*', async route => {
+        await gate;
+        await route.fulfill({ json: { counts: {}, items: [{ type: 'conversation', contact: 'Retired context marker' }] } });
+      });
+      const pending = page.waitForRequest('**/api/saas/comms/unified?*');
+      await inbox.getByRole('button', { name: 'Refresh' }).click();
+      await pending;
+      await page.evaluate(() => window.dispatchEvent(new Event('superpro:context-invalidated')));
+      assert.equal(await inbox.locator('[data-cx-body]').count(), 0);
+      const settled = page.waitForResponse('**/api/saas/comms/unified?*');
+      resume();
+      await settled;
+      await page.waitForFunction(() => !document.querySelector('#unifiedinbox-view').hasAttribute('aria-busy'));
+      assert.equal(await inbox.getByText('Retired context marker').count(), 0);
+      console.log('PASS retired workspace response stays private');
+    }
     assert.deepEqual(errors, []);
     console.log(`PASS ${mode}, ${width}px: failed read, deliberate retry, scoped links, theme and reflow`);
     await context.close();
