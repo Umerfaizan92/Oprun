@@ -95,7 +95,7 @@ html.sp-motion .sp-cine__stage{animation:sp-cine-in 1100ms 120ms var(--sp-ease-o
 .sp-founder__pillars div{padding:var(--sp-4) var(--sp-5);border-inline-start:2px solid var(--sp-gold);background:color-mix(in srgb,var(--sp-graphite-1) 60%,transparent);border-radius:0 var(--sp-r-card) var(--sp-r-card) 0}
 .sp-founder__pillars dt{font:700 var(--sp-fs-xs)/1.2 var(--sp-font-ui);letter-spacing:.18em;text-transform:uppercase;color:var(--sp-gold)}
 .sp-founder__pillars dd{margin:.4rem 0 0;color:var(--sp-fg-2)}
-.sp-dept-tabs{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:var(--sp-6)}
+.sp-dept-tabs{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:var(--sp-6);border-radius:var(--sp-r-control);overflow:visible}
 .sp-dept-tabs [role=tab]{min-height:44px;max-inline-size:100%;white-space:normal;overflow-wrap:anywhere;text-align:start;border-radius:var(--sp-r-control);line-height:1.35}
 .sp-dept-count{display:inline-grid;place-items:center;min-width:1.5em;margin-inline-start:.35rem;padding:0 .35em;border-radius:var(--sp-r-pill);background:var(--sp-line-soft);font-size:.8em}
 .sp-dept-panel:focus-visible,.sp-dept-tabs [role=tab]:focus-visible{outline:2px solid var(--sp-focus);outline-offset:3px}
@@ -195,4 +195,4 @@ html.sp-motion .sp-show-step:not([hidden]){animation:sp-cine-in 420ms var(--sp-e
    approval chips, slogans) meets WCAG AA 4.5:1 on Alabaster (5.26:1, was 4.33:1). Public website only. */
 html[data-theme="light"] body.sp-site{--sp-gold:#8A5E12}
 
-.sp-story__step{scroll-margin-block-start:84px}
+.sp-story__step,.sp-story-wrap .sp-section-head{scroll-margin-block-start:84px}

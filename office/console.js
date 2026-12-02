@@ -246,9 +246,9 @@
     const section = el('section', 'central-overview');
     section.setAttribute('aria-labelledby', 'central-overview-title');
     const intro = el('div', 'central-intro');
-    const title = el('h2', '', 'Run the world.');
+    const title = el('h2', '', 'Operations overview');
     title.id = 'central-overview-title';
-    intro.append(el('p', 'central-label', 'Oprun Central'), title,
+    intro.append(title,
       el('p', '', 'Review platform attention and open the departments you can access.'));
     const index = el('nav', 'central-index');
     index.setAttribute('aria-label', 'Management departments');

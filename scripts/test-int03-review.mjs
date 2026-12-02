@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
 import { startServer } from './test-server.mjs';
@@ -64,13 +65,27 @@ try {
     for(let index=1; index<=5; index++){
       const customer=(await send('POST','/api/saas/customers',{name:`Synthetic regional purchasing and service customer ${index}`},201)).id;
       const enquiry=(await send('POST','/api/saas/pipeline/enquiries',{title:`Synthetic equipment enquiry ${index}`,customer_id:customer},201)).id;
-      await send('POST',`/api/saas/pipeline/enquiries/${enquiry}/quote`,{amount:125.75*index,gst_applies:false},201);
+      const quote = await send('POST',`/api/saas/pipeline/enquiries/${enquiry}/quote`,{amount:125.75*index,gst_applies:false},201);
+      if (index===1 && model!=='product') {
+        const route='/api/saas/finance/documents/'+quote.id;
+        const {document}=await send('GET',route,undefined,200);
+        await send('POST',route+'/approve',{revision:document.revision},200);
+        await send('POST',route+'/issue',{},200);
+        await send('POST',`/api/saas/business-hub/quote/${quote.id}/accept`,{revision:document.revision,evidence:'Synthetic fixture acceptance'},200);
+        const booking=await send('POST',`/api/saas/pipeline/quotes/${quote.id}/book`,{revision:document.revision,start_at:new Date(Date.now()+86400000).toISOString()},201);
+        const job='/api/saas/pipeline/jobs/'+booking.work_order_id;
+        await send('POST',job+'/complete',{},200);
+        await send('POST',job+'/invoice',{},201);
+      }
     }
     if(model!=='service')await send('POST','/api/saas/stock/items',{name:'Synthetic commercial replacement assembly',unit:'each',cost:2},201);
+    await send('PUT','/api/saas/studio-projects/'+randomUUID(),{
+      expected_version:0,mutation_id:randomUUID(),document:{kind:'creative',title:'Synthetic product walkthrough',idea:'Local fixture',prompt:'',script:'',scenes:[],fields:{},media_ids:[]}
+    },200);
     const width=model==='service'?390:model==='product'?820:1440;
     const c=await ownerContext(browser,server,owner,{viewport:{width,height:900},colorScheme:model==='product'?'light':'dark',reducedMotion:'reduce'});
     const page=await c.newPage();
-    for(const [route,id] of [['today/home','dashboard'],['customers/directory','customers'],['work/quotes','quotes'],['money/sales','finsales'],['communications/inbox','unifiedinbox'],['growth/hub','growth'],['setup/settings','onboarding']]){
+    for(const [route,id] of [['today/home','dashboard'],['customers/directory','customers'],['work/quotes','quotes'],['work/bookings','bookings'],['work/jobs','jobs'],['growth/media','video'],['money/sales','finsales'],['communications/inbox','unifiedinbox'],['growth/hub','growth'],['setup/settings','onboarding']]){
       await page.goto(server.base+'/saas/workspace.html#'+route);
       const view=page.locator(`#${id}-view`);
       await view.waitFor();
@@ -81,7 +96,7 @@ try {
       });
       assert.ok(condition.fit,route);
       assert.ok(condition.launcherPositions.every(pair=>pair.every(mode=>mode!=='fixed')),JSON.stringify(condition));
-      if (['customers','quotes','finsales','dashboard'].includes(id)){
+      if (['customers','quotes','finsales','dashboard','video'].includes(id)||(['bookings','jobs'].includes(id)&&model!=='product')){
         await page.screenshot({path:path.join(out,`workspace-${model}-${id}-${width}.png`)});
       }
       if (['onboarding','unifiedinbox','growth','finsales'].includes(id)){
