@@ -235,3 +235,7 @@ CP109 closes C03 Slice D1 within its synthetic scope. ENG-01 adds the repeatable
 ## ENG-02 — Integration security and reliability
 
 ENG-02 reconciles CP051-F01–F08 and publishes synthetic evidence for the bounded OAuth, transport, backup and verified webhook corrections. Legacy transport authority, historical reconciliation, provider qualification, hosted CI and full durable-scratch qualification remain open. See `docs/programme/OPRUN-ENG-02-INTEGRATION-SECURITY-COMPLETION.md`.
+
+## ENG-03 — Ordinary business tax and commerce foundation
+
+The isolated synthetic C04 foundation covers effective-dated profiles, reviewed supply classifications, immutable tax snapshots in native minor units and linked purchase and adjustment evidence. Existing Finance and payment paths are preserved. D2 valuation, production tax rules, authenticated accountant authority and application integration remain open. Both Node versions passed the focused and selected integration checks. Full verification remains blocked by durable scratch capacity. See `docs/programme/OPRUN-ENG-03-COMMERCE-FOUNDATION-COMPLETION.md`.
