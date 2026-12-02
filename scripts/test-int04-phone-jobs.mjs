@@ -5,12 +5,20 @@ import { startServer } from './test-server.mjs';
 import { seedOwner, ownerContext } from './visual/session.mjs';
 const baseline=process.argv.includes('--baseline');
 const out=process.argv[2];
+const locale=process.env.INT04_LOCALE || 'ar';
+const receipts={
+  en:['Seen','Delivered','Sent','Your message could not be sent. Try again.'],
+  hi:['देखा गया','पहुँचा','भेजा गया','आपका संदेश नहीं भेजा जा सका। फिर कोशिश करें।'],
+  ur:['دیکھا گیا','پہنچا دیا گیا','بھیجا گیا','آپ کا پیغام نہیں بھیجا جا سکا۔ دوبارہ کوشش کریں۔'],
+  ar:['تمت المشاهدة','تم التسليم','تم الإرسال','تعذّر إرسال رسالتك. أعد المحاولة.']
+};
+assert.ok(Object.hasOwn(receipts,locale));
 mkdirSync(out,{recursive:true});
 const server=await startServer();
 let browser;
 try {
   const owner=await seedOwner(server,{business:'Harbour خدمات Regional Equipment and Maintenance Operations',email:'int04@example.test'});
-  const pref=await server.call('PUT','/api/saas/preferences/language',{cookie:owner.cookie,body:{locale:'ar'}});
+  const pref=await server.call('PUT','/api/saas/preferences/language',{cookie:owner.cookie,body:{locale}});
   assert.equal(pref.status,200);
   const post=async(url,body)=>{const r=await server.call('POST',url,{cookie:owner.cookie,body});assert.ok(r.status<300,r.text);return r.json};
   const customer=await post('/api/saas/customers',{name:'Synthetic regional customer with a long organisation name'});
@@ -37,8 +45,8 @@ try {
   await page.goto(server.base+'/saas/workspace.html#communications/phone');
   const pad=page.locator('.ph-keypad .ph-pad');
   await pad.waitFor();
-  await page.waitForFunction(()=>document.documentElement.dir==='rtl');
-  await page.screenshot({path:out+'/phone-ar.png'});
+  await page.waitForFunction(code=>document.documentElement.dataset.preferredLocale===code,locale);
+  await page.screenshot({path:out+'/phone-'+locale+'.png'});
   const digits=pad.locator('.ph-key');
   const one=await digits.nth(0).boundingBox(), three=await digits.nth(2).boundingBox();
   console.log('RTL keypad one and three x:',one.x,three.x);
@@ -64,15 +72,19 @@ try {
   await page.locator('#gds-staff-chat-panel').waitFor();
   await page.locator('[data-id="seen"]').waitFor();
   if(!baseline){
-    for(const [id,expected] of [['seen','تمت المشاهدة'],['delivered','تم التسليم'],['sent','تم الإرسال']]) {
-      assert.ok((await page.locator(`[data-id="${id}"] .sc-ticks`).innerText()).includes(expected));
+    for(const [index,id] of ['seen','delivered','sent'].entries()) {
+      assert.ok((await page.locator(`[data-id="${id}"] .sc-ticks`).innerText()).includes(receipts[locale][index]));
     }
     const chat=page.locator('#gds-staff-chat-panel');
     await chat.locator('textarea').fill('Fixture failed message');
     await chat.locator('.sc-send').click();
-    await page.getByText('تعذّر إرسال رسالتك. أعد المحاولة.',{exact:true}).first().waitFor();
+    await page.getByText(receipts[locale][3],{exact:true}).first().waitFor();
   }
-  await page.screenshot({path:out+'/chat-ar.png'});
+  await page.screenshot({path:out+'/chat-'+locale+'.png'});
+  if(!baseline){
+    const name=page.locator('.workspace-mobile-identity bdi');
+    assert.equal(await name.getAttribute('title'),'Harbour خدمات Regional Equipment and Maintenance Operations');
+  }
   console.log('PASS populated Jobs, five navigation controls, RTL keypad, phone sections and Team Chat');
 } finally {
   await browser?.close();
