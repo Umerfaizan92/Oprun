@@ -245,11 +245,13 @@ export const FOUNDER = {
   approved: { introduction: null, vision: null, mission: null, philosophy: null, biography: null },
   // Drafts for owner approval. No achievements, qualifications or history are stated or implied.
   drafts: {
-    introduction: 'Faizan Sabir is the Founder & CEO of Oprun. He is building Oprun so that the owner of a service business can run the whole office from one place, while every decision that matters stays with them.',
-    vision: 'At Oprun, our vision is to make running a business simpler, smarter and more connected. We are building a platform that brings people, operations and artificial intelligence together, helping businesses focus on what matters most — their customers, their work and their growth.',
-    mission: 'Our mission is to take routine office work off business owners\' hands — enquiries, quotes, invoices and paperwork — and to make sure nothing leaves a business until a person approves it.',
-    philosophy: 'RUN THE WORLD. starts with running your own world well: your customers, your team and your day. Oprun prepares the work. You approve.',
-    biography: null                     // Not drafted: a biography needs facts supplied by the owner.
+    // WEB-04 revision for owner review: Oprun as an adaptive business platform for many industries and countries, with
+    // people in control and AI autonomy that each business sets for itself. Statements of intent, not achievements.
+    introduction: 'Faizan Sabir is the Founder & CEO of Oprun. He is building Oprun as one adaptive platform that shapes itself around each business, whatever it does and wherever it operates, so the people who run it stay in control.',
+    vision: 'Our vision is a business platform that adapts to every business — services, products or both, in any industry and, over time, in many countries — bringing people, operations and artificial intelligence together so owners can focus on their customers, their work and their growth.',
+    mission: 'Our mission is to take routine work off business owners\' hands — enquiries, quotes, bookings, invoices, stock and paperwork — while keeping people in charge: each business decides how much its AI may prepare or do, and anything that matters waits for a person to approve it.',
+    philosophy: 'RUN THE WORLD. starts with running your own world well: your customers, your team and your day. Oprun prepares the work and adapts to the way you operate. You decide. You approve.',
+    biography: null                     // Not drafted: a biography needs facts supplied by the owner (see the approval register).
   },
   closing: 'OPRUN — RUN THE WORLD.'
 };

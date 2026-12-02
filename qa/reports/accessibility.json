@@ -194,69 +194,6 @@
       "violations": []
     },
     {
-      "page": "legacy-landing",
-      "url": "/saas/index.html",
-      "group": "existing",
-      "width": 1440,
-      "theme": "dark",
-      "violations": [
-        {
-          "id": "label-content-name-mismatch",
-          "impact": "serious",
-          "help": "Elements must have their visible text as part of their accessible name",
-          "count": 1,
-          "targets": [
-            "a[href=\"/\"]"
-          ]
-        }
-      ]
-    },
-    {
-      "page": "legacy-landing",
-      "url": "/saas/index.html",
-      "group": "existing",
-      "width": 390,
-      "theme": "dark",
-      "violations": [
-        {
-          "id": "label-content-name-mismatch",
-          "impact": "serious",
-          "help": "Elements must have their visible text as part of their accessible name",
-          "count": 1,
-          "targets": [
-            "a[href=\"/\"]"
-          ]
-        },
-        {
-          "id": "scrollable-region-focusable",
-          "impact": "serious",
-          "help": "Scrollable region must have keyboard access",
-          "count": 1,
-          "targets": [
-            "#chat-log"
-          ]
-        }
-      ]
-    },
-    {
-      "page": "legacy-landing",
-      "url": "/saas/index.html",
-      "group": "existing",
-      "width": 1440,
-      "theme": "light",
-      "violations": [
-        {
-          "id": "label-content-name-mismatch",
-          "impact": "serious",
-          "help": "Elements must have their visible text as part of their accessible name",
-          "count": 1,
-          "targets": [
-            "a[href=\"/\"]"
-          ]
-        }
-      ]
-    },
-    {
       "page": "sign-in",
       "url": "/saas/sign-in.html",
       "group": "existing",
@@ -283,9 +220,10 @@
           "id": "color-contrast",
           "impact": "serious",
           "help": "Elements must meet minimum color contrast ratio thresholds",
-          "count": 1,
+          "count": 2,
           "targets": [
-            ".auth-wordmark > span"
+            ".auth-wordmark > span",
+            "a[href$=\"answers.html\"]"
           ]
         }
       ]
@@ -320,20 +258,7 @@
       "group": "app",
       "width": 1440,
       "theme": "dark",
-      "violations": [
-        {
-          "id": "label-content-name-mismatch",
-          "impact": "serious",
-          "help": "Elements must have their visible text as part of their accessible name",
-          "count": 8,
-          "targets": [
-            ".navigation-mobile-trigger",
-            "button[data-jump=\"comms\"]",
-            ".gx-good.gx-tile[data-jump=\"approvals\"]",
-            ".gx-gold.gx-tile[data-jump=\"jobs\"]"
-          ]
-        }
-      ]
+      "violations": []
     },
     {
       "page": "workspace",
@@ -341,20 +266,7 @@
       "group": "app",
       "width": 390,
       "theme": "dark",
-      "violations": [
-        {
-          "id": "label-content-name-mismatch",
-          "impact": "serious",
-          "help": "Elements must have their visible text as part of their accessible name",
-          "count": 5,
-          "targets": [
-            "button[data-jump=\"comms\"]",
-            ".gx-good.gx-tile[data-jump=\"approvals\"]",
-            ".gx-gold.gx-tile[data-jump=\"jobs\"]",
-            ".gx-good.gx-tile[data-jump=\"workforce\"]"
-          ]
-        }
-      ]
+      "violations": []
     },
     {
       "page": "workspace",
@@ -362,20 +274,7 @@
       "group": "app",
       "width": 1440,
       "theme": "light",
-      "violations": [
-        {
-          "id": "label-content-name-mismatch",
-          "impact": "serious",
-          "help": "Elements must have their visible text as part of their accessible name",
-          "count": 8,
-          "targets": [
-            ".navigation-mobile-trigger",
-            "button[data-jump=\"comms\"]",
-            ".gx-good.gx-tile[data-jump=\"approvals\"]",
-            ".gx-gold.gx-tile[data-jump=\"jobs\"]"
-          ]
-        }
-      ]
+      "violations": []
     },
     {
       "page": "workspace-money",
@@ -383,19 +282,7 @@
       "group": "app",
       "width": 1440,
       "theme": "dark",
-      "violations": [
-        {
-          "id": "label-content-name-mismatch",
-          "impact": "serious",
-          "help": "Elements must have their visible text as part of their accessible name",
-          "count": 3,
-          "targets": [
-            ".navigation-mobile-trigger",
-            ".sc-launch",
-            ".copilot-launch"
-          ]
-        }
-      ]
+      "violations": []
     },
     {
       "page": "workspace-money",
@@ -411,16 +298,46 @@
       "group": "app",
       "width": 1440,
       "theme": "light",
+      "violations": []
+    },
+    {
+      "page": "founder-console",
+      "url": "/office/",
+      "group": "app",
+      "width": 1440,
+      "theme": "dark",
       "violations": [
         {
           "id": "label-content-name-mismatch",
           "impact": "serious",
           "help": "Elements must have their visible text as part of their accessible name",
-          "count": 3,
+          "count": 7,
           "targets": [
-            ".navigation-mobile-trigger",
-            ".sc-launch",
-            ".copilot-launch"
+            ".ex-tile[href$=\"#f02/subscribers\"]:nth-child(1)",
+            ".ex-tile[href$=\"#f02/subscribers\"]:nth-child(2)",
+            ".ex-tile[href$=\"#f01/platform/revenue\"]",
+            "a[aria-label=\"Overdue invoices: 0. Open\"]"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "founder-console",
+      "url": "/office/",
+      "group": "app",
+      "width": 390,
+      "theme": "dark",
+      "violations": [
+        {
+          "id": "label-content-name-mismatch",
+          "impact": "serious",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "count": 7,
+          "targets": [
+            ".ex-tile[href$=\"#f02/subscribers\"]:nth-child(1)",
+            ".ex-tile[href$=\"#f02/subscribers\"]:nth-child(2)",
+            ".ex-tile[href$=\"#f01/platform/revenue\"]",
+            "a[aria-label=\"Overdue invoices: 0. Open\"]"
           ]
         }
       ]
@@ -430,24 +347,21 @@
       "url": "/office/",
       "group": "app",
       "width": 1440,
-      "theme": "dark",
-      "violations": []
-    },
-    {
-      "page": "founder-console",
-      "url": "/office/",
-      "group": "app",
-      "width": 390,
-      "theme": "dark",
-      "violations": []
-    },
-    {
-      "page": "founder-console",
-      "url": "/office/",
-      "group": "app",
-      "width": 1440,
       "theme": "light",
-      "violations": []
+      "violations": [
+        {
+          "id": "label-content-name-mismatch",
+          "impact": "serious",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "count": 7,
+          "targets": [
+            ".ex-tile[href$=\"#f02/subscribers\"]:nth-child(1)",
+            ".ex-tile[href$=\"#f02/subscribers\"]:nth-child(2)",
+            ".ex-tile[href$=\"#f01/platform/revenue\"]",
+            "a[aria-label=\"Overdue invoices: 0. Open\"]"
+          ]
+        }
+      ]
     }
   ]
 }

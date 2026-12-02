@@ -183,3 +183,7 @@ html.sp-motion .sp-show-step:not([hidden]){animation:sp-cine-in 420ms var(--sp-e
 @media (max-width:440px){.sp-show-status div{grid-template-columns:minmax(0,1fr);gap:.2rem}}
 .sp-show-demo__novideo{margin-top:var(--sp-4);font-size:var(--sp-fs-sm);color:var(--sp-fg-muted)}
 @media (prefers-reduced-motion:reduce){html.sp-motion .sp-show-step:not([hidden]){animation:none}.sp-show-bar span{animation:none!important}}
+
+/* WEB-04: in Light appearance the public site uses a slightly deeper burnished gold so small gold text (eyebrows,
+   approval chips, slogans) meets WCAG AA 4.5:1 on Alabaster (5.26:1, was 4.33:1). Public website only. */
+html[data-theme="light"] body.sp-site{--sp-gold:#8A5E12}

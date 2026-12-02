@@ -1,0 +1,1 @@
+12 pages × 3 widths × 2 themes = 72 screens in 225 s, 0 problem(s). Diffs (if any) in qa/visual/diff/.

@@ -14,8 +14,9 @@ export const SHOWROOM_SETTINGS = {
 };
 
 // The four separate dimensions shown for every feature.
-export const ENGINEERING = { built: 'Built and working in Oprun', partial: 'Partly built' };
-export const RELEASE = 'Release checks in progress'; // production qualification is a separate release decision for every capability
+// WEB-04: engineering wording never implies release or production qualification, which is a separate decision.
+export const ENGINEERING = { built: 'Engineering complete; not yet release-qualified', partial: 'Engineering partly complete; not yet release-qualified' };
+export const RELEASE = 'Not yet release-qualified: release checks in progress'; // production qualification is a separate release decision for every capability
 export const CATEGORIES = [
   ['start', 'Getting started'], ['sales', 'Customers and sales'], ['work', 'Work and people'], ['products', 'Products'],
   ['money', 'Money'], ['comms', 'Communication'], ['ai', 'AI and control'], ['growth', 'Growth and media'], ['connect', 'Connections and mobile']
@@ -212,6 +213,87 @@ export const SHOWROOM_FEATURES = [
     setup: [], provider: 'Some media tools use outside services.', engineering: 'built',
     limitations: ['Publishing outside Oprun always needs your approval.', 'Media rights and outside rendering services are still being checked.'],
     link: ['/features#growth', 'Content and growth'], source: 'src/studio-projects.js, saas/workspace-studio.js'
+  },
+  // WEB-04 reconciliation: verified subscriber-facing workspace features that were missing from the WEB-03 inventory.
+  {
+    id: 'data-import', category: 'start', title: 'Bring in your existing records',
+    summary: 'Move customers and records across from a spreadsheet or another system.',
+    description: 'Drop in a spreadsheet or an export from another system. Oprun reads the columns, shows a trial run of what would be imported, and saves nothing until you confirm.',
+    capability: 'The data import wizard checks the file with a server-side trial run before anything is saved.',
+    workflow: [S('You', 'Drop in a spreadsheet of customers'), S('Oprun', 'Matches the columns to Oprun fields'), S('Oprun', 'Shows a trial run of what would be imported'), S('You', 'Confirm the import', true)],
+    setup: ['Export your records from your current system as CSV or JSON.'], provider: null, engineering: 'built',
+    limitations: ['Large imports are split into smaller files (up to 1,000 rows each).'],
+    link: ['/features#customers', 'Customers and work'], source: 'saas/workspace-migration.js'
+  },
+  {
+    id: 'recruitment', category: 'work', title: 'Recruitment',
+    summary: 'Write job ads and keep applicants in one place.',
+    description: 'Owners and admins draft job ads, approve them before they are used, and keep applications together. Editing an approved ad sends it back to draft.',
+    capability: 'Hiring has its own records and files, available to owners and admins only, with approval of each ad.',
+    workflow: [S('You', 'Draft a job ad'), S('You', 'Approve the ad', true), S('Oprun', 'Keeps applications in one list'), S('You', 'Change the ad; it returns to draft for approval', true)],
+    setup: ['Owner or admin access is required.'], provider: null, engineering: 'built',
+    limitations: ['Posting to outside job boards is not included.'],
+    link: ['/features#people', 'People and compliance'], source: 'src/hiring.js, saas/workspace-hiring.js'
+  },
+  {
+    id: 'payments', category: 'money', title: 'Customer payments',
+    summary: 'Ask for payment and record it against the job.',
+    description: 'Send a payment request, show a QR code on site, or give bank details. Payments are recorded with a receipt, and money goes to your own payment account.',
+    capability: 'Payment requests, recorded payments and reminders are built, with Stripe, PayPal or bank details connected by the business.',
+    workflow: [S('You', 'Ask the customer for payment'), S('Customer', 'Pays through your payment link'), S('Oprun', 'Records the payment and the receipt'), S('You', 'Refund only by your own decision', true)],
+    setup: ['Connect Stripe or PayPal, or add your bank details.'], provider: 'Card payments need your own Stripe or PayPal account.', engineering: 'built',
+    limitations: ['Oprun never holds your money.', 'Payment providers are checked separately before release.'],
+    link: ['/features#money', 'Money'], source: 'src/payments.js, saas/workspace-payments.js'
+  },
+  {
+    id: 'meetings', category: 'comms', title: 'Video meetings',
+    summary: 'Start or schedule a video call with a private guest link.',
+    description: 'Start a call now or schedule one, and share a private link. A guest waits until someone in your business lets them in. Sound and picture go directly between the participants\'s browsers and are not recorded by Oprun.',
+    capability: 'Meeting rooms, the guest waiting room and call signalling run in Oprun for each business.',
+    workflow: [S('You', 'Schedule a meeting'), S('Oprun', 'Creates a private guest link'), S('Customer', 'Opens the link and waits'), S('You', 'Let the guest in', true)],
+    setup: [], provider: null, engineering: 'built',
+    limitations: ['Calls are not recorded.', 'Call quality depends on each participant\'s connection and browser.'],
+    link: ['/features#communications', 'Communications'], source: 'src/meetings.js, saas/workspace-meetings.js, saas/meet-call.js'
+  },
+  {
+    id: 'automations', category: 'ai', title: 'AI automations',
+    summary: 'Build step-by-step automations that wait for approval.',
+    description: 'Set a trigger, conditions and a proposed action, then test it with a trial run. Each automation keeps its versions and a record of every run, and its action goes through your approval step.',
+    capability: 'The automation engine supports trial runs, versions and run history, with an approval step before an action is carried out.',
+    workflow: [S('You', 'Choose a trigger and conditions'), S('Oprun', 'Runs a trial run and shows the result'), S('You', 'Approve the automation', true), S('Oprun', 'Records every run')],
+    setup: ['Build and approve each automation.'], provider: null, engineering: 'built',
+    limitations: ['Automations do not act outside the approval step.', 'Some actions depend on accounts you connect.'],
+    link: ['/features#ai', 'AI and approvals'], source: 'src/automation/engine.js, saas/workspace-automations.js'
+  },
+  {
+    id: 'exports', category: 'ai', title: 'Exports and backups',
+    summary: 'Print reports and download a full copy of your data.',
+    description: 'Owners can print reports and download a full backup of the business\'s data. Every export is recorded in the activity log.',
+    capability: 'The owner-only export hub creates printable reports and a full business backup, and logs each export.',
+    workflow: [S('You', 'Open exports'), S('You', 'Download a full backup'), S('Oprun', 'Records the export in the activity log')],
+    setup: ['Owner access is required.'], provider: null, engineering: 'built',
+    limitations: ['Available to the business owner only.'],
+    link: ['/features#ai', 'AI and approvals'], source: 'saas/workspace-exports.js'
+  },
+  {
+    id: 'search-visibility', category: 'growth', title: 'Search and AI visibility',
+    summary: 'Check how your website shows up in search and AI answers.',
+    description: 'Oprun checks your public pages every week and gives a plain list of what to fix for search and AI-answer readiness.',
+    capability: 'Weekly checks cover search, answer-engine and AI readiness for each business\'s own website.',
+    workflow: [S('Oprun', 'Checks your public website pages'), S('Oprun', 'Lists what to fix in plain words'), S('You', 'Choose which fixes to make')],
+    setup: ['Add your website address.'], provider: 'Search figures need your website connected to your own Google account.', engineering: 'built',
+    limitations: ['Oprun cannot promise search rankings.'],
+    link: ['/features#growth', 'Content and growth'], source: 'saas/workspace-seo.js, src/seo-cluster.js'
+  },
+  {
+    id: 'website', category: 'growth', title: 'Website builder',
+    summary: 'Build a new website or bring in the one you have.',
+    description: 'A step-by-step builder creates a new site, or you can transfer an existing one. Connecting your own domain and business email is guided from the same place.',
+    capability: 'The Website section offers a build wizard, transfer, domain and business email steps for each business.',
+    workflow: [S('You', 'Answer the builder\'s questions'), S('Oprun', 'Shows a summary of what will be created'), S('You', 'Approve and create the site', true), S('You', 'Connect your own domain')],
+    setup: ['Choose a domain you own or buy one.'], provider: 'A domain and business email need a domain registrar and an email provider.', engineering: 'partial',
+    limitations: ['Some builder steps open the Website section instead of finishing in the wizard.'],
+    link: ['/features#growth', 'Content and growth'], source: 'saas/workspace-website.js, saas/workspace-website-wizard.js'
   },
   {
     id: 'connections', category: 'connect', title: 'Integration readiness',

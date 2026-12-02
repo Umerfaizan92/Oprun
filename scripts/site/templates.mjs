@@ -7,7 +7,7 @@ import { showroomModel } from './showroom.mjs';
 const BASE = '__PUBLIC_BASE_URL__';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const icon = (id, cls = 'sp-icon') => `<svg class="${cls}" aria-hidden="true"><use href="/saas/ds/icons.svg#${id}"/></svg>`;
-const V = '20261203.web03';
+const V = '20261203.web04';
 const ld = (obj) => `<script type="application/ld+json">${JSON.stringify(obj).replace(/</g, '\\u003c')}</script>`;
 const ORG = { '@type': 'Organization', '@id': `${BASE}/#organization`, name: SITE.name, url: `${BASE}/`, logo: `${BASE}/saas/oprun-icon-512.png` };
 const faqLd = (items) => ({ '@type': 'FAQPage', mainEntity: items.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) });
@@ -163,12 +163,13 @@ const profileMarkup = (p) => `<article class="sp-ai-profile" id="ai-${esc(p.id)}
         <div class="sp-ai-profile__body">
           <p class="sp-ai-status ${STATUS_CLASS[p.classification]}"><span>${esc(p.status)}</span>${p.provider ? `<span class="sp-ai-status__provider">${esc(p.provider)}</span>` : ''}</p>
           <h3 class="sp-h3" id="ai-${esc(p.id)}-name">${esc(p.name)}</h3>
-          <p class="sp-ai-profile__role">${esc(p.role)} · ${esc(p.department)}</p>
+          <p class="sp-ai-profile__role">${esc(p.designation || p.role)} · ${esc(p.department)}</p>
           <p>${esc(p.introduction)}</p>
           <details class="sp-ai-profile__more"><summary>Full profile</summary>
             <p>${esc(p.biography)}</p>
             <h4>Responsibilities</h4><ul>${p.responsibilities.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
             <h4>${p.capabilitiesVerified ? 'What it can do today' : 'Planned abilities (not available yet)'}</h4><ul>${p.capabilities.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+            ${p.designation ? `<h4>Role</h4><p>${esc(p.role)}</p>` : ''}${p.limitations ? `<h4>Limits</h4><ul>${p.limitations.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
             <h4>Your approval</h4><p>${esc(p.humanApproval)}</p>
             <p class="sp-ai-profile__note">${esc(p.statusNote)}</p>
           </details>

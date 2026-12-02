@@ -98,10 +98,11 @@ try {
     await pg.locator('[data-show-dot="approvals"]').click();
     check((await pg.locator('#show-slide-approvals').isVisible()) && await pg.locator('[data-show-dot="approvals"]').getAttribute('aria-current') === 'true', 'progress indicators jump to a feature and mark it current');
     await pg.locator('[data-show-prev]').press('Enter');
-    check(await pg.locator('[data-show-live]').textContent().then((t) => /of 21$/.test(t)), 'changes are announced to screen readers');
+    check(await pg.locator('[data-show-live]').textContent().then((t) => new RegExp(`of ${N}$`).test(t)), 'changes are announced to screen readers');
     // Categories.
     await pg.locator('[data-show-cat="money"]').click();
-    check(await counter(pg) === '1 of 1' && await pg.locator('[data-show-card]:visible').count() === 1 && await pg.locator('[data-show-cat="money"]').getAttribute('aria-pressed') === 'true', 'a category filters previews, indicators and the index');
+    const MONEY = model.features.filter((f) => f.category === 'money').length;
+    check(await counter(pg) === `1 of ${MONEY}` && await pg.locator('[data-show-card]:visible').count() === MONEY && await pg.locator('[data-show-cat="money"]').getAttribute('aria-pressed') === 'true', 'a category filters previews, indicators and the index');
     await pg.locator('[data-show-cat="all"]').click(); check(await counter(pg) === `1 of ${N}`, 'All restores every feature');
     // One pass, then stop (no endless loop).
     await blur(pg); await pg.mouse.move(1, 1); await pg.locator('[data-show-seconds]').selectOption('5'); await blur(pg); await pg.mouse.move(1, 1);

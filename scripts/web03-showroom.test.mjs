@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { SHOWROOM_FEATURES, SHOWROOM_SETTINGS, CATEGORIES, RELEASE, evaluateFeature, showroomModel } from './site/showroom.mjs';
+import { SHOWROOM_FEATURES, SHOWROOM_SETTINGS, CATEGORIES, RELEASE, ENGINEERING, evaluateFeature, showroomModel } from './site/showroom.mjs';
 import { showroomMarkup } from './site/templates.mjs';
 
 const OK = { approved: true, date: '2026-12-03', by: 'test' };
@@ -30,7 +30,7 @@ test('labels are truthful: four separate dimensions, release never claimed, part
     assert.equal(f.status.release, RELEASE);
     assert.ok(f.status.engineering && f.status.setup.length && f.status.provider);
   }
-  assert.equal(m.features.find((f) => f.id === 'fulfilment').status.engineering, 'Partly built');
+  assert.equal(m.features.find((f) => f.id === 'fulfilment').status.engineering, ENGINEERING.partial); // WEB-04 wording: 'Engineering partly complete; not yet release-qualified'
   for (const id of ['finance', 'receptionist', 'communications', 'growth', 'connections', 'enquiries']) assert.notEqual(m.features.find((f) => f.id === id).status.provider, 'No outside service needed.', id);
   assert.match(m.features.find((f) => f.id === 'receptionist').limitations.join(' '), /add-on/i);
   const all = JSON.stringify(m.features);
@@ -106,4 +106,13 @@ test('every category has features and the markup offers keyboard-reachable contr
   for (const attr of ['data-show-prev', 'data-show-next', 'data-show-toggle', 'data-show-seconds', 'data-show-close', 'data-step-next', 'data-step-prev']) assert.match(html, new RegExp(attr));
   assert.match(html, /aria-roledescription="carousel"/); assert.match(html, /aria-live="polite" data-show-live/);
   assert.equal((html.match(/data-show-dot="/g) || []).length, m.features.length);
+});
+
+test('WEB-04: eight reconciled features are present and no engineering label can read as release-qualified', () => {
+  const ids = SHOWROOM_FEATURES.map((f) => f.id);
+  for (const id of ['data-import', 'recruitment', 'payments', 'meetings', 'automations', 'exports', 'search-visibility', 'website']) assert.ok(ids.includes(id), id);
+  assert.equal(SHOWROOM_FEATURES.length, 29); assert.equal(CATEGORIES.length, 9);
+  for (const v of Object.values(ENGINEERING)) assert.match(v, /not yet release-qualified/);
+  assert.match(RELEASE, /^Not yet release-qualified/);
+  assert.doesNotMatch(JSON.stringify(SHOWROOM_FEATURES), /Built and working/);
 });
