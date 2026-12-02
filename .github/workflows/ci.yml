@@ -19,9 +19,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '22.22.0'
           cache: npm
       - run: npm ci
         env:
@@ -29,15 +31,39 @@ jobs:
       - name: Secret scan
         run: npm run security:secrets
       # scripts/verify-all.mjs: syntax, migrations, storage fallback, permission matrix, end-to-end pipeline, contract tests, final validation, quality gate
+      - name: Retrieve the accepted route baseline object
+        run: git fetch --no-tags origin eb1b7b5025c1ccdc99748b8befecb30ea4c741dc
+      - name: Verify test infrastructure and current route inventory
+        env:
+          OPRUN_RECEIPT: ${{ runner.temp }}/oprun-harness.json
+        run: node scripts/engineering-check.mjs harness
       - name: Verify everything
-        run: npm test
+        env:
+          OPRUN_RECEIPT: ${{ runner.temp }}/oprun-full.json
+        run: node scripts/engineering-check.mjs full
       # Hosted Ubuntu already provides Chromium native libraries. Avoid the
       # unavailable apt mirror used only to fetch extra fonts; browser launch
       # and every interface assertion remain mandatory.
+      - name: Cache lockfile-pinned Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
       - name: Install browser for interface regression tests
-        run: npx playwright install chromium
+        run: npm exec -- playwright install chromium
       - name: Test responsive interface and portal navigation
-        run: npm run test:ui
+        env:
+          OPRUN_RECEIPT: ${{ runner.temp }}/oprun-browser.json
+          PLAYWRIGHT_BROWSERS_PATH: /home/runner/.cache/ms-playwright
+        run: node scripts/engineering-check.mjs browser
+      - name: Preserve verification receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oprun-verification-receipts
+          path: ${{ runner.temp }}/oprun-*.json
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Integration runtime tests
         run: npm run integration:test
       - name: Runtime smoke test
@@ -54,11 +80,16 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '22.22.0'
           cache: npm
       - run: npm ci
       # Use the hosted runner libraries; do not wait on optional apt fonts.
-      - run: npx playwright install chromium
+      - name: Cache lockfile-pinned Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      - run: npm exec -- playwright install chromium
       - name: Source and handover consistency
         run: |
           npm run verify:manifest

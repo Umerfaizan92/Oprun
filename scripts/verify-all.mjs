@@ -10,11 +10,11 @@
 //
 // Exit code 0 only when every check passes. Nothing here touches your real database or .env: all state lives in a temp folder
 // and the server is started with an explicit, minimal environment.
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
-import net from 'node:net';
+import { startServer } from './test-server.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -276,30 +276,24 @@ await stage('suites', 'Contract tests, final validation, quality gate', async ()
 });
 
 /* ===================================================== 4. LIVE SERVER ============ */
-const freePort = () => new Promise((resolve, reject) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); s.on('error', reject); });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
 await stage('live', 'RBAC matrix and the end-to-end pipeline on a real server', async () => {
   const MAIL_SECRET = 'mail-' + randomBytes(12).toString('hex'), ADMIN_KEY = 'admin-' + randomBytes(16).toString('hex'), AI_REPLY = 'Thanks for getting in touch. We can come and look at the leaking tap on Thursday morning.';
   // A stand-in AI provider so the draft step runs for real without any API key or network.
   const aiCalls = [];
   const ai = http.createServer((req, res) => { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => { aiCalls.push(req.url); res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ choices: [{ message: { content: AI_REPLY } }] })); }); });
   await new Promise((r) => ai.listen(0, '127.0.0.1', r));
-  const port = await freePort(), base = `http://127.0.0.1:${port}`;
-  const dbPath = path.join(tempRoot, 'live', 'live.sqlite');
-  const child = spawn(process.execPath, ['src/server.js'], {
-    cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { // explicit, minimal environment: nothing from the developer's shell or .env leaks in or out
-      PATH: process.env.PATH, HOME: tempRoot, SUPERPRO_SKIP_DOTENV: '1', MARKETING_SEND_WINDOW: 'off', PORT: String(port), NODE_ENV: 'test', PUBLIC_BASE_URL: base, ALLOWED_ORIGINS: base,
-      DATABASE_PATH: dbPath, UPLOAD_DIR: path.join(tempRoot, 'live', 'uploads'), SAAS_VERIFICATION_TEST_MODE: '1',
-      ADMIN_API_KEY: ADMIN_KEY, SESSION_SECRET: randomBytes(24).toString('hex'), SAAS_SESSION_SECRET: randomBytes(24).toString('hex'),
-      ADMIN_SESSION_SECRET: randomBytes(24).toString('hex'), INTEGRATION_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
-      INBOUND_EMAIL_WEBHOOK_SECRET: MAIL_SECRET, FREE_AI_MODE: '0', AI_PROVIDER_BASE_URL: `http://127.0.0.1:${ai.address().port}`, AI_PROVIDER_API_KEY: 'test-key', AI_PROVIDER_MODEL: 'mock-model'
-    }
-  });
-  let log = ''; child.stdout.on('data', (b) => { log += b; }); child.stderr.on('data', (b) => { log += b; });
-  const stop = async () => { child.kill('SIGTERM'); await Promise.race([new Promise((r) => child.once('exit', r)), sleep(3000)]); ai.close(); };
-
+  let server;
+  try {
+    server = await startServer({
+      SAAS_VERIFICATION_TEST_MODE:'1', ADMIN_API_KEY:ADMIN_KEY,
+      INBOUND_EMAIL_WEBHOOK_SECRET:MAIL_SECRET, AI_PROVIDER_BASE_URL:`http://127.0.0.1:${ai.address().port}`,
+      AI_PROVIDER_API_KEY:'test-key', AI_PROVIDER_MODEL:'mock-model',
+    });
+  } catch(error) {
+    ai.close();
+    throw error;
+  }
+  const {base,dbPath}=server;
   const call = async (method, url, { cookie, body, headers = {} } = {}) => {
     const r = await fetch(base + url, { method, headers: { origin: base, ...(cookie ? { cookie } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...headers }, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) });
     const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch { /* not JSON */ }
@@ -307,9 +301,7 @@ await stage('live', 'RBAC matrix and the end-to-end pipeline on a real server', 
   };
   let db;
   try {
-    let up = false;
-    for (let i = 0; i < 100 && !up; i++) { if (child.exitCode !== null) throw new Error('Server exited early:\n' + log.slice(-1500)); try { up = (await fetch(base + '/healthz')).ok; } catch { await sleep(200); } }
-    if (!up) throw new Error('Server never became healthy:\n' + log.slice(-1500));
+    assert.ok((await fetch(base + '/healthz')).ok,'local server health check');
 
     // --- the owner arrives through the real registration + login flow
     const password = 'A-very-long-password-' + randomBytes(3).toString('hex') + '!';
@@ -946,10 +938,10 @@ await stage('live', 'RBAC matrix and the end-to-end pipeline on a real server', 
       assert.ok(['ok', 'degraded'].includes(r.json.status));
     });
     await check('server log shows no unhandled errors', () => {
-      const bad = log.split('\n').filter((l) => /UnhandledPromiseRejection|Uncaught|TypeError:|ReferenceError:|SqliteError/.test(l));
+      const bad = server.log().split('\n').filter((l) => /UnhandledPromiseRejection|Uncaught|TypeError:|ReferenceError:|SqliteError/.test(l));
       assert.deepEqual(bad, []);
     });
-  } finally { try { db?.close(); } catch { /* already closed */ } await stop(); }
+  } finally { try { db?.close(); } catch { /* already closed */ } await server.stop(); ai.close(); }
 });
 
 /* ================================================================= SUMMARY ===== */

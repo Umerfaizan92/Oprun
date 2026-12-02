@@ -21,7 +21,7 @@ export async function seedOwner(server, { business = 'Harbour Plumbing Pty Ltd',
 }
 
 export async function ownerContext(browser, server, owner, options = {}) {
-  const ctx = await browser.newContext(options);
+  const ctx = await browser.newContext({serviceWorkers:'block',...options});
   await ctx.addCookies([{ name: 'fp_session', value: owner.token, url: server.base }]);
   // Test sessions have already seen every product-update notice (it opens a few seconds after load and blocks clicks).
   await ctx.addInitScript(() => { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return /^superpro_release_seen:/.test(String(k)) ? '1' : get.call(this, k); }; });

@@ -1,3 +1,4 @@
+import { createServer } from 'node:http';
 import { ffmpegPath } from './media-tools.js';
 import { BRAND } from './brand.js';
 import { assertIsolatedPreview } from './preview-preflight.js';
@@ -155,6 +156,19 @@ if (process.env.SUPERPRO_SKIP_DOTENV !== '1') dotenv.config({ path: path.join(ba
 
 const env = process.env;
 assertIsolatedPreview(env);
+const testReadiness = env.NODE_ENV === 'test' && process.connected &&
+  typeof process.send === 'function' && /^[a-f0-9]{64}$/.test(env.OPRUN_TEST_READINESS || '');
+const testListener = testReadiness && env.PORT === '0' ? createServer() : null;
+if (testListener) {
+  await new Promise((resolve, reject) => {
+    testListener.once('error', reject);
+    testListener.listen(0, '127.0.0.1', resolve);
+  });
+  env.PORT = String(testListener.address().port);
+  const loopbackBase = `http://127.0.0.1:${env.PORT}`;
+  env.PUBLIC_BASE_URL ??= loopbackBase;
+  env.ALLOWED_ORIGINS ??= loopbackBase;
+}
 const port = Number(env.PORT || 3000);
 const integrationRuntime=createIntegrationRuntime({
   env,
@@ -6538,23 +6552,26 @@ agentSupervisor=createSupervisor({db,registry:agentRegistry,log:(actor,action,se
 try{const made=agentRegistry.ensureDefaults(DEFAULT_AGENTS);if(made.length)console.log(`[agents] created ${made.length} standard agents`)}catch(e){console.warn('[agents] could not create the standard agents:',e.message)}
 installAgentRoutes(app,{registry:agentRegistry,platform:platformIdentity,supervisor:agentSupervisor});
 
-app.listen(
-  port,
-  () => {
-    if (process.connected && typeof process.send === 'function' && /^[a-f0-9]{64}$/.test(env.OPRUN_TEST_READINESS || '')) {
-      process.send({ type:'oprun-test-listening', readiness:env.OPRUN_TEST_READINESS, port });
-    }
-
-    console.log(
-      `Oprun backend running on http://localhost:${port}`
-    );
-
-    console.log(
-      `Open the contact form at http://localhost:${port}/contact.html`
-    );
-
-    console.log(
-      `TikTok OAuth status: http://localhost:${port}/api/tiktok/status`
-    );
+function reportListening() {
+  if (testReadiness) {
+    process.send({ type:'oprun-test-listening', readiness:env.OPRUN_TEST_READINESS, port });
   }
-);
+
+  console.log(
+    `Oprun backend running on http://localhost:${port}`
+  );
+
+  console.log(
+    `Open the contact form at http://localhost:${port}/contact.html`
+  );
+
+  console.log(
+    `TikTok OAuth status: http://localhost:${port}/api/tiktok/status`
+  );
+}
+if (testListener) {
+  testListener.on('request', app);
+  reportListening();
+} else {
+  app.listen(port, reportListening);
+}

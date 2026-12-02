@@ -2,29 +2,23 @@
 // Setup: npx playwright install chromium; npm run test:ui
 import { chromium } from 'playwright';
 import {createDb} from '../src/db.js';
-import { spawn } from 'node:child_process';
+import { startServer } from './test-server.mjs';
 import { randomBytes, createHash } from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import net from 'node:net';
 import assert from 'node:assert/strict';
 
-const root=path.resolve(import.meta.dirname,'..');
-const temp=fs.mkdtempSync(path.join(os.tmpdir(),'superpro-ui-'));
-const serverSocket=net.createServer();await new Promise(r=>serverSocket.listen(0,'127.0.0.1',r));
-const port=serverSocket.address().port;await new Promise(r=>serverSocket.close(r));
-const base=`http://127.0.0.1:${port}`,adminKey=randomBytes(32).toString('hex');
 const secret=()=>randomBytes(32).toString('hex');
-const child=spawn(process.execPath,['src/server.js'],{cwd:root,env:{PATH:process.env.PATH,HOME:temp,NODE_ENV:'test',SUPERPRO_SKIP_DOTENV:'1',PORT:String(port),PUBLIC_BASE_URL:base,ALLOWED_ORIGINS:base,DATABASE_PATH:path.join(temp,'test.sqlite'),UPLOAD_DIR:path.join(temp,'uploads'),SAAS_VERIFICATION_TEST_MODE:'1',ADMIN_API_KEY:adminKey,SESSION_SECRET:secret(),SAAS_SESSION_SECRET:secret(),ADMIN_SESSION_SECRET:secret(),INTEGRATION_ENCRYPTION_KEY:secret()},stdio:['ignore','pipe','pipe']});
-let serverLog='';child.stdout.on('data',b=>serverLog+=b);child.stderr.on('data',b=>serverLog+=b);
+const adminKey=randomBytes(32).toString('hex');
+const server=await startServer({SAAS_VERIFICATION_TEST_MODE:'1',ADMIN_API_KEY:adminKey});
+const {base,dbPath}=server;
 let browser;const errors=[],results=[],failedFounderRequests=[];
 const check=async(name,fn)=>{await fn();results.push(name);console.log('PASS',name)};
 const screenshot=async(page,name)=>{if(process.env.UI_SCREENSHOT_DIR){fs.mkdirSync(process.env.UI_SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.UI_SCREENSHOT_DIR,name+'.png'),fullPage:true})}};
 try{
-  let ready=false;for(let i=0;i<100&&!ready;i++){if(child.exitCode!==null)throw Error(serverLog.slice(-2000));try{ready=(await fetch(base+'/healthz')).ok}catch{}if(!ready)await new Promise(r=>setTimeout(r,100))}assert.ok(ready,'local server starts');
+  assert.ok((await fetch(base+'/healthz')).ok,'local server starts');
   browser=await chromium.launch({headless:true,...(process.env.UI_CHROMIUM_PATH?{executablePath:process.env.UI_CHROMIUM_PATH,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']}:{} )});
-  const context=await browser.newContext();const page=await context.newPage();page.setDefaultTimeout(15000);// E-036: 8s missed slow re-renders under CI load at different steps (lines 173, 220, 235); other UI suites use 10-12spage.on('pageerror',e=>errors.push(e.message));
+  const context=await browser.newContext({serviceWorkers:'block'});const page=await context.newPage();page.setDefaultTimeout(15000);// E-036: 8s missed slow re-renders under CI load at different steps (lines 173, 220, 235); other UI suites use 10-12spage.on('pageerror',e=>errors.push(e.message));
   await check('MB-10: the retired old landing page address opens the current home page',async()=>{
     await page.setViewportSize({width:390,height:900});await page.goto(base+'/saas/index.html');
     assert.equal(new URL(page.url()).pathname,'/');assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
@@ -61,13 +55,13 @@ try{
   const release=await (await context.request.get(base+'/api/saas/releases/latest')).json();if(release.release)await page.evaluate(v=>localStorage.setItem('superpro_release_seen:'+v,'1'),release.release.version);
   await page.reload();await page.locator('#workspace').waitFor({state:'visible'});
   await check('terms dialog fits its content on mobile and tall desktop-mode screens',async()=>{
-    const db=createDb(path.join(temp,'test.sqlite'));try{db.prepare('DELETE FROM legal_acceptances').run()}finally{db.close()}
+    const db=createDb(dbPath);try{db.prepare('DELETE FROM legal_acceptances').run()}finally{db.close()}
     for(const width of [390,980]){
       await page.setViewportSize({width,height:1500});await page.reload();const dialog=page.locator('dialog.legal-modal');await dialog.waitFor({state:'visible'});
       const b=await dialog.boundingBox();assert.ok(b.height<600,JSON.stringify(b));assert.ok(b.y>=0&&b.y+b.height<=1501);
       assert.equal(await dialog.getByRole('button',{name:'I agree and continue'}).isEnabled(),false);
       await screenshot(page,'compact-terms-'+width);await dialog.locator('#legal-agree').check();await dialog.getByRole('button',{name:'I agree and continue'}).click();await dialog.waitFor({state:'hidden'});
-      if(width===390){const d=createDb(path.join(temp,'test.sqlite'));try{d.prepare('DELETE FROM legal_acceptances').run()}finally{d.close()}}
+      if(width===390){const d=createDb(dbPath);try{d.prepare('DELETE FROM legal_acceptances').run()}finally{d.close()}}
     }
     await page.setViewportSize({width:1440,height:900});if(!await page.locator('#logout').isVisible())await page.locator((await page.viewportSize()).width<=760?'[data-dock-key=menu]':'.navigation-business-trigger').click();assert.ok(await page.locator('#logout').isVisible());
   });
@@ -129,7 +123,7 @@ try{
     page.off('pageerror',onError);assert.deepEqual(pageErrors,[]);
   });
   await check('Business setup is step by step and saved per step; Add worker is three steps on a phone',async()=>{
-    const touch=await browser.newContext({hasTouch:true,isMobile:true,viewport:{width:390,height:844},storageState:await context.storageState()});
+    const touch=await browser.newContext({serviceWorkers:'block',hasTouch:true,isMobile:true,viewport:{width:390,height:844},storageState:await context.storageState()});
     try{
       const p=await touch.newPage();await p.goto(base+'/saas/workspace.html#setup/settings');
       const label=p.locator('.setup-stepper-label').first();await label.waitFor({state:'visible'});
@@ -199,7 +193,7 @@ try{
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#business-navigation').getAttribute('data-drawer'),'false');
     assert.equal(await page.locator('.navigation-business-trigger').evaluate(e=>e===document.activeElement),true);
-    const touch=await browser.newContext({hasTouch:true,isMobile:true,viewport:{width:390,height:844},storageState:await context.storageState()});try{const p=await touch.newPage();await p.goto(base+'/saas/workspace.html');await p.locator('#workspace').waitFor({state:'visible'});await p.locator('#mobile-workspace-dock [data-dock-key=menu]').tap();await p.locator('#business-navigation [data-domain=setup]').tap();{const m=p.locator('[data-nav-page=manual]');if(!await m.isVisible()){await p.locator('[data-nav-page=support]').tap();await p.locator('#support-view').waitFor({state:'visible'});await p.locator('#mobile-workspace-dock [data-dock-key=menu]').tap();if(await p.locator('#business-navigation [data-domain=setup]').getAttribute('aria-expanded')!=='true')await p.locator('#business-navigation [data-domain=setup]').tap();}await m.tap();}await p.locator('#manual-view').waitFor({state:'visible'});assert.equal(await p.locator('#business-navigation').getAttribute('data-drawer'),'false');assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}finally{await touch.close()}
+    const touch=await browser.newContext({serviceWorkers:'block',hasTouch:true,isMobile:true,viewport:{width:390,height:844},storageState:await context.storageState()});try{const p=await touch.newPage();await p.goto(base+'/saas/workspace.html');await p.locator('#workspace').waitFor({state:'visible'});await p.locator('#mobile-workspace-dock [data-dock-key=menu]').tap();await p.locator('#business-navigation [data-domain=setup]').tap();{const m=p.locator('[data-nav-page=manual]');if(!await m.isVisible()){await p.locator('[data-nav-page=support]').tap();await p.locator('#support-view').waitFor({state:'visible'});await p.locator('#mobile-workspace-dock [data-dock-key=menu]').tap();if(await p.locator('#business-navigation [data-domain=setup]').getAttribute('aria-expanded')!=='true')await p.locator('#business-navigation [data-domain=setup]').tap();}await m.tap();}await p.locator('#manual-view').waitFor({state:'visible'});assert.equal(await p.locator('#business-navigation').getAttribute('data-drawer'),'false');assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}finally{await touch.close()}
   });
   await check('live update notice stays clear of the folded rail on phones and tablets',async()=>{
     const p=await context.newPage();try{await p.goto(base+'/saas/workspace.html');await p.locator('#workspace').waitFor({state:'visible'});await p.locator('#gds-live-toasts').waitFor({state:'attached'});
@@ -313,7 +307,7 @@ try{
       console.log('DIAG E-036 state: '+JSON.stringify(state));throw error;});
     const worker=await post('/api/saas/workers',{full_name:'UI Test Employee',email:'ui.employee@example.test',role_title:'Office employee',employment_type:'casual',work_status:'australian_citizen'});
     const invitation=await post('/api/saas/team-accounts/invitations',{worker_id:worker.id,email:'ui.employee@example.test',role:'employee'});
-    const db=createDb(path.join(temp,'test.sqlite'));
+    const db=createDb(dbPath);
     try{const now=new Date().toISOString();db.prepare('INSERT INTO team_invite_verifications(invite_id,code_hash,expires_at,sent_at) VALUES (?,?,?,?)').run(invitation.id,createHash('sha256').update(invitation.id+':654321').digest('hex'),new Date(Date.now()+600000).toISOString(),now)}finally{db.close()}
     await post('/api/saas/team-accounts/accept',{token:invitation.invite_path.split('#')[1],email:'ui.employee@example.test',password,email_code:'654321',consent:true});
     await page.reload();await page.locator('[data-team-role]').waitFor({state:'visible'});
@@ -326,7 +320,7 @@ try{
 
   });
   await check('employee sends an AI question and receives a text answer',async()=>{
-    const employee=await browser.newContext();await employee.addInitScript(({slug,version})=>{Object.defineProperty(window,'SpeechRecognition',{value:undefined,configurable:true});Object.defineProperty(window,'webkitSpeechRecognition',{value:undefined,configurable:true});if(version)localStorage.setItem('superpro_release_seen:'+version,'1');localStorage.setItem('gds-tour-'+slug,'done')},{slug:me.organisation.slug,version:release.release?.version||''});try{
+    const employee=await browser.newContext({serviceWorkers:'block'});await employee.addInitScript(({slug,version})=>{Object.defineProperty(window,'SpeechRecognition',{value:undefined,configurable:true});Object.defineProperty(window,'webkitSpeechRecognition',{value:undefined,configurable:true});if(version)localStorage.setItem('superpro_release_seen:'+version,'1');localStorage.setItem('gds-tour-'+slug,'done')},{slug:me.organisation.slug,version:release.release?.version||''});try{
       const r=await employee.request.post(base+'/api/saas/login',{data:{email:'ui.employee@example.test',password}});assert.ok(r.ok());const employeeLegal=await (await employee.request.get(base+'/api/saas/legal')).json();assert.ok((await employee.request.post(base+'/api/saas/legal/accept',{data:{version:employeeLegal.version,agree:true}})).ok());
       const p=await employee.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(base+'/saas/workspace.html');await p.locator('#workspace').waitFor({state:'visible'});
       await p.evaluate(slug=>{localStorage.setItem(`gds-tour-${slug}`,'done');document.querySelectorAll('dialog[open]').forEach(d=>d.close())},me.organisation.slug);
@@ -356,7 +350,7 @@ try{
     await dialog.locator('[data-notice-close]').click();
   });
   await check('staff sender identity, sent/seen receipts and compact availability work across sessions',async()=>{
-    const employee=await browser.newContext();await employee.addInitScript(({slug,version})=>{Object.defineProperty(window,'SpeechRecognition',{value:undefined,configurable:true});Object.defineProperty(window,'webkitSpeechRecognition',{value:undefined,configurable:true});if(version)localStorage.setItem('superpro_release_seen:'+version,'1');localStorage.setItem('gds-tour-'+slug,'done')},{slug:me.organisation.slug,version:release.release?.version||''});try{
+    const employee=await browser.newContext({serviceWorkers:'block'});await employee.addInitScript(({slug,version})=>{Object.defineProperty(window,'SpeechRecognition',{value:undefined,configurable:true});Object.defineProperty(window,'webkitSpeechRecognition',{value:undefined,configurable:true});if(version)localStorage.setItem('superpro_release_seen:'+version,'1');localStorage.setItem('gds-tour-'+slug,'done')},{slug:me.organisation.slug,version:release.release?.version||''});try{
       assert.ok((await employee.request.post(base+'/api/saas/login',{data:{email:'ui.employee@example.test',password}})).ok());
       const p=await employee.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(base+'/saas/workspace.html');await p.locator('#workspace').waitFor({state:'visible'});await p.waitForFunction(()=>!!window.SuperProStaffChat);
       await p.evaluate(()=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close());localStorage.setItem('superpro_copilot_voice','off')});
@@ -402,4 +396,4 @@ try{
   });
   await check('no browser JavaScript exceptions',async()=>assert.deepEqual(errors,[]));
   console.log(`UI CHECKS PASSED: ${results.length}`);
-}finally{await browser?.close();child.kill('SIGTERM');await new Promise(r=>child.exitCode!==null?r():child.once('exit',r));fs.rmSync(temp,{recursive:true,force:true});}
+}finally{try{await browser?.close();}finally{await server.stop();}}
