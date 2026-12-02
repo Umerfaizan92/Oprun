@@ -1,6 +1,20 @@
 // Workspace text in this language (machine draft until reviewed; see DICTIONARY_REVIEW in saas/locale-core.js).
 // Loaded on demand in the browser (TR-72); saas/locale-catalog.js includes every language for the server and tests.
 export default Object.freeze({
+  "int04.phone-busy": "مشغول",
+  "int04.phone-record-wait": "يبدأ التسجيل بعد توصيل المكالمة.",
+  "int04.phone-record-consent": "قبل التسجيل، أخبر الطرف الآخر بأن المكالمة ستُسجّل. قد يكون التسجيل دون موافقة مخالفاً للقانون في أستراليا. هل تبدأ التسجيل؟",
+  "int04.phone-record-unavailable": "لا يستطيع هذا المتصفح تسجيل المكالمات.",
+  "int04.phone-record-saved": "تم حفظ التسجيل. يمكنك العثور عليه في المكالمات الأخيرة.",
+  "int04.phone-record-failed": "تعذّر حفظ تسجيل المكالمة.",
+  "int04.phone-speaker-only": "يتوفر مكبر صوت واحد فقط على هذا الجهاز.",
+  "int04.phone-speaker-error": "تعذّر تغيير مكبر الصوت.",
+  "int04.phone-speaker-choice": "الصوت: {label}",
+  "int04.phone-call-contact": "اتصل بـ {name}",
+  "int04.phone-rec-label": "تسجيل المكالمة مع {name}",
+  "int04.phone-zero": "0 (اضغط مطولاً لإدخال +)",
+  "int04.phone-just-now": "الآن",
+  "int04.phone-min-ago": "قبل {minutes} دقائق",
   "int04.calling-now": "جارٍ الاتصال…",
   "int04.phone-ringing": "جارٍ الرنين…",
   "int04.phone-held": "المكالمة معلّقة",

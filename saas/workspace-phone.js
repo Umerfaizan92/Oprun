@@ -4,7 +4,7 @@
 // "Ring my mobile first" (click to call) stays as a second choice. Without a business number, calls use the device (tel:).
 (() => {
   if (window.OprunPhone) return;
-  const local = (key, fallback) => window.OprunLocale?.t('int04.' + key) || fallback;
+  const local = (key, fallback, values = {}) => window.OprunLocale?.t('int04.' + key, values) || fallback;
   const el = (tag, attrs = {}, ...kids) => {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) { if (v === null || v === undefined || v === false) continue; if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : v); }
@@ -22,7 +22,7 @@
   const IN = '<path d="M17 7 7 17M7 9v8h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
   const OUT = '<path d="M7 17 17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
   const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((x) => x[0]).join('').toUpperCase() || '#';
-  const ago = (v) => { const t = Date.parse(v); if (!Number.isFinite(t)) return ''; const m = Math.round((Date.now() - t) / 6e4); if (m < 1) return 'Just now'; if (m < 60) return `${m} min ago`; if (m < 1440) return new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); if (m < 10080) return new Date(t).toLocaleDateString([], { weekday: 'short' }); return new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' }); };
+  const ago = (v) => { const t = Date.parse(v); if (!Number.isFinite(t)) return ''; const m = Math.round((Date.now() - t) / 6e4); if (m < 1) return local('phone-just-now', 'Just now'); if (m < 60) return local('phone-min-ago', `${m} min ago`, {minutes:m}); if (m < 1440) return new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); if (m < 10080) return new Date(t).toLocaleDateString([], { weekday: 'short' }); return new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' }); };
   const clean = (n) => String(n || '').replace(/[^\d+*#]/g, '');
 
   function view() {
@@ -145,20 +145,20 @@
       if (!live || live.done) return; const l = live; l.done = true;
       clearInterval(l.tick);
       const secs = l.started ? Math.round((Date.now() - l.started) / 1000) : 0;
-      setState(l.started ? `${local('phone-ended', 'Call ended')} · ${fmt(secs)}` : (/busy/i.test(cause) ? 'Busy' : local('phone-no-answer', 'No answer')));
+      setState(l.started ? `${local('phone-ended', 'Call ended')} · ${fmt(secs)}` : (/busy/i.test(cause) ? local('phone-busy', 'Busy') : local('phone-no-answer', 'No answer')));
       const rec = await stopRecord(l);
       if (l.id) {
         await api(`/api/saas/comms/webphone/calls/${l.id}`, { method: 'PATCH', body: JSON.stringify({ state: 'ended', duration: secs, cause: String(cause || '').slice(0, 80) }) }).catch(() => {});
-        if (rec) { try { const fd = new FormData(); fd.append('audio', rec, 'call.' + (rec.type.includes('mp4') ? 'm4a' : 'webm')); const r = await fetch(`/api/saas/comms/webphone/calls/${l.id}/recording`, { method: 'POST', credentials: 'same-origin', headers: { ...(window.SuperProWorkspaceContext?.headers?.() || {}) }, body: fd }); if (!r.ok) throw new Error(); say('Call recording saved. Find it in Recents.'); } catch { say('The call recording could not be saved.', true); } }
+        if (rec) { try { const fd = new FormData(); fd.append('audio', rec, 'call.' + (rec.type.includes('mp4') ? 'm4a' : 'webm')); const r = await fetch(`/api/saas/comms/webphone/calls/${l.id}/recording`, { method: 'POST', credentials: 'same-origin', headers: { ...(window.SuperProWorkspaceContext?.headers?.() || {}) }, body: fd }); if (!r.ok) throw new Error(); say(local('phone-record-saved', 'Call recording saved. Find it in Recents.')); } catch { say(local('phone-record-failed', 'The call recording could not be saved.'), true); } }
       }
       setTimeout(() => { if (live === l) { live = null; showCall(false); select(1); } }, 1600);
     }
 
     // Recording happens in this browser (both voices), only after confirming the other person has been told.
     async function toggleRecord() {
-      if (!live?.call || live.call.state !== 'active') { say('Recording starts once the call is connected.', true); return; }
+      if (!live?.call || live.call.state !== 'active') { say(local('phone-record-wait', 'Recording starts once the call is connected.'), true); return; }
       if (live.recorder) { live.recordingStopped = true; await stopRecord(live, true); return; }
-      if (!confirm('Before recording, tell the other person this call is being recorded. In Australia recording a call without consent can be unlawful. Start recording?')) return;
+      if (!confirm(local('phone-record-consent', 'Before recording, tell the other person this call is being recorded. In Australia recording a call without consent can be unlawful. Start recording?'))) return;
       try {
         const ctx = new (window.AudioContext || window.webkitAudioContext)(), dest = ctx.createMediaStreamDestination();
         for (const st of [live.call.localStream, live.call.remoteStream]) if (st?.getAudioTracks?.().length) ctx.createMediaStreamSource(st).connect(dest);
@@ -167,7 +167,7 @@
         r.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
         r.start(1000); live.recorder = { r, chunks, ctx, type: r.mimeType || type || 'audio/webm' };
         setPressed(recBtn, true); recBtn.querySelector('.ph-cs-label').textContent = local('phone-stop-record', 'Stop rec'); csRec.hidden = false;
-      } catch { say('This browser cannot record calls.', true); }
+      } catch { say(local('phone-record-unavailable', 'This browser cannot record calls.'), true); }
     }
     function stopRecord(l) {
       const rec = l?.recorder; if (!rec) return Promise.resolve(l?.savedRecording || null);
@@ -176,16 +176,16 @@
     }
     async function nextSpeaker() {
       try {
-        const outs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput'); if (outs.length < 2) { say('Only one speaker is available on this device.'); return; }
+        const outs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput'); if (outs.length < 2) { say(local('phone-speaker-only', 'Only one speaker is available on this device.')); return; }
         const a = remoteAudio(), i = outs.findIndex((d) => d.deviceId === (a.sinkId || 'default')); const next = outs[(i + 1) % outs.length];
-        await a.setSinkId(next.deviceId); say(`Sound: ${next.label || 'speaker ' + ((i + 1) % outs.length + 1)}`); setPressed(spkBtn, next.deviceId !== 'default');
-      } catch { say('Could not change the speaker.', true); }
+        await a.setSinkId(next.deviceId); say(local('phone-speaker-choice','Sound: '+(next.label || (i+1)),{label:next.label || (i+1)})); setPressed(spkBtn, next.deviceId !== 'default');
+      } catch { say(local('phone-speaker-error', 'Could not change the speaker.'), true); }
     }
-    const callButton = (number, label) => el('button', { type: 'button', class: 'ph-call-mini', 'aria-label': `Call ${label || number}`, onclick: () => { if (current()) call(number, label); } }, svg(PHONE));
+    const callButton = (number, label) => el('button', { type: 'button', class: 'ph-call-mini', 'aria-label': local('phone-call-contact', `Call ${label || number}`, {name: '\u2068'+(label||number)+'\u2069'}), onclick: () => { if (current()) call(number, label); } }, svg(PHONE));
 
     // Caller ID banner
     const cid = dial.web_phone
-      ? el('div', { class: 'ph-cid ok' }, svg(PHONE), el('span', {}, el('span',{'data-i18n':'int03.calling-from',text:'Business caller ID'}), ' · ', el('bdi', { dir:'ltr', text:dial.business_number }), el('br'), el('span',{'data-i18n':'int03.direct-call',text:'Your call goes directly to the number you dial.'})),
+      ? el('div', { class: 'ph-cid ok' }, svg(PHONE), el('span', {}, el('span',{'data-i18n':'int03.calling-from',text:'Business caller ID'}), ' · ', el('bdi', { dir:'ltr', text:dial.business_number }), el('br'), el('span',{'data-i18n':'int03.direct-call',text:'Calls go straight from here to the number you dial.'})),
         dial.ready ? el('button', { type: 'button', class: 'portal-button ph-alt', 'data-i18n':'int03.ring-mobile',text: 'Ring my mobile instead', onclick: () => { const n = clean(input.value); if (!n) { say(local('phone-number-required', 'Enter a number first.'), true); return; } ringMobile(n, match.textContent.split(' · ')[0]); } }) : null)
       : dial.ready
       ? el('div', { class: 'ph-cid ok' }, svg(PHONE), el('span', {}, el('span',{'data-i18n':'int03.calling-from',text:'Business caller ID'}), ' · ', el('bdi',{dir:'ltr',text:dial.business_number}), el('br'), el('span',{'data-i18n':'int03.rings-first',text:'Your mobile rings first. Answer it to connect.'}), ' · ', el('bdi',{dir:'ltr',text:dial.your_mobile})))
@@ -207,7 +207,7 @@
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') call(input.value); });
     const press = (k) => { input.value += k; showMatch(); input.focus(); };
     const KEYS = [['1', ''], ['2', 'ABC'], ['3', 'DEF'], ['4', 'GHI'], ['5', 'JKL'], ['6', 'MNO'], ['7', 'PQRS'], ['8', 'TUV'], ['9', 'WXYZ'], ['*', ''], ['0', '+'], ['#', '']];
-    const pad = el('div', { class: 'ph-pad', dir: 'ltr', role: 'group', 'data-i18n-attr': 'aria-label=fe05.keypad', 'aria-label': 'Keypad' }, KEYS.map(([k, sub]) => el('button', { type: 'button', class: 'ph-key', 'aria-label': k === '0' ? '0 (hold for +)' : (k + ' ' + sub).trim(), onclick: () => press(k), oncontextmenu: (e) => { if (k === '0') { e.preventDefault(); press('+'); } } }, el('b', { text: k }), ' ', el('small', { text: sub }))));
+    const pad = el('div', { class: 'ph-pad', dir: 'ltr', role: 'group', 'data-i18n-attr': 'aria-label=fe05.keypad', 'aria-label': 'Keypad' }, KEYS.map(([k, sub]) => el('button', { type: 'button', class: 'ph-key', 'aria-label': k === '0' ? local('phone-zero', '0 (hold for +)') : (k + ' ' + sub).trim(), onclick: () => press(k), oncontextmenu: (e) => { if (k === '0') { e.preventDefault(); press('+'); } } }, el('b', { text: k }), ' ', el('small', { text: sub }))));
     const keypad = el('div', { class: 'ph-keypad' },
       el('div', { class: 'ph-display' }, input, el('button', { type: 'button', class: 'ph-back', 'data-i18n-attr':'aria-label=int03.delete-digit','aria-label': 'Delete last digit', text: '⌫', onclick: () => { input.value = input.value.slice(0, -1); showMatch(); input.focus(); } })),
       match, pad,
@@ -220,10 +220,10 @@
     const recentsBox = el('div', { class: 'ph-list' });
     const drawRecents = () => {
       recentsBox.replaceChildren(...(book.recents.length ? book.recents.map((c) => el('div', { class: 'ph-row' + (c.result === 'missed' ? ' ph-missed' : '') },
-        el('span', { class: 'ph-dir', title: c.direction === 'outgoing' ? 'Outgoing' : 'Incoming' }, svg(c.direction === 'outgoing' ? OUT : IN)),
-        el('div', { class: 'ph-main' }, el('bdi', { text: c.name || c.number }), el('small', { text: [c.name ? c.number : null, c.direction === 'outgoing' ? 'Outgoing' : 'Incoming', c.result, c.duration ? `${Math.floor(c.duration / 60)}:${String(c.duration % 60).padStart(2, '0')}` : null].filter(Boolean).join(' · ') })),
+        el('span', { class: 'ph-dir', title: c.direction === 'outgoing' ? window.OprunLocale?.t('int03.outgoing') || 'Outgoing' : window.OprunLocale?.t('int03.incoming') || 'Incoming' }, svg(c.direction === 'outgoing' ? OUT : IN)),
+        el('div', { class: 'ph-main' }, el('bdi', { text: c.name || c.number }), el('small', { text: [c.name ? c.number : null, c.direction === 'outgoing' ? window.OprunLocale?.t('int03.outgoing') || 'Outgoing' : window.OprunLocale?.t('int03.incoming') || 'Incoming', c.result, c.duration ? `${Math.floor(c.duration / 60)}:${String(c.duration % 60).padStart(2, '0')}` : null].filter(Boolean).join(' · ') })),
         el('time', { text: ago(c.at), datetime: c.at }), callButton(c.number, c.name || c.number),
-        c.recording ? el('audio', { class: 'ph-rec-play', controls: true, preload: 'none', src: c.recording, 'aria-label': `Recording of the call with ${c.name || c.number}` }) : null)) : [el('p', { class: 'portal-empty', 'data-i18n': 'fe05.no-calls', text: 'No calls yet.' })]));
+        c.recording ? el('audio', { class: 'ph-rec-play', controls: true, preload: 'none', src: c.recording, 'aria-label': local('phone-rec-label', `Recording of the call with ${c.name || c.number}`, {name: '\u2068'+(c.name||c.number)+'\u2069'}) }) : null)) : [el('p', { class: 'portal-empty', 'data-i18n': 'fe05.no-calls', text: 'No calls yet.' })]));
     };
     const historyStatus = el('p', { role: 'status', class: 'ph-status' });
     const history = el('section', { 'data-i18n-attr': 'aria-label=fe05.call-history', 'aria-label': 'Call history' },
@@ -259,8 +259,8 @@
         el('span', { class: 'ph-avatar', 'aria-hidden': 'true', text: initials(c.name) }),
         el('div', { class: 'ph-main' }, el('bdi', { text: c.name }), el('small', { text: `${c.number} · ${c.kind}` })),
         callButton(c.number, c.name)))] : []; };
-      const out = [...group('Customers', book.customers), ...group('Team', book.team)];
-      contactsBox.replaceChildren(...(out.length ? out : [el('p', { class: 'portal-empty', text: everyone.length ? 'No contact matches that search.' : 'No contacts with a phone number yet. Add phone numbers to customers in Customers.' })]));
+      const out = [...group(window.OprunLocale?.t('int03.customers') || 'Customers', book.customers), ...group(window.OprunLocale?.t('int03.team') || 'Team', book.team)];
+      contactsBox.replaceChildren(...(out.length ? out : [el('p', { class: 'portal-empty', 'data-i18n': everyone.length ? 'int03.no-match' : 'int03.no-contacts', text: everyone.length ? 'No contact matches that search.' : 'No contacts with a phone number yet. Add phone numbers to customers in Customers.' })]));
     };
     q.addEventListener('input', drawContacts);
 

@@ -1,6 +1,20 @@
 // Workspace text in this language (machine draft until reviewed; see DICTIONARY_REVIEW in saas/locale-core.js).
 // Loaded on demand in the browser (TR-72); saas/locale-catalog.js includes every language for the server and tests.
 export default Object.freeze({
+  "int04.phone-busy": "व्यस्त",
+  "int04.phone-record-wait": "कॉल कनेक्ट होने पर रिकॉर्डिंग शुरू होगी।",
+  "int04.phone-record-consent": "रिकॉर्डिंग से पहले दूसरे व्यक्ति को बताएँ कि कॉल रिकॉर्ड की जा रही है। ऑस्ट्रेलिया में सहमति के बिना रिकॉर्डिंग गैरक़ानूनी हो सकती है। रिकॉर्डिंग शुरू करें?",
+  "int04.phone-record-unavailable": "यह ब्राउज़र कॉल रिकॉर्ड नहीं कर सकता।",
+  "int04.phone-record-saved": "कॉल रिकॉर्डिंग सहेजी गई। इसे हाल की कॉल में देखें।",
+  "int04.phone-record-failed": "कॉल रिकॉर्डिंग सहेजी नहीं जा सकी।",
+  "int04.phone-speaker-only": "इस डिवाइस पर केवल एक स्पीकर उपलब्ध है।",
+  "int04.phone-speaker-error": "स्पीकर नहीं बदला जा सका।",
+  "int04.phone-speaker-choice": "आवाज़: {label}",
+  "int04.phone-call-contact": "{name} को कॉल करें",
+  "int04.phone-rec-label": "{name} के साथ कॉल की रिकॉर्डिंग",
+  "int04.phone-zero": "0 (+ के लिए दबाए रखें)",
+  "int04.phone-just-now": "अभी",
+  "int04.phone-min-ago": "{minutes} मिनट पहले",
   "int04.calling-now": "कॉल की जा रही है…",
   "int04.phone-ringing": "घंटी बज रही है…",
   "int04.phone-held": "कॉल होल्ड पर है",
