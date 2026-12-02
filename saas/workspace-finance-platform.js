@@ -108,12 +108,15 @@
     }
 
     const body = () => { let b = host.querySelector('[data-fx-body]'); const n = el('div', { 'data-fx-body': '' }); if (b) b.replaceWith(n); else host.append(n); return n; };
-    const section = (title, ...kids) => el('section', { class: 'portal-panel fx-panel' }, el('h2', { text: title }), ...kids);
+    const section = (title, ...kids) => {
+      for (const child of kids) if (child?.classList?.contains('au-tablewrap')) child.setAttribute('aria-label', title);
+      return el('section', { class: 'portal-panel fx-panel' }, el('h2', { text: title }), ...kids);
+    };
     const empty = (t) => el('p', { class: 'portal-empty', text: t });
     const note = (t) => el('p', { class: 'sx-source', text: t });
     const table = (cols, rows, emptyText = 'Nothing yet.') => {
       if (!rows?.length) return empty(emptyText);
-      return el('div', { class: 'au-tablewrap' }, el('table', { class: 'au-table' }, el('thead', {}, el('tr', {}, cols.map(([, h]) => el('th', { scope: 'col', text: h })))),
+      return el('div', { class: 'au-tablewrap', tabindex: '0', role: 'region', 'aria-label': 'Finance records' }, el('table', { class: 'au-table' }, el('thead', {}, el('tr', {}, cols.map(([, h]) => el('th', { scope: 'col', text: h })))),
         el('tbody', {}, rows.map((r) => el('tr', {}, cols.map(([k, , f], i) => { const v = f ? f(r[k], r) : String(r[k] ?? ''); return i === 0 ? el('th', { scope: 'row' }, v) : el('td', {}, v); }))))));
     };
     async function render(view, arg) {
@@ -560,7 +563,7 @@
       if (['quote', 'estimate', 'invoice', 'deposit'].includes(d.kind) && ['sent', 'issued', 'part_paid', 'overdue', 'paid'].includes(d.status)) acts.append(act('Email to customer', async () => { const r = await post(`/api/saas/finance/documents/${id}/send`, {}); say(r.message || 'Sent for approval.'); }));
       const linkOut = el('div', { 'aria-live': 'polite' });
       const cmp = d.compliance;
-      const lines = el('div', { class: 'au-tablewrap' }, el('table', { class: 'au-table' }, el('thead', {}, el('tr', {}, ['Item', 'Qty', 'Unit price', 'Tax', docTax, 'Amount'].map((h) => el('th', { scope: 'col', text: h })))), el('tbody', {}, d.lines.map((l) => el('tr', {}, el('th', { scope: 'row', text: l.description }), el('td', { text: String(l.quantity) }), el('td', { text: $(l.unit_cents) }), el('td', { text: o.tax_codes[l.tax_code] || l.tax_code }), el('td', { text: $(l.gst_cents) }), el('td', { text: $(l.inc_cents) }))))));
+      const lines = el('div', { class: 'au-tablewrap', tabindex: '0', role: 'region', 'aria-label': 'Document line items' }, el('table', { class: 'au-table' }, el('thead', {}, el('tr', {}, ['Item', 'Qty', 'Unit price', 'Tax', docTax, 'Amount'].map((h) => el('th', { scope: 'col', text: h })))), el('tbody', {}, d.lines.map((l) => el('tr', {}, el('th', { scope: 'row', text: l.description }), el('td', { text: String(l.quantity) }), el('td', { text: $(l.unit_cents) }), el('td', { text: o.tax_codes[l.tax_code] || l.tax_code }), el('td', { text: $(l.gst_cents) }), el('td', { text: $(l.inc_cents) }))))));
       let editor = null;
       if (editable) { const ed = linesEditor(d.lines, o.tax_codes); editor = el('details', {}, el('summary', { text: 'Edit items' }), ed.node, el('div', { class: 'pl-actions' }, act('Save changes', async () => { await post(`/api/saas/finance/documents/${id}`, { lines: ed.value() }, 'PUT'); say(d.stored_status === 'approved' ? 'Saved. It went back to draft; approve it again.' : 'Saved.'); refresh(); }))); }
       let credit = null;

@@ -96,3 +96,17 @@ body.portal-workspace .navigation-signout{display:flex;align-items:center;justif
     padding:0;
   }
 }
+
+.signature-mobile-primary { display: none; }
+@media (max-width: 760px) {
+  body.portal-workspace .mobile-workspace-dock { flex-direction: column; gap: 2px; padding-inline: max(6px, env(safe-area-inset-left), env(safe-area-inset-right)); }
+  .signature-mobile-primary { display: flex; gap: 4px; }
+  .signature-mobile-primary[hidden] { display: none; }
+  .signature-mobile-primary .mobile-workspace-item { margin: 0; min-height: 48px; }
+  .signature-mobile-primary .mobile-workspace-item > svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+  .signature-mobile-primary .signature-call { flex-grow: 1.18; background: var(--brand); color: var(--brand-ink, #111); font-weight: 750; }
+  .signature-mobile-primary .signature-call[aria-current] { background: var(--brand); color: var(--brand-ink, #111); border-color: currentColor; }
+  .signature-mobile-primary .signature-call:focus-visible { outline-color: currentColor; }
+  .mobile-workspace-sections { max-block-size: min(60px, 16dvh); }
+  .mobile-workspace-section-group + .mobile-workspace-section-group { border-inline-start: 0; padding-inline-start: 0; }
+}

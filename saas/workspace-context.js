@@ -3,6 +3,7 @@
 (()=>{
   const key='superpro_active_organisation';
   let active=sessionStorage.getItem(key)||'';
+  const invalidate=()=>window.dispatchEvent(new Event('superpro:context-invalidated'));
   const nativeFetch=window.fetch.bind(window);
   window.fetch=(input,options={})=>{
     const url=new URL(input instanceof Request?input.url:input,location.href);
@@ -15,7 +16,7 @@
   };
   window.SuperProWorkspaceContext={
     bind(id){if(active&&active!==id)throw new Error('Workspace selection mismatch. Reload before continuing.');active=id;sessionStorage.setItem(key,id)},
-    clear(){sessionStorage.removeItem(key)},
+    clear(){sessionStorage.removeItem(key);invalidate()},
     async switchTo(id){
       if(id===active)return;
       // Server membership validation is authoritative, including revoked access.
@@ -23,6 +24,7 @@
       if(!response.ok)throw new Error('You no longer have access to that business.');
       const data=await response.json();
       if(data.organisation?.id!==id)throw new Error('Business selection could not be verified.');
+      invalidate();
       sessionStorage.setItem(key,id);
       window.SuperProAIClient?.stopSpeech?.();
       location.replace('workspace.html#dashboard');
