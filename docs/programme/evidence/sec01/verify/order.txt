@@ -1,0 +1,9 @@
+2026-12-02T04:16:48Z start 22220 full free=25271365632
+2026-12-02T04:25:55Z end 22220 full exit=1 status=1
+2026-12-02T04:25:55Z start 22220 manifest free=25174523904
+2026-12-02T04:34:42Z end 22220 manifest exit=1 status=1
+2026-12-02T04:34:42Z start 22235 full free=25077735424
+2026-12-02T04:43:14Z end 22235 full exit=1 status=1
+2026-12-02T04:43:14Z start 22235 manifest free=25077714944
+2026-12-02T04:51:49Z end 22235 manifest exit=1 status=1
+done

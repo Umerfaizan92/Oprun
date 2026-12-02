@@ -1,0 +1,47 @@
+TAP version 13
+# [payments] PayPal decline notification failed
+# Subtest: OAuth (live server): app rotation, app removal and owner demotion between authorise and callback stop before any token exchange
+ok 1 - OAuth (live server): app rotation, app removal and owner demotion between authorise and callback stop before any token exchange
+  ---
+  duration_ms: 1292.912377
+  type: 'test'
+  ...
+# Subtest: Backup pairs and primary-storage isolation: identical copies, conflicts, partial pairs, diagnostics without a destination
+ok 2 - Backup pairs and primary-storage isolation: identical copies, conflicts, partial pairs, diagnostics without a destination
+  ---
+  duration_ms: 1.341449
+  type: 'test'
+  ...
+# Subtest: Owned transport: malformed settings fail closed; inherited platform keys are recorded
+ok 3 - Owned transport: malformed settings fail closed; inherited platform keys are recorded
+  ---
+  duration_ms: 1.167934
+  type: 'test'
+  ...
+# Subtest: PayPal decline: paid payment, reused event with different content, notification failure after commit
+ok 4 - PayPal decline: paid payment, reused event with different content, notification failure after commit
+  ---
+  duration_ms: 114.544771
+  type: 'test'
+  ...
+# Subtest: Platform Stripe and Square: ambiguity, contradictory evidence, no downgrade, concurrent redelivery, double payment
+ok 5 - Platform Stripe and Square: ambiguity, contradictory evidence, no downgrade, concurrent redelivery, double payment
+  ---
+  duration_ms: 44.762834
+  type: 'test'
+  ...
+# Subtest: Tenant receipts: cross-tenant and contradictory duplicates cannot retarget an applied or pending event
+ok 6 - Tenant receipts: cross-tenant and contradictory duplicates cannot retarget an applied or pending event
+  ---
+  duration_ms: 2.06924
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1662.374879

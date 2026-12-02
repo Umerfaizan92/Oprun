@@ -1,0 +1,159 @@
+{
+ "node": "v22.22.0",
+ "results": {
+  "oauth": {
+   "list": 200,
+   "save": 200,
+   "authorise": {
+    "status": 200,
+    "hasState": true,
+    "hasFlowCookie": true,
+    "responseKeys": [
+     "ok",
+     "status",
+     "authorize_url",
+     "data"
+    ]
+   },
+   "control": "Provider could not be reached. Retry later. Your saved account selection has been retained.",
+   "rotatedSecret": "The sign-in configuration changed. Start again.",
+   "removedApp": "The sign-in configuration changed. Start again.",
+   "demotedOwner": "OAuth session is invalid, expired or belongs to another browser. Start the connection again.",
+   "supersededFlow": "OAuth session is invalid, expired or belongs to another browser. Start the connection again.",
+   "connectedRows": 0,
+   "secretInLog": false
+  },
+  "backup": {
+   "identicalAcrossFamilies": "id",
+   "conflictingSecretSameId": null,
+   "conflictWithinFamily": null,
+   "secretOnly": null,
+   "fuzzyWithBucket": null,
+   "fuzzyWithoutBucket": {
+    "diagnosticName": "MY_AWS_ACCESS_THING",
+    "destination": "",
+    "envWritten": false
+   },
+   "primarySharesBackupId": false,
+   "primarySharesBackupSecret": false,
+   "primaryWithAmbiguousBackup": false,
+   "primaryIndependent": true
+  },
+  "transport": {
+   "null": 409,
+   "array": 409,
+   "bad": 409,
+   "empty": 409,
+   "revoked": 409,
+   "ownedSms": {
+    "RESEND_API_KEY": "",
+    "RESEND_OUTBOUND_API_KEY": "",
+    "SMTP_HOST": "",
+    "TELNYX_API_KEY": "tenant-sms",
+    "inheritedVerifyProfile": "platform-verify-profile",
+    "inheritedVoiceConnection": "platform-voice-connection"
+   }
+  },
+  "paypal": {
+   "paid": {
+    "ok": true,
+    "outcome": "unmatched"
+   },
+   "first": {
+    "ok": true,
+    "outcome": "failed"
+   },
+   "reusedIdOtherPayment": {
+    "ok": true,
+    "duplicate": true
+   },
+   "statuses": {
+    "p1": "failed",
+    "p2": "pending"
+   },
+   "noticeFailure": {
+    "code": 200,
+    "body": {
+     "ok": true,
+     "outcome": "failed"
+    },
+    "status": "failed",
+    "notices": 0
+   }
+  },
+  "platformPay": {
+   "ambiguousAttempt": "sent",
+   "metadataMismatch": "sent",
+   "stringAmount": "sent",
+   "attemptForOtherInvoice": "sent",
+   "concurrentDelivery": {
+    "settlements": 1,
+    "invoice": {
+     "status": "paid",
+     "payment_ref": "Stripe pi_race"
+    },
+    "attempt": "paid"
+   },
+   "asyncFailureAfterPaid": {
+    "invoice": "paid",
+    "attempt": "paid"
+   },
+   "secondPaidAttempt": {
+    "extraSettlements": 0,
+    "attemptStatus": {
+     "status": "created",
+     "error": null
+    },
+    "invoiceRef": "Stripe pi_race"
+   },
+   "squareWrongLocation": "sent",
+   "squareStringAmount": "sent",
+   "squareAmbiguous": "sent",
+   "squareBound": "paid"
+  },
+  "receipts": {
+   "crossTenant": {
+    "ok": true,
+    "routed": false
+   },
+   "first": {
+    "ok": true,
+    "routed": true,
+    "pending": false
+   },
+   "sameIdOtherState": {
+    "ok": true,
+    "routed": false
+   },
+   "early": {
+    "ok": true,
+    "routed": false,
+    "pending": true
+   },
+   "sameIdOtherMessage": {
+    "ok": true,
+    "routed": false
+   },
+   "effects": [
+    {
+     "message": "m-a",
+     "state": "delivered"
+    }
+   ],
+   "pending": [
+    {
+     "event_id": "ev-1",
+     "message_id": "m-a",
+     "state": "delivered",
+     "applied": 1
+    },
+    {
+     "event_id": "ev-2",
+     "message_id": "m-late",
+     "state": "delivered",
+     "applied": 0
+    }
+   ]
+  }
+ }
+}

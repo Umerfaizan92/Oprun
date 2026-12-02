@@ -1,0 +1,2 @@
+{"tree":"/tmp/sec01-baseline","first":"threw:synthetic marker failure","effectsAfterFailedMarker":1,"retry":200,"effectsAfterRetry":2,"applied":1}
+{"tree":"/home/claude/sec01v","first":503,"effectsAfterFailedMarker":0,"retry":200,"effectsAfterRetry":1,"applied":1}

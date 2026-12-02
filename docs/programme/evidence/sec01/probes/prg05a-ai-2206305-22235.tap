@@ -1,0 +1,56 @@
+TAP version 13
+# Subtest: PRG-05A AI ranking: gated to production with the flag and a provider; sends only predefined identifiers; malformed or failing output falls back; owner and staleness rechecked; no side effects
+not ok 1 - PRG-05A AI ranking: gated to production with the flag and a provider; sends only predefined identifiers; malformed or failing output falls back; owner and staleness rechecked; no side effects
+  ---
+  duration_ms: 5737.173086
+  type: 'test'
+  location: '/tmp/sec01-cand/qa/programme/prg05a-independent.test.mjs:113:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/sec01-cand/qa/programme/prg05a-independent.test.mjs:149:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: AI-01/AI-02 on production servers sharing SQLite: empty ranking falls back; 12 per user, 20 per tenant, one in flight across processes; failed attempts count; 429 with Retry-After; 8 s deadline; no secondary fallback; nothing sensitive in counters, logs or responses
+not ok 2 - AI-01/AI-02 on production servers sharing SQLite: empty ranking falls back; 12 per user, 20 per tenant, one in flight across processes; failed attempts count; 429 with Retry-After; 8 s deadline; no secondary fallback; nothing sensitive in counters, logs or responses
+  ---
+  duration_ms: 1691.435384
+  type: 'test'
+  location: '/tmp/sec01-cand/qa/programme/prg05a-reacceptance-independent.test.mjs:356:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/sec01-cand/qa/programme/prg05a-reacceptance-independent.test.mjs:384:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 0
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7619.573943
