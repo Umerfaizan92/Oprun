@@ -222,3 +222,7 @@ Implemented isolated owner-only listing, metadata creation and revision history 
 
 C1-UI-01 now clears a rejected list cursor, recovers once on page one and provides deliberate retry if recovery fails. Targeted independent CP107 acceptance is pending. P1-C03-EXPORT remains open under P1. Ordinary export returns 500 with populated C03 fixtures on CP103 and CP104. No sensitive evidence leakage was observed. It predates CP104 and requires an authorised solution before normal C03 deployment. See `docs/programme/PRG05C-C03-CHECKPOINT-106.md`.
 - 2026-12-02: CP107 Claude final targeted C03 Slice C1 acceptance: C1-UI-01 corrected (historical defect reproduced on CP104 runtime; genuine stale cursor recovers in place on pages 1 and 2; bounded retry; 8 private-state boundaries clean; en/hi/ur/ar/fallback). CP106 9/9, CP104 8/8, CP105 4/4, Claude 5/5 on Node 22.22.0 and 22.23.5; verify-all 73/73 and 74/74 on both (one EADDRINUSE repeat preserved). Recommends final closure of Slice C1 in its isolated owner-only scope; P1-C03-EXPORT stays open under P1; deployment stays disabled.
+
+## CP108 — C03 Slice D1 requirement registry foundation
+
+CP107 closes isolated owner-only Slice C1 and accepts C1-UI-01. CP108 adds a synthetic in-memory requirement registry for provenance, versioning and separate author/reviewer responsibilities. Production publication, source applicability, activation and all outstanding dependencies remain open. See `docs/programme/PRG05C-C03-CHECKPOINT-108.md`.

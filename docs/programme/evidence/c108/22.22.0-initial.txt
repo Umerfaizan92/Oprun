@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: C03-03/04/12/15 synthetic provenance and revision history survive explicit supersession and withdrawal
+ok 1 - C03-03/04/12/15 synthetic provenance and revision history survive explicit supersession and withdrawal
+  ---
+  duration_ms: 31.187796
+  type: 'test'
+  ...
+# Subtest: C03-09/10/11 platform capabilities are renewed per operation and independent
+ok 2 - C03-09/10/11 platform capabilities are renewed per operation and independent
+  ---
+  duration_ms: 2.056847
+  type: 'test'
+  ...
+# Subtest: C03-03/04/07/08/13/14/15 rejects live sources, tenant data, malformed scope and calendar dates
+ok 3 - C03-03/04/07/08/13/14/15 rejects live sources, tenant data, malformed scope and calendar dates
+  ---
+  duration_ms: 4.574877
+  type: 'test'
+  ...
+# Subtest: CP076-A03/A10 exact private SQLite objects, version, relational links and immutable history
+ok 4 - CP076-A03/A10 exact private SQLite objects, version, relational links and immutable history
+  ---
+  duration_ms: 2.077268
+  type: 'test'
+  ...
+# Subtest: C03-01/14 the synthetic registry is not imported by deployed source or scripts
+ok 5 - C03-01/14 the synthetic registry is not imported by deployed source or scripts
+  ---
+  duration_ms: 89.439809
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 565.702471

@@ -1,0 +1,3 @@
+Filesystem      1B-blocks       Used  Available Use% Mounted on
+overlay        8417406976 7921541120   49594368 100% /
+shm            5226217472  267337728 4958879744   6% /dev/shm

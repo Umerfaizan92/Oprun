@@ -1,0 +1,28 @@
+TAP version 13
+# Subtest: CP077-A11/A13/A14/A16 initial lifecycle, strict privacy, historical C01 scope and owner-only replay on real routes
+ok 1 - CP077-A11/A13/A14/A16 initial lifecycle, strict privacy, historical C01 scope and owner-only replay on real routes
+  ---
+  duration_ms: 1838.879831
+  type: 'test'
+  ...
+# Subtest: CP077-A15/A16 exact schema, atomic rollback, immutable history and isolated backup replay
+ok 2 - CP077-A15/A16 exact schema, atomic rollback, immutable history and isolated backup replay
+  ---
+  duration_ms: 2168.296728
+  type: 'test'
+  ...
+# Subtest: CP077-A16 independent SQLite processes serialize competing adjacent revisions
+ok 3 - CP077-A16 independent SQLite processes serialize competing adjacent revisions
+  ---
+  duration_ms: 1901.753555
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9075.943188
