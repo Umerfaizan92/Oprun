@@ -9,9 +9,9 @@
     "light"
   ],
   "tolerance": 0.006,
-  "pages": 13,
-  "screens": 78,
-  "seconds": 269,
+  "pages": 12,
+  "screens": 72,
+  "seconds": 225,
   "results": [
     {
       "name": "public-home-390-dark",
@@ -134,18 +134,6 @@
       "errors": []
     },
     {
-      "name": "public-legacy-landing-390-dark",
-      "group": "public",
-      "page": "/saas/index.html",
-      "width": 390,
-      "theme": "dark",
-      "status": "same",
-      "ratio": 0,
-      "sidewaysScroll": false,
-      "overflow": [],
-      "errors": []
-    },
-    {
       "name": "public-sign-in-390-dark",
       "group": "public",
       "page": "/saas/sign-in.html",
@@ -224,7 +212,7 @@
       "width": 768,
       "theme": "dark",
       "status": "same",
-      "ratio": 0,
+      "ratio": 0.0004962384259259259,
       "sidewaysScroll": false,
       "overflow": [],
       "errors": []
@@ -281,18 +269,6 @@
       "name": "public-contact-768-dark",
       "group": "public",
       "page": "/contact",
-      "width": 768,
-      "theme": "dark",
-      "status": "same",
-      "ratio": 0,
-      "sidewaysScroll": false,
-      "overflow": [],
-      "errors": []
-    },
-    {
-      "name": "public-legacy-landing-768-dark",
-      "group": "public",
-      "page": "/saas/index.html",
       "width": 768,
       "theme": "dark",
       "status": "same",
@@ -416,7 +392,7 @@
       "width": 1440,
       "theme": "dark",
       "status": "same",
-      "ratio": 0,
+      "ratio": 0.00005709876543209877,
       "sidewaysScroll": false,
       "overflow": [],
       "errors": []
@@ -437,18 +413,6 @@
       "name": "public-contact-1440-dark",
       "group": "public",
       "page": "/contact",
-      "width": 1440,
-      "theme": "dark",
-      "status": "same",
-      "ratio": 0,
-      "sidewaysScroll": false,
-      "overflow": [],
-      "errors": []
-    },
-    {
-      "name": "public-legacy-landing-1440-dark",
-      "group": "public",
-      "page": "/saas/index.html",
       "width": 1440,
       "theme": "dark",
       "status": "same",
@@ -602,18 +566,6 @@
       "errors": []
     },
     {
-      "name": "public-legacy-landing-390-light",
-      "group": "public",
-      "page": "/saas/index.html",
-      "width": 390,
-      "theme": "light",
-      "status": "same",
-      "ratio": 0,
-      "sidewaysScroll": false,
-      "overflow": [],
-      "errors": []
-    },
-    {
       "name": "public-sign-in-390-light",
       "group": "public",
       "page": "/saas/sign-in.html",
@@ -758,18 +710,6 @@
       "errors": []
     },
     {
-      "name": "public-legacy-landing-768-light",
-      "group": "public",
-      "page": "/saas/index.html",
-      "width": 768,
-      "theme": "light",
-      "status": "same",
-      "ratio": 0,
-      "sidewaysScroll": false,
-      "overflow": [],
-      "errors": []
-    },
-    {
       "name": "public-sign-in-768-light",
       "group": "public",
       "page": "/saas/sign-in.html",
@@ -884,7 +824,7 @@
       "width": 1440,
       "theme": "light",
       "status": "same",
-      "ratio": 0,
+      "ratio": 0.00006095679012345679,
       "sidewaysScroll": false,
       "overflow": [],
       "errors": []
@@ -905,18 +845,6 @@
       "name": "public-contact-1440-light",
       "group": "public",
       "page": "/contact",
-      "width": 1440,
-      "theme": "light",
-      "status": "same",
-      "ratio": 0,
-      "sidewaysScroll": false,
-      "overflow": [],
-      "errors": []
-    },
-    {
-      "name": "public-legacy-landing-1440-light",
-      "group": "public",
-      "page": "/saas/index.html",
       "width": 1440,
       "theme": "light",
       "status": "same",

@@ -64,8 +64,22 @@ test('the 13 standard platform jobs are background jobs and never AI identities'
 test('no AI identity is published from the current registry, and the missing items are reported', () => {
   assert.equal(publicWorkforce(PUBLIC_WORKFORCE).profiles.length, 0);
   const report = missingPublicationItems({ founder: FOUNDER, workforce: PUBLIC_WORKFORCE });
-  const guide = report.workforce.find((x) => x.id === 'product-guide');
+  // WEB-03: the WEB-02 product-guide candidate is reconciled into the GROK-05B candidate Adrian Cole (Product guidance).
+  const guide = report.workforce.find((x) => x.id === 'adrian-cole');
   for (const m of ['name', 'original portrait: missing', 'owner approval: identityApproved', 'biography']) assert.ok(guide.missing.includes(m), m);
+});
+
+test('the 13 GROK-05B candidates are recorded as unapproved, unpublished candidates with no capability evidence', () => {
+  const names = ['Adrian Cole', 'Mira Ellison', 'Nia Okonkwo', 'Rowan Peck', 'Leila Nasir', 'Jules Hart', 'Soren Vale', 'Priya Raman', 'Ellis Ward', 'Hamish Crowe', 'Quinn Adler', 'Vera Lin', 'Tomas Reed'];
+  const c = PUBLIC_WORKFORCE.filter((r) => /GROK-05B/.test(r.source || ''));
+  assert.deepEqual(c.map((r) => r.candidateName), names);
+  for (const r of c) {
+    assert.equal(r.classification, 'proposed'); assert.equal(r.name, undefined, 'candidate names are not approved public names');
+    assert.equal(r.capabilities, undefined); assert.deepEqual(r.approvals, {});
+    assert.equal(r.reconciliation.identityApproval, 'pending'); assert.equal(r.reconciliation.capabilityVerification, 'pending');
+    assert.equal(evaluateWorkforce(r).publish, false);
+  }
+  assert.equal(PUBLIC_WORKFORCE.filter((r) => r.classification === 'background_job').length, 13);
 });
 
 test('every missing or incomplete field holds a profile back', () => {

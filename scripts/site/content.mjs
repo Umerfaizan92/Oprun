@@ -245,11 +245,13 @@ export const FOUNDER = {
   approved: { introduction: null, vision: null, mission: null, philosophy: null, biography: null },
   // Drafts for owner approval. No achievements, qualifications or history are stated or implied.
   drafts: {
-    introduction: 'Faizan Sabir is the Founder & CEO of Oprun. He is building Oprun so that the owner of a service business can run the whole office from one place, while every decision that matters stays with them.',
-    vision: 'At Oprun, our vision is to make running a business simpler, smarter and more connected. We are building a platform that brings people, operations and artificial intelligence together, helping businesses focus on what matters most — their customers, their work and their growth.',
-    mission: 'Our mission is to take routine office work off business owners\' hands — enquiries, quotes, invoices and paperwork — and to make sure nothing leaves a business until a person approves it.',
-    philosophy: 'RUN THE WORLD. starts with running your own world well: your customers, your team and your day. Oprun prepares the work. You approve.',
-    biography: null                     // Not drafted: a biography needs facts supplied by the owner.
+    // WEB-04 revision for owner review: Oprun as an adaptive business platform for many industries and countries, with
+    // people in control and AI autonomy that each business sets for itself. Statements of intent, not achievements.
+    introduction: 'Faizan Sabir is the Founder & CEO of Oprun. He is building Oprun as one adaptive platform that shapes itself around each business, whatever it does and wherever it operates, so the people who run it stay in control.',
+    vision: 'Our vision is a business platform that adapts to every business — services, products or both, in any industry and, over time, in many countries — bringing people, operations and artificial intelligence together so owners can focus on their customers, their work and their growth.',
+    mission: 'Our mission is to take routine work off business owners\' hands — enquiries, quotes, bookings, invoices, stock and paperwork — while keeping people in charge: each business decides how much its AI may prepare or do, and anything that matters waits for a person to approve it.',
+    philosophy: 'RUN THE WORLD. starts with running your own world well: your customers, your team and your day. Oprun prepares the work and adapts to the way you operate. You decide. You approve.',
+    biography: null                     // Not drafted: a biography needs facts supplied by the owner (see the approval register).
   },
   closing: 'OPRUN — RUN THE WORLD.'
 };
@@ -260,9 +262,29 @@ export const FOUNDER = {
 import { DEFAULT_AGENTS } from '../../src/agents/defaults.js';
 export const PUBLIC_WORKFORCE = [
   ...DEFAULT_AGENTS.map((a) => ({ id: a.key.replace(/_/g, '-'), classification: 'background_job', source: 'src/agents/defaults.js' })),
-  // Candidate AI identity awaiting owner decisions. The product guide is a live AI feature (POST /api/product-guide/answer,
-  // the "Ask it a question" demo), but it has no approved name, portrait, biography or public profile yet.
-  { id: 'product-guide', classification: 'verified_ai', source: 'src/server.js /api/product-guide/answer', approvals: {}, operational: { active: true } }
+  // GROK-05B reconciliation (relayed by central coordination with WEB-03, 3 December 2026): candidate identities
+  // associated with existing AI instruction paths. They are unapproved candidates, not verified operational employees.
+  // Classification stays `proposed` and no capability evidence is recorded until each identity is approved and its
+  // capability is verified; nothing here is published. `product-guide` (WEB-02) is reconciled into Adrian Cole.
+  ...[
+    ['adrian-cole', 'Adrian Cole', 'Product guidance'],
+    ['mira-ellison', 'Mira Ellison', 'Receptionist'],
+    ['nia-okonkwo', 'Nia Okonkwo', 'Communications drafting'],
+    ['rowan-peck', 'Rowan Peck', 'Channel analysis and editing'],
+    ['leila-nasir', 'Leila Nasir', 'Media Studio planning'],
+    ['jules-hart', 'Jules Hart', 'Website content'],
+    ['soren-vale', 'Soren Vale', 'Growth'],
+    ['priya-raman', 'Priya Raman', 'Search guidance'],
+    ['ellis-ward', 'Ellis Ward', 'Account notes'],
+    ['hamish-crowe', 'Hamish Crowe', 'Recruitment content'],
+    ['quinn-adler', 'Quinn Adler', 'Operations drafting'],
+    ['vera-lin', 'Vera Lin', 'Draft review'],
+    ['tomas-reed', 'Tomas Reed', 'Captions and translation']
+  ].map(([id, candidateName, candidateArea]) => ({
+    id, classification: 'proposed', source: 'GROK-05B identity reconciliation (candidate)', candidateName, candidateArea,
+    reconciliation: { status: 'unapproved candidate', identityApproval: 'pending', capabilityVerification: 'pending' },
+    approvals: {}
+  }))
 ];
-// Approved showroom demonstrations: { id, title, summary, poster, src, captions, transcript, durationSeconds }.
+// WEB-03: the showroom inventory, status labels and publication gates live in scripts/site/showroom.mjs.
 export const SHOWROOM = [];

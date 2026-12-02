@@ -1,12 +1,13 @@
 // HTML templates for the public website. Pure functions that return strings; no runtime framework.
-import { SITE, NAV, PLANS, DOMAINS, INDUSTRIES, SCENARIOS, FAQ, HELP, RECEPTIONIST_CALL, INTEGRATIONS, SECURITY, FOUNDER, PUBLIC_WORKFORCE, SHOWROOM } from './content.mjs';
+import { SITE, NAV, PLANS, DOMAINS, INDUSTRIES, SCENARIOS, FAQ, HELP, RECEPTIONIST_CALL, INTEGRATIONS, SECURITY, FOUNDER, PUBLIC_WORKFORCE } from './content.mjs';
 import fs from 'node:fs';
 import { evaluateFounder, publicWorkforce } from './workforce.mjs';
+import { showroomModel } from './showroom.mjs';
 
 const BASE = '__PUBLIC_BASE_URL__';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const icon = (id, cls = 'sp-icon') => `<svg class="${cls}" aria-hidden="true"><use href="/saas/ds/icons.svg#${id}"/></svg>`;
-const V = '20261202.web02';
+const V = '20261203.web04';
 const ld = (obj) => `<script type="application/ld+json">${JSON.stringify(obj).replace(/</g, '\\u003c')}</script>`;
 const ORG = { '@type': 'Organization', '@id': `${BASE}/#organization`, name: SITE.name, url: `${BASE}/`, logo: `${BASE}/saas/oprun-icon-512.png` };
 const faqLd = (items) => ({ '@type': 'FAQPage', mainEntity: items.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) });
@@ -162,12 +163,13 @@ const profileMarkup = (p) => `<article class="sp-ai-profile" id="ai-${esc(p.id)}
         <div class="sp-ai-profile__body">
           <p class="sp-ai-status ${STATUS_CLASS[p.classification]}"><span>${esc(p.status)}</span>${p.provider ? `<span class="sp-ai-status__provider">${esc(p.provider)}</span>` : ''}</p>
           <h3 class="sp-h3" id="ai-${esc(p.id)}-name">${esc(p.name)}</h3>
-          <p class="sp-ai-profile__role">${esc(p.role)} · ${esc(p.department)}</p>
+          <p class="sp-ai-profile__role">${esc(p.designation || p.role)} · ${esc(p.department)}</p>
           <p>${esc(p.introduction)}</p>
           <details class="sp-ai-profile__more"><summary>Full profile</summary>
             <p>${esc(p.biography)}</p>
             <h4>Responsibilities</h4><ul>${p.responsibilities.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
             <h4>${p.capabilitiesVerified ? 'What it can do today' : 'Planned abilities (not available yet)'}</h4><ul>${p.capabilities.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+            ${p.designation ? `<h4>Role</h4><p>${esc(p.role)}</p>` : ''}${p.limitations ? `<h4>Limits</h4><ul>${p.limitations.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
             <h4>Your approval</h4><p>${esc(p.humanApproval)}</p>
             <p class="sp-ai-profile__note">${esc(p.statusNote)}</p>
           </details>
@@ -196,17 +198,82 @@ const FOUNDER_PUBLIC = evaluateFounder(FOUNDER).profile;
 const WORKFORCE_PUBLIC = publicWorkforce(PUBLIC_WORKFORCE);
 function founderSection() { return founderMarkup(FOUNDER_PUBLIC); }
 function workforceSection() { return workforceMarkup(WORKFORCE_PUBLIC); }
-function showroomSection() {
-  const approved = SHOWROOM.filter((x) => x.approved && x.title && x.description);
-  if (!approved.length) return '';
+// WEB-03 Interactive Product Showroom. Rendered only from features that passed showroom.mjs, and only once the owner
+// has approved its content and public visibility. Every demonstration is synthetic text in the page: no API calls,
+// no real data, nothing sent, saved, booked or charged. Exported for the synthetic preview check.
+const actorClass = (a) => `is-${a.toLowerCase()}`;
+const stepsMarkup = (steps) => steps.map((st, i) => `<li class="sp-show-step ${actorClass(st.actor)}${st.approval ? ' is-approval' : ''}" data-show-step${i ? ' hidden' : ''}><span class="sp-show-step__actor">${esc(st.actor)}</span><span class="sp-show-step__text">${esc(st.text)}</span>${st.approval ? '<span class="sp-show-step__gate">Waits for your approval</span>' : ''}</li>`).join('');
+const demoMarkup = (f, total, index) => `<article class="sp-show-demo" id="demo-${f.id}" aria-labelledby="demo-${f.id}-title" data-show-demo="${f.id}" hidden>
+      <p class="sp-show-demo__cat">${esc(f.categoryName)} · ${index + 1} of ${total}</p>
+      <h3 class="sp-h2" id="demo-${f.id}-title" tabindex="-1">${esc(f.title)}</h3>
+      <p class="sp-lede">${esc(f.description)}</p>
+      <div class="sp-show-demo__grid">
+        <div>
+          <div class="sp-show-sim" aria-labelledby="demo-${f.id}-sim">
+            <p class="sp-show-sim__label" id="demo-${f.id}-sim">Synthetic demonstration · made-up example, not real customer data or recorded activity</p>
+            <ol class="sp-show-steps" data-show-steps>${stepsMarkup(f.workflow)}</ol>
+            <div class="sp-show-sim__nav"><button class="sp-btn sp-btn--ghost" type="button" data-step-prev disabled>Previous step</button><span data-step-count aria-live="polite">Step 1 of ${f.workflow.length}</span><button class="sp-btn sp-btn--primary" type="button" data-step-next>Next step</button></div>
+          </div>
+          ${f.video ? `<figure class="sp-intro-video"><video src="${esc(f.video.src)}"${f.video.poster ? ` poster="${esc(f.video.poster)}"` : ''} controls playsinline preload="none"><track kind="captions" src="${esc(f.video.captions)}" srclang="en" label="English captions" default></video><figcaption><details class="sp-transcript"><summary>Read the transcript</summary><div class="sp-transcript__body"><p>${esc(f.video.transcript)}</p></div></details></figcaption></figure>` : '<p class="sp-show-demo__novideo">A recorded video for this feature has not been approved yet, so this demonstration is interactive text.</p>'}
+        </div>
+        <div>
+          <h4>What is built</h4><p>${esc(f.capability)}</p>
+          <dl class="sp-show-status">
+            <div><dt>Engineering</dt><dd>${esc(f.status.engineering)}</dd></div>
+            <div><dt>Setup</dt><dd>${f.status.setup.map(esc).join('<br>')}</dd></div>
+            <div><dt>Outside services</dt><dd>${esc(f.status.provider)}</dd></div>
+            <div><dt>Release</dt><dd>${esc(f.status.release)}</dd></div>
+          </dl>
+          ${f.limitations.length ? `<h4>Good to know</h4><ul>${f.limitations.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+          <p><a class="sp-link" href="${esc(f.link.href)}">${esc(f.link.label)}</a></p>
+        </div>
+      </div>
+    </article>`;
+
+export function showroomMarkup(m) {
+  if (!m || !m.features.length) return '';
+  const names = Object.fromEntries(m.categories);
+  const fs = m.features.map((f) => ({ ...f, categoryName: names[f.category] }));
+  const n = fs.length;
   return `
-<section class="sp-section" id="showroom" aria-labelledby="showroom-title">
+<section class="sp-section sp-showroom-wrap" id="showroom" aria-labelledby="showroom-title" data-showroom data-seconds="${m.previewSeconds}">
   <div class="sp-page">
-    <div class="sp-section-head" data-reveal><h2 class="sp-h2" id="showroom-title">See it working</h2></div>
-    <ul class="sp-showroom">${approved.map((x) => `<li class="sp-show" data-reveal>${x.video ? `<video src="${esc(x.video)}" controls muted playsinline preload="none"${x.poster ? ` poster="${esc(x.poster)}"` : ''}></video>` : ''}<h3 class="sp-h3">${esc(x.title)}</h3><p>${esc(x.description)}</p></li>`).join('')}</ul>
+    <div class="sp-section-head" data-reveal><h2 class="sp-h2" id="showroom-title">See Oprun at work</h2><p class="sp-lede">Short previews of every feature, and a full step-by-step demonstration of each. All examples are made up: nothing is sent, saved or charged.</p></div>
+    <div class="sp-show-cats" role="group" aria-label="Feature categories">
+      <button type="button" class="sp-chip" data-show-cat="all" aria-pressed="true">All <span class="sp-dept-count">${n}</span></button>
+      ${m.categories.map(([k, name]) => `<button type="button" class="sp-chip" data-show-cat="${k}" aria-pressed="false">${esc(name)} <span class="sp-dept-count">${fs.filter((f) => f.category === k).length}</span></button>`).join('\n      ')}
+    </div>
+    <div class="sp-show-stage" role="region" aria-roledescription="carousel" aria-label="Feature previews" data-show-stage hidden>
+      <div class="sp-show-slides">
+        ${fs.map((f, i) => `<div class="sp-show-slide" role="group" aria-roledescription="slide" aria-label="${esc(f.title)}" id="show-slide-${f.id}" data-show-slide="${f.id}" data-cat="${f.category}"${i ? ' hidden' : ''}>
+          <div class="sp-show-slide__copy"><p class="sp-show-slide__cat">${esc(f.categoryName)}</p><h3 class="sp-show-slide__title">${esc(f.title)}</h3><p>${esc(f.summary)}</p>
+            <button type="button" class="sp-btn sp-btn--primary" data-show-open="${f.id}">Open full demonstration</button></div>
+          <div class="sp-show-slide__screen" aria-hidden="true"><span class="sp-show-tag">Synthetic preview</span><ol>${f.workflow.slice(0, 3).map((st) => `<li class="${actorClass(st.actor)}"><b>${esc(st.actor)}</b> ${esc(st.text)}</li>`).join('')}</ol></div>
+        </div>`).join('\n        ')}
+      </div>
+      <div class="sp-show-controls">
+        <button type="button" class="sp-show-btn" data-show-prev aria-label="Previous feature">‹</button>
+        <button type="button" class="sp-show-btn sp-show-btn--play" data-show-toggle aria-label="Pause previews">Pause</button>
+        <button type="button" class="sp-show-btn" data-show-next aria-label="Next feature">›</button>
+        <span class="sp-show-counter" data-show-counter>1 of ${n}</span>
+        <label class="sp-show-timing">Preview time <select data-show-seconds><option value="manual">Off / Manual</option>${m.previewChoices.map((c) => `<option value="${c}"${c === m.previewSeconds ? ' selected' : ''}>${c} seconds</option>`).join('')}</select></label>
+      </div>
+      <div class="sp-show-bar" aria-hidden="true"><span data-show-bar></span></div>
+      <ol class="sp-show-dots" aria-label="Choose a feature preview">${fs.map((f, i) => `<li data-show-dot-item="${f.id}"><button type="button" data-show-dot="${f.id}" aria-label="${esc(f.title)}"${i ? '' : ' aria-current="true"'}></button></li>`).join('')}</ol>
+      <p class="sp-visually-hidden" aria-live="polite" data-show-live></p>
+    </div>
+    <ul class="sp-show-index">
+      ${fs.map((f) => `<li class="sp-show-card" data-show-card="${f.id}" data-cat="${f.category}"><p class="sp-show-slide__cat">${esc(f.categoryName)}</p><h3 class="sp-h3">${esc(f.title)}</h3><p>${esc(f.summary)}</p><p class="sp-show-card__state">${esc(f.status.engineering)}</p><div class="sp-show-card__actions"><button type="button" class="sp-btn sp-btn--ghost" data-show-open="${f.id}" hidden>Open demonstration</button><a class="sp-link" href="${esc(f.link.href)}">${esc(f.link.label)}</a></div></li>`).join('\n      ')}
+    </ul>
+    <dialog class="sp-show-dialog" aria-label="Feature demonstration" data-show-dialog>
+      <div class="sp-show-dialog__bar"><span class="sp-show-tag">Synthetic demonstration</span><button type="button" class="sp-show-btn" data-show-close aria-label="Close demonstration">Close</button></div>
+      ${fs.map((f, i) => demoMarkup(f, n, i)).join('\n      ')}
+    </dialog>
   </div>
 </section>`;
 }
+const SHOWROOM_MODEL = showroomModel();
+function showroomSection() { return SHOWROOM_MODEL.publish ? showroomMarkup(SHOWROOM_MODEL) : ''; }
 
 /* ----------------------------------------------------------------- pages */
 export function home() {
@@ -284,11 +351,11 @@ ${founderSection()}${workforceSection()}${showroomSection()}
   <div class="sp-page">
     <div class="sp-section-head" data-reveal>
       <h2 class="sp-h2" id="story-title">One Tuesday, handled</h2>
-      <p class="sp-lede">Scroll through a day. The screen on the right is built from the same parts as the real workspace.</p>
+      <p class="sp-lede">Scroll through a day. The illustrative previews show how the workspace follows the day.</p>
     </div>
     <div class="sp-story" data-story data-active="call">
       <ol class="sp-story__steps">
-        ${storySteps.map(([id, time, title, text]) => `<li class="sp-story__step" data-step="${id}"><time>${time}</time><h3 class="sp-h3">${esc(title)}</h3><p class="sp-muted">${esc(text)}</p></li>`).join('')}
+        ${storySteps.map(([id, time, title, text], index) => `<li class="sp-story__step" data-step="${id}"><time>${time}</time><h3 class="sp-h3">${esc(title)}</h3><p class="sp-muted">${esc(text)}</p><div class="sp-story__compact"><small>Illustrative workspace preview</small><div>${icon(['phone','spark','check','calendar','briefcase','check'][index])}<strong>${esc(title)}</strong></div></div></li>`).join('')}
       </ol>
       <div class="sp-story__device" aria-hidden="true">
         <div class="sp-device" data-parallax="0.04">
@@ -359,7 +426,7 @@ ${storiesSection(true)}
 
 ${newsletter()}
 ${cta()}`;
-  return page({ path: '/', title: SITE.tagline, description: 'The AI office manager for Australian service businesses: enquiries, quotes, jobs, invoices and staff compliance in one place, with you approving what goes out.', body, scripts: ['/saas/product-guide.js?v=20261111.1', '/saas/homepage-film.js?v=20261128.1', ...(WORKFORCE_PUBLIC.departments.length > 1 ? [`/saas/ds/workforce.js?v=${V}`] : [])], graph: [{ '@type': 'WebSite', name: SITE.name, url: `${BASE}/` }, { '@type': 'SoftwareApplication', name: SITE.name, applicationCategory: 'BusinessApplication', operatingSystem: 'Web', offers: offers() }, faqLd(FAQ)] });
+  return page({ path: '/', title: SITE.tagline, description: 'The AI office manager for Australian service businesses: enquiries, quotes, jobs, invoices and staff compliance in one place, with you approving what goes out.', body, scripts: ['/saas/product-guide.js?v=20261111.1', '/saas/homepage-film.js?v=20261128.1', ...(WORKFORCE_PUBLIC.departments.length > 1 ? [`/saas/ds/workforce.js?v=${V}`] : []), ...(SHOWROOM_MODEL.publish ? [`/saas/ds/showroom.js?v=${V}`] : [])], graph: [{ '@type': 'WebSite', name: SITE.name, url: `${BASE}/` }, { '@type': 'SoftwareApplication', name: SITE.name, applicationCategory: 'BusinessApplication', operatingSystem: 'Web', offers: offers() }, faqLd(FAQ)] });
 }
 
 function workflowDemo() {

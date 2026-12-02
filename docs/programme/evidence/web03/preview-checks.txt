@@ -1,0 +1,48 @@
+PASS dark desktop: theme=dark overflow=0 stage=true errors=0
+PASS dark desktop: full demonstration dialog opens and fits the screen
+PASS dark tablet: theme=dark overflow=0 stage=true errors=0
+PASS dark tablet: full demonstration dialog opens and fits the screen
+PASS dark mobile: theme=dark overflow=0 stage=true errors=0
+PASS dark mobile: full demonstration dialog opens and fits the screen
+PASS dark small: theme=dark overflow=0 stage=true errors=0
+PASS light desktop: theme=light overflow=0 stage=true errors=0
+PASS light desktop: full demonstration dialog opens and fits the screen
+PASS light tablet: theme=light overflow=0 stage=true errors=0
+PASS light tablet: full demonstration dialog opens and fits the screen
+PASS light mobile: theme=light overflow=0 stage=true errors=0
+PASS light mobile: full demonstration dialog opens and fits the screen
+PASS light small: theme=light overflow=0 stage=true errors=0
+PASS starts on 1 of 21 and playing
+PASS no change before 10 seconds
+PASS advances after the default 10 seconds
+PASS still playing after leaving the timing control
+PASS advances after a chosen 5 seconds
+PASS Pause stops rotation and the button offers Play
+PASS nothing advances for 60 seconds while paused
+PASS Play resumes rotation
+PASS rotation continues after resuming
+PASS pointing at the previews holds them without changing the Pause button
+PASS moving away resumes
+PASS focus moves to the demonstration title (demo-finance-title)
+PASS full demonstration stays open, on its step, with previews held for 2 minutes ({"open":true,"visible":["demo-finance"],"step":"Step 3 of 5"})
+PASS Escape closes it and focus returns to the button that opened it
+PASS previews resume after the demonstration closes
+PASS keyboard focus inside the previews holds them
+PASS Enter on Next, ArrowRight and ArrowLeft move between features (4 of 21 → 5 of 21 → 6 of 21 → 5 of 21)
+PASS progress indicators jump to a feature and mark it current
+PASS changes are announced to screen readers
+PASS a category filters previews, indicators and the index
+PASS All restores every feature
+PASS rotation stops after one pass and offers Replay
+PASS it does not restart by itself
+PASS Replay starts a new pass
+PASS video: not autoplayed, controls, captions track ({"paused":true,"autoplay":false,"muted":false,"controls":true,"tracks":["captions"]})
+PASS transcript opens
+PASS features without an approved video say so
+PASS no data or API requests during interaction; only static icons and media (1 static, 0 other)
+PASS no browser errors (0)
+PASS reduced motion: starts paused with Play
+PASS reduced motion: no automatic rotation
+PASS reduced motion: no running animations in the showroom
+PASS reduced motion: manual Next still works
+WEB-03 PREVIEW CHECKS PASSED: 47

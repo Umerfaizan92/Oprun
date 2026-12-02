@@ -92,8 +92,11 @@ export function evaluateWorkforce(record) {
   const portrait = checkImage(r.portrait, 'original portrait', missing);
   if (r.portrait && r.portrait.original !== true) missing.push('original portrait: originality confirmation missing');
   if (r.portrait && r.portrait.aiDisclosed !== true) missing.push('original portrait: AI disclosure missing');
+  // WEB-04: optional designation and operational limitations; published only when present and well formed.
+  if (r.designation !== undefined && !text(r.designation)) missing.push('designation (empty)');
+  if (r.limitations !== undefined && !list(r.limitations)) missing.push('operational limitations (empty list)');
   const video = checkVideo(r.video, 'introduction video', missing, notes);
-  scan([r.name, r.role, r.department, r.biography, r.introduction, r.humanApproval, ...(r.responsibilities || []), ...caps.map((c) => c?.text)], missing);
+  scan([r.designation, ...(r.limitations || []), r.name, r.role, r.department, r.biography, r.introduction, r.humanApproval, ...(r.responsibilities || []), ...caps.map((c) => c?.text)], missing);
   const publish = missing.length === 0;
   const profile = publish ? {
     id: r.id, name: r.name, department: r.department, role: r.role,
@@ -102,7 +105,9 @@ export function evaluateWorkforce(record) {
     responsibilities: [...r.responsibilities], capabilities: caps.map((c) => c.text),
     capabilitiesVerified: r.classification === 'verified_ai',
     humanApproval: r.humanApproval, biography: r.biography, introduction: r.introduction,
-    portrait, video
+    portrait, video,
+    ...(text(r.designation) ? { designation: r.designation } : {}),
+    ...(list(r.limitations) ? { limitations: [...r.limitations] } : {})
   } : null;
   return { publish, missing, notes, profile };
 }
@@ -146,3 +151,6 @@ export function missingPublicationItems({ founder, workforce }) {
     workforce: (workforce || []).map((r) => { const e = evaluateWorkforce(r); return { id: r.id, classification: r.classification, publish: e.publish, missing: e.missing, notes: e.notes }; })
   };
 }
+
+// Shared screen for other public content (WEB-03 showroom): returns the problems found, empty when clean.
+export function screenPublicText(strings) { const issues = []; scan(strings, issues); return issues; }

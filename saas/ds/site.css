@@ -58,10 +58,10 @@ html.sp-motion .sp-hero .sp-actions,html.sp-motion .sp-hero__note,html.sp-motion
 /* ---------- scroll story ---------- */
 .sp-story{display:grid;gap:var(--sp-6)}
 .sp-story__steps{list-style:none;margin:0;padding:0;display:grid;gap:clamp(2rem,10vh,7rem)}
-.sp-story__step{padding-left:var(--sp-5);border-left:2px solid var(--sp-line);transition:border-color var(--sp-dur-3),opacity var(--sp-dur-3)}
+.sp-story__step{padding-inline-start:var(--sp-5);border-inline-start:2px solid var(--sp-line);transition:border-color var(--sp-dur-3),opacity var(--sp-dur-3)}
 .sp-story__step time{display:block;font:600 var(--sp-fs-2xl)/1 var(--sp-font-display);color:var(--sp-fg-muted);margin-bottom:var(--sp-2);font-variant-numeric:tabular-nums lining-nums}
 .sp-story__step p{margin-top:var(--sp-2);max-width:46ch}
-.sp-story__step[data-current]{border-left-color:var(--sp-gold)}
+.sp-story__step[data-current]{border-inline-start-color:var(--sp-gold)}
 .sp-story__step[data-current] time{color:var(--sp-gold)}
 html.sp-motion .sp-story__step:not([data-current]){opacity:.55}
 @media (min-width:960px){
@@ -69,7 +69,16 @@ html.sp-motion .sp-story__step:not([data-current]){opacity:.55}
   .sp-story__steps{padding-block:12vh 30vh}
   .sp-story__device{position:sticky;top:calc(68px + 8vh);align-self:start}
 }
-@media (max-width:959px){.sp-story__device{position:sticky;bottom:var(--sp-4);order:-1;display:none}}
+ .sp-story__compact{display:none}
+@media (max-width:959px){
+  .sp-story__device{display:none}
+  .sp-story__steps{gap:var(--sp-6)}
+  html.sp-motion .sp-story__step:not([data-current]){opacity:1}
+  .sp-story__compact{display:grid;gap:var(--sp-2);margin-block-start:var(--sp-3);padding:var(--sp-3);border:1px solid var(--sp-line);border-radius:var(--sp-r-card);background:var(--sp-graphite-1);overflow-wrap:anywhere}
+  .sp-story__compact small{color:var(--sp-fg-muted)}
+  .sp-story__compact>div{display:flex;align-items:center;gap:var(--sp-2)}
+  .sp-story__compact svg{flex:none}
+}
 
 /* ---------- approval gate demo ---------- */
 .sp-flow__stage{padding:clamp(1.25rem,1rem + 2vw,2.5rem)}

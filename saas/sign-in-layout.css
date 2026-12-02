@@ -110,3 +110,9 @@ body[data-auth-page=login] .sp-global-trust-footer{flex-shrink:0}
 body[data-auth-page=login] .recovery-links{justify-content:center!important;text-align:center;row-gap:4px}
 body[data-auth-page=login] .signin-operator-entry{flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:2px;margin:0}
 body[data-auth-page=login] .signin-operator-entry a,body[data-auth-page=login] .signin-operator-entry small{display:block;margin:0;padding:0;line-height:1.3}
+
+/* The two links sit on the light sign-in surface. */
+html[data-theme="light"] body[data-auth-page="login"] .auth-wordmark > span,
+html[data-theme="light"] body[data-auth-page="login"] .signin-feature-note a {
+  color: #704b0b;
+}
