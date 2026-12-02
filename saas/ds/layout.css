@@ -20,3 +20,10 @@ html[data-device="phone"] :is(p,li,dd,td,h1,h2,h3){overflow-wrap:anywhere}
 
 /* Motion plays once and respects the system setting everywhere. */
 @media (prefers-reduced-motion: reduce){html *{scroll-behavior:auto!important}}
+
+/* Native dialog stays usable in a short landscape or zoomed viewport. */
+.workspace-appearance {
+  overflow:auto;
+  overscroll-behavior:contain;
+  max-block-size:calc(100dvb - 2rem);
+}

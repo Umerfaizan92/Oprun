@@ -83,3 +83,16 @@ body.portal-workspace .navigation-signout{display:flex;align-items:center;justif
  body.portal-workspace .mobile-workspace-actions .mobile-workspace-item{min-height:48px}
 }
 @media(max-width:360px){body.portal-workspace .mobile-workspace-section-group .mobile-workspace-item{flex-basis:calc(33.33% - 3px)}}
+
+/* Keep personal appearance reachable beside the compact mobile actions. */
+@media (max-width:760px) {
+  html body.portal-workspace #workspace .app-topbar .topbar-actions > button.theme-toggle {
+    display:inline-grid!important;
+    place-items:center;
+    flex:0 0 44px;
+    inline-size:44px;
+    min-inline-size:44px;
+    min-block-size:44px;
+    padding:0;
+  }
+}

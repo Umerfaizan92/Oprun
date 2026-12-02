@@ -71,16 +71,90 @@ function installWorkspaceAddressSearch(){
 
 function note(v,bad=false){const e=$('#workspace').hidden?$('#auth-message'):$('#notice');if(!e)return;e.textContent=v;e.style.color=bad?'var(--red)':'var(--green)';clearTimeout(noteTimer);if(e.id==='notice'&&v)noteTimer=setTimeout(()=>e.textContent='',6500)}
 function obj(f){return Object.fromEntries(new FormData(f))} function initials(name='User'){return name.trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase()||'U'}
-function setTheme(theme,{persist=true}={}){
-  const resolved=theme==='light'?'light':'dark';/* black and gold is the house look; light stays one click away */
-  if(document.documentElement.dataset.theme!==resolved)document.documentElement.dataset.theme=resolved;/* TR-72: an unchanged theme is not written again (each write restyled the whole page) */
-  if(persist)localStorage.setItem('foai-theme',theme);
-  $$('.theme-icon use').forEach(u=>u.setAttribute('href',resolved==='dark'?'#i-sun':'#i-moon'));
+const appearanceModes = ['system', 'light', 'dark'];
+const systemAppearance = window.matchMedia('(prefers-color-scheme: dark)');
+const appearanceCopy = {
+  en: ['Appearance', 'System', 'Light', 'Dark', 'Done'],
+  hi: ['रूप-रंग', 'सिस्टम', 'हल्का', 'गहरा', 'हो गया'],
+  ur: ['ظاہری انداز', 'سسٹم', 'روشن', 'گہرا', 'ہو گیا'],
+  ar: ['المظهر', 'النظام', 'فاتح', 'داكن', 'تم'],
+};
+let appearance = 'system';
+try {
+  const saved = localStorage.getItem('foai-theme');
+  if (appearanceModes.includes(saved)) appearance = saved;
+} catch { /* Appearance is usable without storage. */ }
+
+function setTheme(theme, { persist = true } = {}) {
+  appearance = theme;
+  const resolved = theme === 'system' ? (systemAppearance.matches ? 'dark' : 'light') : theme;
+  if (document.documentElement.dataset.theme !== resolved) document.documentElement.dataset.theme = resolved;
+  if (persist) {
+    try { localStorage.setItem('foai-theme', theme); } catch { /* Optional local preference. */ }
+  }
+  $$('.theme-icon use').forEach(icon => icon.setAttribute('href', resolved === 'dark' ? '#i-sun' : '#i-moon'));
+  const preview = $('#branding-primary-color');
+  if (preview?.dataset.touched) applyBrandColours(preview.value);
 }
-setTheme(localStorage.getItem('foai-theme')||'dark',{persist:false});
-$$('.theme-toggle').forEach(b=>b.addEventListener('click',()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark')));
-window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{
-  if(localStorage.getItem('foai-theme')==='system')setTheme('system',{persist:false});
+
+// Resolve the preference synchronously before revealing the workspace.
+setTheme(appearance, { persist: false });
+systemAppearance.addEventListener('change', () => {
+  if (appearance === 'system') setTheme('system', { persist: false });
+});
+
+const appearanceDialog = document.createElement('dialog');
+appearanceDialog.className = 'workspace-appearance';
+appearanceDialog.setAttribute('aria-labelledby', 'workspace-appearance-title');
+const appearanceForm = document.createElement('form');
+appearanceForm.method = 'dialog';
+const appearanceOptions = document.createElement('fieldset');
+const appearanceTitle = document.createElement('legend');
+appearanceTitle.id = 'workspace-appearance-title';
+appearanceOptions.append(appearanceTitle);
+const appearanceChoices = appearanceModes.map(mode => {
+  const label = document.createElement('label');
+  const input = document.createElement('input');
+  input.type = 'radio';
+  input.name = 'appearance';
+  input.value = mode;
+  const text = document.createElement('span');
+  label.append(input, text);
+  appearanceOptions.append(label);
+  return { input, text };
+});
+const appearanceDone = document.createElement('button');
+appearanceDone.className = 'secondary-button';
+appearanceDone.type = 'submit';
+appearanceForm.append(appearanceOptions, appearanceDone);
+appearanceDialog.append(appearanceForm);
+document.body.append(appearanceDialog);
+appearanceForm.addEventListener('change', event => {
+  const value = event.target.value;
+  if (appearanceModes.includes(value)) setTheme(value);
+});
+
+function appearanceLabels() {
+  const language = (document.documentElement.dataset.preferredLocale || 'en').split('-')[0];
+  const [title, ...labels] = appearanceCopy[language] || appearanceCopy.en;
+  appearanceDialog.lang = Object.hasOwn(appearanceCopy, language) ? language : 'en';
+  appearanceTitle.textContent = title;
+  appearanceChoices.forEach(({ input, text }, index) => {
+    text.textContent = labels[index];
+    input.checked = input.value === appearance;
+  });
+  appearanceDone.textContent = labels[3];
+  $$('.theme-toggle').forEach(button => button.setAttribute('aria-label', title));
+}
+appearanceLabels();
+window.addEventListener('oprun:locale-changed', appearanceLabels);
+$$('.theme-toggle').forEach(button => {
+  button.setAttribute('aria-haspopup', 'dialog');
+  button.addEventListener('click', () => {
+    appearanceLabels();
+    appearanceDialog.showModal();
+    appearanceChoices.find(({ input }) => input.checked)?.input.focus();
+  });
 });
 function closeSidebar(){$('#sidebar')?.classList.remove('open');$('#sidebar-scrim')?.classList.remove('show')} $('#open-sidebar')?.addEventListener('click',()=>{$('#sidebar').classList.add('open');$('#sidebar-scrim').classList.add('show')});$('#close-sidebar')?.addEventListener('click',closeSidebar);$('#sidebar-scrim')?.addEventListener('click',closeSidebar);
 function updateFlowNav(){const index=Math.max(0,viewSequence.indexOf(currentView)),prev=$('#flow-prev'),next=$('#flow-next'),pos=$('#flow-position');if(pos)pos.textContent=`Step ${index+1} of ${viewSequence.length}`;if(prev)prev.disabled=index===0;if(next){next.disabled=index===viewSequence.length-1;next.textContent=index===viewSequence.length-1?'Complete':'Next →'}}
@@ -342,12 +416,29 @@ function localiseAddressLabels(f){if((document.documentElement.dataset.country||
 $('#onboarding-form').onsubmit=async e=>{e.preventDefault();const b=obj(e.target);b.services=b.services.split('\n').map(x=>x.trim()).filter(Boolean);b.custom_sections=String(b.custom_sections||'').split('\n').map(x=>x.trim()).filter(Boolean);b.complete=e.target.elements.complete.checked;try{const d=await api('/api/saas/onboarding',{method:'PUT',body:JSON.stringify(b)});note('Workspace settings saved successfully. Industry-specific modules and official-source guidance have been refreshed.');applyIndustryModules(d.industry?.modules||[]);renderRegulatoryProfile({...d.industry,sources:(industryRegistryCache.find(x=>x.code===d.industry?.code)?.sources||[])});}catch(x){note(x.message,true)}};
 // Brand colour: the platform default stays on the built-in theme; a custom colour recolours the accent live.
 const PLATFORM_DEFAULT_PRIMARY='#f59e0b';
-function applyBrandColours(hex){
-  const root=document.documentElement.style,valid=/^#[0-9a-f]{6}$/i.test(hex||'')&&hex.toLowerCase()!==PLATFORM_DEFAULT_PRIMARY;
-  if(!valid){['--brand','--brand-2','--brand-soft','--brand-line','--cyan','--cyan-soft'].forEach(k=>root.removeProperty(k));return}
-  const n=parseInt(hex.slice(1),16),r=n>>16,g=n>>8&255,b=n&255,rgba=a=>`rgba(${r},${g},${b},${a})`;
-  root.setProperty('--brand',hex);root.setProperty('--cyan',hex);root.setProperty('--brand-2',hex);
-  root.setProperty('--brand-soft',rgba(.13));root.setProperty('--cyan-soft',rgba(.13));root.setProperty('--brand-line',rgba(.32));
+function applyBrandColours(hex) {
+  const panel = $('#workspace-branding-settings');
+  if (!panel) return;
+  const properties = ['--workspace-preview-accent', '--workspace-preview-on-accent'];
+  properties.forEach(name => panel.style.removeProperty(name));
+  if (!/^#[0-9a-f]{6}$/i.test(hex || '') || hex.toLowerCase() === PLATFORM_DEFAULT_PRIMARY) return;
+
+  const relativeLuminance = colour => {
+    const channels = colour.slice(1).match(/../g).map(pair => parseInt(pair, 16) / 255);
+    const linear = channels.map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);
+    return .2126 * linear[0] + .7152 * linear[1] + .0722 * linear[2];
+  };
+  const luminance = relativeLuminance(hex);
+  const contrast = other => {
+    const value = relativeLuminance(other);
+    return (Math.max(value, luminance) + .05) / (Math.min(value, luminance) + .05);
+  };
+  const surfaces = document.documentElement.dataset.theme === 'light'
+    ? ['#ffffff', '#f7f6f2'] : ['#0f1522', '#161e2e'];
+  const foreground = ['#ffffff', '#17120a'].find(colour => contrast(colour) >= 4.5);
+  if (!foreground || surfaces.some(colour => contrast(colour) < 3)) return;
+  panel.style.setProperty(properties[0], hex);
+  panel.style.setProperty(properties[1], foreground);
 }
 $('#branding-primary-color')?.addEventListener('input',e=>{e.target.dataset.touched='1';applyBrandColours(e.target.value)});
 $('#branding-secondary-color')?.addEventListener('input',e=>{e.target.dataset.touched='1'});
@@ -380,7 +471,6 @@ async function loadWorkspaceBranding(){
   if(section)section.querySelectorAll('input,select,button').forEach(el=>{el.disabled=!canEdit});
   const ownerControls=$('#owner-control-centre');
   if(ownerControls)ownerControls.hidden=!canEdit;
-  if(!localStorage.getItem('foai-theme'))setTheme(b.theme||'dark',{persist:false}); /* a person's own choice always wins over the workspace default */
 }
 $('#upload-workspace-logo')?.addEventListener('click',async()=>{
   const input=$('#branding-logo-file'),file=input?.files?.[0],button=$('#upload-workspace-logo'),feedback=$('#branding-upload-feedback');
@@ -403,7 +493,7 @@ $('#save-workspace-branding')?.addEventListener('click',async()=>{
   const feedback=$('#branding-feedback'),button=$('#save-workspace-branding');
   button.disabled=true;
   try{
-    const d=await api('/api/saas/branding',{method:'PUT',body:JSON.stringify({
+    await api('/api/saas/branding',{method:'PUT',body:JSON.stringify({
       display_name:$('#branding-display-name').value.trim(),
       logo_url:$('#branding-logo-url').value.trim(),
       theme:$('#branding-theme').value,
@@ -412,7 +502,6 @@ $('#save-workspace-branding')?.addEventListener('click',async()=>{
     })});
     if(feedback)feedback.textContent='Workspace appearance saved.';
     await loadWorkspaceBranding();
-    if(d.branding.theme!=='system'&&!localStorage.getItem('foai-theme'))setTheme(d.branding.theme);
   }catch(error){if(feedback)feedback.textContent=error.message;note(error.message,true)}
   finally{button.disabled=false}
 });

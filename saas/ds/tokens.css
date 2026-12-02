@@ -20,7 +20,7 @@
   --sp-line-soft:rgba(149,161,182,.16);
   /* text */
   --sp-fg:#EDF1F8;
-  --sp-fg-2:#C9D1DF;
+  --sp-fg-2:#C9CED8;
   --sp-fg-muted:#95A1B6;
   /* meaning */
   --sp-gold:#E6B455;          /* actions, the approval gate */
@@ -81,10 +81,10 @@
 }
 :root[data-theme="light"],html[data-theme="light"]{
   color-scheme:light;
-  --sp-midnight:#F3F5FA;
+  --sp-midnight:#F7F6F2;
   --sp-graphite-1:#FFFFFF;
-  --sp-graphite-2:#E9EDF5;
-  --sp-graphite-3:#DCE2EE;
+  --sp-graphite-2:#F0ECE3;
+  --sp-graphite-3:#E8E0D3;
   --sp-glass:rgba(255,255,255,.72);
   --sp-glass-strong:rgba(255,255,255,.9);
   --sp-glass-edge:rgba(12,20,36,.08);
@@ -94,18 +94,18 @@
   --sp-fg:#0C1424;
   --sp-fg-2:#26324A;
   --sp-fg-muted:#4B566B;
-  --sp-gold:#8A6408;
-  --sp-gold-hover:#77560a;
-  --sp-gold-press:#664905;
+  --sp-gold:#9A6B16;
+  --sp-gold-hover:#795010;
+  --sp-gold-press:#65420D;
   --sp-on-gold:#FFFFFF;
-  --sp-gold-soft:rgba(138,100,8,.10);
+  --sp-gold-soft:rgba(154,107,22,.10);
   --sp-cyan:#475263;
   --sp-cyan-soft:rgba(71,82,99,.08);
   --sp-violet:#5D6575;
   --sp-good:#1E7A4E;
   --sp-warn:#8F5A0E;
   --sp-bad:#B3312B;
-  --sp-focus:#8A6408;
+  --sp-focus:#795010;
   --sp-shadow-1:0 1px 2px rgba(12,20,36,.06),0 10px 24px -14px rgba(12,20,36,.22);
   --sp-shadow-2:0 2px 4px rgba(12,20,36,.06),0 30px 50px -28px rgba(12,20,36,.35);
   --sp-shadow-gold:0 10px 24px -12px rgba(138,100,8,.45);

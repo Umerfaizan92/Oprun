@@ -27,8 +27,8 @@
 html[data-theme="light"]{
   --sp-canvas:var(--sp-midnight);--sp-surface:var(--sp-graphite-1);--sp-elevated:var(--sp-graphite-2);--sp-border:var(--sp-line);
   --sp-text:var(--sp-fg);--sp-muted:var(--sp-fg-muted);--sp-accent:var(--sp-gold);--sp-on-accent:var(--sp-on-gold);--sp-focus:var(--sp-gold);
-  --bg:var(--sp-midnight);--bg-soft:#EDF0F7;--sidebar:#FFFFFF;--panel:#FFFFFF;--panel-2:#F7F8FC;--panel-3:var(--sp-graphite-2);--panel2:#F7F8FC;
-  --line:var(--sp-line);--line-soft:#E4E9F2;--text:var(--sp-fg);--text-2:var(--sp-fg-2);--muted:var(--sp-fg-muted);--muted-2:#5E6A80;
+  --bg:var(--sp-midnight);--bg-soft:#F0ECE3;--sidebar:#FFFFFF;--panel:#FFFFFF;--panel-2:#F7F8FC;--panel-3:var(--sp-graphite-2);--panel2:#F7F8FC;
+  --line:var(--sp-line);--line-soft:#E8E0D3;--text:var(--sp-fg);--text-2:var(--sp-fg-2);--muted:var(--sp-fg-muted);--muted-2:#5E6A80;
   --brand:var(--sp-gold);--brand-2:var(--sp-gold-hover);--brand-soft:var(--sp-gold-soft);--brand-line:color-mix(in srgb,var(--sp-gold) 26%,transparent);
   --green:var(--sp-good);--amber:var(--sp-warn);--red:var(--sp-bad);--blue:var(--sp-cyan);
   --shadow:var(--sp-shadow-2);--shadow-sm:var(--sp-shadow-1);
@@ -125,6 +125,57 @@ html body :is(.primary-button,.secondary-button,.portal-button,.danger-button):n
    floating Help & complaints button. */
 body.auth-page .registration-grid label{align-content:start}
 body.auth-page{overflow-x:clip;overflow-y:visible}
-@media (min-width:1024px){body.auth-page[data-auth-page="register"] .auth-story{min-height:100vh;height:100vh;position:sticky;top:0;overflow:auto}}
+@media (width > 1024px){body.auth-page[data-auth-page="register"] .auth-story{min-height:100vh;height:100vh;position:sticky;top:0;overflow:auto}}
 body.auth-page .auth-trust-footer{padding-inline-end:max(20px,220px)}
 @media (max-width:700px){body.auth-page .auth-trust-footer{padding-inline-end:20px}body.auth-page:not([data-auth-page="login"]) .auth-trust-footer{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}}
+
+/* Premium workspace typography and a deliberately local subscriber accent preview. */
+body.portal-workspace #workspace, .workspace-appearance {font-family:var(--sp-font-ui)}
+body.portal-workspace #workspace .page-heading h1 {
+  font-family:var(--sp-font-display);
+  font-weight:600;
+  font-size:clamp(1.75rem,3vw,2.65rem);
+  line-height:1.14;
+  letter-spacing:normal;
+}
+body.portal-workspace #workspace .page-heading {
+  border-block-end:1px solid var(--line);
+  padding-block-end:clamp(.75rem,2vw,1.25rem);
+}
+html[data-preferred-locale^="hi"] :is(#workspace,.workspace-appearance) {
+  --sp-font-ui:"Noto Sans Devanagari",system-ui,sans-serif;
+  --sp-font-display:"Noto Serif Devanagari",serif;
+}
+html:is([data-preferred-locale^="ar"],[data-preferred-locale^="ur"]) :is(#workspace,.workspace-appearance) {
+  --sp-font-ui:"Noto Sans Arabic",system-ui,sans-serif;
+  --sp-font-display:"Noto Naskh Arabic","Noto Sans Arabic",serif;
+}
+#workspace-branding-settings #save-workspace-branding {
+  background:var(--workspace-preview-accent,var(--sp-gold));
+  color:var(--workspace-preview-on-accent,var(--sp-on-gold));
+}
+
+.workspace-appearance {
+  inline-size:min(24rem,calc(100% - 2rem));
+  max-block-size:calc(100% - 2rem);
+  padding:1.25rem;
+  border:1px solid var(--line);
+  border-radius:var(--sp-radius-card,16px);
+  background:var(--panel);
+  color:var(--text);
+  box-shadow:var(--sp-shadow-2);
+}
+.workspace-appearance::backdrop { background:rgba(7,11,20,.62); }
+.workspace-appearance fieldset { margin:0 0 1rem; padding:0; border:0; }
+.workspace-appearance legend { margin-block-end:.5rem; font-size:1.2rem; font-weight:700; }
+.workspace-appearance label {
+  display:flex;
+  align-items:center;
+  gap:.625rem;
+  min-block-size:44px;
+  padding-inline:.5rem;
+  border-radius:8px;
+}
+.workspace-appearance label:focus-within { outline:2px solid var(--sp-focus); outline-offset:-2px; }
+.workspace-appearance [type="radio"] { accent-color:var(--sp-gold); }
+.workspace-appearance [type="submit"] { min-block-size:44px; }
