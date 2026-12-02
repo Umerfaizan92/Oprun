@@ -1,0 +1,16 @@
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+locator.waitFor: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for locator('.signature-mobile-primary').getByRole('button', { name: 'कॉल', exact: true }) to be visible[22m
+
+    at /dev/shm/fe02/docs/programme/evidence/fe02/browser.mjs:83:69 {
+  log: [
+    "  - waiting for locator('.signature-mobile-primary').getByRole('button', { name: 'कॉल', exact: true }) to be visible"
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v22.22.0

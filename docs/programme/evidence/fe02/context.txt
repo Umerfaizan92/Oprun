@@ -1,0 +1,4 @@
+133c8256a6be999b0aca2f90bc82d2747e344fc8
+2d572a43e243152e5bae472ac0d0013227e0bbf5
+v22.22.0
+Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)

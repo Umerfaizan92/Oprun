@@ -78,3 +78,7 @@ The [integration plan](OPRUN-ENG-08-OPERATIONAL-INTEGRATION-PLAN.md) and [capabi
 ### Signature Cinematic frontend programme
 
 The [owner-approved Signature amendment](OPRUN-SIGNATURE-CINEMATIC-MASTER-IMPLEMENTATION-AMENDMENT.md) preserves the FE-02–06 and WEB-01–04 delivery sequence, prominent mobile calling, complete AI workforce identity and introduction coverage, approved public demonstrations and verified claims. Founder preparations use Faizan Sabir and remain asset- and publication-gated. Neither original Founder image nor original GEM-02 V1/V2 has been recovered in FE-01B. The [FE-01B completion report](OPRUN-FE-01B-PREMIUM-FRONTEND-IMPLEMENTATION.md) records evidence, the mobile Finance keyboard issue and the subscriber accent control dependency. Existing activation and release gates remain open.
+
+### FE-02 Signature navigation
+
+The [FE-02 completion report](OPRUN-FE-02-NAVIGATION-AND-MOBILE-EXPERIENCE-COMPLETION.md) records the proposed central acceptance of the shared navigation and mobile Call readiness entry. FE01B-O1 has focused correction evidence. FE01B-O2 needs reconciled accent persistence and owner authority. FE01B-O3 has comparative laboratory evidence and leaves production performance and native device qualification open. Adopt the new dock assertion only after central review of the preserved historical test and successor. S4-O3 and all existing release dependencies carry forward.

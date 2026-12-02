@@ -1,0 +1,8 @@
+browser 0
+appearance 0
+connected-browser 0
+node 0
+historical-on-current 1
+manifest 0
+secrets 0
+performance 0

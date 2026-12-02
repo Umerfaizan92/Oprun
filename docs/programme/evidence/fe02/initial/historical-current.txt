@@ -1,0 +1,130 @@
+TAP version 13
+# Subtest: finance formalisation failure rolls back the quotation and enquiry transition
+ok 1 - finance formalisation failure rolls back the quotation and enquiry transition
+  ---
+  duration_ms: 1139.807944
+  type: 'test'
+  ...
+# Subtest: service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 2 - service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1227.239402
+  type: 'test'
+  ...
+# Subtest: product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 3 - product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1202.03808
+  type: 'test'
+  ...
+# Subtest: hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 4 - hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1221.998477
+  type: 'test'
+  ...
+# BRANDING EDIT/LOGO TEST PASSED: roles, tenant isolation, DB values, upload signatures and limits, SVG protection, storage, audit.
+# Subtest: scripts/branding-update-logo.test.mjs
+ok 2 - scripts/branding-update-logo.test.mjs
+  ---
+  duration_ms: 3002.221384
+  type: 'test'
+  ...
+# Subtest: all 62 pages keep main navigation in the sidebar and only one sub-section bar below
+not ok 6 - all 62 pages keep main navigation in the sidebar and only one sub-section bar below
+  ---
+  duration_ms: 525.857687
+  type: 'test'
+  location: '/dev/shm/fe02/scripts/mobile-workspace.test.mjs:32:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + undefined
+    - 'menu'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'menu'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/fe02/scripts/mobile-workspace.test.mjs:40:14)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: real page section handlers keep an unsaved field and adapt after native tabs rerender
+ok 7 - real page section handlers keep an unsaved field and adapt after native tabs rerender
+  ---
+  duration_ms: 874.362701
+  type: 'test'
+  ...
+# Subtest: inactive nested sections stay out of the dock and desktop returns to original controls
+ok 8 - inactive nested sections stay out of the dock and desktop returns to original controls
+  ---
+  duration_ms: 459.656248
+  type: 'test'
+  ...
+# Subtest: brand moves into footer; one original sign-out button remains last in the drawer; duplicate search is removed
+ok 9 - brand moves into footer; one original sign-out button remains last in the drawer; duplicate search is removed
+  ---
+  duration_ms: 321.26026
+  type: 'test'
+  ...
+# Subtest: chat permission changes and unread notifications stay in sync with the real launcher
+ok 10 - chat permission changes and unread notifications stay in sync with the real launcher
+  ---
+  duration_ms: 588.470927
+  type: 'test'
+  ...
+# Subtest: mobile keyboard: the bar never moves with the viewport and hides only while typing
+ok 11 - mobile keyboard: the bar never moves with the viewport and hides only while typing
+  ---
+  duration_ms: 222.340598
+  type: 'test'
+  ...
+# Subtest: bottom Menu opens the drawer without the outside-click handler closing it
+ok 12 - bottom Menu opens the drawer without the outside-click handler closing it
+  ---
+  duration_ms: 292.682817
+  type: 'test'
+  ...
+# Subtest: business identity is static on mobile and nested sub-section groups share one scroller
+ok 13 - business identity is static on mobile and nested sub-section groups share one scroller
+  ---
+  duration_ms: 435.405484
+  type: 'test'
+  ...
+# Subtest: sidebar chat badge updates keep focus inside the open Menu
+ok 14 - sidebar chat badge updates keep focus inside the open Menu
+  ---
+  duration_ms: 475.587994
+  type: 'test'
+  ...
+# Subtest: background failure or slow monitoring does not attach to a successful form save
+ok 15 - background failure or slow monitoring does not attach to a successful form save
+  ---
+  duration_ms: 5.057511
+  type: 'test'
+  ...
+# Subtest: failed save and unacknowledged form keep the warning despite background requests
+ok 16 - failed save and unacknowledged form keep the warning despite background requests
+  ---
+  duration_ms: 2.175113
+  type: 'test'
+  ...
+# Subtest: edits made after submit remain dirty when the submitted snapshot is acknowledged
+ok 17 - edits made after submit remain dirty when the submitted snapshot is acknowledged
+  ---
+  duration_ms: 1.588977
+  type: 'test'
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 16
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 12673.705759

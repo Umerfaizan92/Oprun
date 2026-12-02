@@ -1,0 +1,59 @@
+TAP version 13
+# Subtest: finance formalisation failure rolls back the quotation and enquiry transition
+ok 1 - finance formalisation failure rolls back the quotation and enquiry transition
+  ---
+  duration_ms: 1093.020094
+  type: 'test'
+  ...
+# Subtest: service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 2 - service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1236.18684
+  type: 'test'
+  ...
+# Subtest: product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 3 - product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1151.23828
+  type: 'test'
+  ...
+# Subtest: hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 4 - hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1341.6586
+  type: 'test'
+  ...
+# BRANDING EDIT/LOGO TEST PASSED: roles, tenant isolation, DB values, upload signatures and limits, SVG protection, storage, audit.
+# Subtest: scripts/branding-update-logo.test.mjs
+ok 2 - scripts/branding-update-logo.test.mjs
+  ---
+  duration_ms: 2768.160422
+  type: 'test'
+  ...
+# Subtest: background failure or slow monitoring does not attach to a successful form save
+ok 6 - background failure or slow monitoring does not attach to a successful form save
+  ---
+  duration_ms: 5.043952
+  type: 'test'
+  ...
+# Subtest: failed save and unacknowledged form keep the warning despite background requests
+ok 7 - failed save and unacknowledged form keep the warning despite background requests
+  ---
+  duration_ms: 1.790035
+  type: 'test'
+  ...
+# Subtest: edits made after submit remain dirty when the submitted snapshot is acknowledged
+ok 8 - edits made after submit remain dirty when the submitted snapshot is acknowledged
+  ---
+  duration_ms: 1.221014
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7698.136943
