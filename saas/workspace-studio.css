@@ -73,3 +73,16 @@ html body #video-view #media-drop > small {
 html body #video-view #media-drop {
   background: var(--sp-graphite-1) !important;
 }
+html body #video-view #reel-maker-panel {
+  color: var(--sp-fg);
+  background: var(--sp-graphite-1);
+}
+html body #video-view #reel-maker-panel label,
+html body #video-view #reel-maker-panel .portal-button:not(.primary),
+html body #video-view #reel-maker-panel .secondary-button {
+  color: var(--sp-fg) !important;
+}
+html body #video-view #reel-maker-panel .portal-button:not(.primary),
+html body #video-view #reel-maker-panel .secondary-button {
+  background: var(--sp-graphite-1) !important;
+}
