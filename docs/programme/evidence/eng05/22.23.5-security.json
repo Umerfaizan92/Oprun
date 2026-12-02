@@ -1,0 +1,29 @@
+{
+  "commit": "d154e08b34a7d00ab9ed9147f6e0ffb017960bb6",
+  "tree": "5c0c7f4059da5cff01b5ff472a43f82e81df5816",
+  "workspaceChanges": false,
+  "lockSha256": "65432666bbea54a539f8a35af4da9da20356bc6980d640ed13bc0e67d130e721",
+  "node": "v22.23.5",
+  "platform": "linux",
+  "arch": "x64",
+  "profile": "security",
+  "args": [
+    "--test",
+    "--test-concurrency=1",
+    "scripts/eng02-integration-boundaries.test.mjs",
+    "scripts/eng05-corrections.test.mjs",
+    "docs/programme/evidence/sec01/sec01-negative.test.mjs"
+  ],
+  "started": "2026-12-02T05:13:52.912Z",
+  "scratch": {
+    "root": "/dev/shm",
+    "freeBytes": "4382302208",
+    "requiredBytes": "67108864",
+    "filesystem": "0x1021994"
+  },
+  "outcome": "passed",
+  "exit": 0,
+  "finished": "2026-12-02T05:14:04.674Z",
+  "endCommit": "d154e08b34a7d00ab9ed9147f6e0ffb017960bb6",
+  "endWorkspaceChanges": false
+}

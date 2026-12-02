@@ -1,0 +1,75 @@
+TAP version 13
+# Subtest: production IPC harness exercises configured callback host checks
+not ok 1 - production IPC harness exercises configured callback host checks
+  ---
+  duration_ms: 1290.733433
+  type: 'test'
+  location: '/dev/shm/eng05/scripts/eng05-corrections.test.mjs:14:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    503 !== 400
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 400
+  actual: 503
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/eng05/scripts/eng05-corrections.test.mjs:29:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: ordinary startup with no IPC does not emit harness readiness
+ok 2 - ordinary startup with no IPC does not emit harness readiness
+  ---
+  duration_ms: 1088.38135
+  type: 'test'
+  ...
+# Subtest: ordinary startup with no token does not emit harness readiness
+ok 3 - ordinary startup with no token does not emit harness readiness
+  ---
+  duration_ms: 1131.931458
+  type: 'test'
+  ...
+# Subtest: ordinary startup with invalid token does not emit harness readiness
+ok 4 - ordinary startup with invalid token does not emit harness readiness
+  ---
+  duration_ms: 1033.164405
+  type: 'test'
+  ...
+# Subtest: ordinary startup with noncanonical port does not emit harness readiness
+ok 5 - ordinary startup with noncanonical port does not emit harness readiness
+  ---
+  duration_ms: 1024.789375
+  type: 'test'
+  ...
+# Subtest: owned messaging uses only subscriber identifiers and platform transport remains explicit
+ok 6 - owned messaging uses only subscriber identifiers and platform transport remains explicit
+  ---
+  duration_ms: 0.794213
+  type: 'test'
+  ...
+# Subtest: stripe concurrent verified attempts preserve one settlement and one durable operator review
+ok 7 - stripe concurrent verified attempts preserve one settlement and one durable operator review
+  ---
+  duration_ms: 163.594446
+  type: 'test'
+  ...
+# Subtest: square concurrent verified attempts preserve one settlement and one durable operator review
+ok 8 - square concurrent verified attempts preserve one settlement and one durable operator review
+  ---
+  duration_ms: 15.675382
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 7
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5945.980296

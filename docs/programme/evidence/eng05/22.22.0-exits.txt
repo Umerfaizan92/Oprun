@@ -1,0 +1,9 @@
+harness 0
+security 0
+production-ai 0
+contracts 0
+adaptive 0
+node-env 0
+manifest 0
+secrets 0
+full 2
