@@ -45,7 +45,7 @@
   async function render() {
     const s = shell('websitehub', 'Website', 'Build a new website or bring in the one you have, connect your own domain and business email, and grow honestly with search and listings. Everything is saved as a draft until you publish it.');
     const nav = el('div', { class: 'ws-tabs', role: 'tablist', 'aria-label': 'Website sections' }, TABS.map(([k, label]) => el('button', { type: 'button', role: 'tab', class: 'portal-button' + (k === tab ? ' primary' : ''), 'aria-selected': String(k === tab), text: label, onclick: () => { tab = k; render().catch((e) => say(s, e.message, true)); } })));
-    const body = el('div', { class: 'ws-body', 'aria-busy': 'true' }, el('p', { class: 'pl-meta', role: 'status', text: 'Loading…' }));
+    const body = el('div', { class: 'ws-body', 'aria-busy': 'true' }, el('p', { class: 'pl-meta', role: 'status', 'data-i18n': 'fe05.loading-status', text: 'Loading…' }));
     s.append(nav, body);
     const selected = tab;
     const current = window.SuperProUI?.currentWorkspace() || (() => true);
@@ -62,8 +62,8 @@
     } catch {
       if (!current() || !body.isConnected) return;
       body.replaceChildren(
-        el('p', { class: 'portal-note', role: 'status', text: 'This website section could not be loaded.' }),
-        el('button', { type: 'button', class: 'portal-button', text: 'Try again', onclick: go(selected) })
+        el('p', { class: 'portal-note', role: 'status', 'data-i18n': 'fe05.site-error', text: 'This website section could not be loaded.' }),
+        el('button', { type: 'button', class: 'portal-button', 'data-i18n': 'fe05.retry-action', text: 'Try again', onclick: go(selected) })
       );
     } finally {
       if (current()) body.removeAttribute('aria-busy');
@@ -113,7 +113,7 @@
     }); });
     // W-03 (T-149): the step-by-step Build wizard replaces the one-form builder when it is switched on (default).
     if (wizardOn) {
-      const host = el('div', { class: 'wz-host' }, el('p', { class: 'pl-meta', text: 'Loading…' }));
+      const host = el('div', { class: 'wz-host' }, el('p', { class: 'pl-meta', 'data-i18n': 'fe05.loading-status', text: 'Loading…' }));
       body.append(panel('A. Build a new website', el('p', { text: 'Oprun writes your pages from your own business details, one step at a time. Nothing goes live until you publish.' }), host));
       window.OprunWebsiteWizard.mount(host, { say: (t, bad) => say(s, t, bad), go: (k) => go(k)() }).catch((e) => say(s, e.message, true));
     } else body.append(panel('A. Build a new website', el('p', { text: 'Oprun writes your pages from your own business details. Nothing goes live until you publish.' }), o.site ? el('p', { class: 'portal-note', text: 'Building is off because you already have a website.' }) : form));

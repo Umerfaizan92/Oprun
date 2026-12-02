@@ -19,13 +19,13 @@
   const CH = { voice: 'Call', email: 'Email', sms: 'SMS', whatsapp: 'WhatsApp', facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', x: 'X', snapchat: 'Snapchat', website: 'Website form', social: 'Social' };
   const STATUS = { received: 'Received', needs_reply: 'Needs reply', open: 'Open', closed: 'Closed', draft: 'Draft', pending_approval: 'Waiting for approval', approved: 'Approved · not sent', rejected: 'Rejected', queued: 'Queued', sending: 'Sending', sent: 'Sent', delivered: 'Delivered', opened: 'Opened', failed: 'Failed', partly_failed: 'Partly failed', scheduled: 'Scheduled', cancelled: 'Cancelled', waiting: 'Scheduled' };
   const TONE = { needs_reply: 'pl-issued', pending_approval: 'pl-issued', scheduled: 'pl-issued', failed: 'pl-cancelled', partly_failed: 'pl-cancelled', rejected: 'pl-cancelled', sent: 'pl-paid', delivered: 'pl-paid', approved: 'pl-issued', urgent: 'pl-cancelled', high: 'pl-issued', hot: 'pl-paid', warm: 'pl-issued', negative: 'pl-cancelled', positive: 'pl-paid' };
-  const chip = (key, text) => el('span', { class: 'portal-status ' + (TONE[key] || 'pl-draft'), text: text || STATUS[key] || key });
+  const chip = (key, text) => el('span', { 'data-i18n': !text && ['approved','queued'].includes(key) ? 'fe05.' + key : null, class: 'portal-status ' + (TONE[key] || 'pl-draft'), text: text || STATUS[key] || key });
   const FOLDERS = [['inbox', 'Inbox'], ['sent', 'Sent'], ['drafts', 'Drafts'], ['scheduled', 'Scheduled'], ['archived', 'Archived'], ['failed', 'Failed'], ['spam', 'Spam']];
   const CHANNELS_IN = [['all', 'All channels'], ['email', 'Email'], ['sms', 'SMS'], ['whatsapp', 'WhatsApp'], ['calls', 'Calls and voicemail'], ['website', 'Website forms'], ['social', 'Social']];
   const VIEWS_IN = [['all', 'Everything'], ['customers', 'Customers'], ['enquiries', 'Enquiries'], ['invoices', 'Invoices'], ['marketing', 'Marketing']];
   const VIEWS = {
     unifiedinbox: ['Unified Inbox', 'Email, SMS, WhatsApp, calls, voicemail, website forms and social messages in one place. Oprun sorts and summarises each conversation and drafts replies; nothing is sent until an authorised person approves it.'],
-    voiceflow: ['Call Handling', 'How your number answers: the AI receptionist, transfer to a person, voicemail, and what happens if a step fails. Review available call history and transcripts when your phone setup supports them.'],
+    voiceflow: ['Call Handling', 'How your number answers: the AI receptionist, transfer to a person, voicemail, and what happens if a step fails.'],
     campaignstudio: ['Campaign Studio', 'Email, SMS and social campaigns. Only people who agreed to marketing receive them, every message has a working unsubscribe, and nothing is sent until an authorised person approves it.'],
     consent: ['Consent & Unsubscribes', 'Who agreed to marketing, on which channel and how, plus everyone who unsubscribed or replied STOP. Suppressed addresses are never sent marketing.']
   };
@@ -63,15 +63,22 @@
       if (!founder && !nested) {
         host.querySelector('[data-cx-related]')?.remove();
         const links = RELATED[view].map(([target, label]) =>
-          window.SuperProUI?.recordLink(target, null, label)).filter(Boolean);
+          {
+            const link = window.SuperProUI?.recordLink(target, null, label);
+            if (link) link.dataset.i18n = 'fe05.' + ({
+              mail:'email', dialer:'phone', teamchat:'team-chat', receptionist:'receptionist',
+              growth:'content-plan', consent:'consent', integrations:'connections', campaignstudio:'campaigns'
+            }[target]);
+            return link;
+          }).filter(Boolean);
         if (links.length) host.querySelector('.page-heading')?.after(
-          el('nav', { class: 'cx-related', 'data-cx-related': '', 'aria-label': 'Related tools' }, links)
+          el('nav', { class: 'cx-related', 'data-cx-related': '', 'data-i18n-attr': 'aria-label=fe05.related', 'aria-label': 'Related tools' }, links)
         );
       }
       if (!host.querySelector('[data-cx-status]')) host.append(el('p', { class: 'portal-note pl-status', role: 'status', 'aria-live': 'polite', 'data-cx-status': '' }));
       const isCurrent = founder ? () => true : window.SuperProUI?.currentWorkspace() || (() => true);
       const sequence = ++renderSequence, previous = host.querySelector('[data-cx-body]'), b = body();
-      b.append(el('p', { class: 'pl-meta', text: 'Loading…' }));
+      b.append(el('p', { class: 'pl-meta', 'data-i18n': 'fe05.loading-status', text: 'Loading…' }));
       // Keep the last result visible during refresh. Build its replacement off
       // screen and attach only the latest completed request, so a duplicate
       // navigation event cannot briefly erase the inbox or restore stale data.
@@ -79,8 +86,8 @@
       if (!previous) place(b);
       host.setAttribute('aria-busy', 'true');
       try { await R[view](b, arg); b.querySelector(':scope > .pl-meta')?.remove(); } catch (e) { b.replaceChildren(
-        el('p', { class: 'portal-note', role: 'status', 'data-tone': 'bad', text: 'This view could not be loaded.' }),
-        el('button', { type: 'button', class: 'portal-button', text: 'Try again', onclick: () => render(view, arg) })
+        el('p', { class: 'portal-note', role: 'status', 'data-tone': 'bad', 'data-i18n': 'fe05.view-error', text: 'This view could not be loaded.' }),
+        el('button', { type: 'button', class: 'portal-button', 'data-i18n': 'fe05.retry-action', text: 'Try again', onclick: () => render(view, arg) })
       ); }
       if (!isCurrent() || sequence !== renderSequence) return;
       const current = host.querySelector('[data-cx-body]');
@@ -116,7 +123,7 @@
         if (state.open && d.items.some(it => state.open === (it.thread_id || it.id))) showThread(state.open, detail);
         else {
           state.open = null;
-          if (d.items.length) detail.append(empty('Select a conversation to read its messages.'));
+          if (d.items.length) detail.append(el('p', { class: 'portal-empty', 'data-i18n': 'fe05.thread-select', text: 'Select a conversation to read its messages.' }));
         }
       },
       // ---------------- Call Handling ----------------
@@ -184,14 +191,14 @@
       threadRequests.set(box, request);
       const isCurrent = window.SuperProUI?.currentWorkspace() || (() => true);
       const latest = () => isCurrent() && threadRequests.get(box) === request;
-      box.replaceChildren(el('p', { class: 'pl-meta', text: 'Loading conversation…' }));
+      box.replaceChildren(el('p', { class: 'pl-meta', 'data-i18n': 'fe05.thread-loading', text: 'Loading conversation…' }));
       let d;
       try {
         d = await api('/api/saas/comms/unified/threads/' + encodeURIComponent(tid));
       } catch {
         if (latest()) box.replaceChildren(
-          el('p', { class: 'portal-note', 'data-tone': 'bad', text: 'The conversation could not be loaded.' }),
-          el('button', { type: 'button', class: 'portal-button', text: 'Try again', onclick: () => showThread(tid, box) })
+          el('p', { class: 'portal-note', 'data-tone': 'bad', 'data-i18n': 'fe05.thread-error', text: 'The conversation could not be loaded.' }),
+          el('button', { type: 'button', class: 'portal-button', 'data-i18n': 'fe05.retry-action', text: 'Try again', onclick: () => showThread(tid, box) })
         );
         return;
       }
@@ -333,7 +340,7 @@
   function view(vid) {
     let s = document.getElementById(vid + '-view');
     if (!s) { s = el('section', { class: 'view', id: vid + '-view', hidden: true }); (document.querySelector('.content-wrap') || document.body).append(s); }
-    if (!s.dataset.cxReady) { s.dataset.cxReady = '1'; s.replaceChildren(el('div', { class: 'page-heading' }, el('div', {}, el('h1', { text: VIEWS[vid][0] }), el('p', { text: VIEWS[vid][1] })))); }
+    if (!s.dataset.cxReady) { s.dataset.cxReady = '1'; s.replaceChildren(el('div', { class: 'page-heading' }, el('div', {}, el('h1', { text: VIEWS[vid][0] }), el('p', { text: VIEWS[vid][1] }), vid === 'voiceflow' ? el('p', { 'data-i18n': 'fe05.call-transcripts', text: "Review available call history and transcripts when your phone setup supports them." }) : null))); }
     return s;
   }
   if (document.getElementById('workspace') || document.querySelector('.content-wrap')) {

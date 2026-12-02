@@ -74,3 +74,49 @@ html[data-theme="light"] .sc-shell{--sc-ink:#fff;--sc-panel:#fff;--sc-card:#eef1
 .sc-bubble{transition:border-color .2s,background .2s}.sc-bubble:hover{border-color:var(--sc-gold-line)}
 
 .sc-team .staff-offline{border-top:1px solid var(--sc-line);padding:8px 0}.sc-team .staff-offline>summary{font-size:12px;color:var(--sc-muted)}.sc-team .staff-offline-list{display:grid;gap:4px;max-height:110px;overflow:auto;margin-top:8px}
+
+.sc-intro {
+  margin: 0;
+  padding: .65rem 1rem;
+  color: var(--sc-muted);
+  border-block-end: 1px solid var(--sc-line);
+  font-size: .85rem;
+}
+.sc-shell[data-state="min"] .sc-intro { display: none; }
+.sc-launch-text { text-align: start; }
+.sc-log:focus-visible, .sc-team summary:focus-visible {
+  outline: 2px solid var(--sc-gold);
+  outline-offset: -3px;
+}
+.sc-actions button { min-inline-size: 44px; min-block-size: 44px; }
+.sc-who { flex-wrap: wrap; }
+.sc-bubble, .sc-who, .staff-directory-person { min-inline-size: 0; overflow-wrap: anywhere; }
+.sc-msg.mine .sc-bubble { border-end-end-radius: 5px; }
+.sc-msg.theirs .sc-bubble { border-end-start-radius: 5px; }
+
+html body #dialer-view .ph-cid {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 1rem;
+  text-align: start;
+}
+html body #dialer-view .ph-cid > strong { grid-column: 2; grid-row: 1; }
+html body #dialer-view .ph-cid > svg { grid-column: 1; grid-row: 1; }
+html body #dialer-view .ph-cid > :is(span, a, button) { grid-column: 2; justify-self: start; }
+html body #dialer-view .ph-history-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-block-end: .5rem;
+}
+html body #dialer-view .ph-history-head h2 { margin: 0; font-size: 1rem; }
+html body #dialer-view :is(.ph-history-head button, .ph-recovery button, .ph-tabs button) { min-block-size: 44px; }
+html body #dialer-view :is(.ph-tabs button, .ph-row button):focus-visible {
+  outline: 2px solid var(--sp-focus);
+  outline-offset: 2px;
+}
+html body #dialer-view .ph-number { direction: ltr; }
+html body #dialer-view .ph-row .ph-main { min-inline-size: 0; overflow-wrap: anywhere; }
+html[data-theme="light"] .sc-send { color: #fff; }

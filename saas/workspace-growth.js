@@ -7,7 +7,7 @@
   const PLATFORMS=[['facebook','Facebook'],['instagram','Instagram'],['x','X'],['youtube','YouTube'],['tiktok','TikTok'],['snapchat','Snapchat'],['whatsapp','WhatsApp']];
   const TYPE={text:'Text',image:'Image',carousel:'Carousel',reel:'Reel',color_bg:'Colour background'};
   let O=null,items=[];
-  const badge=(t,tone)=>el('span',{class:`pay-badge pay-${tone}`,text:t});
+  const badge=(t,tone)=>el('span',{'data-i18n':t===STATUS.approved[0]?'fe05.approved-post':null,class:`pay-badge pay-${tone}`,text:t});
   const canApprove=()=>window.GDS_SESSION?.access?.mode==='custom'?window.SuperProCan('growth','approve'):APPROVERS.includes(window.SuperProUI.role());
   const tab=name=>{document.querySelectorAll('[data-gr-tab]').forEach(b=>{const on=b.dataset.grTab===name;b.classList.toggle('active',on);b.setAttribute('aria-selected',on)});document.querySelectorAll('[data-gr-pane]').forEach(p=>p.hidden=p.dataset.grPane!==name);if(name==='calendar')loadCalendar();if(name==='activity')loadActivity()};
   document.addEventListener('click',e=>{const b=e.target.closest('[data-gr-tab]');if(b)tab(b.dataset.grTab)});
@@ -28,7 +28,9 @@
     return el('article',{class:'panel gr-plan'},el('h3',{text:k.title}),...(p?[badge(p.source==='ai'?'Written by AI':'Starter template',p.source==='ai'?'ok':'neutral'),renderContent(p.content)]:[el('p',{class:'muted',text:'Not created yet.'})]),...(extra?[extra]:[]),el('div',{class:'gr-actions'},run,...(p?[el('button',{class:'secondary-button compact',type:'button',text:'Copy',onclick:()=>copy(p.content.summary+'\n\n'+all)})]:[])));
   }
   function renderChannels(){
-    $('#gr-channels').replaceChildren(...O.channels.map(c=>badge(`${c.label}: ${c.connected?'connected':'not connected'}${c.connected&&!c.auto_publish?' (copy and post)':''}`,c.connected?'ok':'neutral')),recordLink('integrations', null, 'Manage connections'));
+    const connections = recordLink('integrations', null, 'Manage connections');
+    if (connections) connections.dataset.i18n = 'fe05.manage-connections';
+    $('#gr-channels').replaceChildren(...O.channels.map(c=>badge(`${c.label}: ${c.connected?'connected':'not connected'}${c.connected&&!c.auto_publish?' (copy and post)':''}`,c.connected?'ok':'neutral')),...(connections ? [connections] : []));
   }
   function renderPlan(){
     const noProfile=!O.profile.niche&&!O.profile.product;
@@ -127,8 +129,8 @@
       if(!$('#gr-calendar').hidden)loadCalendar();
     } catch {
       if (!current() || request !== overviewRequest) return;
-      host.replaceChildren(el('p', { role:'status', text:'The content plan could not be loaded.' }),
-        el('button', { type:'button', class:'secondary-button compact', text:'Try again', onclick:load }));
+      host.replaceChildren(el('p', { role:'status', 'data-i18n': 'fe05.plan-error', text:'The content plan could not be loaded.' }),
+        el('button', { type:'button', class:'secondary-button compact', 'data-i18n': 'fe05.retry-action', text:'Try again', onclick:load }));
     } finally {
       if (current() && request === overviewRequest) host.removeAttribute('aria-busy');
     }

@@ -198,10 +198,10 @@
       el('div', { class: 'pl-actions' }, el('button', { type: 'submit', class: 'portal-button primary', text: 'Save approvals' })))));
     // 9. Go live.
     const live = c.status === 'live', paused = c.status === 'paused';
-    body.append(card(9, 'Go live', el('p', {}, live ? 'Your AI receptionist is answering calls.' : paused ? 'Paused: calls follow your call handling settings.' : 'When everything above is done, switch it on.'),
+    body.append(card(9, 'Go live', el('p', live ? {'data-i18n':'fe05.receptionist-ready'} : {}, live ? 'Receptionist enabled in settings. Check your number and call routing before relying on it.' : paused ? 'Paused: calls follow your call handling settings.' : 'When everything above is done, switch it on.'),
       rx.usage ? el('p', { class: 'pl-meta', text: `Billable calls this month: ${rx.usage.billable_calls_this_month}${rx.usage.spend_cap_cents ? ` · spend cap $${(rx.usage.spend_cap_cents / 100).toFixed(0)}` : ''}` }) : null,
       el('div', { class: 'pl-actions' },
-        !live && !paused ? el('button', { type: 'button', class: 'portal-button primary', text: 'Go live', onclick: (e) => busy(s, e.target, async () => { await api('/api/saas/receptionist/go-live', { method: 'POST', body: '{}' }); reload('Your AI receptionist is live.'); }) }) : null,
+        !live && !paused ? el('button', { type: 'button', class: 'portal-button primary', text: 'Go live', onclick: (e) => busy(s, e.target, async () => { await api('/api/saas/receptionist/go-live', { method: 'POST', body: '{}' }); reload(window.OprunLocale?.t('fe05.receptionist-ready') || 'Receptionist enabled in settings. Check your number and call routing.'); }) }) : null,
         live ? el('button', { type: 'button', class: 'portal-button', text: 'Pause receptionist', onclick: (e) => busy(s, e.target, async () => { await api('/api/saas/receptionist/pause', { method: 'POST', body: '{}' }); reload('Paused.'); }) }) : null,
         paused ? el('button', { type: 'button', class: 'portal-button primary', text: 'Resume', onclick: (e) => busy(s, e.target, async () => { await api('/api/saas/receptionist/resume', { method: 'POST', body: '{}' }); reload('Live again.'); }) }) : null)));
   }

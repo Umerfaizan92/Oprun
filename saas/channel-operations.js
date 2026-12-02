@@ -22,9 +22,9 @@
   const KINDS = {video:'Video',comment:'Comment',message:'Message',post:'Post',review:'Review',ad_campaign:'Ad campaign'};
   const kindName = k => KINDS[k] || label(k);
   const ACTIONS = {read:['View','See content and figures'],sync:['Sync','Refresh the latest content'],draft:['Write drafts','Prepare posts and replies'],approve:['Approve','Approve or reject drafts'],publish:['Publish','Publish approved posts'],reply:['Reply','Send approved replies'],campaign:['Campaigns','Create local campaign plans']};
-  const STATUS = {pending:['Waiting for approval','wait'],approved:['Approved · ready to send','ok'],rejected:['Rejected','bad'],sent:['Sent','ok'],published:['Published','ok'],sending:['Sending…','wait'],uncertain:['Check with provider','bad'],failed:['Not sent','bad'],draft:['Draft plan','wait'],active:['Approved plan','ok']};
+  const STATUS = {pending:['Waiting for approval','wait'],approved:['Approved · not sent','wait'],rejected:['Rejected','bad'],sent:['Sent','ok'],published:['Published','ok'],sending:['Sending…','wait'],uncertain:['Check with provider','bad'],failed:['Not sent','bad'],draft:['Draft plan','wait'],active:['Approved plan · not published','wait']};
   const pill = (text,tone = 'wait') => `<span class="co-pill" data-tone="${esc(tone)}">${esc(text)}</span>`;
-  const statusPill = s => {const [t,tone] = STATUS[s] || [label(s),'wait'];return pill(t,tone);};
+  const statusPill = s => {const [t,tone] = STATUS[s] || [label(s),'wait'];return ['approved','active'].includes(s) ? `<span class="co-pill" data-tone="${tone}" data-i18n="fe05.${s==='active'?'approved-plan':'approved'}">${esc(t)}</span>` : pill(t,tone);};
   const safeUrl = v => typeof v === 'string' && /^https:\/\/[a-z0-9.-]+\//i.test(v) ? v : '';
   const safeEmbed = v => typeof v === 'string' && /^https:\/\/www\.(tiktok\.com\/player\/v1\/\d+|youtube\.com\/embed\/[\w-]+)$/.test(v) ? v : '';
   const duration = s => Number.isFinite(Number(s)) && Number(s) > 0 ? `${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,'0')}` : '';
