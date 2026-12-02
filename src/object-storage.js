@@ -13,7 +13,7 @@
 // Keys are tenants/<organisation>/<category>/<yyyy>/<mm>/<random id>. File names never appear in keys.
 // Every read goes through a short-lived signed link issued only after the caller's organisation matches the key.
 import crypto from 'node:crypto';
-import { backupBucket } from './backup-env.js';
+import { backupBucket, backupCredentials } from './backup-env.js';
 
 const SAFE_SEGMENT = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const ORG_ID = /^[a-zA-Z0-9-]{8,64}$/;
@@ -29,7 +29,9 @@ export function storageConfig(env = process.env) {
     if (!bucket) problems.push('OBJECT_STORAGE_BUCKET is not set.');
     if (!accessKeyId || !secretAccessKey) problems.push('OBJECT_STORAGE_ACCESS_KEY_ID and OBJECT_STORAGE_SECRET_ACCESS_KEY must be set (backup keys are never used for primary storage).');
     if (bucket && backup && bucket === backup) problems.push('The primary bucket must be different from the backup bucket.');
-    if (accessKeyId && accessKeyId === String(env.AWS_ACCESS_KEY_ID || '').trim()) problems.push('Primary storage must use its own IAM user, not the backup access key.');
+    const backupKeys=backupCredentials({...env,RENDER:env.RENDER||'1'});
+    if(backup&&(!backupKeys.id||!backupKeys.secret))problems.push('Configured backup credentials are incomplete or ambiguous.');
+    if (accessKeyId && (accessKeyId === String(env.AWS_ACCESS_KEY_ID || '').trim() || accessKeyId===backupKeys.id?.value || secretAccessKey===backupKeys.secret?.value)) problems.push('Primary storage must use its own IAM user, not the backup access key.');
   }
   const ttl = Math.min(900, Math.max(30, Number(env.OBJECT_STORAGE_URL_TTL_SECONDS || 120)));
   return {

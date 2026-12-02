@@ -777,6 +777,23 @@ export function installPayments(app, { db, env, runtime, requireSaasUser, requir
     if (cents(unit.amount?.value) !== p.amount_cents || unit.amount?.currency_code !== String(p.currency || 'aud').toUpperCase()) { await flag(org, p, `PayPal reported ${unit.amount?.value} ${unit.amount?.currency_code} but ${money(p.amount_cents)} was requested. Check PayPal before treating this job as paid.`); return 'amount_mismatch'; }
     await markPaid(p.id, { providerRef: p.provider_ref, reference: unit.id }); return 'paid';
   }
+  const recordPaypalDecline=db.transaction((org,ev)=>{
+    const admitted=db.prepare(`INSERT OR IGNORE INTO payment_events (provider,event_id,organisation_id,event_type,received_at) VALUES ('paypal',?,?,?,?)`)
+      .run(String(ev.id),org,ev.event_type,iso());
+    if(!admitted.changes)return {duplicate:true};
+    const remote=ev.resource||{}, orderId=remote.supplementary_data?.related_ids?.order_id;
+    const payment=remote.custom_id&&typeof orderId==='string'&&orderId
+      ?db.prepare(`SELECT * FROM job_payments WHERE id=? AND organisation_id=? AND provider='paypal' AND provider_ref=? AND status='pending'`)
+        .get(String(remote.custom_id),org,orderId):null;
+    const outcome=payment?'failed':'unmatched';
+    if(payment){
+      db.prepare(`UPDATE job_payments SET status='failed',failure_reason='PayPal declined the payment',updated_at=? WHERE id=?`).run(iso(),payment.id);
+      audit(org,'payment.needs_review',payment.id,{reason:'PayPal declined the payment'});
+    }
+    db.prepare(`UPDATE payment_events SET outcome=? WHERE provider='paypal' AND event_id=? AND organisation_id=?`).run(outcome,String(ev.id),org);
+    return {outcome,payment};
+  });
+
   app.post('/api/webhooks/payments/paypal/:orgId', limiter, async (req, res) => {
     const org = String(req.params.orgId), raw = settingsRow(org), ev = req.body || {};
     if (!raw?.paypal_webhook_id || !raw.paypal_secret_enc || !ev.id) return bad(res);
@@ -784,6 +801,20 @@ export function installPayments(app, { db, env, runtime, requireSaasUser, requir
       const v = await paypalCall(raw, 'POST', '/v1/notifications/verify-webhook-signature', { auth_algo: req.get('paypal-auth-algo'), cert_url: req.get('paypal-cert-url'), transmission_id: req.get('paypal-transmission-id'), transmission_sig: req.get('paypal-transmission-sig'), transmission_time: req.get('paypal-transmission-time'), webhook_id: raw.paypal_webhook_id, webhook_event: ev });
       if (v.verification_status !== 'SUCCESS') return bad(res);
     } catch { return bad(res); }
+    if (['PAYMENT.CAPTURE.DENIED','PAYMENT.CAPTURE.DECLINED'].includes(ev.event_type)) {
+      let recorded;
+      try { recorded=recordPaypalDecline.immediate(org,ev); }
+      catch { console.error('[payments] PayPal decline processing failed');return res.status(503).json({ok:false}); }
+      if(recorded.duplicate)return res.json({ok:true,duplicate:true});
+      if(recorded.payment){
+        const payment=recorded.payment, text=`A PayPal payment of ${money(payment.amount_cents)} was declined.`;
+        try {
+          const job=db.prepare('SELECT * FROM work_orders WHERE id=? AND organisation_id=?').get(payment.work_order_id,org);
+          await toOwner(org,job,payment,'payment_review','Payment needs your attention',text,`review:${payment.id}:${text.slice(0,20)}`);
+        } catch { console.error('[payments] PayPal decline notification failed'); }
+      }
+      return res.json({ok:true,outcome:recorded.outcome});
+    }
     if (db.prepare(`INSERT OR IGNORE INTO payment_events (provider,event_id,organisation_id,event_type,received_at) VALUES ('paypal',?,?,?,?)`).run(String(ev.id), org, String(ev.event_type || ''), iso()).changes === 0) return res.json({ ok: true, duplicate: true });
     let outcome = 'ignored';
     try {
@@ -794,12 +825,9 @@ export function installPayments(app, { db, env, runtime, requireSaasUser, requir
         if (!p) outcome = 'unmatched';
         else if (cents(r.amount?.value) !== p.amount_cents || r.amount?.currency_code !== String(p.currency || 'aud').toUpperCase()) { outcome = 'amount_mismatch'; await flag(org, p, `PayPal reported ${r.amount?.value} but ${money(p.amount_cents)} was requested. Check PayPal before treating this job as paid.`); }
         else { await markPaid(p.id, { providerRef: p.provider_ref, reference: r.id }); outcome = 'paid'; }
-      } else if (['PAYMENT.CAPTURE.DENIED', 'PAYMENT.CAPTURE.DECLINED'].includes(ev.event_type) && r.custom_id) {
-        const p = db.prepare(`SELECT * FROM job_payments WHERE id=? AND organisation_id=? AND status='pending'`).get(String(r.custom_id), org);
-        if (p) { db.prepare(`UPDATE job_payments SET status='failed',failure_reason='PayPal declined the payment',updated_at=? WHERE id=?`).run(iso(), p.id); await flag(org, p, `A PayPal payment of ${money(p.amount_cents)} was declined.`); outcome = 'failed'; }
       }
-    } catch (err) { db.prepare(`DELETE FROM payment_events WHERE provider='paypal' AND event_id=?`).run(String(ev.id)); console.error('[payments] paypal webhook failed:', err.message); return res.status(500).json({ ok: false }); }
-    db.prepare(`UPDATE payment_events SET outcome=? WHERE provider='paypal' AND event_id=?`).run(outcome, String(ev.id));
+    } catch { db.prepare(`DELETE FROM payment_events WHERE provider='paypal' AND event_id=? AND organisation_id=?`).run(String(ev.id),org); console.error('[payments] paypal webhook failed'); return res.status(500).json({ ok: false }); }
+    db.prepare(`UPDATE payment_events SET outcome=? WHERE provider='paypal' AND event_id=? AND organisation_id=?`).run(outcome, String(ev.id),org);
     res.json({ ok: true, outcome });
   });
   // Customer comes back from PayPal: capture server-side. Only an order we created, for the exact payment id, can be captured.

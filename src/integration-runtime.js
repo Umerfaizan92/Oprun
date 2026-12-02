@@ -101,7 +101,13 @@ export function createIntegrationRuntime({env,fetchImpl=globalThis.fetch,legacyS
       throw new Error('Automatic token refresh is not available for '+provider+'. Re-authorisation may be required when the provider token expires.');
     }
     if(!next?.access_token)throw new Error('Provider refresh did not return an access token.');
-    return normalizeToken(next,bundle);
+    const refreshed=normalizeToken(next,bundle);
+    // Provider responses may not replace application-owned credential bindings.
+    for(const key of ['oauth_app','oauth_app_binding']){
+      if(Object.hasOwn(bundle,key))refreshed[key]=bundle[key];
+      else delete refreshed[key];
+    }
+    return refreshed;
   }
   async function ensureFreshToken(provider,bundle){
     // Normalising an already-issued token extended expires_in on every read.

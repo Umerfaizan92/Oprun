@@ -818,12 +818,19 @@ await stage('live', 'RBAC matrix and the end-to-end pipeline on a real server', 
       for (const secret of ['Pat Customer', 'pay.customer@example.com', orgId]) assert.ok(!info.text.includes(secret), `pay page must not reveal ${secret}`);
       const inv = db.prepare('SELECT * FROM platform_invoices WHERE id=?').get(mk.json.id);
       const hook = (payload, secret = whsec, ts = Math.floor(Date.now() / 1000)) => { const body = JSON.stringify(payload); return call('POST', '/api/webhooks/payments/platform-stripe', { headers: { 'stripe-signature': `t=${ts},v1=${createHmac('sha256', secret).update(`${ts}.${body}`).digest('hex')}` }, body: payload }); };
-      const evt = (amount) => ({ id: 'evt_' + randomUUID(), type: 'checkout.session.completed', data: { object: { id: 'cs_test_' + randomUUID(), payment_status: 'paid', currency: 'aud', amount_total: amount, client_reference_id: inv.id, payment_intent: 'pi_test_123' } } });
+      const session='cs_test_'+randomUUID();
+      const evt = (amount, id=session) => ({ id: 'evt_' + randomUUID(), livemode:false, type: 'checkout.session.completed', data: { object: { id, payment_status: 'paid', currency: 'aud', amount_total: amount, client_reference_id: inv.id, payment_intent: 'pi_test_123' } } });
       assert.equal((await hook(evt(inv.total_cents), 'whsec_' + 'b'.repeat(32))).status, 400, 'a wrongly signed message is refused');
+      await hook(evt(inv.total_cents,'cs_test_unmatched'));
+      assert.notEqual(db.prepare('SELECT status FROM platform_invoices WHERE id=?').get(inv.id).status, 'paid', 'a missing attempt never settles');
+      const attempts=(await import('better-sqlite3')).default(dbPath);
+      try { attempts.prepare("INSERT INTO platform_pay_attempts(id,invoice_id,provider,external_id,status,created_at) VALUES (?,?,'stripe',?,'created',?)")
+        .run(randomUUID(),inv.id,session,new Date().toISOString()); } finally { attempts.close(); }
       await hook(evt(inv.total_cents - 100)); assert.notEqual(db.prepare('SELECT status FROM platform_invoices WHERE id=?').get(inv.id).status, 'paid', 'a wrong amount never settles');
-      assert.equal((await hook(evt(inv.total_cents))).status, 200); const done = db.prepare('SELECT status,payment_ref FROM platform_invoices WHERE id=?').get(inv.id);
+      const paidEvent=evt(inv.total_cents);
+      assert.equal((await hook(paidEvent)).status, 200); const done = db.prepare('SELECT status,payment_ref FROM platform_invoices WHERE id=?').get(inv.id);
       assert.equal(done.status, 'paid'); assert.match(done.payment_ref, /^Stripe /);
-      await hook(evt(inv.total_cents)); assert.equal(db.prepare(`SELECT COUNT(*) c FROM lifecycle_emails WHERE organisation_id=? AND kind='subscription_receipt' AND dedupe_key LIKE ?`).get(orgId, `receipt:${inv.number}%`).c <= 1, true, 'one receipt only');
+      await hook(paidEvent); assert.equal(db.prepare(`SELECT COUNT(*) c FROM lifecycle_emails WHERE organisation_id=? AND kind='subscription_receipt' AND dedupe_key LIKE ?`).get(orgId, `receipt:${inv.number}%`).c <= 1, true, 'one receipt only');
       assert.equal((await call('POST', `/api/pay/${token}/start`, { body: { method: 'auto' } })).status, 409, 'a paid invoice cannot be paid again');
     });
     await check('5p two-step sign-in: setup shows a scannable code, starting setup never switches protection off, turning it off needs password and a live code', async () => {

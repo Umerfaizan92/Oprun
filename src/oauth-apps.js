@@ -19,11 +19,15 @@ export function createOAuthApps({ db, env, encrypt, decrypt }) {
     client_id TEXT NOT NULL, secret_enc TEXT NOT NULL, updated_by TEXT NOT NULL, updated_at TEXT NOT NULL,
     PRIMARY KEY(organisation_id, family));`);
   const useful = (v) => Boolean(String(v || '').trim()) && !/^(changeme|todo|placeholder|your[_-])/i.test(String(v).trim());
-  function workspace(org, provider) {
+  const lookup=(org,provider)=>db.prepare('SELECT client_id,secret_enc,updated_at FROM organisation_oauth_apps WHERE organisation_id=? AND family=?').get(org,familyOf(provider));
+  const hasWorkspaceApp=(org,provider)=>Boolean(lookup(org,provider));
+  function stored(org, provider) {
     const family = familyOf(provider); if (!family) return null;
-    const row = db.prepare('SELECT client_id, secret_enc FROM organisation_oauth_apps WHERE organisation_id=? AND family=?').get(org, family);
+    const row = lookup(org,provider);
     if (!row) return null;
-    try { const secret = decrypt(row.secret_enc)?.client_secret; return secret ? { client_id: row.client_id, client_secret: secret, source: 'workspace', family } : null; } catch { return null; }
+    let secret;
+    try { secret = decrypt(row.secret_enc)?.client_secret; } catch { /* unreadable means configured but unavailable */ }
+    return { client_id: row.client_id, client_secret: typeof secret==='string'&&useful(secret)?secret:null, source:'workspace', family };
   }
   function platform(provider) {
     const family = familyOf(provider); if (!family) return null;
@@ -31,13 +35,15 @@ export function createOAuthApps({ db, env, encrypt, decrypt }) {
     return useful(id) && useful(secret) && (family !== 'meta' || /^\d{5,25}$/.test(id)) ? { client_id: id, client_secret: String(secret), source: 'platform', family } : null;
   }
   // The business's own app wins when present; otherwise Oprun's app, when the platform has one configured.
-  const resolve = (org, provider) => workspace(org, provider) || platform(provider);
+  const workspace = (org,provider) => { const app=stored(org,provider); return app?.client_secret?app:null; };
+  const resolve = (org,provider) => { const app=stored(org,provider); return app?(app.client_secret?app:null):platform(provider); };
   function describe(org, provider) {
     const family = familyOf(provider); if (!family) return null;
-    const row = db.prepare('SELECT client_id, updated_at FROM organisation_oauth_apps WHERE organisation_id=? AND family=?').get(org, family), f = APP_FAMILIES[family];
+    const row=lookup(org,provider), f=APP_FAMILIES[family], available=Boolean(row&&workspace(org,provider));
     return { family, label: f.label, providers: f.providers, id_name: f.idName, secret_name: f.secretName, where: f.where,
       own_app: Boolean(row), client_id_hint: row ? row.client_id.slice(0, 4) + '…' + row.client_id.slice(-4) : null, updated_at: row?.updated_at || null,
-      platform_app_available: Boolean(platform(provider)), in_use: row ? 'own' : platform(provider) ? 'oprun' : 'none' };
+      platform_app_available: Boolean(platform(provider)), in_use: row ? (available?'own':'none') : platform(provider) ? 'oprun' : 'none',
+      own_app_unavailable:Boolean(row && !available) };
   }
   function save(org, provider, { client_id, client_secret }, user) {
     const family = familyOf(provider), f = APP_FAMILIES[family];
@@ -51,5 +57,5 @@ export function createOAuthApps({ db, env, encrypt, decrypt }) {
     return family;
   }
   function remove(org, provider) { const family = familyOf(provider); db.prepare('DELETE FROM organisation_oauth_apps WHERE organisation_id=? AND family=?').run(org, family); return family; }
-  return { resolve, workspace, platform, describe, save, remove };
+  return { resolve, workspace, platform, hasWorkspaceApp, describe, save, remove };
 }

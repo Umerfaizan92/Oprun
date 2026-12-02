@@ -26,7 +26,7 @@ export function installCommunicationTracking(app,{db,env,requireSaasUser,require
   tenantWebhooks?.applyPending(c.organisationId,c.channel==='email'?'resend':'telnyx',r.email_id||r.message_id||null);
   alert(c.organisationId,{kind:'message_delivery',title:r.sent?'Message accepted by provider':'Message could not be sent',body:`${c.channel.toUpperCase()} · ${c.subject||category}${r.sent?' · delivery confirmation pending':'. Check sender/provider settings and the delivery log.'}`,link:'#delivery',dedupe:`delivery:${id}`});return id;
  }
- function receipt(provider,eventId,messageId,state){
+ function receipt(provider,eventId,messageId,state,defer=notify=>notify()){
   if(!eventId||!messageId||!['sent','delivered','opened','failed'].includes(state))return;
   portalMailReceipt(messageId,state);
   db.transaction(()=>{
@@ -38,7 +38,7 @@ export function installCommunicationTracking(app,{db,env,requireSaasUser,require
    if(rank[state]<rank[row.status])return;
    db.prepare('UPDATE communication_deliveries SET status=?,delivered_at=CASE WHEN ? IN (\'delivered\',\'opened\') THEN COALESCE(delivered_at,?) ELSE delivered_at END,opened_at=CASE WHEN ?=\'opened\' THEN COALESCE(opened_at,?) ELSE opened_at END WHERE id=?').run(state,state,at,state,at,row.id);
    if(state==='failed')db.prepare("UPDATE communication_deliveries SET follow_up_state='cancelled_delivery_failure' WHERE id=? AND follow_up_state='pending'").run(row.id);
-   alert(row.organisation_id,{kind:'delivery_receipt',title:`${row.channel==='email'&&state==='opened'?'Email opened (tracking signal)':row.channel.toUpperCase()+' '+state}`,body:row.subject,link:'#delivery',dedupe:`receipt:${row.id}:${state}`});
+   defer(()=>alert(row.organisation_id,{kind:'delivery_receipt',title:`${row.channel==='email'&&state==='opened'?'Email opened (tracking signal)':row.channel.toUpperCase()+' '+state}`,body:row.subject,link:'#delivery',dedupe:`receipt:${row.id}:${state}`}));
   })();
  }
  function inbound({organisation_id,channel,contact_address,contact_name,id,audience}){

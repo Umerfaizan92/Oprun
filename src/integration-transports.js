@@ -6,19 +6,24 @@ const parse = text => { try{return JSON.parse(text||'{}')}catch{return {}} };
 const invalid = message => Object.assign(new Error(message),{status:400});
 export function createTenantTransports({db,runtime,lookupTxt=resolveTxt}) {
   const row = org => db.prepare("SELECT * FROM organisation_integrations WHERE organisation_id=? AND provider='email_sms'").get(org);
+  const reconnect=()=>Object.assign(new Error('Reconnect this workspace email/SMS provider.'),{status:409});
   function credentials(org) {
     const record=row(org), settings=parse(record?.settings_json);
     if(record?.status!=='connected' || !settings.tenant_transport || !settings.token_bundle) return null;
-    return runtime.decryptBundle(settings.token_bundle);
+    try { return runtime.decryptBundle(settings.token_bundle); } catch { return null; }
   }
   function environment(org,base={}) {
     if(!org || org==='platform' || org==='superpro') return base;
-    const record=row(org),settings=parse(record?.settings_json);
+    const record=row(org);
+    let settings;
+    try { settings=record?JSON.parse(record.settings_json||'{}'):{}; } catch { throw reconnect(); }
+    if(!settings||typeof settings!=='object'||Array.isArray(settings))throw reconnect();
     if(!settings.tenant_transport) return base; // Explicit compatibility for existing platform transport.
     // An explicitly owned transport never silently falls back to the platform's account.
-    if(record.status!=='connected')throw Object.assign(new Error('Reconnect this workspace email/SMS provider.'),{status:409});
+    if(record.status!=='connected')throw reconnect();
     const own=credentials(org);
-    return {...base,RESEND_OUTBOUND_API_KEY:'',RESEND_API_KEY:own?.email?.api_key||'',SAAS_VERIFY_FROM:own?.email?.sender||'',
+    if(!own||(!own.email?.api_key&&!own.sms?.api_key))throw reconnect();
+    return {...base,SMTP_HOST:'',SMTP_USER:'',SMTP_PASS:'',RESEND_OUTBOUND_API_KEY:'',RESEND_API_KEY:own?.email?.api_key||'',SAAS_VERIFY_FROM:own?.email?.sender||'',
       PLATFORM_NOTICE_FROM:own?.email?.sender||'',NOTIFY_FROM:own?.email?.sender||'',SUPPORT_FROM:own?.email?.sender||'',
       RESEND_WEBHOOK_SECRET:own?.email?.webhook_secret||'',TELNYX_API_KEY:own?.sms?.api_key||'',
       TELNYX_FROM_NUMBER:own?.sms?.number||'',TELNYX_PHONE_NUMBER:own?.sms?.number||'',

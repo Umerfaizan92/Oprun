@@ -15,20 +15,29 @@ export function installTenantIntegrationWebhooks(app,{db,credentials,verifyTelny
     return owners;
   }
   const ownsMessage=(org,provider,id)=>{const owners=messageOwners(provider,id);return owners.length>0&&owners.every(r=>r.owner===org)};
-  function applyPending(org,provider,id){
-    if(!ownsMessage(org,provider,id))return 0;
+  const applyReceipts=db.transaction((org,provider,id)=>{
+    if(!ownsMessage(org,provider,id))return {count:0,afterCommit:[]};
+    const afterCommit=[];
     let count=0;
-    for(const event of db.prepare('SELECT * FROM integration_tenant_receipt_events WHERE organisation_id=? AND provider=? AND message_id=? AND applied=0 ORDER BY created_at').all(org,provider,id)){
-      receipt(provider,org+':'+event.event_id,id,event.state);
+    for(const event of db.prepare('SELECT * FROM integration_tenant_receipt_events WHERE organisation_id=? AND provider=? AND message_id=? AND applied=0 ORDER BY created_at,event_id').all(org,provider,id)){
+      receipt(provider,org+':'+event.event_id,id,event.state,notify=>afterCommit.push(notify));
       if(event.kind)onProviderEvent?.(id,event.kind);
-      db.prepare('UPDATE integration_tenant_receipt_events SET applied=1 WHERE organisation_id=? AND provider=? AND event_id=?').run(org,provider,event.event_id);count++;
+      db.prepare('UPDATE integration_tenant_receipt_events SET applied=1 WHERE organisation_id=? AND provider=? AND event_id=?').run(org,provider,event.event_id);
+      count++;
     }
+    return {count,afterCommit};
+  });
+  function applyPending(org,provider,id) {
+    const {count,afterCommit}=applyReceipts.immediate(org,provider,id);
+    for(const notify of afterCommit)notify();
     return count;
   }
   function queueReceipt(org,provider,eventId,id,state,kind=null){
     if(!eventId||!id||!['sent','delivered','opened','failed'].includes(state))return {routed:false};
     const owners=messageOwners(provider,id);if(owners.some(r=>r.owner!==org))return {routed:false};
     db.prepare('INSERT OR IGNORE INTO integration_tenant_receipt_events(organisation_id,provider,event_id,message_id,state,kind,created_at) VALUES (?,?,?,?,?,?,?)').run(org,provider,eventId,id,state,kind,new Date().toISOString());
+    const bound=db.prepare('SELECT message_id,state,kind FROM integration_tenant_receipt_events WHERE organisation_id=? AND provider=? AND event_id=?').get(org,provider,eventId);
+    if(bound.message_id!==id||bound.state!==state||bound.kind!==kind)return {routed:false};
     applyPending(org,provider,id);return {routed:owners.length>0,pending:owners.length===0};
   }
   function flushPending(){
@@ -61,7 +70,8 @@ export function installTenantIntegrationWebhooks(app,{db,credentials,verifyTelny
     }
     const state={'email.sent':'sent','email.delivered':'delivered','email.opened':'opened','email.bounced':'failed','email.failed':'failed','email.complained':'failed','email.suppressed':'failed'}[event.type];
     const kind=event.type==='email.bounced'?'bounce':event.type==='email.complained'?'complaint':null;
-    return res.json({ok:true,...queueReceipt(org,'resend',req.get('svix-id'),id,state,kind)});
+    try{return res.json({ok:true,...queueReceipt(org,'resend',req.get('svix-id'),id,state,kind)})}
+    catch{return res.status(503).json({ok:false,error:'Receipt processing unavailable. Retry later.'})}
   });
   app.post('/api/webhooks/communications/telnyx/:organisationId',(req,res)=>{
     const org=req.params.organisationId,own=owned(org,'sms');
@@ -73,7 +83,8 @@ export function installTenantIntegrationWebhooks(app,{db,credentials,verifyTelny
       return res.json({ok:true,routed:true});
     }
     const state=event?.event_type==='message.sent'?'sent':event?.event_type==='message.finalized'?(p?.to?.some(to=>to.status==='delivered')?'delivered':'failed'):null;
-    return res.json({ok:true,...queueReceipt(org,'telnyx',event?.id,p?.id,state)});
+    try{return res.json({ok:true,...queueReceipt(org,'telnyx',event?.id,p?.id,state)})}
+    catch{return res.status(503).json({ok:false,error:'Receipt processing unavailable. Retry later.'})}
   });
   return {ownsMessage,applyPending,flushPending};
 }

@@ -95,6 +95,22 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
 
   const settleOnce = (inv, reference, via) => { if (!['sent', 'approved'].includes(inv.status)) return false; return settle(inv.id, { reference, via }); };
 
+  function providerAttempt(provider,externalId) {
+    const matches=db.prepare('SELECT * FROM platform_pay_attempts WHERE provider=? AND external_id=? LIMIT 2').all(provider,externalId);
+    return matches.length===1?matches[0]:null;
+  }
+
+  async function settleAttempt(invoice,attempt,reference,provider) {
+    if(attempt.status==='paid')return;
+    // A receipt-notification failure can occur after the billing transaction commits.
+    // Reconcile only the exact recorded reference, without replaying settlement.
+    if(['sent','approved'].includes(invoice.status))await settleOnce(invoice,reference,provider);
+    const current=db.prepare('SELECT status,payment_ref FROM platform_invoices WHERE id=?').get(invoice.id);
+    if(current?.status==='paid'&&current.payment_ref===reference){
+      db.prepare("UPDATE platform_pay_attempts SET status='paid',error=NULL WHERE id=?").run(attempt.id);
+    }
+  }
+
   function install(app, { requireAdmin, requireSaasUser, requireSaasRole }) {
     const limiter = rateLimit({ windowMs: 60 * 1000, limit: 40, standardHeaders: true, legacyHeaders: false, message: { ok: false, error: 'Too many requests. Please wait a minute.' } });
     // ----- the page the invoice email links to -----
@@ -125,28 +141,48 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
     });
     // ----- signed messages from providers -----
     app.post('/api/webhooks/payments/platform-stripe', async (req, res) => {
-      const secret = config('stripe').webhook_secret;
-      if (!secret || !verifyStripeSignature(req.rawBody, req.get('stripe-signature'), secret)) return res.status(400).json({ ok: false });
-      const ev = req.body || {}, s = ev.data?.object || {};
-      if (['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(ev.type) && s.payment_status === 'paid') {
-        const inv = db.prepare(`SELECT * FROM platform_invoices WHERE id=?`).get(String(s.client_reference_id || s.metadata?.invoice_id || ''));
-        if (inv && s.currency === 'aud' && Number(s.amount_total) === inv.total_cents) { await settleOnce(inv, `Stripe ${String(s.payment_intent || s.id).slice(0, 40)}`, 'stripe'); db.prepare(`UPDATE platform_pay_attempts SET status='paid' WHERE invoice_id=? AND external_id=?`).run(inv.id, s.id); }
+      try {
+        const c=config('stripe');
+        if (!c.webhook_secret || !verifyStripeSignature(req.rawBody, req.get('stripe-signature'), c.webhook_secret)) return res.status(400).json({ok:false});
+        const ev=req.body||{}, s=ev.data?.object||{};
+        const mode=/^(?:sk|rk)_(live|test)_/.exec(c.secret_key||'')?.[1];
+        if(!mode||ev.livemode!==(mode==='live')||ev.account)return res.json({ok:true});
+        const invoiceId=s.client_reference_id||s.metadata?.invoice_id;
+        if(!invoiceId||!s.id||(s.metadata?.invoice_id&&s.metadata.invoice_id!==invoiceId))return res.json({ok:true});
+        const binding=providerAttempt('stripe',s.id);
+        if(binding?.invoice_id!==invoiceId)return res.json({ok:true});
+        const inv=db.prepare('SELECT * FROM platform_invoices WHERE id=?').get(invoiceId);
+        if (!inv||s.currency!=='aud'||s.amount_total!==inv.total_cents)return res.json({ok:true});
+        if (['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(ev.type)&&s.payment_status==='paid') {
+          await settleAttempt(inv,binding,`Stripe ${String(s.payment_intent||s.id).slice(0,40)}`,'stripe');
+        } else if(ev.type==='checkout.session.async_payment_failed'&&['sent','approved'].includes(inv.status)) {
+          db.prepare("UPDATE platform_pay_attempts SET status='failed',error='Direct debit was refused' WHERE id=? AND status='created'").run(binding.id);
+        }
+        return res.json({ok:true});
+      } catch {
+        console.error('[platform payments] stripe webhook processing failed');
+        return res.status(503).json({ok:false});
       }
-      if (ev.type === 'checkout.session.async_payment_failed') { const inv = db.prepare(`SELECT id FROM platform_invoices WHERE id=?`).get(String(s.client_reference_id || '')); if (inv) attempt(inv.id, 'stripe', 'failed', s.id, 'Direct debit was refused'); }
-      res.json({ ok: true });
     });
     app.post('/api/webhooks/payments/platform-square', async (req, res) => {
-      const c = config('square'), sig = req.get('x-square-hmacsha256-signature');
-      const url = `${base()}/api/webhooks/payments/platform-square`;
-      const expected = c.signature_key ? crypto.createHmac('sha256', c.signature_key).update(url + (req.rawBody || '')).digest('base64') : '';
-      if (!sig || !expected || !safeEqual(sig, expected)) return res.status(400).json({ ok: false });
-      const pay = req.body?.data?.object?.payment;
-      if (pay?.status === 'COMPLETED' && pay.order_id) {
-        const a = db.prepare(`SELECT invoice_id FROM platform_pay_attempts WHERE provider='square' AND external_id=?`).get(pay.order_id);
-        const inv = a && db.prepare(`SELECT * FROM platform_invoices WHERE id=?`).get(a.invoice_id);
-        if (inv && pay.amount_money?.currency === 'AUD' && Number(pay.amount_money.amount) === inv.total_cents) { await settleOnce(inv, `Square ${String(pay.id).slice(0, 40)}`, 'square'); db.prepare(`UPDATE platform_pay_attempts SET status='paid' WHERE invoice_id=? AND external_id=?`).run(inv.id, pay.order_id); }
+      try {
+        const c=config('square'), sig=req.get('x-square-hmacsha256-signature');
+        const url=`${base()}/api/webhooks/payments/platform-square`;
+        const expected=c.signature_key?crypto.createHmac('sha256',c.signature_key).update(url+(req.rawBody||'')).digest('base64'):'';
+        if(!sig||!expected||!safeEqual(sig,expected))return res.status(400).json({ok:false});
+        const pay=req.body?.data?.object?.payment;
+        if(pay?.status==='COMPLETED'&&pay.order_id&&pay.location_id===c.location_id&&c.location_id){
+          const binding=providerAttempt('square',pay.order_id);
+          const inv=binding&&db.prepare('SELECT * FROM platform_invoices WHERE id=?').get(binding.invoice_id);
+          if(inv&&pay.amount_money?.currency==='AUD'&&pay.amount_money.amount===inv.total_cents){
+            await settleAttempt(inv,binding,`Square ${String(pay.id).slice(0,40)}`,'square');
+          }
+        }
+        return res.json({ok:true});
+      } catch {
+        console.error('[platform payments] square webhook processing failed');
+        return res.status(503).json({ok:false});
       }
-      res.json({ ok: true });
     });
 
     // ----- the subscriber's own invoices (owner and admin only, their own business only) -----
