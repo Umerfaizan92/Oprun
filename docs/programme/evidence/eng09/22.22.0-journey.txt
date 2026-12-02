@@ -1,0 +1,130 @@
+TAP version 13
+# Subtest: Issued quotes enter C02 through both acceptance routes and confirmation creates a billable product anchor
+ok 1 - Issued quotes enter C02 through both acceptance routes and confirmation creates a billable product anchor
+  ---
+  duration_ms: 2173.217784
+  type: 'test'
+  ...
+# Subtest: finance formalisation failure rolls back the quotation and enquiry transition
+ok 2 - finance formalisation failure rolls back the quotation and enquiry transition
+  ---
+  duration_ms: 1274.063315
+  type: 'test'
+  ...
+# Subtest: service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 3 - service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1464.912368
+  type: 'test'
+  ...
+# Subtest: product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 4 - product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1503.824017
+  type: 'test'
+  ...
+# Subtest: hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 5 - hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1291.822169
+  type: 'test'
+  ...
+# Subtest: rules: ABN check digit, GST maths, tax invoice and adjustment note checks, versioned with sources
+ok 6 - rules: ABN check digit, GST maths, tax invoice and adjustment note checks, versioned with sources
+  ---
+  duration_ms: 14.569286
+  type: 'test'
+  ...
+# Subtest: subscriber finance: estimate to quotation, tax invoice checks and numbering, payment link through the business Stripe, receipt, locked once issued
+ok 7 - subscriber finance: estimate to quotation, tax invoice checks and numbering, payment link through the business Stripe, receipt, locked once issued
+  ---
+  duration_ms: 1399.684432
+  type: 'test'
+  ...
+# Subtest: adjustment notes and refunds need approval; refunds go through the business Stripe once; partial refunds counted once; manual refunds
+ok 8 - adjustment notes and refunds need approval; refunds go through the business Stripe once; partial refunds counted once; manual refunds
+  ---
+  duration_ms: 2987.321086
+  type: 'test'
+  ...
+# Subtest: an ambiguous Stripe refund holds the payment for reconciliation and blocks another request
+ok 9 - an ambiguous Stripe refund holds the payment for reconciliation and blocks another request
+  ---
+  duration_ms: 1534.720113
+  type: 'test'
+  ...
+# Subtest: reconciliation: bank import with duplicates ignored, suggested matches, confirm, categorise and learn, undo; recorded payments missing from the bank
+ok 10 - reconciliation: bank import with duplicates ignored, suggested matches, confirm, categorise and learn, undo; recorded payments missing from the bank
+  ---
+  duration_ms: 1201.002695
+  type: 'test'
+  ...
+# Subtest: reports, insights, flags, compliance review, AI-prepared invoice drafts and tenancy
+ok 11 - reports, insights, flags, compliance review, AI-prepared invoice drafts and tenancy
+  ---
+  duration_ms: 1110.125505
+  type: 'test'
+  ...
+# Subtest: platform billing: price changes need approval and notice, subscriber upgrades are prorated on the next invoice, dunning, revenue, access
+ok 12 - platform billing: price changes need approval and notice, subscriber upgrades are prorated on the next invoice, dunning, revenue, access
+  ---
+  duration_ms: 1397.495076
+  type: 'test'
+  ...
+# Subtest: quotes and invoices can be emailed to the customer from the record, only once issued and only after approval (T-041)
+ok 13 - quotes and invoices can be emailed to the customer from the record, only once issued and only after approval (T-041)
+  ---
+  duration_ms: 1972.573797
+  type: 'test'
+  ...
+# Subtest: proposal helpers
+ok 14 - proposal helpers
+  ---
+  duration_ms: 4.098654
+  type: 'test'
+  ...
+# Subtest: nothing changes until the owner approves with consent; the consent is recorded
+ok 15 - nothing changes until the owner approves with consent; the consent is recorded
+  ---
+  duration_ms: 1292.602906
+  type: 'test'
+  ...
+# Subtest: declining changes nothing
+ok 16 - declining changes nothing
+  ---
+  duration_ms: 1058.305145
+  type: 'test'
+  ...
+# Subtest: five industries get a fitting proposal from plain answers
+ok 17 - five industries get a fitting proposal from plain answers
+  ---
+  duration_ms: 2.052643
+  type: 'test'
+  ...
+# Subtest: N1: namespace reservation, historical exclusion, explicit rollback, isolation and restored history
+ok 18 - N1: namespace reservation, historical exclusion, explicit rollback, isolation and restored history
+  ---
+  duration_ms: 2780.812149
+  type: 'test'
+  ...
+# Subtest: N1: historical reassignment is flagged instead of being carried into a new revision
+ok 19 - N1: historical reassignment is flagged instead of being carried into a new revision
+  ---
+  duration_ms: 1079.281616
+  type: 'test'
+  ...
+# Subtest: N2: private location labels are refused at both endpoints without echoing input
+ok 20 - N2: private location labels are refused at both endpoints without echoing input
+  ---
+  duration_ms: 1131.908163
+  type: 'test'
+  ...
+1..20
+# tests 20
+# suites 0
+# pass 20
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 27308.236705

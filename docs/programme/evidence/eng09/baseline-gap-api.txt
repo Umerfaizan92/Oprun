@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: finance formalisation failure rolls back the quotation and enquiry transition
+not ok 1 - finance formalisation failure rolls back the quotation and enquiry transition
+  ---
+  duration_ms: 1695.959663
+  type: 'test'
+  location: '/dev/shm/eng09-baseline/qa/programme/eng09-connected-workflow.test.mjs:37:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    {"ok":true,"id":"fa3f9b9a-c523-4507-9709-0ca1a2faaa97","amount_cents":2000,"gst_cents":200,"total_cents":2200,"data":{"id":"fa3f9b9a-c523-4507-9709-0ca1a2faaa97","amount_cents":2000,"gst_cents":200,"total_cents":2200}}
+    
+    201 !== 500
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 500
+  actual: 201
+  operator: 'strictEqual'
+  stack: |-
+    check (file:///dev/shm/eng09-baseline/qa/programme/eng09-connected-workflow.test.mjs:27:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async TestContext.<anonymous> (file:///dev/shm/eng09-baseline/qa/programme/eng09-connected-workflow.test.mjs:42:9)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1756.072804

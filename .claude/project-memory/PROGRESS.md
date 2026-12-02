@@ -258,3 +258,7 @@ The isolated C05 fixture models scoped consent, suppression, exact-draft approva
 ## ENG-08 — Operational integration readiness
 
 Published the source-backed operational integration plan, capability matrix and GEM-02 frontend source package. Existing runtime, historical evidence and activation boundaries are preserved. The complete original Master Owner Requirements document remains a separate missing source.
+
+## ENG-09 — Connected ordinary business workflow
+
+The quotation handoff opens the exact Finance document, and enquiry draft creation rolls back on Finance formalisation failure. Synthetic service, product and hybrid journeys reached unissued Finance drafts. Both Node versions passed focused verification. Central acceptance and existing production gates remain open.

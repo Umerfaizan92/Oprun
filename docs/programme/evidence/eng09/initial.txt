@@ -1,0 +1,88 @@
+TAP version 13
+# Subtest: finance formalisation failure rolls back the quotation and enquiry transition
+ok 1 - finance formalisation failure rolls back the quotation and enquiry transition
+  ---
+  duration_ms: 1478.02738
+  type: 'test'
+  ...
+# Subtest: service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+not ok 2 - service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1155.118349
+  type: 'test'
+  location: '/dev/shm/eng09/qa/programme/eng09-connected-workflow.test.mjs:54:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    {"ok":true,"revision":1,"schema_version":1,"approved_by":"f0ed14bd-bfdd-495a-9ed7-bc479f8eb4b5","approved_at":"2026-12-02T07:33:32.444Z","restored_from":null,"context":"3685996e4d11e71dbe99d295552b70e8cbf01850647568c165c35ca586003128","context_changed":false,"legacy_industry":null,"configuration":{"activities":[{"key":"activity-r1-0","label":"Installation","pack_key":"activity-r1-0"}],"packs":[{"key":"activity-r1-0","label":"Installation","industry":"custom","provider_references":[]}]},"metadata":{"jurisdiction":{"country":"AU","region":"WA","metadata_status":"reference_available","subdivision_status":"reference_available","currency":"AUD","country_rules_reviewed_at":"2026-11-20"},"packs":[{"key":"activity-r1-0","industry_status":"unknown","sources":[{"id":"abs-anzsic","authority":"Australian Bureau of Statistics","jurisdiction":"AU","url":"https://www.abs.gov.au/statistics/classifications/australian-and-new-zealand-standard-industrial-classification-anzsic"},{"id":"ablis","authority":"Australian, state, territory and local governments","jurisdiction":"AU","url":"https://ablis.business.gov.au/"},{"id":"asic","authority":"Australian Securities and Investments Commission","jurisdiction":"AU","url":"https://www.asic.gov.au/for-business-and-companies/"},{"id":"ato-business","authority":"Australian Taxation Office","jurisdiction":"AU","url":"https://www.ato.gov.au/businesses-and-organisations"},{"id":"fair-work","authority":"Fair Work Ombudsman","jurisdiction":"AU","url":"https://
+    
+    201 !== 200
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 200
+  actual: 201
+  operator: 'strictEqual'
+  stack: |-
+    check (file:///dev/shm/eng09/qa/programme/eng09-connected-workflow.test.mjs:27:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async TestContext.<anonymous> (file:///dev/shm/eng09/qa/programme/eng09-connected-workflow.test.mjs:65:14)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+not ok 3 - product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1127.907989
+  type: 'test'
+  location: '/dev/shm/eng09/qa/programme/eng09-connected-workflow.test.mjs:54:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    {"ok":true,"revision":1,"schema_version":1,"approved_by":"402878ae-2c92-47e3-8bb8-0afd23aac61d","approved_at":"2026-12-02T07:33:33.574Z","restored_from":null,"context":"3685996e4d11e71dbe99d295552b70e8cbf01850647568c165c35ca586003128","context_changed":false,"legacy_industry":null,"configuration":{"activities":[{"key":"activity-r1-0","label":"Retail parts","pack_key":"activity-r1-0"}],"packs":[{"key":"activity-r1-0","label":"Retail parts","industry":"arts_recreation_sport","provider_references":[]}]},"metadata":{"jurisdiction":{"country":"AU","region":"WA","metadata_status":"reference_available","subdivision_status":"reference_available","currency":"AUD","country_rules_reviewed_at":"2026-11-20"},"packs":[{"key":"activity-r1-0","industry_status":"catalogued","sources":[{"id":"abs-anzsic","authority":"Australian Bureau of Statistics","jurisdiction":"AU","url":"https://www.abs.gov.au/statistics/classifications/australian-and-new-zealand-standard-industrial-classification-anzsic"},{"id":"ablis","authority":"Australian, state, territory and local governments","jurisdiction":"AU","url":"https://ablis.business.gov.au/"},{"id":"asic","authority":"Australian Securities and Investments Commission","jurisdiction":"AU","url":"https://www.asic.gov.au/for-business-and-companies/"},{"id":"ato-business","authority":"Australian Taxation Office","jurisdiction":"AU","url":"https://www.ato.gov.au/businesses-and-organisations"},{"id":"fair-work","authority":"Fair Work Ombudsman","jurisdiction":"A
+    
+    201 !== 200
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 200
+  actual: 201
+  operator: 'strictEqual'
+  stack: |-
+    check (file:///dev/shm/eng09/qa/programme/eng09-connected-workflow.test.mjs:27:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async TestContext.<anonymous> (file:///dev/shm/eng09/qa/programme/eng09-connected-workflow.test.mjs:65:14)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+not ok 4 - hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1248.43229
+  type: 'test'
+  location: '/dev/shm/eng09/qa/programme/eng09-connected-workflow.test.mjs:54:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    {"ok":true,"revision":1,"schema_version":1,"approved_by":"a811d27e-4ec1-4381-8b17-22c8d05dcb68","approved_at":"2026-12-02T07:33:34.822Z","restored_from":null,"context":"3685996e4d11e71dbe99d295552b70e8cbf01850647568c165c35ca586003128","context_changed":false,"legacy_industry":null,"configuration":{"activities":[{"key":"activity-r1-0","label":"Retail parts","pack_key":"activity-r1-0"},{"key":"activity-r1-1","label":"Installation","pack_key":"activity-r1-1"}],"packs":[{"key":"activity-r1-0","label":"Retail parts","industry":"arts_recreation_sport","provider_references":[]},{"key":"activity-r1-1","label":"Installation","industry":"custom","provider_references":[]}]},"metadata":{"jurisdiction":{"country":"AU","region":"WA","metadata_status":"reference_available","subdivision_status":"reference_available","currency":"AUD","country_rules_reviewed_at":"2026-11-20"},"packs":[{"key":"activity-r1-0","industry_status":"catalogued","sources":[{"id":"abs-anzsic","authority":"Australian Bureau of Statistics","jurisdiction":"AU","url":"https://www.abs.gov.au/statistics/classifications/australian-and-new-zealand-standard-industrial-classification-anzsic"},{"id":"ablis","authority":"Australian, state, territory and local governments","jurisdiction":"AU","url":"https://ablis.business.gov.au/"},{"id":"asic","authority":"Australian Securities and Investments Commission","jurisdiction":"AU","url":"https://www.asic.gov.au/for-business-and-companies/"},{"id":"ato-business","authority":"Australian T
+    
+    201 !== 200
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 200
+  actual: 201
+  operator: 'strictEqual'
+  stack: |-
+    check (file:///dev/shm/eng09/qa/programme/eng09-connected-workflow.test.mjs:27:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async TestContext.<anonymous> (file:///dev/shm/eng09/qa/programme/eng09-connected-workflow.test.mjs:65:14)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 1
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5098.383796
