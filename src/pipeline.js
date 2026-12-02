@@ -188,10 +188,11 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
     db.transaction(() => {
       db.prepare(`INSERT INTO tenant_documents (id,organisation_id,kind,customer_id,title,body,amount_cents,gst_applies,gst_cents,source_id,status,created_by,created_at,updated_at) VALUES (?,?,'quote',?,?,?,?,?,?,?,'draft',?,?,?)`)
         .run(id, org, e.customer_id, title || e.title, details ?? e.body, ex, gst_applies ? 1 : 0, gst, e.id, actorId, now, now);
+      // The formal quotation and enquiry transition belong to the same draft command.
+      const formal = quoteHooks.formalise?.(org, id);
+      if (formal && !formal.ok) throw new Error('Could not prepare the quotation draft');
       setStatus(org, e.id, 'quoted');
     })();
-    // MB-22 (D-090): every Work quote is also the formal quotation (number, valid-until date, GST line).
-    try { quoteHooks.formalise?.(org, id); } catch (err) { console.warn('[pipeline] quote document:', String(err.message || err).slice(0, 160)); }
     return { ok: true, id, enquiry_id: e.id, amount_cents: ex, gst_cents: gst, total_cents: ex + gst };
   }
   app.post('/api/saas/pipeline/enquiries/:id/quote', requireSaasUser, can('customers', 'create'), (req, res) => {

@@ -282,7 +282,10 @@
       if (r.status === 'open') a.append(act(S, 'History', async () => { await showTrail(S, r.id); return false; }));
     }
     if (r.kind === 'quote') {
-      if (r.status === 'draft' && can('approvals', 'approve')) a.append(act(S, 'Approve quote', () => post(`/api/saas/business-hub/quote/${r.id}/approve`, { revision: r.revision }), { primary: true, done: 'Quote approved. Press Send to customer to text or email it with an accept link.' }));
+      const salesLink = can('finance', 'read');
+      if (salesLink) a.append(el('a', { class: 'portal-button', href: '#money/sales?document=' + encodeURIComponent(r.id),
+        text: 'Open quotation in Finance' }));
+      if (r.status === 'draft' && can('approvals', 'approve')) a.append(act(S, 'Approve quote', () => post(`/api/saas/business-hub/quote/${r.id}/approve`, { revision: r.revision }), { primary: true, done: salesLink ? 'Quote approved. Open it in Finance to issue it before recording formal acceptance.' : 'Quote approved.' }));
       if (r.status === 'approved' && can('approvals', 'approve')) a.append(act(S, r.links && !r.links.outcome ? 'Send again' : 'Send to customer', async () => {
         const cu = r.customer || {};
         sendForm(S, c, 'Send the quote to ' + (cu.name || 'the customer'), [

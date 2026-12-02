@@ -160,7 +160,7 @@
         const draw = () => list.replaceChildren(table([['number', 'Number', (v, r) => v || 'Not numbered yet'], ['kind', 'Type', (v) => KIND[v]], ['title', 'For'], ['customer', 'Customer'], ['status', 'Status', (v) => chip(v)], ['total_cents', 'Total', (v) => $(v)], ['money', 'Owing', (v) => (v ? $(v.owing_cents) : '')], ['id', '', (id) => el('button', { type: 'button', class: 'portal-button', text: 'Open', onclick: () => showDoc(id, detail, o) })]], d.documents.filter((x) => !filter.value || x.kind === filter.value), 'No documents yet. Create one above.'));
         draw();
         b.append(section('Documents', field('Show', filter), list, el('p', { class: 'pl-actions' }, el('a', { class: 'portal-button', href: '/api/saas/finance/reports/documents.csv', text: 'Download all as CSV' }))), detail);
-        if (openId) showDoc(openId, detail, o);
+        if (openId) await showDoc(openId, detail, o);
       },
       // ---------------- payments and refunds ----------------
       async finpayments(b) {
@@ -607,7 +607,14 @@
   }
   if (document.getElementById('workspace') || document.querySelector('.content-wrap')) {
     for (const vid of Object.keys(VIEWS)) view(vid);
-    window.addEventListener('gds:viewchange', (e) => { const vid = e.detail?.view; if (!VIEWS[vid]) return; const s = view(vid); (instances[vid] ||= Finance(s)).render(vid); });
+    window.addEventListener('gds:viewchange', (e) => {
+      const vid = e.detail?.view;
+      if (!VIEWS[vid]) return;
+      const documentId = vid === 'finsales' ? new URLSearchParams(location.hash.split('?')[1]).get('document') : null;
+      const id = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(documentId || '') ? documentId : null;
+      const s = view(vid);
+      (instances[vid] ||= Finance(s)).render(vid, id);
+    });
   }
   window.SuperProFinance = { mountFounder: (host, api) => Finance(host, { api, founder: true }), VIEWS };
 })();
