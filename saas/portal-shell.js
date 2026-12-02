@@ -87,11 +87,16 @@
         const avatar = document.getElementById('org-avatar-side');
         const mark = avatar ? avatar.cloneNode(true) : make('span','','◎');
         mark.removeAttribute('id'); mark.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id'));mark.classList.add('navigation-identity-logo');
+        const nameLabel = () => {
+          const label = make('bdi','navigation-identity-name',name);
+          label.title = name;
+          return label;
+        };
         shell.trigger.classList.add('navigation-business-trigger');
-        shell.trigger.replaceChildren(mark,make('span','navigation-identity-name',name),make('span','navigation-identity-chevron','⌄'));
+        shell.trigger.replaceChildren(mark,nameLabel(),make('span','navigation-identity-chevron','⌄'));
         shell.trigger.title = name + ' · Open business navigation';
         shell.trigger.setAttribute('aria-label', name + ', open business navigation');
-        identity.replaceChildren(mark.cloneNode(true),make('span','navigation-identity-name',name));
+        identity.replaceChildren(mark.cloneNode(true),nameLabel());
       };
       if (context) new MutationObserver(syncIdentity).observe(context,{childList:true,subtree:true,characterData:true,attributes:true});
       syncIdentity();

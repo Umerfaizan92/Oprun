@@ -129,7 +129,11 @@
     const dockIcons = rowIcons(sources.flatMap(({buttons}) => buttons.map(b => b.textContent.trim()))); let iconAt = 0;
     sources.forEach(({list, buttons}, i) => {
       list.classList.add('mobile-workspace-source');
-      const row = make('div', 'mobile-workspace-section-group'); row.setAttribute('role','group'); row.setAttribute('aria-label', list.getAttribute('aria-label') || 'Page sections');
+      const phoneSections = list.dataset.managedSections === 'phone';
+      const row = make('div', 'mobile-workspace-section-group');
+      if (phoneSections) row.classList.add('mobile-phone-sections');
+      row.setAttribute('role','group');
+      row.setAttribute('aria-label', list.getAttribute('aria-label') || 'Page sections');
       buttons.forEach((b, j) => {
         const label = b.textContent.trim(), selected = b.getAttribute('aria-selected') === 'true' || !!b.getAttribute('aria-current');
         const proxy = control(label, dockIcons[iconAt++], () => { b.click(); queue(); reveal(list, b, label); }, selected ? 'location' : null, `section-${i}-${j}`);

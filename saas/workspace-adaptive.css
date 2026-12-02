@@ -85,3 +85,15 @@
 #dashboard-view .signature-focus h2 { margin-block:.35rem .5rem }
 #signature-shortcuts { margin-block:.75rem }
 #signature-shortcuts a:focus-visible { outline:2px solid var(--sp-focus);outline-offset:2px }
+
+@media (max-width:760px) {
+  html body.portal-workspace .mobile-workspace-dock .mobile-phone-sections {
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;
+  }
+  html body.portal-workspace .mobile-workspace-dock .mobile-phone-sections .mobile-workspace-item {
+    min-inline-size:0;min-block-size:44px;padding-inline:4px;
+  }
+  html body.portal-workspace .mobile-workspace-dock .mobile-phone-sections .mobile-workspace-label {
+    display:block;white-space:normal;overflow-wrap:anywhere;overflow:visible;
+  }
+}

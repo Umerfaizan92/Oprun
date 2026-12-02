@@ -4,6 +4,7 @@
 // "Ring my mobile first" (click to call) stays as a second choice. Without a business number, calls use the device (tel:).
 (() => {
   if (window.OprunPhone) return;
+  const local = (key, fallback) => window.OprunLocale?.t('int04.' + key) || fallback;
   const el = (tag, attrs = {}, ...kids) => {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) { if (v === null || v === undefined || v === false) continue; if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : v); }
@@ -49,13 +50,13 @@
     if (!current()) return;
 
     async function ringMobile(n, label) {
-      say(`Calling ${label || n}…`);
-      try { const r = await api('/api/saas/comms/dial', { method: 'POST', body: JSON.stringify({ to: n }) }); say(r.message); setTimeout(refreshRecents, 4000); } catch (e) { say(e.message, true); }
+      say(local('calling-now', 'Calling…'));
+      try { await api('/api/saas/comms/dial', { method: 'POST', body: JSON.stringify({ to: n }) }); if (!current()) return; say(local('phone-mobile', 'Answer your mobile to connect.')); setTimeout(refreshRecents, 4000); } catch (e) { if (current()) say(local('phone-error', 'The call could not be started.'), true); }
     }
     async function call(number, label = '') {
       if (!current()) return;
-      const n = clean(number); if (!n) { say('Enter a number first.', true); return; }
-      if (live) { say('Finish the current call first.', true); return; }
+      const n = clean(number); if (!n) { say(local('phone-number-required', 'Enter a number first.'), true); return; }
+      if (live) { say(local('phone-finish-current', 'Finish the current call first.'), true); return; }
       if (dial.web_phone) return webCall(n, label);
       if (dial.ready) return ringMobile(n, label);
       location.href = 'tel:' + n;
@@ -65,22 +66,22 @@
     let live = null;
     const fmt = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
     const csName = el('b', { class: 'ph-cs-name' }), csNum = el('small', { class: 'ph-cs-num' }), csState = el('p', { class: 'ph-cs-state', role: 'status', 'aria-live': 'polite' });
-    const csRec = el('span', { class: 'ph-cs-rec', hidden: true, text: 'Recording' });
+    const csRec = el('span', { class: 'ph-cs-rec', hidden: true, text: local('phone-recording', 'Recording') });
     const ICON = { mic: '<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
       pad: '<g fill="currentColor"><circle cx="6" cy="5" r="1.7"/><circle cx="12" cy="5" r="1.7"/><circle cx="18" cy="5" r="1.7"/><circle cx="6" cy="11" r="1.7"/><circle cx="12" cy="11" r="1.7"/><circle cx="18" cy="11" r="1.7"/><circle cx="6" cy="17" r="1.7"/><circle cx="12" cy="17" r="1.7"/><circle cx="18" cy="17" r="1.7"/><circle cx="12" cy="22" r="1.4"/></g>',
       hold: '<path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>', rec: '<circle cx="12" cy="12" r="6.5" fill="currentColor"/>',
       spk: '<path d="M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' };
     const ctl = (label, icon, onclick, extra = {}) => el('button', { type: 'button', class: 'ph-cs-btn', 'aria-pressed': 'false', onclick, ...extra }, el('span', { class: 'ph-cs-ico' }, svg(ICON[icon])), el('span', { class: 'ph-cs-label', text: label }));
-    const muteBtn = ctl('Mute', 'mic', () => live?.call && (live.call.toggleAudioMute(), setPressed(muteBtn, !pressed(muteBtn))));
+    const muteBtn = ctl(local('phone-mute', 'Mute'), 'mic', () => live?.call && (live.call.toggleAudioMute(), setPressed(muteBtn, !pressed(muteBtn))));
     const padBtn = ctl('Keypad', 'pad', () => { dtmfPad.hidden = !dtmfPad.hidden; setPressed(padBtn, !dtmfPad.hidden); });
-    const holdBtn = ctl('Hold', 'hold', () => { if (!live?.call) return; live.call.toggleHold(); });
-    const recBtn = ctl('Record', 'rec', () => toggleRecord());
-    const spkBtn = ctl('Speaker', 'spk', () => nextSpeaker());
-    const endBtn = el('button', { type: 'button', class: 'ph-cs-end', 'aria-label': 'End call', onclick: () => hangUp() }, svg(PHONE));
+    const holdBtn = ctl(local('phone-hold', 'Hold'), 'hold', () => { if (!live?.call) return; live.call.toggleHold(); });
+    const recBtn = ctl(local('phone-record', 'Record'), 'rec', () => toggleRecord());
+    const spkBtn = ctl(local('phone-speaker', 'Speaker'), 'spk', () => nextSpeaker());
+    const endBtn = el('button', { type: 'button', class: 'ph-cs-end', 'aria-label': local('phone-end-call', 'End call'), onclick: () => hangUp() }, svg(PHONE));
     const pressed = (b) => b.getAttribute('aria-pressed') === 'true';
     const setPressed = (b, on) => b.setAttribute('aria-pressed', String(Boolean(on)));
-    const dtmfPad = el('div', { class: 'ph-pad ph-dtmf', role: 'group', 'aria-label': 'Send keypad tones', hidden: true }, [['1', ''], ['2', 'ABC'], ['3', 'DEF'], ['4', 'GHI'], ['5', 'JKL'], ['6', 'MNO'], ['7', 'PQRS'], ['8', 'TUV'], ['9', 'WXYZ'], ['*', ''], ['0', '+'], ['#', '']].map(([k, sub]) => el('button', { type: 'button', class: 'ph-key', 'aria-label': (k + ' ' + sub).trim(), onclick: () => { try { live?.call?.dtmf(k); csNum.textContent = (live.tones = (live.tones || '') + k); } catch { /* not connected yet */ } } }, el('b', { text: k }), ' ', el('small', { text: sub }))));
-    const callScreen = el('div', { class: 'ph-callscreen', hidden: true, 'aria-label': 'Call in progress' },
+    const dtmfPad = el('div', { class: 'ph-pad ph-dtmf', dir: 'ltr', role: 'group', 'aria-label': local('phone-tones', 'Send keypad tones'), hidden: true }, [['1', ''], ['2', 'ABC'], ['3', 'DEF'], ['4', 'GHI'], ['5', 'JKL'], ['6', 'MNO'], ['7', 'PQRS'], ['8', 'TUV'], ['9', 'WXYZ'], ['*', ''], ['0', '+'], ['#', '']].map(([k, sub]) => el('button', { type: 'button', class: 'ph-key', 'aria-label': (k + ' ' + sub).trim(), onclick: () => { try { live?.call?.dtmf(k); csNum.textContent = (live.tones = (live.tones || '') + k); } catch { /* not connected yet */ } } }, el('b', { text: k }), ' ', el('small', { text: sub }))));
+    const callScreen = el('div', { class: 'ph-callscreen', hidden: true, 'aria-label': local('phone-progress', 'Call in progress') },
       el('div', { class: 'ph-cs-top' }, el('span', { class: 'ph-avatar ph-cs-avatar', 'aria-hidden': 'true' }), csName, csNum, csState, csRec),
       dtmfPad,
       el('div', { class: 'ph-cs-grid' }, muteBtn, padBtn, holdBtn, recBtn, spkBtn),
@@ -111,16 +112,16 @@
       rtc = c; rtcAt = Date.now(); return c;
     }
     function onNote(n) {
-      if (n?.type === 'userMediaError') { say('Allow the microphone for this site to make calls.', true); if (live) finish('microphone blocked'); return; }
+      if (n?.type === 'userMediaError') { say(local('phone-microphone', 'Allow the microphone for this site to make calls.'), true); if (live) finish('microphone blocked'); return; }
       if (n?.type !== 'callUpdate' || !live || n.call !== live.call && n.call?.id !== live.call?.id) return;
       const st = n.call.state;
-      if (['new', 'requesting', 'trying', 'recovering'].includes(st)) setState('Calling…');
-      else if (st === 'early' || st === 'ringing') setState('Ringing…');
+      if (['new', 'requesting', 'trying', 'recovering'].includes(st)) setState(local('calling-now', 'Calling…'));
+      else if (st === 'early' || st === 'ringing') setState(local('phone-ringing', 'Ringing…'));
       else if (st === 'active') {
-        setPressed(holdBtn, false); holdBtn.querySelector('.ph-cs-label').textContent = 'Hold';
+        setPressed(holdBtn, false); holdBtn.querySelector('.ph-cs-label').textContent = local('phone-hold', 'Hold');
         if (!live.started) { live.started = Date.now(); api(`/api/saas/comms/webphone/calls/${live.id}`, { method: 'PATCH', body: JSON.stringify({ state: 'answered' }) }).catch(() => {}); live.tick = setInterval(() => { if (live?.started && live.call?.state === 'active') setState(fmt(Math.round((Date.now() - live.started) / 1000))); }, 1000); }
         setState(fmt(Math.round((Date.now() - live.started) / 1000)));
-      } else if (st === 'held') { setState('On hold'); setPressed(holdBtn, true); holdBtn.querySelector('.ph-cs-label').textContent = 'Resume'; }
+      } else if (st === 'held') { setState(local('phone-held', 'On hold')); setPressed(holdBtn, true); holdBtn.querySelector('.ph-cs-label').textContent = local('phone-resume', 'Resume'); }
       else if (st === 'hangup' || st === 'destroy') finish(n.call.cause || n.call.sipReason || '');
     }
     async function webCall(n, label) {
@@ -136,15 +137,15 @@
         if (!live) return; // hung up while connecting
         live.id = logged.id;
         live.call = c.newCall({ destinationNumber: logged.to, callerNumber: rtcFrom || logged.from, audio: true, video: false, remoteElement: remoteAudio() });
-        setState('Calling…');
-      } catch (e) { say(e.message, true); if (live?.id) api(`/api/saas/comms/webphone/calls/${live.id}`, { method: 'PATCH', body: JSON.stringify({ state: 'ended', cause: 'not placed' }) }).catch(() => {}); live = null; showCall(false); }
+        setState(local('calling-now', 'Calling…'));
+      } catch (e) { if (current()) say(local('phone-error', 'The call could not be started.'), true); if (live?.id) api(`/api/saas/comms/webphone/calls/${live.id}`, { method: 'PATCH', body: JSON.stringify({ state: 'ended', cause: 'not placed' }) }).catch(() => {}); live = null; showCall(false); }
     }
-    function hangUp() { if (!live) return showCall(false); setState('Ending…'); if (live.call) { try { live.call.hangup(); } catch { finish('ended'); } } else { live = null; showCall(false); } }
+    function hangUp() { if (!live) return showCall(false); setState(local('phone-ending', 'Ending…')); if (live.call) { try { live.call.hangup(); } catch { finish('ended'); } } else { live = null; showCall(false); } }
     async function finish(cause) {
       if (!live || live.done) return; const l = live; l.done = true;
       clearInterval(l.tick);
       const secs = l.started ? Math.round((Date.now() - l.started) / 1000) : 0;
-      setState(l.started ? `Call ended · ${fmt(secs)}` : (/busy/i.test(cause) ? 'Busy' : 'No answer'));
+      setState(l.started ? `${local('phone-ended', 'Call ended')} · ${fmt(secs)}` : (/busy/i.test(cause) ? 'Busy' : local('phone-no-answer', 'No answer')));
       const rec = await stopRecord(l);
       if (l.id) {
         await api(`/api/saas/comms/webphone/calls/${l.id}`, { method: 'PATCH', body: JSON.stringify({ state: 'ended', duration: secs, cause: String(cause || '').slice(0, 80) }) }).catch(() => {});
@@ -165,12 +166,12 @@
         const r = new MediaRecorder(dest.stream, type ? { mimeType: type } : undefined), chunks = [];
         r.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
         r.start(1000); live.recorder = { r, chunks, ctx, type: r.mimeType || type || 'audio/webm' };
-        setPressed(recBtn, true); recBtn.querySelector('.ph-cs-label').textContent = 'Stop rec'; csRec.hidden = false;
+        setPressed(recBtn, true); recBtn.querySelector('.ph-cs-label').textContent = local('phone-stop-record', 'Stop rec'); csRec.hidden = false;
       } catch { say('This browser cannot record calls.', true); }
     }
     function stopRecord(l) {
       const rec = l?.recorder; if (!rec) return Promise.resolve(l?.savedRecording || null);
-      l.recorder = null; setPressed(recBtn, false); recBtn.querySelector('.ph-cs-label').textContent = 'Record'; csRec.hidden = true;
+      l.recorder = null; setPressed(recBtn, false); recBtn.querySelector('.ph-cs-label').textContent = local('phone-record', 'Record'); csRec.hidden = true;
       return new Promise((res) => { rec.r.onstop = () => { rec.ctx.close().catch(() => {}); const b = rec.chunks.length ? new Blob(rec.chunks, { type: rec.type.split(';')[0] }) : null; l.savedRecording = b; res(b); }; try { rec.r.stop(); } catch { res(null); } });
     }
     async function nextSpeaker() {
@@ -185,7 +186,7 @@
     // Caller ID banner
     const cid = dial.web_phone
       ? el('div', { class: 'ph-cid ok' }, svg(PHONE), el('span', {}, el('span',{'data-i18n':'int03.calling-from',text:'Business caller ID'}), ' · ', el('bdi', { dir:'ltr', text:dial.business_number }), el('br'), el('span',{'data-i18n':'int03.direct-call',text:'Your call goes directly to the number you dial.'})),
-        dial.ready ? el('button', { type: 'button', class: 'portal-button ph-alt', 'data-i18n':'int03.ring-mobile',text: 'Ring my mobile instead', onclick: () => { const n = clean(input.value); if (!n) { say('Enter a number first.', true); return; } ringMobile(n, match.textContent.split(' · ')[0]); } }) : null)
+        dial.ready ? el('button', { type: 'button', class: 'portal-button ph-alt', 'data-i18n':'int03.ring-mobile',text: 'Ring my mobile instead', onclick: () => { const n = clean(input.value); if (!n) { say(local('phone-number-required', 'Enter a number first.'), true); return; } ringMobile(n, match.textContent.split(' · ')[0]); } }) : null)
       : dial.ready
       ? el('div', { class: 'ph-cid ok' }, svg(PHONE), el('span', {}, el('span',{'data-i18n':'int03.calling-from',text:'Business caller ID'}), ' · ', el('bdi',{dir:'ltr',text:dial.business_number}), el('br'), el('span',{'data-i18n':'int03.rings-first',text:'Your mobile rings first. Answer it to connect.'}), ' · ', el('bdi',{dir:'ltr',text:dial.your_mobile})))
       : el('div', { class: 'ph-cid' }, svg(PHONE), el('span', { 'data-i18n': dial.business_number ? 'int03.mobile-needed' : 'int03.device-calls', text: dial.business_number ? 'Add a mobile number to your profile to call from the business number. Until then, calls use this device.' : 'Calls use this device. Connect a business number in AI Receptionist to show it to recipients.' }),
@@ -198,7 +199,7 @@
     if (setup && !window.SuperProNav?.resolve(setup.hash, window.SuperProUI.role())) setup.remove();
 
     // Keypad
-    const input = el('input', { class: 'ph-number', type: 'tel', inputmode: 'tel', autocomplete: 'tel', 'data-i18n-attr': 'aria-label=fe05.phone-number;placeholder=int03.enter-number', 'aria-label': 'Phone number', placeholder: 'Enter a number' });
+    const input = el('input', { class: 'ph-number', dir: 'ltr', type: 'tel', inputmode: 'tel', autocomplete: 'tel', 'data-i18n-attr': 'aria-label=fe05.phone-number;placeholder=int03.enter-number', 'aria-label': 'Phone number', placeholder: 'Enter a number' });
     const match = el('p', { class: 'ph-match', 'aria-live': 'polite' });
     const everyone = [...book.customers, ...book.team];
     const showMatch = () => { const d = input.value.replace(/\D/g, '').replace(/^0+/, ''); const m = d.length >= 4 ? everyone.find((c) => String(c.number).replace(/\D/g, '').includes(d)) : null; match.textContent = m ? `${m.name} · ${m.kind}` : ''; };
@@ -206,7 +207,7 @@
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') call(input.value); });
     const press = (k) => { input.value += k; showMatch(); input.focus(); };
     const KEYS = [['1', ''], ['2', 'ABC'], ['3', 'DEF'], ['4', 'GHI'], ['5', 'JKL'], ['6', 'MNO'], ['7', 'PQRS'], ['8', 'TUV'], ['9', 'WXYZ'], ['*', ''], ['0', '+'], ['#', '']];
-    const pad = el('div', { class: 'ph-pad', role: 'group', 'data-i18n-attr': 'aria-label=fe05.keypad', 'aria-label': 'Keypad' }, KEYS.map(([k, sub]) => el('button', { type: 'button', class: 'ph-key', 'aria-label': k === '0' ? '0 (hold for +)' : (k + ' ' + sub).trim(), onclick: () => press(k), oncontextmenu: (e) => { if (k === '0') { e.preventDefault(); press('+'); } } }, el('b', { text: k }), ' ', el('small', { text: sub }))));
+    const pad = el('div', { class: 'ph-pad', dir: 'ltr', role: 'group', 'data-i18n-attr': 'aria-label=fe05.keypad', 'aria-label': 'Keypad' }, KEYS.map(([k, sub]) => el('button', { type: 'button', class: 'ph-key', 'aria-label': k === '0' ? '0 (hold for +)' : (k + ' ' + sub).trim(), onclick: () => press(k), oncontextmenu: (e) => { if (k === '0') { e.preventDefault(); press('+'); } } }, el('b', { text: k }), ' ', el('small', { text: sub }))));
     const keypad = el('div', { class: 'ph-keypad' },
       el('div', { class: 'ph-display' }, input, el('button', { type: 'button', class: 'ph-back', 'data-i18n-attr':'aria-label=int03.delete-digit','aria-label': 'Delete last digit', text: '⌫', onclick: () => { input.value = input.value.slice(0, -1); showMatch(); input.focus(); } })),
       match, pad,
