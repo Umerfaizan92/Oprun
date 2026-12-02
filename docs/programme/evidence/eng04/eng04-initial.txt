@@ -1,0 +1,66 @@
+TAP version 13
+# Subtest: ND2-01/02/03/04/05 exact roles, author lineage and independent competent attestations
+ok 1 - ND2-01/02/03/04/05 exact roles, author lineage and independent competent attestations
+  ---
+  duration_ms: 34.598608
+  type: 'test'
+  ...
+# Subtest: ND2-06/10 missing temporal and applicability values, unresolved drafts and unconditional official-source refusal
+ok 2 - ND2-06/10 missing temporal and applicability values, unresolved drafts and unconditional official-source refusal
+  ---
+  duration_ms: 7.325932
+  type: 'test'
+  ...
+# Subtest: ND2-08/09 supersession, queued abandonment, exact withdrawal and explicit independent republication
+ok 3 - ND2-08/09 supersession, queued abandonment, exact withdrawal and explicit independent republication
+  ---
+  duration_ms: 20.801047
+  type: 'test'
+  ...
+# Subtest: author or independent reviewer abandon under separate authority
+ok 4 - author or independent reviewer abandon under separate authority
+  ---
+  duration_ms: 10.395695
+  type: 'test'
+  ...
+# Subtest: ND2-07 direct SQL history immutability and publication NULL/conflict/target guards
+not ok 5 - ND2-07 direct SQL history immutability and publication NULL/conflict/target guards
+  ---
+  duration_ms: 5.539242
+  type: 'test'
+  location: '/dev/shm/eng04/qa/programme/c03-registry-d2.test.mjs:135:1'
+  failureType: 'testCodeFailure'
+  error: 'wrong number of arguments to function registry_valid_spec()'
+  code: 'SQLITE_ERROR'
+  ...
+# Subtest: GEM-F07/F10 invalid second append rolls back paired abandonment and deferred FK rejects an orphan
+not ok 6 - GEM-F07/F10 invalid second append rolls back paired abandonment and deferred FK rejects an orphan
+  ---
+  duration_ms: 7.562622
+  type: 'test'
+  location: '/dev/shm/eng04/qa/programme/c03-registry-d2.test.mjs:157:1'
+  failureType: 'testCodeFailure'
+  error: 'wrong number of arguments to function registry_valid_spec()'
+  code: 'SQLITE_ERROR'
+  ...
+# Subtest: ND2-11/12 durable reopening, fail-closed recovery and refusal of external databases
+ok 7 - ND2-11/12 durable reopening, fail-closed recovery and refusal of external databases
+  ---
+  duration_ms: 13.357271
+  type: 'test'
+  ...
+# Subtest: GEM-F10 independent process writers contend on the same expected revision
+ok 8 - GEM-F10 independent process writers contend on the same expected revision
+  ---
+  duration_ms: 266.672052
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 6
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 619.852822

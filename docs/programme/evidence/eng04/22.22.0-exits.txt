@@ -1,0 +1,6 @@
+registry 0
+contracts 1
+harness 0
+manifest 0
+secrets 0
+full 2
