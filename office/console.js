@@ -236,6 +236,59 @@
     c.append(list);
     return c;
   }
+  const departments = [
+    ['People and subscribers', [['f05','team/people'],['f05','team/assignments'],['f02','subscribers'],['f04','records:ticket'],['f04','support-access']]],
+    ['Communications and growth', [['f04','mail'],['f06','records:prospect'],['f06','records:content'],['f06','platform/seo']]],
+    ['Operations and AI workforce', [['f07','agents/center'],['f07','agents/list'],['f07','platform/automation'],['f07','platform/reliability'],['f07','records:task'],['f07','records:incident'],['f01','system']]],
+    ['Finance, security and governance', [['f03','invoices'],['f03','platform/finance'],['f08','audit'],['f08','platform/compliance'],['f09','staff']]]
+  ];
+  function centralOverview() {
+    const section = el('section', 'central-overview');
+    section.setAttribute('aria-labelledby', 'central-overview-title');
+    const intro = el('div', 'central-intro');
+    const title = el('h2', '', 'Run the world.');
+    title.id = 'central-overview-title';
+    intro.append(el('p', 'central-label', 'Oprun Central'), title,
+      el('p', '', 'Review platform attention and open the departments you can access.'));
+    const index = el('nav', 'central-index');
+    index.setAttribute('aria-label', 'Management departments');
+    for (const [label, targets] of departments) {
+      const group = el('section', 'central-department');
+      const links = el('ul');
+      for (const [id, route] of targets) {
+        const definition = definitions.find(item => item[0] === id);
+        const page = definition?.[4].find(item => item[0] === route);
+        if (!page || !can(definition[1])) continue;
+        const link = el('a', '', page[1]);
+        link.href = '#' + id + '/' + route;
+        const item = el('li');
+        item.append(link);
+        links.append(item);
+      }
+      if (links.childElementCount) {
+        group.append(el('h3', '', label), links);
+        index.append(group);
+      }
+    }
+    section.append(intro);
+    if (index.childElementCount) section.append(index);
+    return section;
+  }
+  function providerReadiness(receipt) {
+    const card = panel('Provider readiness',
+      'Configuration signals do not establish that a provider is connected or working.');
+    const labels = { email: 'Email', voice: 'Voice', video: 'Video', domains: 'Domains' };
+    const list = el('dl', 'central-readiness');
+    for (const [key, label] of Object.entries(labels)) {
+      const state = receipt?.[key];
+      const text = state === true ? 'Configuration detected'
+        : state !== false ? 'Unavailable'
+        : key === 'email' || key === 'voice' ? 'Not configured' : 'Readiness unavailable here';
+      list.append(el('dt', '', label), el('dd', '', text));
+    }
+    card.append(list);
+    return card;
+  }
   function navigate(section, which) {
     location.hash = section[0] + "/" + (which || section[4][0][0]);
   }
@@ -329,6 +382,7 @@
         let exec = null;
         try { exec = await api("/api/operator/executive"); } catch {}
         if (seq !== sequence) return;
+        host.append(centralOverview());
         if (exec && window.OprunExecutive) window.OprunExecutive.render(host, exec);
         else for (const r of d.counts)
           grid.append(panel(window.OprunExecutive?.statusName(r.status) || r.status, String(r.count) + " subscribers"));
@@ -340,7 +394,7 @@
         );
         host.append(
           grid,
-          jsonCard(d.provider_readiness, "Provider readiness"),
+          providerReadiness(d.provider_readiness),
           panel(
             "Operations boundaries",
             "Business customer, job, finance and staff records are excluded. Support access requires the subscriber owner’s recorded approval.",
@@ -770,7 +824,7 @@
     navigation = new window.SuperProNavigation.Navigation({
       rail: document.getElementById('console-rail'), toggle: document.getElementById('rail-toggle'),
       triggerHost: document.querySelector('.portal-topbar'), key: 'sp-nav:founder:' + (me.id || me.name),
-      background: [document.querySelector('body > div'), document.getElementById('console-main')]
+      background: [document.querySelector('.console-header'), document.getElementById('console-main')]
     });
     navigation.setGroups(definitions.filter(d => can(d[1])).map(d => ({
       id: d[0], label: d[2], attribute: 'data-section', icon: () => {
@@ -829,14 +883,6 @@
         notify(e.message);
       }
     };
-    $("#console-theme").onclick = () => {
-      const t =
-        document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-      document.documentElement.dataset.theme = t;
-      localStorage.setItem("foai-theme", t);
-    };
-    document.documentElement.dataset.theme =
-      localStorage.getItem("foai-theme") || "dark";
     const restoreLocation = () => {
       const route = location.hash.slice(1).split('?')[0];
       if (!current || !tab || route !== current[0] + '/' + tab[0]) show();

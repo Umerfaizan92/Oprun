@@ -7,22 +7,23 @@
       content="width=device-width,initial-scale=1,viewport-fit=cover"
     />
     <meta name="robots" content="noindex,nofollow" />
-    <title>Founder Console · Oprun</title>
+    <title>Oprun Central</title>
+    <script src="console-appearance.js?v=fe06"></script>
     <link rel="stylesheet" href="../saas/app.css?v=20261123.gold" />
     <link rel="stylesheet" href="../saas/brand.css?v=20261123.gold" />
     <link rel="stylesheet" href="../saas/portal-shell.css?v=20261123.gold" />
     <script defer src="../saas/navigation-shell.js?v=20261123.tr21"></script><script defer src="../saas/page-sections.js?v=20261031"></script><script defer src="../saas/mail-centre.js?v=20261031"></script>
-    <script defer src="../saas/workspace-seo-platform.js?v=20261030"></script><script defer src="../saas/workspace-comms-platform.js?v=20261111.1"></script><script defer src="../saas/workspace-finance-platform.js?v=20261030"></script><script defer src="console-reliability.js?v=20261030"></script><script defer src="console-platform.js?v=20261125.t045"></script><script defer src="console-tables.js?v=20261113"></script><script defer src="console-executive.js?v=20261123.tr30"></script><script defer src="console-team.js?v=20261124.tr32"></script><script defer src="console-assignments.js?v=20261124.tr32"></script><script defer src="console-agents.js?v=20261126.mb13"></script><script defer src="console.js?v=20261124.tr42"></script>
-  <link rel="stylesheet" href="../saas/ds/tokens.css?v=20261123.gold"><link rel="stylesheet" href="../saas/ds/retheme.css?v=20261123.tr20"><link rel="stylesheet" href="console-platform.css?v=20261126.mb13"><link rel="stylesheet" href="../saas/workspace-automations.css?v=20261123.gold"><link rel="stylesheet" href="../saas/workspace-seo-platform.css?v=20261123.gold"><link rel="stylesheet" href="../saas/workspace-comms-platform.css?v=20261123.gold"><link rel="stylesheet" href="../saas/workspace-finance-platform.css?v=20261030"><link rel="stylesheet" href="../saas/workspace-pipeline.css?v=20261123.gold"><script src="../saas/ds/motion.js?v=20261030" defer></script><script src="../saas/ds/app-motion.js?v=20261030" defer></script><link rel="stylesheet" href="../saas/navigation-shell.css?v=20261112"><link rel="stylesheet" href="../saas/ds/kit.css?v=20261113.1"></head>
+    <script defer src="../saas/workspace-seo-platform.js?v=20261030"></script><script defer src="../saas/workspace-comms-platform.js?v=20261111.1"></script><script defer src="../saas/workspace-finance-platform.js?v=20261030"></script><script defer src="console-reliability.js?v=20261030"></script><script defer src="console-platform.js?v=20261125.t045"></script><script defer src="console-tables.js?v=20261113"></script><script defer src="console-executive.js?v=20261123.tr30"></script><script defer src="console-team.js?v=20261124.tr32"></script><script defer src="console-assignments.js?v=20261124.tr32"></script><script defer src="console-agents.js?v=fe06"></script><script defer src="console.js?v=fe06"></script>
+  <link rel="stylesheet" href="../saas/ds/tokens.css?v=20261123.gold"><link rel="stylesheet" href="../saas/ds/retheme.css?v=20261123.tr20"><link rel="stylesheet" href="console-platform.css?v=20261126.mb13"><link rel="stylesheet" href="../saas/workspace-automations.css?v=20261123.gold"><link rel="stylesheet" href="../saas/workspace-seo-platform.css?v=20261123.gold"><link rel="stylesheet" href="../saas/workspace-comms-platform.css?v=20261123.gold"><link rel="stylesheet" href="../saas/workspace-finance-platform.css?v=20261030"><link rel="stylesheet" href="../saas/workspace-pipeline.css?v=20261123.gold"><script src="../saas/ds/motion.js?v=20261030" defer></script><script src="../saas/ds/app-motion.js?v=20261030" defer></script><link rel="stylesheet" href="../saas/navigation-shell.css?v=20261112"><link rel="stylesheet" href="../saas/ds/kit.css?v=20261113.1"><link rel="stylesheet" href="console-signature.css?v=fe06"></head>
   <body>
     <a href="#console-main" class="sr-only">Skip to content</a>
     <aside
       class="portal-rail"
       id="console-rail"
-      aria-label="Founder main sections"
+      aria-label="Oprun Central navigation"
     >
       <a class="portal-brand" href="#f01"
-        ><span class="portal-mark"><img src="/saas/oprun-icon.svg?v=20261031" alt="" width="40" height="40" style="display:block;width:100%;height:100%;border-radius:inherit"></span><span>Oprun</span></a
+        ><span class="portal-mark"><img src="/saas/oprun-icon.svg?v=20261031" alt="" width="40" height="40" style="display:block;width:100%;height:100%;border-radius:inherit"></span><span>Oprun Central</span></a
       ><button
         type="button"
         class="portal-main-button"
@@ -36,8 +37,9 @@
     <div class="console-header" style="margin-left: var(--portal-rail)">
       <header class="portal-topbar">
         <div>
+          <span class="central-label">Oprun Central</span>
           <small id="console-role">PLATFORM OPERATIONS</small>
-          <h1 id="console-title">Founder Console</h1>
+          <h1 id="console-title">Platform operations</h1>
         </div>
         <div class="portal-toolbar">
           <input
@@ -60,7 +62,7 @@
             class="portal-button"
             id="console-theme"
             type="button"
-            aria-label="Toggle light or dark theme"
+            aria-label="Appearance" aria-haspopup="dialog"
           ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor"/></svg></button
           ><button class="portal-button" id="console-logout" type="button">
             Sign out
@@ -74,6 +76,18 @@
         aria-label="Page sections"
       ></nav>
     </div>
+    <dialog id="central-appearance" class="portal-modal" aria-labelledby="central-appearance-title">
+      <h2 id="central-appearance-title">Appearance</h2>
+      <form method="dialog">
+        <fieldset>
+          <legend>Colour scheme</legend>
+          <label><input type="radio" name="appearance" value="system" /> System</label>
+          <label><input type="radio" name="appearance" value="light" /> Light</label>
+          <label><input type="radio" name="appearance" value="dark" /> Dark</label>
+        </fieldset>
+        <button class="portal-button" type="submit">Done</button>
+      </form>
+    </dialog>
     <main class="portal-main" id="console-main">
       <p id="console-notice" role="status" aria-live="polite"></p>
       <div class="portal-view" id="console-content"></div>

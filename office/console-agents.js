@@ -6,12 +6,27 @@
   const WHEN = { 'schedule.hourly': 'Every hour', 'schedule.daily': 'Every day at 7 am (Perth)', 'schedule.weekly': 'Every Monday at 7 am (Perth)', 'schedule.monthly': 'First of each month', manual: 'Only when run by hand' };
   const time = (x) => new Date(x).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
+  const departments = {
+    platform_health: 'Infrastructure', security: 'Security and compliance',
+    customer_enquiries: 'Enquiries', subscriber_onboarding: 'Customer success',
+    staff_allocation: 'Human workforce', customer_support: 'Customer success',
+    communications: 'Communications', ui_quality: 'Engineering and quality',
+    automated_testing: 'Engineering and quality', media_content: 'Content and media',
+    integrations: 'Infrastructure and integrations', billing_monitor: 'Finance',
+    release_coordination: 'Engineering and releases'
+  };
+
   function result(r) {
     if (!r) return { label: 'Not run yet', cls: '' };
-    if (r.status === 'completed' || r.status === 'completed_warning') return r.output?.kind === 'alert' ? { label: 'Needs attention', cls: 'as-blocked' } : { label: 'All clear', cls: 'as-accepted' };
+    if (r.status === 'completed_warning') return { label: 'Completed with warning', cls: 'as-blocked' };
+    if (r.status === 'completed') return r.output?.kind === 'alert' ? { label: 'Needs attention', cls: 'as-blocked' } : { label: 'All clear', cls: 'as-accepted' };
     if (r.status === 'skipped') return { label: 'Nothing to report', cls: '' };
     if (['failed', 'verification_failed', 'blocked'].includes(r.status)) return { label: r.status === 'blocked' ? 'Blocked' : 'Failed', cls: 'as-overdue' };
-    return { label: 'Running', cls: '' };
+    return { label: ({
+      received: 'Starting', queued: 'Queued', executing: 'Running',
+      approved: 'Approved, waiting to run', pending_approval: 'Waiting for approval',
+      held: 'Held'
+    })[r.status] || r.status || 'Status unavailable', cls: '' };
   }
 
   async function render(host, api, ctx) {
@@ -22,8 +37,9 @@
     const tile = (label, n, tone) => el('div', { class: 'ex-tile' + (n && tone ? ' ex-' + tone : '') }, el('span', { class: 'ex-label', text: label }), el('b', { class: 'ex-value', text: String(n) }));
     host.append(el('div', { class: 'ex-tiles' },
       tile('Agents', d.agents.length), tile('Active', d.agents.filter((a) => a.status === 'active').length),
-      tile('Needing attention', runs.filter((x) => x === 'Needs attention').length, 'warning'), tile('Failed or blocked', runs.filter((x) => x === 'Failed' || x === 'Blocked').length, 'critical')));
-    host.append(el('p', { class: 'portal-note', text: 'Each agent may only run the checks on its own list. These checks read Oprun records and write reports; they never send, change or delete anything.' }));
+      tile('Needing attention', runs.filter((x) => x === 'Needs attention' || x === 'Completed with warning').length, 'warning'), tile('Failed or blocked', runs.filter((x) => x === 'Failed' || x === 'Blocked').length, 'critical')));
+    host.append(el('p', { class: 'portal-note', text: 'The standard roster runs deterministic platform reporting checks. AI automations and provider readiness have separate controls. Approval and run status are recorded separately.' }));
+    const actionLabels = new Map((d.eligible_actions || []).map(action => [action.key, action.label]));
     const list = el('ul', { class: 'as-list', 'aria-label': 'AI agents' });
     for (const a of d.agents) {
       const jobs = el('ul', { class: 'ag-jobs' }, a.jobs.map((j) => {
@@ -38,7 +54,15 @@
       }));
       list.append(el('li', { class: 'as-card', 'data-agent': a.key },
         el('div', { class: 'tm-bar' }, el('b', { class: 'as-title', text: a.name }), el('span', { class: 'as-badge ' + (a.status === 'active' ? 'as-accepted' : 'as-blocked'), text: a.status === 'active' ? 'Active' : 'Paused' })),
+        el('p', { class: 'central-label', text: departments[a.key] || 'Department not recorded' }),
         el('p', { class: 'tm-note', text: a.responsibilities }),
+        el('p', { class: 'as-meta', text: ctx.can('operations', 'edit')
+          ? 'Run controls appear for active jobs.'
+          : 'Read-only access to this roster.' }),
+        a.allowed_actions?.length ? el('details', {},
+          el('summary', {text: 'Allowed actions'}),
+          el('ul', {}, a.allowed_actions.map(action =>
+            el('li', {text: actionLabels.get(action) || action})))) : null,
         a.overdue_runs ? el('p', { class: 'as-alert', text: `${a.overdue_runs} run(s) past the ${a.deadline_minutes}-minute deadline.` }) : null,
         jobs,
         d.can_manage ? el('div', { class: 'tm-actions' }, el('button', { type: 'button', class: 'portal-button', text: a.status === 'active' ? 'Pause agent' : 'Resume agent', 'aria-label': `${a.status === 'active' ? 'Pause' : 'Resume'} ${a.name}`,
