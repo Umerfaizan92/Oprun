@@ -311,8 +311,23 @@ try{
     try{const now=new Date().toISOString();db.prepare('INSERT INTO team_invite_verifications(invite_id,code_hash,expires_at,sent_at) VALUES (?,?,?,?)').run(invitation.id,createHash('sha256').update(invitation.id+':654321').digest('hex'),new Date(Date.now()+600000).toISOString(),now)}finally{db.close()}
     await post('/api/saas/team-accounts/accept',{token:invitation.invite_path.split('#')[1],email:'ui.employee@example.test',password,email_code:'654321',consent:true});
     await page.reload();await page.locator('[data-team-role]').waitFor({state:'visible'});
-    const form=page.locator('[data-team-role]').first();await form.locator('select').selectOption('manager');await form.getByRole('button',{name:'Save role'}).click();await page.waitForFunction(()=>document.querySelector('#team-status')?.textContent.includes('Role authorised'));
-    await page.locator('[data-team-role] select').selectOption('employee');await page.locator('[data-team-role] button').click();await page.waitForFunction(()=>document.querySelector('[data-team-role] select')?.value==='employee');
+    const form=page.locator('[data-team-role]').first();
+    const memberId=await form.getAttribute('data-team-role');
+    const changeRole=async role=>{
+      await form.locator('select').selectOption(role);
+      const response=page.waitForResponse(r=>r.request().method()==='PATCH'&&
+        new URL(r.url()).pathname===`/api/saas/team-accounts/members/${memberId}/role`);
+      await form.getByRole('button',{name:'Save role'}).click();
+      assert.ok((await response).ok(),`server accepted ${role} role`);
+      await page.waitForFunction(({memberId,role})=>{
+        const form=[...document.querySelectorAll('[data-team-role]')].find(node=>node.dataset.teamRole===memberId);
+        const select=form?.querySelector('select');
+        return select?.value===role && select.selectedOptions[0]?.defaultSelected;
+      },{memberId,role});
+    };
+    await changeRole('manager');
+    await page.waitForFunction(()=>document.querySelector('#team-status')?.textContent.includes('Role authorised'));
+    await changeRole('employee');
     await page.locator('[data-staff-permissions]').first().click();const access=page.locator('.sp-access-dialog');await access.waitFor({state:'visible'});
     await page.setViewportSize({width:980,height:2000});const bounds=await access.boundingBox(),formBounds=await access.locator('form').boundingBox();assert.ok(bounds.height<1100,JSON.stringify(bounds));assert.ok(bounds.y+bounds.height-formBounds.y-formBounds.height<45);await screenshot(page,'staff-access-compact');
     await access.locator('select[name=mode]').selectOption('custom');await access.locator('input[value="customers.read"]').check();await access.getByRole('button',{name:'Save this member’s access'}).click();await page.waitForFunction(()=>document.querySelector('#staff-access-note')?.textContent.startsWith('Saved.'));
