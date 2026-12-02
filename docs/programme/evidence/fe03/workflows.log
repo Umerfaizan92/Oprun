@@ -1,0 +1,41 @@
+TAP version 13
+# Subtest: finance formalisation failure rolls back the quotation and enquiry transition
+ok 1 - finance formalisation failure rolls back the quotation and enquiry transition
+  ---
+  duration_ms: 2774.461459
+  type: 'test'
+  ...
+# Subtest: service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 2 - service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 4500.473953
+  type: 'test'
+  ...
+# Subtest: product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 3 - product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 3131.236832
+  type: 'test'
+  ...
+# Subtest: hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 4 - hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 3666.261988
+  type: 'test'
+  ...
+# BRANDING EDIT/LOGO TEST PASSED: roles, tenant isolation, DB values, upload signatures and limits, SVG protection, storage, audit.
+# Subtest: scripts/branding-update-logo.test.mjs
+ok 2 - scripts/branding-update-logo.test.mjs
+  ---
+  duration_ms: 4830.758677
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 19048.10838

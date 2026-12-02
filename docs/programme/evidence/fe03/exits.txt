@@ -1,0 +1,11 @@
+workflows 0
+adaptive 0
+connected-browser 0
+manifest 0
+secrets 0
+dock 0
+dock-node 0
+navigation 1
+performance 0
+navigation-corrected 0
+pinned-original 0

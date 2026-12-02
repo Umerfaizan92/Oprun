@@ -1,0 +1,26 @@
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: every reviewed section is checked at both widths
++ actual - expected
+
++ [
++   'money/reports 1440px: Section: GST (BAS draft)',
++   'money/reports 390px: Section: GST (BAS draft)'
++ ]
+- []
+
+    at file:///dev/shm/fe03/scripts/test-navigation-fe03-ui.mjs:213:10 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: [
+    'money/reports 1440px: Section: GST (BAS draft)',
+    'money/reports 390px: Section: GST (BAS draft)'
+  ],
+  expected: [],
+  operator: 'deepStrictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.22.0

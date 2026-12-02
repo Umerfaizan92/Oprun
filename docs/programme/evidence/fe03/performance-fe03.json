@@ -1,0 +1,1061 @@
+{
+  "node": "v22.22.0",
+  "chromium": "156.0.8078.79",
+  "samples": [
+    {
+      "trial": 1,
+      "width": 1440,
+      "screen": "dashboard",
+      "handoffMs": null,
+      "layoutShift": 0.00047953103566529483,
+      "longTaskMs": 94,
+      "shifts": [
+        {
+          "at": 1049,
+          "value": 0.00047953103566529483,
+          "sources": [
+            {
+              "id": null,
+              "tag": "BUTTON",
+              "previousY": 763,
+              "currentY": 789,
+              "previousHeight": 137,
+              "currentHeight": 111
+            }
+          ]
+        }
+      ],
+      "dockHeight": 0,
+      "fontBytes": 25136,
+      "navigationMs": 933,
+      "fcpMs": 816,
+      "resourceCount": 36,
+      "transferBytes": 426713
+    },
+    {
+      "trial": 1,
+      "width": 1440,
+      "screen": "finance",
+      "handoffMs": null,
+      "layoutShift": 0.022282607475458675,
+      "longTaskMs": 298,
+      "shifts": [
+        {
+          "at": 762,
+          "value": 0.00047953103566529483,
+          "sources": [
+            {
+              "id": null,
+              "tag": "BUTTON",
+              "previousY": 763,
+              "currentY": 789,
+              "previousHeight": 137,
+              "currentHeight": 111
+            }
+          ]
+        },
+        {
+          "at": 862,
+          "value": 0.0008086480034722222,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 16,
+              "currentY": 16,
+              "previousHeight": 40,
+              "currentHeight": 40
+            }
+          ]
+        },
+        {
+          "at": 965,
+          "value": 0.0017361282578875173,
+          "sources": [
+            {
+              "id": null,
+              "tag": "P",
+              "previousY": 365.78125,
+              "currentY": 438.78125,
+              "previousHeight": 19.5,
+              "currentHeight": 19.5
+            }
+          ]
+        },
+        {
+          "at": 1002,
+          "value": 0.01645499614197531,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 212.359375,
+              "currentY": 180.859375,
+              "previousHeight": 19.5,
+              "currentHeight": 645.296875
+            },
+            {
+              "id": "finsales-view-content-documents-1",
+              "tag": "SECTION",
+              "previousY": 0,
+              "currentY": 0,
+              "previousHeight": 229.859375,
+              "currentHeight": 198.859375
+            }
+          ]
+        },
+        {
+          "at": 1062,
+          "value": 0.0028033040364583337,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 696.15625,
+              "currentY": 730.84375,
+              "previousHeight": 98,
+              "currentHeight": 98
+            }
+          ]
+        }
+      ],
+      "dockHeight": 0,
+      "fontBytes": 25136,
+      "navigationMs": 581,
+      "fcpMs": 272,
+      "resourceCount": 43,
+      "transferBytes": 459460
+    },
+    {
+      "trial": 1,
+      "width": 820,
+      "screen": "dashboard",
+      "handoffMs": null,
+      "layoutShift": 0.0013473652514302918,
+      "longTaskMs": 200,
+      "shifts": [
+        {
+          "at": 601,
+          "value": 0.0013473652514302918,
+          "sources": [
+            {
+              "id": null,
+              "tag": "BUTTON",
+              "previousY": 763,
+              "currentY": 789,
+              "previousHeight": 137,
+              "currentHeight": 111
+            }
+          ]
+        }
+      ],
+      "dockHeight": 0,
+      "fontBytes": 25136,
+      "navigationMs": 439,
+      "fcpMs": 260,
+      "resourceCount": 27,
+      "transferBytes": 373581
+    },
+    {
+      "trial": 1,
+      "width": 820,
+      "screen": "finance",
+      "handoffMs": null,
+      "layoutShift": 0.04105540706865402,
+      "longTaskMs": 229,
+      "shifts": [
+        {
+          "at": 636,
+          "value": 0.0013473652514302918,
+          "sources": [
+            {
+              "id": null,
+              "tag": "BUTTON",
+              "previousY": 763,
+              "currentY": 789,
+              "previousHeight": 137,
+              "currentHeight": 111
+            }
+          ]
+        },
+        {
+          "at": 773,
+          "value": 0.0007292344173441736,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 16,
+              "currentY": 16,
+              "previousHeight": 40,
+              "currentHeight": 40
+            }
+          ]
+        },
+        {
+          "at": 864,
+          "value": 0.0032910448660042153,
+          "sources": [
+            {
+              "id": null,
+              "tag": "P",
+              "previousY": 358.5,
+              "currentY": 431.5,
+              "previousHeight": 19.5,
+              "currentHeight": 19.5
+            }
+          ]
+        },
+        {
+          "at": 915,
+          "value": 0.030450587172538394,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 180.078125,
+              "currentY": 148.578125,
+              "previousHeight": 19.5,
+              "currentHeight": 645.296875
+            },
+            {
+              "id": "finsales-view-content-documents-1",
+              "tag": "SECTION",
+              "previousY": 0,
+              "currentY": 0,
+              "previousHeight": 198.578125,
+              "currentHeight": 166.578125
+            }
+          ]
+        },
+        {
+          "at": 946,
+          "value": 0.0052371753613369475,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 663.875,
+              "currentY": 698.5625,
+              "previousHeight": 98,
+              "currentHeight": 98
+            }
+          ]
+        }
+      ],
+      "dockHeight": 0,
+      "fontBytes": 25136,
+      "navigationMs": 526,
+      "fcpMs": 320,
+      "resourceCount": 42,
+      "transferBytes": 458667
+    },
+    {
+      "trial": 1,
+      "width": 390,
+      "screen": "dashboard",
+      "handoffMs": 65,
+      "layoutShift": 0.7108275610645279,
+      "longTaskMs": 67,
+      "shifts": [
+        {
+          "at": 647,
+          "value": 0.7108275610645279,
+          "sources": [
+            {
+              "id": "dashboard-view-section-0",
+              "tag": "SECTION",
+              "previousY": 141.09375,
+              "currentY": 598.390625,
+              "previousHeight": 145.234375,
+              "currentHeight": 245.609375
+            },
+            {
+              "id": "sp-askbar",
+              "tag": "SECTION",
+              "previousY": 300.328125,
+              "currentY": 0,
+              "previousHeight": 232.1875,
+              "currentHeight": 0
+            }
+          ]
+        }
+      ],
+      "dockHeight": 115,
+      "fontBytes": 25136,
+      "navigationMs": 434,
+      "fcpMs": 288,
+      "resourceCount": 36,
+      "transferBytes": 426714
+    },
+    {
+      "trial": 1,
+      "width": 390,
+      "screen": "finance",
+      "handoffMs": null,
+      "layoutShift": 0.1059740174472548,
+      "longTaskMs": 125,
+      "shifts": [
+        {
+          "at": 868,
+          "value": 0.0036545847853994575,
+          "sources": [
+            {
+              "id": null,
+              "tag": "P",
+              "previousY": 163.5,
+              "currentY": 236.5,
+              "previousHeight": 19.5,
+              "currentHeight": 19.5
+            }
+          ]
+        },
+        {
+          "at": 876,
+          "value": 0.06633434006078377,
+          "sources": [
+            {
+              "id": "finsales-view-content-documents-1",
+              "tag": "SECTION",
+              "previousY": 575.5625,
+              "currentY": 502.5625,
+              "previousHeight": 268.4375,
+              "currentHeight": 341.4375
+            },
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 316,
+              "currentY": 243,
+              "previousHeight": 175.5625,
+              "currentHeight": 175.5625
+            },
+            {
+              "id": "finsales-view-content-new-invoice-or-deposit-invoice-0",
+              "tag": "DETAILS",
+              "previousY": 493.5625,
+              "currentY": 420.5625,
+              "previousHeight": 112,
+              "currentHeight": 112
+            },
+            {
+              "id": null,
+              "tag": "P",
+              "previousY": 268,
+              "currentY": 195,
+              "previousHeight": 36,
+              "currentHeight": 36
+            },
+            {
+              "id": null,
+              "tag": "P",
+              "previousY": 236.5,
+              "currentY": 163.5,
+              "previousHeight": 19.5,
+              "currentHeight": 19.5
+            }
+          ]
+        },
+        {
+          "at": 911,
+          "value": 0.03598509260107158,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 127.75,
+              "currentY": 96.25,
+              "previousHeight": 19.5,
+              "currentHeight": 747.75
+            },
+            {
+              "id": "finsales-view-content-documents-1",
+              "tag": "SECTION",
+              "previousY": 0,
+              "currentY": 0,
+              "previousHeight": 146.25,
+              "currentHeight": 114.25
+            }
+          ]
+        }
+      ],
+      "dockHeight": 115,
+      "fontBytes": 25136,
+      "navigationMs": 504,
+      "fcpMs": 316,
+      "resourceCount": 42,
+      "transferBytes": 458671
+    },
+    {
+      "trial": 2,
+      "width": 1440,
+      "screen": "dashboard",
+      "handoffMs": null,
+      "layoutShift": 0.00047953103566529483,
+      "longTaskMs": 202,
+      "shifts": [
+        {
+          "at": 752,
+          "value": 0.00047953103566529483,
+          "sources": [
+            {
+              "id": null,
+              "tag": "BUTTON",
+              "previousY": 763,
+              "currentY": 789,
+              "previousHeight": 137,
+              "currentHeight": 111
+            }
+          ]
+        }
+      ],
+      "dockHeight": 0,
+      "fontBytes": 25136,
+      "navigationMs": 528,
+      "fcpMs": 328,
+      "resourceCount": 26,
+      "transferBytes": 411295
+    },
+    {
+      "trial": 2,
+      "width": 1440,
+      "screen": "finance",
+      "handoffMs": null,
+      "layoutShift": 0.020148853979123797,
+      "longTaskMs": 158,
+      "shifts": [
+        {
+          "at": 666,
+          "value": 0.00047953103566529483,
+          "sources": [
+            {
+              "id": null,
+              "tag": "BUTTON",
+              "previousY": 763,
+              "currentY": 789,
+              "previousHeight": 137,
+              "currentHeight": 111
+            }
+          ]
+        },
+        {
+          "at": 789,
+          "value": 0.0008086480034722222,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 16,
+              "currentY": 16,
+              "previousHeight": 40,
+              "currentHeight": 40
+            }
+          ]
+        },
+        {
+          "at": 919,
+          "value": 0.0017361282578875173,
+          "sources": [
+            {
+              "id": null,
+              "tag": "P",
+              "previousY": 365.78125,
+              "currentY": 438.78125,
+              "previousHeight": 19.5,
+              "currentHeight": 19.5
+            }
+          ]
+        },
+        {
+          "at": 969,
+          "value": 0.017124546682098764,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 211.359375,
+              "currentY": 179.859375,
+              "previousHeight": 19.5,
+              "currentHeight": 679.984375
+            },
+            {
+              "id": "finsales-view-content-documents-1",
+              "tag": "SECTION",
+              "previousY": 0,
+              "currentY": 0,
+              "previousHeight": 228.859375,
+              "currentHeight": 197.859375
+            }
+          ]
+        }
+      ],
+      "dockHeight": 0,
+      "fontBytes": 25136,
+      "navigationMs": 505,
+      "fcpMs": 336,
+      "resourceCount": 41,
+      "transferBytes": 458044
+    },
+    {
+      "trial": 2,
+      "width": 820,
+      "screen": "dashboard",
+      "handoffMs": null,
+      "layoutShift": 0.0013473652514302918,
+      "longTaskMs": 129,
+      "shifts": [
+        {
+          "at": 661,
+          "value": 0.0013473652514302918,
+          "sources": [
+            {
+              "id": null,
+              "tag": "BUTTON",
+              "previousY": 763,
+              "currentY": 789,
+              "previousHeight": 137,
+              "currentHeight": 111
+            }
+          ]
+        }
+      ],
+      "dockHeight": 0,
+      "fontBytes": 25136,
+      "navigationMs": 527,
+      "fcpMs": 324,
+      "resourceCount": 31,
+      "transferBytes": 414923
+    },
+    {
+      "trial": 2,
+      "width": 820,
+      "screen": "finance",
+      "handoffMs": null,
+      "layoutShift": 0.04105540706865402,
+      "longTaskMs": 197,
+      "shifts": [
+        {
+          "at": 587,
+          "value": 0.0013473652514302918,
+          "sources": [
+            {
+              "id": null,
+              "tag": "BUTTON",
+              "previousY": 763,
+              "currentY": 789,
+              "previousHeight": 137,
+              "currentHeight": 111
+            }
+          ]
+        },
+        {
+          "at": 692,
+          "value": 0.0007292344173441736,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 16,
+              "currentY": 16,
+              "previousHeight": 40,
+              "currentHeight": 40
+            }
+          ]
+        },
+        {
+          "at": 811,
+          "value": 0.0032910448660042153,
+          "sources": [
+            {
+              "id": null,
+              "tag": "P",
+              "previousY": 358.5,
+              "currentY": 431.5,
+              "previousHeight": 19.5,
+              "currentHeight": 19.5
+            }
+          ]
+        },
+        {
+          "at": 867,
+          "value": 0.030450587172538394,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 180.078125,
+              "currentY": 148.578125,
+              "previousHeight": 19.5,
+              "currentHeight": 645.296875
+            },
+            {
+              "id": "finsales-view-content-documents-1",
+              "tag": "SECTION",
+              "previousY": 0,
+              "currentY": 0,
+              "previousHeight": 198.578125,
+              "currentHeight": 166.578125
+            }
+          ]
+        },
+        {
+          "at": 905,
+          "value": 0.0052371753613369475,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 663.875,
+              "currentY": 698.5625,
+              "previousHeight": 98,
+              "currentHeight": 98
+            }
+          ]
+        }
+      ],
+      "dockHeight": 0,
+      "fontBytes": 25136,
+      "navigationMs": 461,
+      "fcpMs": 268,
+      "resourceCount": 42,
+      "transferBytes": 458671
+    },
+    {
+      "trial": 2,
+      "width": 390,
+      "screen": "dashboard",
+      "handoffMs": 69,
+      "layoutShift": 0,
+      "longTaskMs": 169,
+      "shifts": [],
+      "dockHeight": 115,
+      "fontBytes": 25136,
+      "navigationMs": 540,
+      "fcpMs": 392,
+      "resourceCount": 31,
+      "transferBytes": 414924
+    },
+    {
+      "trial": 2,
+      "width": 390,
+      "screen": "finance",
+      "handoffMs": null,
+      "layoutShift": 0.03984027146653351,
+      "longTaskMs": 155,
+      "shifts": [
+        {
+          "at": 861,
+          "value": 0.03598509260107158,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 127.75,
+              "currentY": 96.25,
+              "previousHeight": 19.5,
+              "currentHeight": 747.75
+            },
+            {
+              "id": "finsales-view-content-documents-1",
+              "tag": "SECTION",
+              "previousY": 0,
+              "currentY": 0,
+              "previousHeight": 146.25,
+              "currentHeight": 114.25
+            }
+          ]
+        },
+        {
+          "at": 881,
+          "value": 0.0038551788654619342,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 750.9375,
+              "currentY": 785.625,
+              "previousHeight": 93.0625,
+              "currentHeight": 58.375
+            }
+          ]
+        }
+      ],
+      "dockHeight": 115,
+      "fontBytes": 25136,
+      "navigationMs": 464,
+      "fcpMs": 324,
+      "resourceCount": 42,
+      "transferBytes": 458670
+    },
+    {
+      "trial": 3,
+      "width": 1440,
+      "screen": "dashboard",
+      "handoffMs": null,
+      "layoutShift": 0.00047953103566529483,
+      "longTaskMs": 264,
+      "shifts": [
+        {
+          "at": 748,
+          "value": 0.00047953103566529483,
+          "sources": [
+            {
+              "id": null,
+              "tag": "BUTTON",
+              "previousY": 763,
+              "currentY": 789,
+              "previousHeight": 137,
+              "currentHeight": 111
+            }
+          ]
+        }
+      ],
+      "dockHeight": 0,
+      "fontBytes": 25136,
+      "navigationMs": 564,
+      "fcpMs": 364,
+      "resourceCount": 31,
+      "transferBytes": 414925
+    },
+    {
+      "trial": 3,
+      "width": 1440,
+      "screen": "finance",
+      "handoffMs": null,
+      "layoutShift": 0.019479303439000343,
+      "longTaskMs": 345,
+      "shifts": [
+        {
+          "at": 747,
+          "value": 0.00047953103566529483,
+          "sources": [
+            {
+              "id": null,
+              "tag": "BUTTON",
+              "previousY": 763,
+              "currentY": 789,
+              "previousHeight": 137,
+              "currentHeight": 111
+            }
+          ]
+        },
+        {
+          "at": 903,
+          "value": 0.0008086480034722222,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 16,
+              "currentY": 16,
+              "previousHeight": 40,
+              "currentHeight": 40
+            }
+          ]
+        },
+        {
+          "at": 1004,
+          "value": 0.0017361282578875173,
+          "sources": [
+            {
+              "id": null,
+              "tag": "P",
+              "previousY": 365.78125,
+              "currentY": 438.78125,
+              "previousHeight": 19.5,
+              "currentHeight": 19.5
+            }
+          ]
+        },
+        {
+          "at": 1049,
+          "value": 0.01645499614197531,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 212.359375,
+              "currentY": 180.859375,
+              "previousHeight": 19.5,
+              "currentHeight": 645.296875
+            },
+            {
+              "id": "finsales-view-content-documents-1",
+              "tag": "SECTION",
+              "previousY": 0,
+              "currentY": 0,
+              "previousHeight": 229.859375,
+              "currentHeight": 198.859375
+            }
+          ]
+        }
+      ],
+      "dockHeight": 0,
+      "fontBytes": 25136,
+      "navigationMs": 579,
+      "fcpMs": 324,
+      "resourceCount": 42,
+      "transferBytes": 458671
+    },
+    {
+      "trial": 3,
+      "width": 820,
+      "screen": "dashboard",
+      "handoffMs": null,
+      "layoutShift": 0.0013473652514302918,
+      "longTaskMs": 57,
+      "shifts": [
+        {
+          "at": 632,
+          "value": 0.0013473652514302918,
+          "sources": [
+            {
+              "id": null,
+              "tag": "BUTTON",
+              "previousY": 763,
+              "currentY": 789,
+              "previousHeight": 137,
+              "currentHeight": 111
+            }
+          ]
+        }
+      ],
+      "dockHeight": 0,
+      "fontBytes": 25136,
+      "navigationMs": 532,
+      "fcpMs": 376,
+      "resourceCount": 32,
+      "transferBytes": 416195
+    },
+    {
+      "trial": 3,
+      "width": 820,
+      "screen": "finance",
+      "handoffMs": null,
+      "layoutShift": 0.037107481933152664,
+      "longTaskMs": 155,
+      "shifts": [
+        {
+          "at": 606,
+          "value": 0.0013473652514302918,
+          "sources": [
+            {
+              "id": null,
+              "tag": "BUTTON",
+              "previousY": 763,
+              "currentY": 789,
+              "previousHeight": 137,
+              "currentHeight": 111
+            }
+          ]
+        },
+        {
+          "at": 722,
+          "value": 0.0007292344173441736,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 16,
+              "currentY": 16,
+              "previousHeight": 40,
+              "currentHeight": 40
+            }
+          ]
+        },
+        {
+          "at": 804,
+          "value": 0.0032910448660042153,
+          "sources": [
+            {
+              "id": null,
+              "tag": "P",
+              "previousY": 358.5,
+              "currentY": 431.5,
+              "previousHeight": 19.5,
+              "currentHeight": 19.5
+            }
+          ]
+        },
+        {
+          "at": 845,
+          "value": 0.031739837398373986,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 179.078125,
+              "currentY": 147.578125,
+              "previousHeight": 19.5,
+              "currentHeight": 679.984375
+            },
+            {
+              "id": "finsales-view-content-documents-1",
+              "tag": "SECTION",
+              "previousY": 0,
+              "currentY": 0,
+              "previousHeight": 197.578125,
+              "currentHeight": 165.578125
+            }
+          ]
+        }
+      ],
+      "dockHeight": 0,
+      "fontBytes": 25136,
+      "navigationMs": 413,
+      "fcpMs": 296,
+      "resourceCount": 42,
+      "transferBytes": 458670
+    },
+    {
+      "trial": 3,
+      "width": 390,
+      "screen": "dashboard",
+      "handoffMs": 68,
+      "layoutShift": 0.7108275610645279,
+      "longTaskMs": 152,
+      "shifts": [
+        {
+          "at": 717,
+          "value": 0.7108275610645279,
+          "sources": [
+            {
+              "id": "dashboard-view-section-0",
+              "tag": "SECTION",
+              "previousY": 141.09375,
+              "currentY": 598.390625,
+              "previousHeight": 145.234375,
+              "currentHeight": 245.609375
+            },
+            {
+              "id": "sp-askbar",
+              "tag": "SECTION",
+              "previousY": 300.328125,
+              "currentY": 0,
+              "previousHeight": 232.1875,
+              "currentHeight": 0
+            }
+          ]
+        }
+      ],
+      "dockHeight": 115,
+      "fontBytes": 25136,
+      "navigationMs": 483,
+      "fcpMs": 320,
+      "resourceCount": 33,
+      "transferBytes": 416652
+    },
+    {
+      "trial": 3,
+      "width": 390,
+      "screen": "finance",
+      "handoffMs": null,
+      "layoutShift": 0.10982919631271675,
+      "longTaskMs": 58,
+      "shifts": [
+        {
+          "at": 713,
+          "value": 0.0036545847853994575,
+          "sources": [
+            {
+              "id": null,
+              "tag": "P",
+              "previousY": 163.5,
+              "currentY": 236.5,
+              "previousHeight": 19.5,
+              "currentHeight": 19.5
+            }
+          ]
+        },
+        {
+          "at": 723,
+          "value": 0.06633434006078377,
+          "sources": [
+            {
+              "id": "finsales-view-content-documents-1",
+              "tag": "SECTION",
+              "previousY": 575.5625,
+              "currentY": 502.5625,
+              "previousHeight": 268.4375,
+              "currentHeight": 341.4375
+            },
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 316,
+              "currentY": 243,
+              "previousHeight": 175.5625,
+              "currentHeight": 175.5625
+            },
+            {
+              "id": "finsales-view-content-new-invoice-or-deposit-invoice-0",
+              "tag": "DETAILS",
+              "previousY": 493.5625,
+              "currentY": 420.5625,
+              "previousHeight": 112,
+              "currentHeight": 112
+            },
+            {
+              "id": null,
+              "tag": "P",
+              "previousY": 268,
+              "currentY": 195,
+              "previousHeight": 36,
+              "currentHeight": 36
+            },
+            {
+              "id": null,
+              "tag": "P",
+              "previousY": 236.5,
+              "currentY": 163.5,
+              "previousHeight": 19.5,
+              "currentHeight": 19.5
+            }
+          ]
+        },
+        {
+          "at": 746,
+          "value": 0.03598509260107158,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 127.75,
+              "currentY": 96.25,
+              "previousHeight": 19.5,
+              "currentHeight": 747.75
+            },
+            {
+              "id": "finsales-view-content-documents-1",
+              "tag": "SECTION",
+              "previousY": 0,
+              "currentY": 0,
+              "previousHeight": 146.25,
+              "currentHeight": 114.25
+            }
+          ]
+        },
+        {
+          "at": 780,
+          "value": 0.0038551788654619342,
+          "sources": [
+            {
+              "id": null,
+              "tag": "DIV",
+              "previousY": 750.9375,
+              "currentY": 785.625,
+              "previousHeight": 93.0625,
+              "currentHeight": 58.375
+            }
+          ]
+        }
+      ],
+      "dockHeight": 115,
+      "fontBytes": 25136,
+      "navigationMs": 433,
+      "fcpMs": 288,
+      "resourceCount": 42,
+      "transferBytes": 458670
+    }
+  ]
+}

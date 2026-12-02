@@ -1,0 +1,11 @@
+
+file:///dev/shm/fe03/docs/programme/evidence/fe03/browser.mjs:51
+    db.prepare("UPDATE organisations SET country='AU',address_state='WA',abn='51824753556' WHERE id=?").run(owner.org);
+                                                                                                        ^
+SqliteError: UNIQUE constraint failed: organisations.abn
+    at file:///dev/shm/fe03/docs/programme/evidence/fe03/browser.mjs:51:105
+    at process.processTicksAndRejections (node:internal/process/task_queues:105:5) {
+  code: 'SQLITE_CONSTRAINT_UNIQUE'
+}
+
+Node.js v22.22.0

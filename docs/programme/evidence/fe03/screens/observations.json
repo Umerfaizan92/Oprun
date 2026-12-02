@@ -1,0 +1,54 @@
+{
+  "node": "v22.22.0",
+  "chromium": "156.0.8078.79",
+  "records": [
+    {
+      "kind": "Service",
+      "width": 1440,
+      "theme": "dark",
+      "activities": 1
+    },
+    {
+      "kind": "Product",
+      "width": 820,
+      "theme": "light",
+      "activities": 1
+    },
+    {
+      "kind": "Hybrid",
+      "width": 390,
+      "theme": "dark",
+      "activities": 2
+    },
+    {
+      "locale": "en",
+      "dir": "ltr"
+    },
+    {
+      "locale": "hi",
+      "dir": "ltr"
+    },
+    {
+      "locale": "ur",
+      "dir": "rtl"
+    },
+    {
+      "locale": "ar",
+      "dir": "rtl"
+    },
+    {
+      "authority": "workspace switch and delayed response invalidation"
+    },
+    {
+      "role": "manager"
+    },
+    {
+      "role": "employee"
+    },
+    {
+      "role": "contractor"
+    }
+  ],
+  "errors": [],
+  "external": []
+}

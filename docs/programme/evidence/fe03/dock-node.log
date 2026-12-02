@@ -1,0 +1,64 @@
+TAP version 13
+# Subtest: all 62 pages retain sidebar navigation and the approved primary dock
+ok 1 - all 62 pages retain sidebar navigation and the approved primary dock
+  ---
+  duration_ms: 6649.374907
+  type: 'test'
+  ...
+# Subtest: real page section handlers keep an unsaved field and adapt after native tabs rerender
+ok 2 - real page section handlers keep an unsaved field and adapt after native tabs rerender
+  ---
+  duration_ms: 873.488554
+  type: 'test'
+  ...
+# Subtest: inactive nested sections stay out of the dock and desktop returns to original controls
+ok 3 - inactive nested sections stay out of the dock and desktop returns to original controls
+  ---
+  duration_ms: 437.924758
+  type: 'test'
+  ...
+# Subtest: brand moves into footer; one original sign-out button remains last in the drawer; duplicate search is removed
+ok 4 - brand moves into footer; one original sign-out button remains last in the drawer; duplicate search is removed
+  ---
+  duration_ms: 323.475142
+  type: 'test'
+  ...
+# Subtest: chat permission changes and unread notifications stay in sync with the real launcher
+ok 5 - chat permission changes and unread notifications stay in sync with the real launcher
+  ---
+  duration_ms: 604.630362
+  type: 'test'
+  ...
+# Subtest: mobile keyboard: the bar never moves with the viewport and hides only while typing
+ok 6 - mobile keyboard: the bar never moves with the viewport and hides only while typing
+  ---
+  duration_ms: 233.923826
+  type: 'test'
+  ...
+# Subtest: bottom Menu opens the drawer without the outside-click handler closing it
+ok 7 - bottom Menu opens the drawer without the outside-click handler closing it
+  ---
+  duration_ms: 360.082979
+  type: 'test'
+  ...
+# Subtest: business identity is static on mobile and nested sub-section groups share one scroller
+ok 8 - business identity is static on mobile and nested sub-section groups share one scroller
+  ---
+  duration_ms: 451.11009
+  type: 'test'
+  ...
+# Subtest: sidebar chat badge updates keep focus inside the open Menu
+ok 9 - sidebar chat badge updates keep focus inside the open Menu
+  ---
+  duration_ms: 452.740722
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 10926.573394

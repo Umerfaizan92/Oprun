@@ -82,3 +82,7 @@ The [owner-approved Signature amendment](OPRUN-SIGNATURE-CINEMATIC-MASTER-IMPLEM
 ### FE-02 Signature navigation
 
 The [FE-02 completion report](OPRUN-FE-02-NAVIGATION-AND-MOBILE-EXPERIENCE-COMPLETION.md) records the proposed central acceptance of the shared navigation and mobile Call readiness entry. FE01B-O1 has focused correction evidence. FE01B-O2 needs reconciled accent persistence and owner authority. FE01B-O3 has comparative laboratory evidence and leaves production performance and native device qualification open. Adopt the new dock assertion only after central review of the preserved historical test and successor. S4-O3 and all existing release dependencies carry forward.
+
+### FE-03 Adaptive Intelligence
+
+The [FE-03 completion report](OPRUN-FE-03-ADAPTIVE-INTELLIGENCE-COMPLETION.md) records the bounded adaptive dashboard, Guided setup and subscriber AI work. FE02-O1 has a mandatory current dock successor plus the full pinned original. FE02-O2/O3 retain measured mobile performance evidence and release qualification. FE01B-O2 remains open with a bounded owner-controlled tenant branding specification. The internally registered platform workforce remains separate from subscriber capabilities. Full accessibility, pinned-browser S4-O3, native devices, hosted CI, all original media and identity deliverables, and existing activation gates carry forward.
