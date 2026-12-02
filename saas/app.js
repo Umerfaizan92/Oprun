@@ -188,7 +188,7 @@ async function boot(){
   await loadWorkspaceBranding().catch(err=>note('Branding could not be loaded: '+err.message,true));
   const seniorRole=['owner','admin','manager','super_admin','director'].includes(role),ownerRole=['owner','admin','super_admin'].includes(role);
   const loaders=[
-    ['dashboard',loadDashboard],['business setup',loadOnboarding],['workforce',loadWorkers],['jobs',loadJobs],['AI operations',loadThreads],['subscription',loadSubscription],['account lifecycle',loadAccountLifecycle]
+    ['business setup',loadOnboarding],['workforce',loadWorkers],['jobs',loadJobs],['subscription',loadSubscription],['account lifecycle',loadAccountLifecycle]
   ].filter(([name])=>window.GDS_SESSION?.access?.mode!=='custom'||name==='account lifecycle'||window.GDS_SESSION.access.grants.includes(({'business setup':'settings',workforce:'workforce',jobs:'jobs','AI operations':'ai','content studio':'content',subscription:'billing',dashboard:'dashboard'}[name])+'.read')).filter(([name])=>window.GDS_SESSION?.access?.mode==='custom'||seniorRole||['dashboard','workforce','jobs','account lifecycle'].includes(name)).filter(([name])=>window.GDS_SESSION?.access?.mode==='custom'||ownerRole||name!=='subscription');
   /* TR-72: every start-up call begins now, but the first page waits only for its own data and the account status (which
      can make the workspace read-only); the other calls finish in the background with the same retry and notice as before. */
@@ -272,7 +272,150 @@ $('#cancel-account-deletion')?.addEventListener('click',async()=>{
   try{const d=await api('/api/saas/account/deletion/cancel',{method:'POST',body:JSON.stringify({})});note(d.message);await loadAccountLifecycle()}catch(err){note(err.message,true)}
 });
 $('#close-account-deletion')?.addEventListener('click',()=>{$('#account-deletion-confirm').hidden=true;accountDeletionRequestId=''});
-async function loadDashboard(){const d=await api('/api/saas/dashboard'),m=d.metrics;$('#m-workers').textContent=m.workers;$('#m-ready').textContent=m.ready;$('#m-attention').textContent=m.attention;$('#m-jobs').textContent=m.jobs;$('#m-expiring').textContent=m.expiring;$('#nav-jobs').textContent=m.jobs;$('#briefing').textContent=m.attention||m.jobs||m.expiring?`${m.attention} worker${m.attention===1?'':'s'} need compliance attention, ${m.jobs} job${m.jobs===1?'':'s'} await allocation, and ${m.expiring} document${m.expiring===1?'':'s'} expire within 30 days.`:'No immediate workforce or allocation risks detected. Your operational foundation is clear.'}
+const workspaceRoles = new Set(['owner', 'admin', 'manager', 'super_admin', 'director']);
+let workspaceGeneration = 0;
+let workspaceRetired = false;
+let dashboardRequest, threadsRequest;
+const captureWorkspace = () => {
+  const session = window.GDS_SESSION;
+  const generation = workspaceGeneration;
+  return () => !workspaceRetired && session === window.GDS_SESSION && generation === workspaceGeneration;
+};
+const allowedWorkspaceView = view => NAV.sequence(window.GDS_SESSION?.user?.role).includes(view);
+const workspaceNode = (tag, text) => {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  return node;
+};
+const setWorkspacePairs = (host, items) => {
+  host.replaceChildren(...items.map(([label, value]) => {
+    const row = workspaceNode('div', '');
+    row.append(workspaceNode('dt', label), workspaceNode('dd', value));
+    return row;
+  }));
+};
+const dashboardLabels = {
+  en: { service: 'Service operations', product: 'Product operations', hybrid: 'Hybrid operations', default: 'Approved business activities' },
+  hi: { service: 'सेवा संचालन', product: 'उत्पाद संचालन', hybrid: 'मिश्रित संचालन', default: 'स्वीकृत व्यावसायिक गतिविधियाँ' },
+  ur: { service: 'خدمات کے امور', product: 'مصنوعات کے امور', hybrid: 'مشترکہ کاروباری امور', default: 'منظور شدہ کاروباری سرگرمیاں' },
+  ar: { service: 'عمليات الخدمات', product: 'عمليات المنتجات', hybrid: 'العمليات المختلطة', default: 'الأنشطة التجارية المعتمدة' }
+};
+const dashboardLocale = () => {
+  const lang = (document.documentElement.dataset.preferredLocale || 'en').split('-')[0];
+  return Object.hasOwn(dashboardLabels, lang) ? lang : 'en';
+};
+let dashboardText;
+const paintDashboardTitle = () => {
+  if (!dashboardText) return;
+  const { model, revision, fallback } = dashboardText;
+  const lang = model ? dashboardLocale() : 'en';
+  const host = $('#signature-context');
+  host.lang = lang;
+  const revisionLabel = { en: 'Revision', hi: 'संशोधन', ur: 'نظرثانی', ar: 'المراجعة' }[lang];
+  host.textContent = model ? dashboardLabels[lang][model] + ' · ' + revisionLabel + ' ' + revision : fallback;
+};
+window.addEventListener('oprun:locale-changed', paintDashboardTitle);
+const dashboardWork = {
+  service: ['enquiries', 'quotes', 'bookings', 'jobs', 'stock', 'finance'],
+  product: ['enquiries', 'quotes', 'stock', 'customers', 'jobs', 'finance'],
+  hybrid: ['enquiries', 'quotes', 'bookings', 'stock', 'jobs', 'finance'],
+  default: ['enquiries', 'jobs', 'bookings', 'stock', 'finance']
+};
+
+async function loadDashboard() {
+  if (workspaceRetired) return;
+  const session = window.GDS_SESSION;
+  if (!session) return;
+  const role = session.user.role;
+  const senior = workspaceRoles.has(role);
+  const inScope = captureWorkspace();
+  const request = Symbol();
+  dashboardRequest = request;
+  const valid = () => inScope() && dashboardRequest === request;
+  const activities = $('#signature-activities');
+  const shortcuts = $('#signature-shortcuts');
+  const readiness = $('#signature-readiness');
+  function paint(config, metrics) {
+    if (!valid()) return;
+    const composition = config?.metadata?.composition;
+    const models = new Map((composition?.models || []).map(item => [item.activity_key, item.model]));
+    const types = new Set((config?.configuration?.activities || []).map(activity =>
+      activity.operating_context?.declaration?.model || models.get(activity.key))
+      .filter(model => ['services', 'products', 'hybrid'].includes(model)));
+    const model = types.size > 1 || types.has('hybrid') ? 'hybrid'
+      : types.has('products') ? 'product' : types.has('services') ? 'service' : 'default';
+    const targets = senior ? dashboardWork[model] : ['jobs', 'bookings'];
+    const fallback = role !== 'owner' ? (senior ? 'Operational priorities for your role' : 'Your work and schedule')
+      : config === undefined ? 'Checking approved configuration…'
+      : config === null ? 'Approved configuration is unavailable.'
+      : 'Review Guided setup to approve your business activities.';
+    dashboardText = { fallback, model: config?.revision ? model : null, revision: config?.revision };
+    paintDashboardTitle();
+    activities.replaceChildren(...(config?.configuration?.activities || []).map(activity => {
+      const modes = new Set((activity.operating_context?.declaration?.locations || [])
+        .map(location => ({ mobile: 'Mobile', premises: 'Premises', online: 'Online' }[location.mode])).filter(Boolean));
+      return workspaceNode('li', [activity.label, ...modes].join(' · '));
+    }));
+    const links = targets.filter(allowedWorkspaceView);
+    if (role === 'owner' && allowedWorkspaceView('onboarding')) links.push('onboarding');
+    if (allowedWorkspaceView('approvals')) links.push('approvals');
+    shortcuts.replaceChildren(...[...new Set(links)].map(view => {
+      const link = workspaceNode('a', pageMeta[view]?.[1] || view);
+      link.href = '#' + NAV.pathFor(view);
+      return link;
+    }));
+    const subscription = session.subscription_lifecycle?.access;
+    const counts = [];
+    if (senior && metrics && Number.isInteger(metrics.jobs) && allowedWorkspaceView('jobs')) counts.push(['Jobs awaiting allocation', String(metrics.jobs)]);
+    if (senior && metrics && Number.isInteger(metrics.expiring) && allowedWorkspaceView('workforce')) counts.push(['Documents nearing expiry', String(metrics.expiring)]);
+    setWorkspacePairs(readiness, [
+      ['Role', senior ? 'Permitted operations' : 'Personal work access'],
+      ['Subscription', subscription === 'full' ? 'Workspace access active' : subscription === 'restricted' ? 'Restricted access' : 'Check Plans & Billing'],
+      ...(role === 'owner' ? [['Owner configuration', config?.revision
+        ? config.context_changed ? 'Review changes since approval' : 'Approved revision ' + config.revision
+        : config === undefined ? 'Checking…' : config === null ? 'Unavailable' : 'Setup required'],
+        ['Provider connection', config?.providers?.length ? 'Review each connection in Guided setup' : 'No confirmed connection shown']] : []),
+      ['Regulated operations', 'Restricted'],
+      ['Platform activation', 'Approval and activation rules apply'],
+      ...counts
+    ]);
+    if (counts.some(([label]) => label === 'Documents nearing expiry')) readiness.lastElementChild.lastElementChild.id = 'm-expiring';
+    $$('[data-jump="assistant"], #dashboard-view [data-jump="jobs"]').forEach(button => {
+      if (button.closest('#dashboard-view')) button.hidden = !allowedWorkspaceView(button.dataset.jump);
+    });
+  }
+  paint(undefined, null);
+  const get = path => api(path).catch(() => null);
+  const [config, metrics] = await Promise.all([
+    role === 'owner' ? get('/api/saas/workspace-configuration') : null,
+    senior && (allowedWorkspaceView('jobs') || allowedWorkspaceView('workforce')) ? get('/api/saas/dashboard') : null
+  ]);
+  paint(config, metrics?.restricted ? null : metrics?.metrics);
+}
+
+function clearAdaptiveWorkspace(retire = false) {
+  workspaceGeneration += 1;
+  workspaceRetired ||= retire;
+  dashboardText = null;
+  for (const id of ['signature-context', 'signature-activities', 'signature-shortcuts', 'signature-readiness', 'threads', 'signature-ai-status']) {
+    $('#' + id)?.replaceChildren();
+  }
+  $('#assistant-form')?.reset();
+  const submit = $('#assistant-form button[type=submit]');
+  if (submit) submit.disabled = false;
+  updatePromptCount();
+}
+window.addEventListener('superpro:context-invalidated', () => clearAdaptiveWorkspace(true));
+window.addEventListener('pagehide', () => clearAdaptiveWorkspace(true));
+window.addEventListener('superpro:access-changed', () => {
+  clearAdaptiveWorkspace();
+  if (currentView === 'dashboard' && allowedWorkspaceView('dashboard')) loadDashboard();
+  if (currentView === 'assistant' && allowedWorkspaceView('assistant')) loadThreads();
+});
+window.addEventListener('gds:viewchange', event => {
+  if (event.detail.view === 'dashboard') loadDashboard();
+  if (event.detail.view === 'assistant' && allowedWorkspaceView('assistant')) loadThreads();
+});
 
 let industryRegistryCache=[];
 let selectedIndustryCode='custom';
@@ -649,7 +792,59 @@ $('#jobs')?.addEventListener('click',async e=>{
     await Promise.all([loadJobs(),loadDashboard()]);
   }catch(err){note(err.message,true)}finally{b.disabled=false;b.textContent='Find eligible workers →'}
 });
-async function loadThreads(){const d=await api('/api/saas/ai/threads');$('#threads').innerHTML=d.threads.map(t=>`<article class="row-card"><header><div><b>${esc(t.title)}</b><div class="muted">Updated ${new Date(t.updated_at).toLocaleString()}</div></div><span class="status">${t.last_ai_response?'AI complete':'Saved'}</span></header>${t.last_ai_response?`<p class="muted" style="white-space:pre-wrap;margin-top:10px">${esc(t.last_ai_response)}</p>`:''}</article>`).join('')||'<div class="empty-state"><b>No AI Operations threads</b><span>Save an instruction to start building workspace-scoped operational memory.</span></div>'}$('#assistant-form').onsubmit=async e=>{e.preventDefault();const f=obj(e.target),submit=e.target.querySelector('button[type="submit"]');if(submit)submit.disabled=true;try{const d=await api('/api/saas/ai/threads',{method:'POST',body:JSON.stringify({title:f.title,message:f.message})});e.target.reset();updatePromptCount();note(d.ai_response?'AI Operations completed the task and saved the answer below.':d.note);await loadThreads()}catch(x){note(x.message,true)}finally{if(submit)submit.disabled=false}};
+async function loadThreads() {
+  if (workspaceRetired || !allowedWorkspaceView('assistant')) return;
+  const inScope = captureWorkspace();
+  const request = Symbol();
+  threadsRequest = request;
+  const valid = () => inScope() && threadsRequest === request;
+  const status = $('#signature-ai-status');
+  const history = $('#threads');
+  status.textContent = 'Checking AI configuration…';
+  history.textContent = 'Loading task history…';
+  const [state, data] = await Promise.all([
+    api('/api/saas/ai/status').catch(() => null),
+    api('/api/saas/ai/threads').catch(() => null)
+  ]);
+  if (!valid()) return;
+  status.textContent = state?.ai?.configured === true ? 'Generation configured · provider availability can vary'
+    : state?.ai?.configured === false ? 'Live generation unavailable · saved tasks and built-in guidance'
+    : 'AI configuration could not be checked';
+  history.replaceChildren(...(data?.threads || []).map(thread => {
+    const entry = workspaceNode('article', '');
+    entry.className = 'row-card signature-thread';
+    entry.append(workspaceNode('h3', thread.title),
+      workspaceNode('small', new Date(thread.updated_at).toLocaleString()),
+      workspaceNode('p', thread.last_ai_response || 'Instruction saved.'));
+    return entry;
+  }));
+  if (!history.childElementCount) history.textContent = data ? 'No saved tasks yet.' : 'Task history is unavailable. Reopen AI Assistant to retry.';
+}
+
+$('#assistant-form').onsubmit = async event => {
+  event.preventDefault();
+  if (!allowedWorkspaceView('assistant') || workspaceRetired) return;
+  const form = event.target;
+  const fields = obj(form);
+  const submit = form.querySelector('button[type="submit"]');
+  const valid = captureWorkspace();
+  submit.disabled = true;
+  note('Saving your instruction…');
+  try {
+    const result = await api('/api/saas/ai/threads', { method: 'POST', body: JSON.stringify({ title: fields.title, message: fields.message }) });
+    if (!valid()) return;
+    form.reset();
+    updatePromptCount();
+    note(result.source === 'configured-ai-provider' ? 'Response saved for your review.' : 'Instruction saved. Built-in guidance is available below.');
+    await loadThreads();
+  } catch (error) {
+    if (valid()) note(error.message, true);
+  } finally {
+    // The button is shared by the next authorised view, but an obsolete request
+    // must not change it while that view is processing another instruction.
+    if (valid()) submit.disabled = false;
+  }
+};
 async function loadMfaStatus(){try{const st=await api('/api/saas/mfa');const t=$('#mfa-status-side');if(t)t.textContent=st.mfa_enabled?'Two-step sign-in is on':'Two-step sign-in is off';const b=$('#setup-mfa');if(b){b.textContent=st.mfa_enabled?'Security: on':'Secure account';b.title=st.mfa_enabled?'Two-step sign-in is on. Click to manage.':'Turn on two-step sign-in';b.classList.toggle('is-on',!!st.mfa_enabled)}}catch{}}
 window.addEventListener('superpro:workspace-ready',()=>loadMfaStatus());
 $('#setup-mfa')?.addEventListener('click',async()=>{

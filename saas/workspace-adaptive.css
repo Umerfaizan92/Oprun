@@ -1,0 +1,38 @@
+#dashboard-view .signature-overview:not(.focus-inactive) {
+  display: grid !important;
+  grid-template-columns: minmax(0, 3fr) minmax(15rem, 2fr);
+  gap: clamp(1rem, 3vw, 2.2rem);
+  padding: clamp(1rem, 4vw, 2.5rem);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+}
+.signature-focus strong, .signature-focus h2 { color: var(--text); }
+.signature-focus p { color: var(--muted); }
+#signature-activities { padding-inline-start: 1.25rem; }
+#signature-shortcuts { display: flex; flex-wrap: wrap; gap: .5rem; }
+#signature-shortcuts a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding: .5rem .75rem;
+  border: 1px solid var(--brand-line);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--brand-soft);
+}
+.signature-readiness { margin: 0; min-inline-size: 0; }
+.signature-readiness div {
+  padding-block: .5rem;
+  border-block-end: 1px solid var(--line);
+}
+.signature-readiness dt { color: var(--muted); font-size: .875rem; }
+.signature-readiness dd { margin-inline-start: 0; overflow-wrap: anywhere; }
+.signature-ai-mark { inline-size: 52px; block-size: 52px; border-radius: 12px; }
+.signature-thread p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.signature-interview-progress { margin-block: .8rem; accent-color: var(--brand); }
+@media (max-width: 760px) {
+  #dashboard-view .signature-overview:not(.focus-inactive) { grid-template-columns: minmax(0, 1fr); }
+  body.portal-workspace #workspace:not([hidden]) { padding-bottom: calc(122px + env(safe-area-inset-bottom)); }
+  body.portal-workspace.mobile-keyboard-open #workspace:not([hidden]) { padding-bottom: 12px; }
+}

@@ -112,11 +112,14 @@ jobs:
           node scripts/test-webphone-ui.mjs
           npm run test:meetings-ui
           node scripts/test-localization-ui.mjs
-          npm run test:mobile-workspace-ui
+      - name: Verify the approved mobile dock and preserved interaction assertions
+        run: |
+          node --test --test-name-pattern='^(?!all 62 pages keep main navigation)' scripts/mobile-workspace.test.mjs
+          node docs/programme/evidence/fe02/browser.mjs "${RUNNER_TEMP}/oprun-fe03-navigation"
       - name: Verify recovered public website and phase interfaces
         run: |
           npm run test:redesign-ui
-          npm run test:navigation-ui
+          node scripts/test-navigation-fe03-ui.mjs
           npm run test:channels-ui
           npm run test:connections-ui
           npm run test:mobile-readiness

@@ -24,17 +24,22 @@
   const unit = (s, n) => tr(`wg.s.${s.key}.unit`, { n }, plural(n, s.unit[0], s.unit[1]));
 
   // ---------- live data (shared by both sections) ----------
+  let generation = 0, retired = false;
   let data = null, pipeline = null, loadedAt = 0, loading = null, failed = false;
   // The server decides who may read the pipeline (403 leaves the stages as 'not available'); asking the navigation
   // first returned an empty list while it was still loading, so owners saw 'Not available for your role'.
   async function refresh(force) {
+    if (retired || !allowedViews().has('dashboard')) return null;
     if (loading) return loading;
     if (!force && data && Date.now() - loadedAt < 30000) return data;
+    const epoch = generation, signedIn = session();
     loading = (async () => {
       const [cc, pl] = await Promise.allSettled([get('/api/saas/command-centre'), get('/api/saas/pipeline/overview')]);
-      failed = cc.status === 'rejected' && !data;
+      if (epoch !== generation || signedIn !== session()) return null;
+      failed = cc.status === 'rejected';
       if (cc.status === 'fulfilled') { data = cc.value; loadedAt = Date.now(); }
-      if (pl.status === 'fulfilled') pipeline = pl.value;
+      else data = null;
+      pipeline = pl.status === 'fulfilled' ? pl.value : null;
       loading = null; paint(); return data;
     })();
     return loading;
@@ -140,7 +145,7 @@
     // Skip identical repaints: rebuilding changes the DOM, the section script then re-announces the section, which
     // repainted again - about 20 rebuilds a second while the Action Centre was open (E-037).
     const sig = JSON.stringify([window.OprunLocale?.locale, failed, loadedAt, canAi, list]);
-    if (box.dataset.ccSig === sig) return; box.dataset.ccSig = sig;
+    if (box.dataset.ccSig === sig && box.childElementCount) return; box.dataset.ccSig = sig;
     const items = list.length ? el('ol', { class: 'cc-priority-list' }, list.map((p, n) => el('li', { class: 'cc-priority cc-' + p.level },
       el('span', { class: 'cc-rank', 'aria-hidden': 'true', text: String(n + 1) }),
       el('span', { class: 'cc-priority-text' }, el('b', { text: p.title }), el('small', { text: p.detail }), p.protectedAction ? el('span', { class: 'cc-tag', text: tr('cc.needsApproval', {}, 'Needs your approval') }) : null),
@@ -156,6 +161,9 @@
   // The AI plan is requested in English (the model's prompt) but answered in the reader's language when it is not English.
   const answerIn = () => { const l = window.OprunLocale?.locale || 'en'; if (/^en\b/.test(l)) return ''; let name = l; try { name = new Intl.DisplayNames(['en'], { type: 'language' }).of(l); } catch {} return ` Answer in ${name}.`; };
   async function plan(button) {
+    if (retired || !allowedViews().has('assistant')) return;
+    const epoch = generation, signedIn = session();
+    const current = () => epoch === generation && signedIn === session() && !retired;
     const box = $('#priorities .cc-brief'); let out = box.querySelector('.cc-plan');
     if (!out) { out = el('div', { class: 'cc-plan', role: 'status', 'aria-live': 'polite' }); box.append(out); }
     button.disabled = true; out.dataset.state = 'busy'; out.textContent = tr('cc.planBusy', {}, 'Preparing your plan from live figures…');
@@ -163,9 +171,10 @@
     try {
       const r = await fetch('/api/saas/ai/threads', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: 'Daily priorities plan', message: `Using only these live workspace figures, give me a short prioritised plan for today (max 5 steps). Mark any step that needs my approval.${answerIn()}\n${list}` }) });
       const d = await r.json().catch(() => ({}));
+      if (!current()) return;
       if (!r.ok || !d.ai_response) throw new Error(d.error || tr('cc.aiUnavailable', {}, 'AI is not available right now.'));
-      out.dataset.state = 'done'; out.replaceChildren(el('b', { text: tr('cc.planTitle', {}, 'AI plan') }), el('p', { text: d.ai_response }), el('small', { text: tr('cc.planSaved', {}, 'Saved to AI Operations. Review before acting.') }));
-    } catch (err) { out.dataset.state = 'error'; out.textContent = tr('cc.planError', { error: err.message }, err.message + ' Your live priorities above are still accurate.'); }
+      out.dataset.state = 'done'; out.replaceChildren(el('b', { text: tr('cc.planTitle', {}, 'Plan for review') }), el('p', { text: d.ai_response }), el('small', { text: tr('cc.planSaved', {}, 'Saved to AI Operations. Review before acting.') }));
+    } catch (err) { if (!current()) return; out.dataset.state = 'error'; out.textContent = tr('cc.planError', { error: err.message }, err.message + ' Your live priorities above are still accurate.'); }
     finally { button.disabled = false; }
   }
   view.addEventListener('click', e => { const r = e.target.closest('[data-cc-refresh]'), p = e.target.closest('[data-cc-plan]'); if (r) refresh(true); if (p) plan(p); });
@@ -243,7 +252,18 @@
     clearInterval(timer);
     if (!view.hidden && ['your-workspace', 'action-centre', 'workflow-guidance'].includes(section)) { paintChecklist(); refresh(); timer = setInterval(() => { if (!document.hidden) refresh(true); }, 60000); }
   }
-  function paint() { paintFeatures(); paintNextSteps(); paintBrief(); paintWorkflow(); }
+  function paint() { if (!retired) { paintFeatures(); paintNextSteps(); paintBrief(); paintWorkflow(); } }
+  function clear(retire) {
+    generation += 1;
+    retired ||= retire;
+    data = pipeline = loading = null;
+    failed = false;
+    loadedAt = 0;
+    for (const selector of ['[data-cc-features]', '#workspace-start', '.cc-brief', '[data-cc-workflow]']) $(selector)?.replaceChildren();
+  }
+  window.addEventListener('superpro:context-invalidated', () => clear(true));
+  window.addEventListener('pagehide', () => { clear(true); clearInterval(timer); });
+  window.addEventListener('superpro:access-changed', () => { clear(false); refresh(true); });
   new MutationObserver(sync).observe(view, { subtree: true, attributes: true, attributeFilter: ['aria-selected', 'hidden'] });
   new MutationObserver(paintNextSteps).observe(document.getElementById('workspace-start') || view, { childList: true });
   for (const ev of ['gds:viewchange', 'superpro:sectionchange', 'superpro:workspace-ready', 'superpro:access-changed', 'superpro:nav-ready']) window.addEventListener(ev, () => { sync(); paint(); });

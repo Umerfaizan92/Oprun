@@ -5,7 +5,7 @@
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
   const make = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (v == null || v === false) continue; if (k === 'text') n.textContent = v; else if (k === 'class') n.className = v; else if (k.startsWith('on')) n[k] = v; else n.setAttribute(k, v === true ? '' : v); } n.append(...kids.flat().filter((x) => x != null && x !== false)); return n; };
-  const api = async (url, opt = {}) => { const r = await fetch(url, { credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch', ...(window.SuperProWorkspaceContext?.headers?.() || {}) }, ...opt }); const d = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(d.error || 'Something went wrong. Try again.'), { data: d, status: r.status }); return d; };
+  const api = async (url, opt = {}) => { const context = interviewContext; if (interviewRetired) throw new DOMException('Workspace context changed', 'AbortError'); const r = await fetch(url, { credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch', ...(window.SuperProWorkspaceContext?.headers?.() || {}) }, ...opt }); const d = await r.json().catch(() => ({})); if (context !== interviewContext) throw new DOMException('Workspace context changed', 'AbortError'); if (!r.ok) throw Object.assign(new Error(d.error || 'Something went wrong. Try again.'), { data: d, status: r.status }); return d; };
   // English fallbacks; the catalogue (saas/locale-catalog.js, ob.*) supplies other languages.
   const EN = { 'ob.title': 'Guided setup', 'ob.intro': 'Answer in your own words, by typing or speaking, in any language. Each answer is saved straight away, so you can stop and come back later.', 'ob.progress': '{n} of {total} answered', 'ob.welcomeBack': 'Welcome back. Carry on from question {n}.', 'ob.answer': 'Your answer', 'ob.speak': 'Speak', 'ob.stop': 'Stop', 'ob.listening': 'Listening… speak now', 'ob.heard': 'Heard you. Check the text, then save.', 'ob.back': 'Back', 'ob.skip': 'Skip for now', 'ob.save': 'Save answer', 'ob.saved': 'Saved', 'ob.optional': 'Optional', 'ob.edit': 'Edit', 'ob.notAnswered': 'Not answered yet', 'ob.allAnswered': 'All questions answered', 'ob.finish': 'Finish', 'ob.finished': 'Your answers are saved. Oprun will use them to propose a workspace for you to review. Nothing changes until you approve it.', 'ob.yourAnswers': 'Your answers', 'ob.voiceUnavailable': 'Voice is not available in this browser. Type your answer instead.' };
   const t = (key, values = {}) => window.OprunLocale?.t?.(key, values) || String(EN[key] || key).replace(/\{(\w+)\}/g, (_, k) => values[k] ?? '');
@@ -34,7 +34,7 @@
   function render(host) {
     const { questions, session } = data;
     const total = questions.length;
-    const progress = make('div', { class: 'ob-progress' },
+    const progress = make('div', { class: 'ob-progress signature-interview-progress' },
       make('span', { text: t('ob.progress', { n: session.answered, total }) }),
       make('progress', { max: String(total), value: String(session.answered), 'aria-label': t('ob.progress', { n: session.answered, total }) }));
     const c = data.context;
@@ -548,13 +548,39 @@
     await navigationSave;
   }
 
+  let interviewContext = 0;
+  let interviewLoad = 0, interviewRetired = false;
+  const clearInterview = () => {
+    interviewContext += 1;
+    data = null;
+    const host = $('#ob-interview');
+    if (host) {
+      delete host.dataset.loaded;
+      host.replaceChildren();
+    }
+  };
+  window.addEventListener('superpro:context-invalidated', () => { interviewRetired = true; clearInterview(); });
+  window.addEventListener('superpro:access-changed', clearInterview);
+  window.addEventListener('pagehide', () => { interviewRetired = true; clearInterview(); });
+
   async function show(force = false) {
-    const view = $('#onboarding-view'); if (!view || view.hidden) return;
+    const view = $('#onboarding-view'); if (interviewRetired || !view || view.hidden) return;
     let host = $('#ob-interview');
     if (!host) { host = make('article', { class: 'panel ob-interview', id: 'ob-interview', 'aria-labelledby': 'ob-title' }); const heading = view.querySelector('.page-heading'); if (heading) heading.after(host); else view.prepend(host); }
     if (host.dataset.loaded && !force) return; host.dataset.loaded = '1';
-    try { data = await api('/api/saas/onboarding/interview'); step = data.session.status === 'answered' ? data.questions.length : data.session.step; render(host); }
-    catch (e) { host.replaceChildren(make('p', { class: 'muted', text: e.message })); delete host.dataset.loaded; }
+    const context = interviewContext, request = ++interviewLoad;
+    const current = () => context === interviewContext && request === interviewLoad;
+    try {
+      const result = await api('/api/saas/onboarding/interview');
+      if (!current()) return;
+      data = result;
+      step = data.session.status === 'answered' ? data.questions.length : data.session.step;
+      render(host);
+    } catch (error) {
+      if (!current()) return;
+      host.replaceChildren(make('p', { class: 'muted', role: 'status', text: error.message }));
+      delete host.dataset.loaded;
+    }
   }
   window.addEventListener('gds:viewchange', () => setTimeout(show, 0));
   window.addEventListener('hashchange', () => setTimeout(show, 50));
