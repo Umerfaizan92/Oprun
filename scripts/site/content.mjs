@@ -219,3 +219,50 @@ export const SECURITY = [
   ['book', 'A record of important actions', 'Important actions are recorded in a tamper-evident log, and support can only see limited summaries if you approve a time-limited request.'],
   ['briefcase', 'Your data stays yours', 'Owners can export business data at any time. Records are kept until you complete the verified deletion process.']
 ];
+
+/* WEB-01/WEB-02 prepared structures. Nothing below publishes until scripts/site/workforce.mjs passes every gate.
+   Founder: identity and designation were explicitly approved by the owner on 2 December 2026 (WEB-02 founder approval,
+   relayed by central coordination). Portrait, copy, biography, video and public visibility are separate approvals and
+   remain pending. The draft copy is prepared for owner review and is never published while it sits under `drafts`. */
+const OWNER_APPROVAL_2026_12_02 = { approved: true, date: '2026-12-02', by: 'Owner (Faizan Sabir), relayed by central coordination' };
+const PENDING = { approved: false, date: null, by: null };
+export const FOUNDER = {
+  name: 'Faizan Sabir',
+  designation: 'Founder & CEO',
+  company: 'Oprun',
+  slogan: 'RUN THE WORLD.',
+  approvals: {
+    identityApproved: OWNER_APPROVAL_2026_12_02,
+    designationApproved: OWNER_APPROVAL_2026_12_02,
+    portraitApproved: PENDING,          // must be derived from the owner-supplied original photograph
+    contentApproved: PENDING,           // introduction, vision, mission and philosophy
+    biographyApproved: PENDING,         // optional
+    videoApproved: PENDING,             // optional; also needs media rights, captions and transcript
+    publicVisibilityApproved: PENDING
+  },
+  portrait: null,                       // { src: '/saas/…', width, height, alt, genuine: true } once supplied and approved.
+  video: null,                          // { src, captions, transcript, poster, rightsApproved } once supplied and approved.
+  approved: { introduction: null, vision: null, mission: null, philosophy: null, biography: null },
+  // Drafts for owner approval. No achievements, qualifications or history are stated or implied.
+  drafts: {
+    introduction: 'Faizan Sabir is the Founder & CEO of Oprun. He is building Oprun so that the owner of a service business can run the whole office from one place, while every decision that matters stays with them.',
+    vision: 'At Oprun, our vision is to make running a business simpler, smarter and more connected. We are building a platform that brings people, operations and artificial intelligence together, helping businesses focus on what matters most — their customers, their work and their growth.',
+    mission: 'Our mission is to take routine office work off business owners\' hands — enquiries, quotes, invoices and paperwork — and to make sure nothing leaves a business until a person approves it.',
+    philosophy: 'RUN THE WORLD. starts with running your own world well: your customers, your team and your day. Oprun prepares the work. You approve.',
+    biography: null                     // Not drafted: a biography needs facts supplied by the owner.
+  },
+  closing: 'OPRUN — RUN THE WORLD.'
+};
+
+/* AI workforce registry. Unlimited entries; order is display order. Fields allowed on the public site are only those
+   copied by evaluateWorkforce(). The 13 standard platform definitions in src/agents/defaults.js are scheduled report
+   jobs, so they are registered as background jobs and can never be shown as AI identities. */
+import { DEFAULT_AGENTS } from '../../src/agents/defaults.js';
+export const PUBLIC_WORKFORCE = [
+  ...DEFAULT_AGENTS.map((a) => ({ id: a.key.replace(/_/g, '-'), classification: 'background_job', source: 'src/agents/defaults.js' })),
+  // Candidate AI identity awaiting owner decisions. The product guide is a live AI feature (POST /api/product-guide/answer,
+  // the "Ask it a question" demo), but it has no approved name, portrait, biography or public profile yet.
+  { id: 'product-guide', classification: 'verified_ai', source: 'src/server.js /api/product-guide/answer', approvals: {}, operational: { active: true } }
+];
+// Approved showroom demonstrations: { id, title, summary, poster, src, captions, transcript, durationSeconds }.
+export const SHOWROOM = [];

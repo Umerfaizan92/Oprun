@@ -1,0 +1,325 @@
+{
+  "founder": {
+    "publish": false,
+    "missing": [
+      "owner approval: portraitApproved",
+      "owner approval: contentApproved",
+      "owner approval: publicVisibilityApproved",
+      "approved introduction",
+      "approved vision",
+      "approved mission",
+      "approved philosophy",
+      "original founder portrait: missing"
+    ],
+    "notes": []
+  },
+  "workforce": [
+    {
+      "id": "platform-health",
+      "classification": "background_job",
+      "publish": false,
+      "missing": [
+        "background jobs are not presented as AI identities",
+        "owner approval: identityApproved",
+        "owner approval: contentApproved",
+        "owner approval: portraitRightsApproved",
+        "owner approval: publicVisibilityApproved",
+        "name",
+        "department",
+        "role",
+        "biography",
+        "introduction",
+        "humanApproval",
+        "responsibilities",
+        "capabilities",
+        "original portrait: missing"
+      ],
+      "notes": []
+    },
+    {
+      "id": "security",
+      "classification": "background_job",
+      "publish": false,
+      "missing": [
+        "background jobs are not presented as AI identities",
+        "owner approval: identityApproved",
+        "owner approval: contentApproved",
+        "owner approval: portraitRightsApproved",
+        "owner approval: publicVisibilityApproved",
+        "name",
+        "department",
+        "role",
+        "biography",
+        "introduction",
+        "humanApproval",
+        "responsibilities",
+        "capabilities",
+        "original portrait: missing"
+      ],
+      "notes": []
+    },
+    {
+      "id": "customer-enquiries",
+      "classification": "background_job",
+      "publish": false,
+      "missing": [
+        "background jobs are not presented as AI identities",
+        "owner approval: identityApproved",
+        "owner approval: contentApproved",
+        "owner approval: portraitRightsApproved",
+        "owner approval: publicVisibilityApproved",
+        "name",
+        "department",
+        "role",
+        "biography",
+        "introduction",
+        "humanApproval",
+        "responsibilities",
+        "capabilities",
+        "original portrait: missing"
+      ],
+      "notes": []
+    },
+    {
+      "id": "subscriber-onboarding",
+      "classification": "background_job",
+      "publish": false,
+      "missing": [
+        "background jobs are not presented as AI identities",
+        "owner approval: identityApproved",
+        "owner approval: contentApproved",
+        "owner approval: portraitRightsApproved",
+        "owner approval: publicVisibilityApproved",
+        "name",
+        "department",
+        "role",
+        "biography",
+        "introduction",
+        "humanApproval",
+        "responsibilities",
+        "capabilities",
+        "original portrait: missing"
+      ],
+      "notes": []
+    },
+    {
+      "id": "staff-allocation",
+      "classification": "background_job",
+      "publish": false,
+      "missing": [
+        "background jobs are not presented as AI identities",
+        "owner approval: identityApproved",
+        "owner approval: contentApproved",
+        "owner approval: portraitRightsApproved",
+        "owner approval: publicVisibilityApproved",
+        "name",
+        "department",
+        "role",
+        "biography",
+        "introduction",
+        "humanApproval",
+        "responsibilities",
+        "capabilities",
+        "original portrait: missing"
+      ],
+      "notes": []
+    },
+    {
+      "id": "customer-support",
+      "classification": "background_job",
+      "publish": false,
+      "missing": [
+        "background jobs are not presented as AI identities",
+        "owner approval: identityApproved",
+        "owner approval: contentApproved",
+        "owner approval: portraitRightsApproved",
+        "owner approval: publicVisibilityApproved",
+        "name",
+        "department",
+        "role",
+        "biography",
+        "introduction",
+        "humanApproval",
+        "responsibilities",
+        "capabilities",
+        "original portrait: missing"
+      ],
+      "notes": []
+    },
+    {
+      "id": "communications",
+      "classification": "background_job",
+      "publish": false,
+      "missing": [
+        "background jobs are not presented as AI identities",
+        "owner approval: identityApproved",
+        "owner approval: contentApproved",
+        "owner approval: portraitRightsApproved",
+        "owner approval: publicVisibilityApproved",
+        "name",
+        "department",
+        "role",
+        "biography",
+        "introduction",
+        "humanApproval",
+        "responsibilities",
+        "capabilities",
+        "original portrait: missing"
+      ],
+      "notes": []
+    },
+    {
+      "id": "ui-quality",
+      "classification": "background_job",
+      "publish": false,
+      "missing": [
+        "background jobs are not presented as AI identities",
+        "owner approval: identityApproved",
+        "owner approval: contentApproved",
+        "owner approval: portraitRightsApproved",
+        "owner approval: publicVisibilityApproved",
+        "name",
+        "department",
+        "role",
+        "biography",
+        "introduction",
+        "humanApproval",
+        "responsibilities",
+        "capabilities",
+        "original portrait: missing"
+      ],
+      "notes": []
+    },
+    {
+      "id": "automated-testing",
+      "classification": "background_job",
+      "publish": false,
+      "missing": [
+        "background jobs are not presented as AI identities",
+        "owner approval: identityApproved",
+        "owner approval: contentApproved",
+        "owner approval: portraitRightsApproved",
+        "owner approval: publicVisibilityApproved",
+        "name",
+        "department",
+        "role",
+        "biography",
+        "introduction",
+        "humanApproval",
+        "responsibilities",
+        "capabilities",
+        "original portrait: missing"
+      ],
+      "notes": []
+    },
+    {
+      "id": "media-content",
+      "classification": "background_job",
+      "publish": false,
+      "missing": [
+        "background jobs are not presented as AI identities",
+        "owner approval: identityApproved",
+        "owner approval: contentApproved",
+        "owner approval: portraitRightsApproved",
+        "owner approval: publicVisibilityApproved",
+        "name",
+        "department",
+        "role",
+        "biography",
+        "introduction",
+        "humanApproval",
+        "responsibilities",
+        "capabilities",
+        "original portrait: missing"
+      ],
+      "notes": []
+    },
+    {
+      "id": "integrations",
+      "classification": "background_job",
+      "publish": false,
+      "missing": [
+        "background jobs are not presented as AI identities",
+        "owner approval: identityApproved",
+        "owner approval: contentApproved",
+        "owner approval: portraitRightsApproved",
+        "owner approval: publicVisibilityApproved",
+        "name",
+        "department",
+        "role",
+        "biography",
+        "introduction",
+        "humanApproval",
+        "responsibilities",
+        "capabilities",
+        "original portrait: missing"
+      ],
+      "notes": []
+    },
+    {
+      "id": "billing-monitor",
+      "classification": "background_job",
+      "publish": false,
+      "missing": [
+        "background jobs are not presented as AI identities",
+        "owner approval: identityApproved",
+        "owner approval: contentApproved",
+        "owner approval: portraitRightsApproved",
+        "owner approval: publicVisibilityApproved",
+        "name",
+        "department",
+        "role",
+        "biography",
+        "introduction",
+        "humanApproval",
+        "responsibilities",
+        "capabilities",
+        "original portrait: missing"
+      ],
+      "notes": []
+    },
+    {
+      "id": "release-coordination",
+      "classification": "background_job",
+      "publish": false,
+      "missing": [
+        "background jobs are not presented as AI identities",
+        "owner approval: identityApproved",
+        "owner approval: contentApproved",
+        "owner approval: portraitRightsApproved",
+        "owner approval: publicVisibilityApproved",
+        "name",
+        "department",
+        "role",
+        "biography",
+        "introduction",
+        "humanApproval",
+        "responsibilities",
+        "capabilities",
+        "original portrait: missing"
+      ],
+      "notes": []
+    },
+    {
+      "id": "product-guide",
+      "classification": "verified_ai",
+      "publish": false,
+      "missing": [
+        "owner approval: identityApproved",
+        "owner approval: contentApproved",
+        "owner approval: portraitRightsApproved",
+        "owner approval: publicVisibilityApproved",
+        "name",
+        "department",
+        "role",
+        "biography",
+        "introduction",
+        "humanApproval",
+        "responsibilities",
+        "capabilities",
+        "original portrait: missing"
+      ],
+      "notes": []
+    }
+  ]
+}
