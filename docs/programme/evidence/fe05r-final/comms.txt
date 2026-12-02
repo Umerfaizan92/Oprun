@@ -1,0 +1,12 @@
+PASS Unified Inbox lists SMS and website messages, flags the escalation and summarises the conversation
+PASS Inbox links the conversation to the matching customer and drafts an AI reply that waits for approval
+PASS After approval the reply is sent from the inbox and the conversation can be archived
+PASS Consent & Unsubscribes records consent and suppressions and lists the website opt-in
+PASS Campaign Studio: draft, consent-only audience preview, compliance checks and submit for approval
+PASS Call Handling (an AI Receptionist step) saves the mode and transfer number and shows the number masked
+PASS Website Builder contact section offers the contact form option
+PASS Communication views fit a phone without sideways scrolling
+PASS Communication views fit a iPad without sideways scrolling
+PASS Founder Console: newsletter campaigns are email only, go to platform subscribers and show counts only
+
+10 checks passed

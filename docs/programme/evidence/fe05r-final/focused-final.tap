@@ -1,0 +1,280 @@
+TAP version 13
+# Subtest: channel access is owner-controlled, tenant-bound, resource-scoped and revocable
+ok 1 - channel access is owner-controlled, tenant-bound, resource-scoped and revocable
+  ---
+  duration_ms: 135.191515
+  type: 'test'
+  ...
+# Subtest: publishing requires exact approval, claims once, and checks the current approver
+ok 2 - publishing requires exact approval, claims once, and checks the current approver
+  ---
+  duration_ms: 125.908677
+  type: 'test'
+  ...
+# Subtest: ambiguous delivery is held and a campaign approval cannot start ad spend
+ok 3 - ambiguous delivery is held and a campaign approval cannot start ad spend
+  ---
+  duration_ms: 70.383028
+  type: 'test'
+  ...
+# Subtest: provider adapters use official endpoints and only the approved reply target
+ok 4 - provider adapters use official endpoints and only the approved reply target
+  ---
+  duration_ms: 1.466328
+  type: 'test'
+  ...
+# Subtest: real server sessions cannot use workspace headers or platform keys to cross channel boundaries
+ok 5 - real server sessions cannot use workspace headers or platform keys to cross channel boundaries
+  ---
+  duration_ms: 1474.145198
+  type: 'test'
+  ...
+# Subtest: approval keeps its original reply target when later sync changes cached content
+ok 6 - approval keeps its original reply target when later sync changes cached content
+  ---
+  duration_ms: 43.612019
+  type: 'test'
+  ...
+# Subtest: channel data follows business deletion without touching another business
+ok 7 - channel data follows business deletion without touching another business
+  ---
+  duration_ms: 14.72665
+  type: 'test'
+  ...
+# Subtest: transport replies enforce WhatsApp windows and accept Business Profile update acknowledgements
+ok 8 - transport replies enforce WhatsApp windows and accept Business Profile update acknowledgements
+  ---
+  duration_ms: 0.536763
+  type: 'test'
+  ...
+# Subtest: synced content carries only provider-hosted links, previews and measured totals (T-079)
+ok 9 - synced content carries only provider-hosted links, previews and measured totals (T-079)
+  ---
+  duration_ms: 1.856435
+  type: 'test'
+  ...
+# Subtest: growth actions are permission-scoped, evidence-based and never write by themselves (T-080)
+ok 10 - growth actions are permission-scoped, evidence-based and never write by themselves (T-080)
+  ---
+  duration_ms: 40.211398
+  type: 'test'
+  ...
+# Subtest: Meta sync reads only managed Pages and linked Instagram, and replies only to synced comments (S1)
+ok 11 - Meta sync reads only managed Pages and linked Instagram, and replies only to synced comments (S1)
+  ---
+  duration_ms: 1.517713
+  type: 'test'
+  ...
+# Subtest: Instagram and Facebook image posts use public https images and publish once (S2)
+ok 12 - Instagram and Facebook image posts use public https images and publish once (S2)
+  ---
+  duration_ms: 8.721402
+  type: 'test'
+  ...
+# Subtest: draft images are additive, validated and refused where the channel cannot post them (S2)
+ok 13 - draft images are additive, validated and refused where the channel cannot post them (S2)
+  ---
+  duration_ms: 25.978688
+  type: 'test'
+  ...
+# Subtest: WhatsApp sends only approved utility templates, re-checked at send time (S3)
+ok 14 - WhatsApp sends only approved utility templates, re-checked at send time (S3)
+  ---
+  duration_ms: 1.822934
+  type: 'test'
+  ...
+# Subtest: templates are refused outside WhatsApp replies (S3)
+ok 15 - templates are refused outside WhatsApp replies (S3)
+  ---
+  duration_ms: 51.623743
+  type: 'test'
+  ...
+# Subtest: TikTok posting: permission, creator-chosen visibility, one post only, status checked (S4)
+ok 16 - TikTok posting: permission, creator-chosen visibility, one post only, status checked (S4)
+  ---
+  duration_ms: 18.151642
+  type: 'test'
+  ...
+# Subtest: Business Profile posts may carry a public photo and are length-checked (S6)
+ok 17 - Business Profile posts may carry a public photo and are length-checked (S6)
+  ---
+  duration_ms: 0.548311
+  type: 'test'
+  ...
+# Subtest: Facebook Page video and Instagram Reels post from a public video link (V1)
+ok 18 - Facebook Page video and Instagram Reels post from a public video link (V1)
+  ---
+  duration_ms: 33.07981
+  type: 'test'
+  ...
+# Subtest: YouTube uploads and X photo and video posts use the safe media fetcher and post once (V2)
+ok 19 - YouTube uploads and X photo and video posts use the safe media fetcher and post once (V2)
+  ---
+  duration_ms: 117.516769
+  type: 'test'
+  ...
+# Subtest: media fetcher refuses private addresses, wrong types and oversize files
+ok 20 - media fetcher refuses private addresses, wrong types and oversize files
+  ---
+  duration_ms: 1.901701
+  type: 'test'
+  ...
+# Subtest: unified inbox: inbound SMS is categorised, scored, linked and escalated; STOP suppresses; replies need approval and can be scheduled
+ok 21 - unified inbox: inbound SMS is categorised, scored, linked and escalated; STOP suppresses; replies need approval and can be scheduled
+  ---
+  duration_ms: 4864.926441
+  type: 'test'
+  ...
+# Subtest: website contact form creates an enquiry and an inbox conversation, records consent only when ticked, ignores bots
+ok 22 - website contact form creates an enquiry and an inbox conversation, records consent only when ticked, ignores bots
+  ---
+  duration_ms: 1152.698252
+  type: 'test'
+  ...
+# Subtest: voice: routed per number, assistant with business context, transcript, fallback to transfer, voicemail, apology, duplicates
+ok 23 - voice: routed per number, assistant with business context, transcript, fallback to transfer, voicemail, apology, duplicates
+  ---
+  duration_ms: 3997.007514
+  type: 'test'
+  ...
+# Subtest: campaigns: consent-only audiences, approval before any send, unsubscribe and STOP honoured, scheduling, edits after submit, tracking
+ok 24 - campaigns: consent-only audiences, approval before any send, unsubscribe and STOP honoured, scheduling, edits after submit, tracking
+  ---
+  duration_ms: 10027.933272
+  type: 'test'
+  ...
+# Subtest: founder separation: platform campaigns go only to newsletter subscribers, from the platform sender, and never mix with business data
+ok 25 - founder separation: platform campaigns go only to newsletter subscribers, from the platform sender, and never mix with business data
+  ---
+  duration_ms: 2353.461836
+  type: 'test'
+  ...
+# Subtest: provider receipts: a Resend hard bounce or spam complaint suppresses the address for that business only
+ok 26 - provider receipts: a Resend hard bounce or spam complaint suppresses the address for that business only
+  ---
+  duration_ms: 1121.446626
+  type: 'test'
+  ...
+# Subtest: own verified website: form snippet, CORS only for that origin, return to the same site (S5)
+ok 27 - own verified website: form snippet, CORS only for that origin, return to the same site (S5)
+  ---
+  duration_ms: 1167.575207
+  type: 'test'
+  ...
+# Subtest: contact form refuses posts from websites that are not the verified site (S5)
+ok 28 - contact form refuses posts from websites that are not the verified site (S5)
+  ---
+  duration_ms: 1284.199362
+  type: 'test'
+  ...
+# Subtest: website visit counts: verified site only, no personal data, bots and do-not-track skipped (S5b)
+ok 29 - website visit counts: verified site only, no personal data, bots and do-not-track skipped (S5b)
+  ---
+  duration_ms: 1576.908502
+  type: 'test'
+  ...
+# Subtest: campaigns: "Select all" sends one campaign to every ready channel, each with its own approval (T-178)
+ok 30 - campaigns: "Select all" sends one campaign to every ready channel, each with its own approval (T-178)
+  ---
+  duration_ms: 1346.967004
+  type: 'test'
+  ...
+# Subtest: media studio: "Select all platforms" saves one render per platform in that platform's shape (T-178)
+ok 31 - media studio: "Select all platforms" saves one render per platform in that platform's shape (T-178)
+  ---
+  duration_ms: 1209.415955
+  type: 'test'
+  ...
+# Subtest: campaigns and posts: several photos and a video travel with a campaign, appear in the email and the calendar (T-179)
+ok 32 - campaigns and posts: several photos and a video travel with a campaign, appear in the email and the calendar (T-179)
+  ---
+  duration_ms: 2868.058801
+  type: 'test'
+  ...
+# Subtest: inbox messages become enquiries only with the owner rule on, once per conversation, never for spam, marketing replies or ambiguous senders (T-040)
+ok 33 - inbox messages become enquiries only with the owner rule on, once per conversation, never for spam, marketing replies or ambiguous senders (T-040)
+  ---
+  duration_ms: 2886.817668
+  type: 'test'
+  ...
+# Subtest: every tagged element shows exactly the English dictionary text and has no child elements to lose
+ok 34 - every tagged element shows exactly the English dictionary text and has no child elements to lose
+  ---
+  duration_ms: 2.736295
+  type: 'test'
+  ...
+# Subtest: every Today key is tagged once in the page and every screen key exists in English
+ok 35 - every Today key is tagged once in the page and every screen key exists in English
+  ---
+  duration_ms: 1.795995
+  type: 'test'
+  ...
+# Subtest: pilot languages cover shell and Today, are marked unreviewed, and others fall back to English
+ok 36 - pilot languages cover shell and Today, are marked unreviewed, and others fall back to English
+  ---
+  duration_ms: 53.471255
+  type: 'test'
+  ...
+# Subtest: plurals and placeholders follow each language's rules and stay plain text
+ok 37 - plurals and placeholders follow each language's rules and stay plain text
+  ---
+  duration_ms: 5.269089
+  type: 'test'
+  ...
+# Subtest: live Today board patterns keep the exact English the board showed before and format in every pilot language
+ok 38 - live Today board patterns keep the exact English the board showed before and format in every pilot language
+  ---
+  duration_ms: 4.373966
+  type: 'test'
+  ...
+# Subtest: English industry vocabulary in the dictionary matches the server table for every industry group
+ok 39 - English industry vocabulary in the dictionary matches the server table for every industry group
+  ---
+  duration_ms: 1.981109
+  type: 'test'
+  ...
+# Subtest: English navigation names in the dictionary match the live menu exactly
+ok 40 - English navigation names in the dictionary match the live menu exactly
+  ---
+  duration_ms: 19.213183
+  type: 'test'
+  ...
+# Subtest: keys tagged by scripts exist and their English is the exact text those scripts already show
+ok 41 - keys tagged by scripts exist and their English is the exact text those scripts already show
+  ---
+  duration_ms: 1.862092
+  type: 'test'
+  ...
+# Subtest: language picker labels are short, unique and free of codes
+ok 42 - language picker labels are short, unique and free of codes
+  ---
+  duration_ms: 13.33997
+  type: 'test'
+  ...
+# Subtest: every configured page tab name has a dictionary key derived from its English name
+ok 43 - every configured page tab name has a dictionary key derived from its English name
+  ---
+  duration_ms: 0.720915
+  type: 'test'
+  ...
+# Subtest: notification panel phrase map matches the English dictionary exactly
+ok 44 - notification panel phrase map matches the English dictionary exactly
+  ---
+  duration_ms: 0.550163
+  type: 'test'
+  ...
+# Subtest: web phone: token from the business account, call log, private recordings
+ok 45 - web phone: token from the business account, call log, private recordings
+  ---
+  duration_ms: 1318.428444
+  type: 'test'
+  ...
+1..45
+# tests 45
+# suites 0
+# pass 45
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 40710.278484

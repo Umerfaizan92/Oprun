@@ -102,3 +102,5 @@ The [INT-01 integration](OPRUN-INT-01-FRONTEND-CONSOLIDATION-COMPLETION.md) pres
 ### FE-05R communications and media
 
 The [FE-05R engineering package](OPRUN-FE-05R-COMMUNICATIONS-MEDIA-COMPLETION.md) is submitted for central review. Full integrated qualification still requires durable scratch and the complete pinned-browser gate. Focused pinned Chromium launched successfully. Keep the intermittent public reveal observation, FE04-P01/P02, FE06-P01, INT-01 mobile Finance first paint, FE-05R new-copy localisation coverage and all existing provider, consent, regulatory and release gates open. The unpublished Grok artifacts remain unavailable for reconciliation.
+
+FE-05R's [final candidate](OPRUN-FE-05R-FINAL-ACCEPTANCE-CANDIDATE.md) preserves the original Grok handover and records O01–O04 for review. O05 remains open for full integrated qualification on adequate durable scratch. Integrated pinned-browser qualification and the existing release gates remain open.

@@ -1,0 +1,76 @@
+TAP version 13
+# Subtest: every tagged element shows exactly the English dictionary text and has no child elements to lose
+ok 1 - every tagged element shows exactly the English dictionary text and has no child elements to lose
+  ---
+  duration_ms: 3.178161
+  type: 'test'
+  ...
+# Subtest: every Today key is tagged once in the page and every screen key exists in English
+ok 2 - every Today key is tagged once in the page and every screen key exists in English
+  ---
+  duration_ms: 0.85867
+  type: 'test'
+  ...
+# Subtest: pilot languages cover shell and Today, are marked unreviewed, and others fall back to English
+ok 3 - pilot languages cover shell and Today, are marked unreviewed, and others fall back to English
+  ---
+  duration_ms: 38.347852
+  type: 'test'
+  ...
+# Subtest: plurals and placeholders follow each language's rules and stay plain text
+ok 4 - plurals and placeholders follow each language's rules and stay plain text
+  ---
+  duration_ms: 4.823724
+  type: 'test'
+  ...
+# Subtest: live Today board patterns keep the exact English the board showed before and format in every pilot language
+ok 5 - live Today board patterns keep the exact English the board showed before and format in every pilot language
+  ---
+  duration_ms: 2.638141
+  type: 'test'
+  ...
+# Subtest: English industry vocabulary in the dictionary matches the server table for every industry group
+ok 6 - English industry vocabulary in the dictionary matches the server table for every industry group
+  ---
+  duration_ms: 2.90061
+  type: 'test'
+  ...
+# Subtest: English navigation names in the dictionary match the live menu exactly
+ok 7 - English navigation names in the dictionary match the live menu exactly
+  ---
+  duration_ms: 13.553375
+  type: 'test'
+  ...
+# Subtest: keys tagged by scripts exist and their English is the exact text those scripts already show
+ok 8 - keys tagged by scripts exist and their English is the exact text those scripts already show
+  ---
+  duration_ms: 4.497601
+  type: 'test'
+  ...
+# Subtest: language picker labels are short, unique and free of codes
+ok 9 - language picker labels are short, unique and free of codes
+  ---
+  duration_ms: 12.839449
+  type: 'test'
+  ...
+# Subtest: every configured page tab name has a dictionary key derived from its English name
+ok 10 - every configured page tab name has a dictionary key derived from its English name
+  ---
+  duration_ms: 1.587147
+  type: 'test'
+  ...
+# Subtest: notification panel phrase map matches the English dictionary exactly
+ok 11 - notification panel phrase map matches the English dictionary exactly
+  ---
+  duration_ms: 1.302927
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 769.188279

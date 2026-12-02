@@ -1,0 +1,30 @@
+ .../OPRUN-FE-05-COMMUNICATIONS-MEDIA-COMPLETION.md | 28 +++++++++++++++
+ saas/channel-operations.css                        |  2 +-
+ saas/channel-operations.js                         |  2 +-
+ saas/workspace-comms-platform.css                  |  4 +++
+ saas/workspace-comms-platform.js                   | 15 ++++++--
+ saas/workspace-comms.js                            |  4 +--
+ saas/workspace-receptionist.js                     |  9 ++---
+ saas/workspace-studio.css                          |  1 +
+ saas/workspace-studio.js                           |  9 ++++-
+ scripts/fe05-state.test.mjs                        | 42 ++++++++++++++++++++++
+ 10 files changed, 104 insertions(+), 12 deletions(-)
+ .../OPRUN-FE-05-COMMUNICATIONS-MEDIA-COMPLETION.md |  7 ++++++
+ saas/channel-operations.css                        |  2 +-
+ saas/channel-operations.js                         |  2 +-
+ saas/workspace-comms-platform.css                  | 25 +++++++++++++++++++++
+ saas/workspace-comms-platform.js                   | 15 ++++++++++---
+ saas/workspace-comms.js                            |  4 ++--
+ saas/workspace-receptionist.js                     |  9 ++++----
+ saas/workspace-studio.css                          |  1 +
+ saas/workspace-studio.js                           |  9 +++++++-
+ scripts/fe05-state.test.mjs                        | 26 ++++++++++++++++++++++
+ 10 files changed, 88 insertions(+), 12 deletions(-)
+ .../OPRUN-FE-05-COMMUNICATIONS-MEDIA-COMPLETION.md | 27 ++--------------
+ saas/workspace-comms-platform.css                  | 21 +++++++++++++
+ scripts/fe05-state.test.mjs                        | 36 ++++++----------------
+ 3 files changed, 34 insertions(+), 50 deletions(-)
+ .../OPRUN-FE-05-COMMUNICATIONS-MEDIA-COMPLETION.md |   36 ++++++-----
+ saas/workspace-comms-platform.css                  |   63 ++++++++++++++++++++
+ scripts/fe05-state.test.mjs                        |   12 ++++
+ 3 files changed, 95 insertions(+), 16 deletions(-)

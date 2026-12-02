@@ -1,0 +1,13 @@
+v22.22.0 151.0.7922.34
+PASS en 390px system: rendered locale, Phone and history, Team Chat keyboard and layout
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+page.waitForFunction: Timeout 15000ms exceeded.
+    at /dev/shm/fe05final/scripts/test-fe05r-final-ui.mjs:35:16 {
+  log: [],
+  name: 'TimeoutError'
+}
+
+Node.js v22.22.0

@@ -1,0 +1,6 @@
+PASS staff message stays in its original organisation and requires a session
+v22.22.0 151.0.7922.34
+PASS en 390px system: rendered locale, Phone and history, Team Chat keyboard and layout
+PASS hi 820px light: rendered locale, Phone and history, Team Chat keyboard and layout
+PASS ur 1440px dark: rendered locale, Phone and history, Team Chat keyboard and layout
+PASS ar 390px system: rendered locale, Phone and history, Team Chat keyboard and layout

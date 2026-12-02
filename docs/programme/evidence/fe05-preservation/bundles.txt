@@ -1,0 +1,17 @@
+/tmp/fe05-original/OPRUN-FE05-FINAL-PRESERVATION-HANDOVER/originals/OPRUN-FE05-BFC122B.bundle is okay
+The bundle contains this ref:
+bfc122b0e92b51717ac9265c3e5cc315422c4e1c HEAD
+The bundle requires this ref:
+b2e24496c6658048c4b24a8ec709f6b688a25242
+The bundle uses this hash algorithm: sha1
+bfc122b0e92b51717ac9265c3e5cc315422c4e1c
+b2e24496c6658048c4b24a8ec709f6b688a25242
+/tmp/fe05-original/OPRUN-FE05-FINAL-PRESERVATION-HANDOVER/originals/OPRUN-FE05-B958452.bundle is okay
+The bundle contains this ref:
+b958452233ffdd6ac26a786c43466d492cc8997b HEAD
+The bundle requires this ref:
+b2e24496c6658048c4b24a8ec709f6b688a25242
+The bundle uses this hash algorithm: sha1
+b958452233ffdd6ac26a786c43466d492cc8997b
+b2e24496c6658048c4b24a8ec709f6b688a25242
+Original patch applies to earlier sibling in isolated index
