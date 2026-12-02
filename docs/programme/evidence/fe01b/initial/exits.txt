@@ -1,0 +1,5 @@
+browser 1
+connected-browser 0
+workflow 0
+manifest 1
+secrets 0

@@ -1,0 +1,15 @@
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+locator.evaluate: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for locator('#branding-primary-color')[22m
+
+    at accent (/dev/shm/fe01b/docs/programme/evidence/fe01b/check.mjs:123:29)
+    at /dev/shm/fe01b/docs/programme/evidence/fe01b/check.mjs:131:26 {
+  log: [ "  - waiting for locator('#branding-primary-color')" ],
+  name: 'TimeoutError'
+}
+
+Node.js v22.22.0

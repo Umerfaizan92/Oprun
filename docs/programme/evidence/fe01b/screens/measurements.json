@@ -1,0 +1,194 @@
+{
+  "node": "v22.22.0",
+  "chromium": "156.0.8078.79",
+  "results": [
+    {
+      "check": "responsive",
+      "viewport": 320,
+      "scroll": 320,
+      "drawer": true
+    },
+    {
+      "check": "responsive",
+      "viewport": 360,
+      "scroll": 360,
+      "drawer": true
+    },
+    {
+      "check": "responsive",
+      "viewport": 390,
+      "scroll": 390,
+      "drawer": true
+    },
+    {
+      "check": "responsive",
+      "viewport": 412,
+      "scroll": 412,
+      "drawer": true
+    },
+    {
+      "check": "responsive",
+      "viewport": 699,
+      "scroll": 699,
+      "drawer": true
+    },
+    {
+      "check": "responsive",
+      "viewport": 700,
+      "scroll": 700,
+      "drawer": true
+    },
+    {
+      "check": "responsive",
+      "viewport": 701,
+      "scroll": 701,
+      "drawer": true
+    },
+    {
+      "check": "responsive",
+      "viewport": 760,
+      "scroll": 760,
+      "drawer": true
+    },
+    {
+      "check": "responsive",
+      "viewport": 761,
+      "scroll": 761,
+      "drawer": true
+    },
+    {
+      "check": "responsive",
+      "viewport": 768,
+      "scroll": 768,
+      "drawer": true
+    },
+    {
+      "check": "responsive",
+      "viewport": 820,
+      "scroll": 820,
+      "drawer": true
+    },
+    {
+      "check": "responsive",
+      "viewport": 1023,
+      "scroll": 1023,
+      "drawer": true
+    },
+    {
+      "check": "responsive",
+      "viewport": 1024,
+      "scroll": 1024,
+      "drawer": true
+    },
+    {
+      "check": "responsive",
+      "viewport": 1025,
+      "scroll": 1025,
+      "drawer": false
+    },
+    {
+      "check": "responsive",
+      "viewport": 1280,
+      "scroll": 1280,
+      "drawer": false
+    },
+    {
+      "check": "responsive",
+      "viewport": 1439,
+      "scroll": 1439,
+      "drawer": false
+    },
+    {
+      "check": "responsive",
+      "viewport": 1440,
+      "scroll": 1440,
+      "drawer": false
+    },
+    {
+      "check": "responsive",
+      "viewport": 1441,
+      "scroll": 1441,
+      "drawer": false
+    },
+    {
+      "check": "responsive",
+      "viewport": 1920,
+      "scroll": 1920,
+      "drawer": false
+    },
+    {
+      "check": "finance",
+      "width": 1440,
+      "height": 900,
+      "scroll": 1440,
+      "mode": "light",
+      "loadMs": 237,
+      "fcpMs": 164,
+      "bytes": 463997
+    },
+    {
+      "check": "finance",
+      "width": 820,
+      "height": 900,
+      "scroll": 820,
+      "mode": "light",
+      "loadMs": 237,
+      "fcpMs": 164,
+      "bytes": 475797
+    },
+    {
+      "check": "finance",
+      "width": 390,
+      "height": 844,
+      "scroll": 390,
+      "mode": "light",
+      "loadMs": 237,
+      "fcpMs": 164,
+      "bytes": 486921
+    },
+    {
+      "check": "finance",
+      "width": 844,
+      "height": 390,
+      "scroll": 844,
+      "mode": "light",
+      "loadMs": 237,
+      "fcpMs": 164,
+      "bytes": 497675
+    },
+    {
+      "check": "locale",
+      "locale": "en",
+      "direction": "ltr"
+    },
+    {
+      "check": "locale",
+      "locale": "hi",
+      "direction": "ltr"
+    },
+    {
+      "check": "locale",
+      "locale": "ur",
+      "direction": "rtl"
+    },
+    {
+      "check": "locale",
+      "locale": "ar",
+      "direction": "rtl"
+    },
+    {
+      "check": "mobile-finance-accessibility",
+      "accessibility": [
+        {
+          "id": "scrollable-region-focusable",
+          "impact": "serious",
+          "nodes": [
+            [
+              ".portal-panel.fx-panel > .au-tablewrap"
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

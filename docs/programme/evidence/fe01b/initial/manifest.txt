@@ -1,0 +1,2 @@
+MANIFEST VERIFY FAILED
+- Hash mismatch docs/programme/evidence/fe01b/check.mjs

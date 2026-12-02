@@ -1,0 +1,54 @@
+{
+  "node": "v22.22.0",
+  "chromium": "156.0.8078.79",
+  "samples": [
+    {
+      "width": 1440,
+      "screen": "dashboard",
+      "navigationMs": 1084,
+      "fcpMs": 968,
+      "resourceCount": 36,
+      "transferBytes": 418889
+    },
+    {
+      "width": 1440,
+      "screen": "finance",
+      "navigationMs": 450,
+      "fcpMs": 304,
+      "resourceCount": 44,
+      "transferBytes": 452509
+    },
+    {
+      "width": 820,
+      "screen": "dashboard",
+      "navigationMs": 460,
+      "fcpMs": 304,
+      "resourceCount": 33,
+      "transferBytes": 408827
+    },
+    {
+      "width": 820,
+      "screen": "finance",
+      "navigationMs": 501,
+      "fcpMs": 328,
+      "resourceCount": 44,
+      "transferBytes": 452509
+    },
+    {
+      "width": 390,
+      "screen": "dashboard",
+      "navigationMs": 446,
+      "fcpMs": 348,
+      "resourceCount": 33,
+      "transferBytes": 408827
+    },
+    {
+      "width": 390,
+      "screen": "finance",
+      "navigationMs": 443,
+      "fcpMs": 280,
+      "resourceCount": 44,
+      "transferBytes": 452509
+    }
+  ]
+}
