@@ -1,0 +1,256 @@
+TAP version 13
+# Subtest: H1: tracing wrappers and a test flag cannot bypass restricted identity in production
+ok 1 - H1: tracing wrappers and a test flag cannot bypass restricted identity in production
+  ---
+  duration_ms: 631.03183
+  type: 'test'
+  ...
+# Subtest: H1: test NODE_ENV without the explicit opt-in cannot use fingerprint compatibility
+ok 2 - H1: test NODE_ENV without the explicit opt-in cannot use fingerprint compatibility
+  ---
+  duration_ms: 114.131062
+  type: 'test'
+  ...
+# Subtest: Stripe settings check verifies read capabilities without a refund write
+ok 3 - Stripe settings check verifies read capabilities without a refund write
+  ---
+  duration_ms: 122.563633
+  type: 'test'
+  ...
+# Subtest: H2: distinct same-second status changes use current Stripe evidence, and duplicate or delayed events do not change balances
+ok 4 - H2: distinct same-second status changes use current Stripe evidence, and duplicate or delayed events do not change balances
+  ---
+  duration_ms: 131.886218
+  type: 'test'
+  ...
+# Subtest: H2: a same-second conflict with unavailable current evidence is durable and owner-visible
+ok 5 - H2: a same-second conflict with unavailable current evidence is durable and owner-visible
+  ---
+  duration_ms: 124.217276
+  type: 'test'
+  ...
+# Subtest: H3: real server survives admission, discrepancy and completion write failures, with tenant isolation and redelivery
+ok 6 - H3: real server survives admission, discrepancy and completion write failures, with tenant isolation and redelivery
+  ---
+  duration_ms: 1475.123706
+  type: 'test'
+  ...
+# Subtest: C04-01/14/15 tenant and entity isolation and live authority before replay
+ok 7 - C04-01/14/15 tenant and entity isolation and live authority before replay
+  ---
+  duration_ms: 20.346765
+  type: 'test'
+  ...
+# Subtest: C04-03/05/10/13/18 adjacent profiles, mixed snapshots and exact duplicate commands
+ok 8 - C04-03/05/10/13/18 adjacent profiles, mixed snapshots and exact duplicate commands
+  ---
+  duration_ms: 2.997879
+  type: 'test'
+  ...
+# Subtest: C04-02/04/06/07 unknown classifications and reviews block the snapshot while unregistered tax stays zero
+ok 9 - C04-02/04/06/07 unknown classifications and reviews block the snapshot while unregistered tax stays zero
+  ---
+  duration_ms: 1.80719
+  type: 'test'
+  ...
+# Subtest: C04-09 preserves AUD, JPY and KWD fixture minor-unit scale and exact rounding
+ok 10 - C04-09 preserves AUD, JPY and KWD fixture minor-unit scale and exact rounding
+  ---
+  duration_ms: 3.331443
+  type: 'test'
+  ...
+# Subtest: C04-11/17 credit evidence is separately linked and D2 purchase tax and valuation remain unresolved
+ok 11 - C04-11/17 credit evidence is separately linked and D2 purchase tax and valuation remain unresolved
+  ---
+  duration_ms: 3.060903
+  type: 'test'
+  ...
+# Subtest: C04 fixture schema refuses update, deletion and replacement of original records
+ok 12 - C04 fixture schema refuses update, deletion and replacement of original records
+  ---
+  duration_ms: 0.882604
+  type: 'test'
+  ...
+# Subtest: rules: ABN check digit, GST maths, tax invoice and adjustment note checks, versioned with sources
+ok 13 - rules: ABN check digit, GST maths, tax invoice and adjustment note checks, versioned with sources
+  ---
+  duration_ms: 15.74176
+  type: 'test'
+  ...
+# Subtest: subscriber finance: estimate to quotation, tax invoice checks and numbering, payment link through the business Stripe, receipt, locked once issued
+ok 14 - subscriber finance: estimate to quotation, tax invoice checks and numbering, payment link through the business Stripe, receipt, locked once issued
+  ---
+  duration_ms: 1305.25568
+  type: 'test'
+  ...
+# Subtest: adjustment notes and refunds need approval; refunds go through the business Stripe once; partial refunds counted once; manual refunds
+ok 15 - adjustment notes and refunds need approval; refunds go through the business Stripe once; partial refunds counted once; manual refunds
+  ---
+  duration_ms: 2891.766715
+  type: 'test'
+  ...
+# Subtest: an ambiguous Stripe refund holds the payment for reconciliation and blocks another request
+ok 16 - an ambiguous Stripe refund holds the payment for reconciliation and blocks another request
+  ---
+  duration_ms: 1540.849721
+  type: 'test'
+  ...
+# Subtest: reconciliation: bank import with duplicates ignored, suggested matches, confirm, categorise and learn, undo; recorded payments missing from the bank
+ok 17 - reconciliation: bank import with duplicates ignored, suggested matches, confirm, categorise and learn, undo; recorded payments missing from the bank
+  ---
+  duration_ms: 1237.251482
+  type: 'test'
+  ...
+# Subtest: reports, insights, flags, compliance review, AI-prepared invoice drafts and tenancy
+ok 18 - reports, insights, flags, compliance review, AI-prepared invoice drafts and tenancy
+  ---
+  duration_ms: 1097.054567
+  type: 'test'
+  ...
+# Subtest: platform billing: price changes need approval and notice, subscriber upgrades are prorated on the next invoice, dunning, revenue, access
+ok 19 - platform billing: price changes need approval and notice, subscriber upgrades are prorated on the next invoice, dunning, revenue, access
+  ---
+  duration_ms: 1470.763514
+  type: 'test'
+  ...
+# Subtest: quotes and invoices can be emailed to the customer from the record, only once issued and only after approval (T-041)
+ok 20 - quotes and invoices can be emailed to the customer from the record, only once issued and only after approval (T-041)
+  ---
+  duration_ms: 1826.812774
+  type: 'test'
+  ...
+# Subtest: exact decimal parsing rejects rounding, unsafe values and unsupported granularity
+ok 21 - exact decimal parsing rejects rounding, unsafe values and unsupported granularity
+  ---
+  duration_ms: 12.246537
+  type: 'test'
+  ...
+# Subtest: fractional JPY refund cannot enter the approval queue
+ok 22 - fractional JPY refund cannot enter the approval queue
+  ---
+  duration_ms: 123.900337
+  type: 'test'
+  ...
+# Subtest: fractional JPY saved-card charge is refused before creating a payment
+ok 23 - fractional JPY saved-card charge is refused before creating a payment
+  ---
+  duration_ms: 101.658939
+  type: 'test'
+  ...
+# Subtest: AUD: approved refund sends the currency's minor units
+ok 24 - AUD: approved refund sends the currency's minor units
+  ---
+  duration_ms: 97.57244
+  type: 'test'
+  ...
+# Subtest: AUD: signed cumulative refund updates hundredths once
+ok 25 - AUD: signed cumulative refund updates hundredths once
+  ---
+  duration_ms: 103.136212
+  type: 'test'
+  ...
+# Subtest: JPY: approved refund sends the currency's minor units
+ok 26 - JPY: approved refund sends the currency's minor units
+  ---
+  duration_ms: 97.035416
+  type: 'test'
+  ...
+# Subtest: JPY: signed cumulative refund updates hundredths once
+ok 27 - JPY: signed cumulative refund updates hundredths once
+  ---
+  duration_ms: 98.300786
+  type: 'test'
+  ...
+# Subtest: KWD: approved refund sends the currency's minor units
+ok 28 - KWD: approved refund sends the currency's minor units
+  ---
+  duration_ms: 94.680136
+  type: 'test'
+  ...
+# Subtest: KWD: signed cumulative refund updates hundredths once
+ok 29 - KWD: signed cumulative refund updates hundredths once
+  ---
+  duration_ms: 99.976543
+  type: 'test'
+  ...
+# Subtest: ISK: approved refund sends the currency's minor units
+ok 30 - ISK: approved refund sends the currency's minor units
+  ---
+  duration_ms: 94.961091
+  type: 'test'
+  ...
+# Subtest: ISK: signed cumulative refund updates hundredths once
+ok 31 - ISK: signed cumulative refund updates hundredths once
+  ---
+  duration_ms: 96.505651
+  type: 'test'
+  ...
+# Subtest: UGX: approved refund sends the currency's minor units
+ok 32 - UGX: approved refund sends the currency's minor units
+  ---
+  duration_ms: 92.748535
+  type: 'test'
+  ...
+# Subtest: UGX: signed cumulative refund updates hundredths once
+ok 33 - UGX: signed cumulative refund updates hundredths once
+  ---
+  duration_ms: 98.414766
+  type: 'test'
+  ...
+# Subtest: fractional JPY refund is rejected without dispatching a provider refund
+ok 34 - fractional JPY refund is rejected without dispatching a provider refund
+  ---
+  duration_ms: 96.845638
+  type: 'test'
+  ...
+# Subtest: unrepresentable signed refund is flagged once without changing balances
+ok 35 - unrepresentable signed refund is flagged once without changing balances
+  ---
+  duration_ms: 97.081176
+  type: 'test'
+  ...
+# Subtest: JPY: checkout cannot round requested precision or issue an invoice
+ok 36 - JPY: checkout cannot round requested precision or issue an invoice
+  ---
+  duration_ms: 95.074401
+  type: 'test'
+  ...
+# Subtest: AUD: checkout cannot round requested precision or issue an invoice
+ok 37 - AUD: checkout cannot round requested precision or issue an invoice
+  ---
+  duration_ms: 129.716087
+  type: 'test'
+  ...
+# Subtest: signed refund with a different currency leaves the ledger unchanged
+ok 38 - signed refund with a different currency leaves the ledger unchanged
+  ---
+  duration_ms: 93.694393
+  type: 'test'
+  ...
+# Subtest: inexact historical totals and missing provider currency preserve balances
+ok 39 - inexact historical totals and missing provider currency preserve balances
+  ---
+  duration_ms: 98.324172
+  type: 'test'
+  ...
+# Subtest: only the matching tenant refund receipt completes a submitted request
+ok 40 - only the matching tenant refund receipt completes a submitted request
+  ---
+  duration_ms: 115.916581
+  type: 'test'
+  ...
+# Subtest: ambiguous refund responses and foreign payments do not change local balances
+ok 41 - ambiguous refund responses and foreign payments do not change local balances
+  ---
+  duration_ms: 298.941602
+  type: 'test'
+  ...
+1..41
+# tests 41
+# suites 0
+# pass 41
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 16793.160273

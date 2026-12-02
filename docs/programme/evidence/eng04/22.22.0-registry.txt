@@ -1,0 +1,64 @@
+TAP version 13
+# Subtest: ND2-01/02/03/04/05 exact roles, author lineage and independent competent attestations
+ok 1 - ND2-01/02/03/04/05 exact roles, author lineage and independent competent attestations
+  ---
+  duration_ms: 34.242946
+  type: 'test'
+  ...
+# Subtest: ND2-06/10 missing temporal and applicability values, unresolved drafts and unconditional official-source refusal
+ok 2 - ND2-06/10 missing temporal and applicability values, unresolved drafts and unconditional official-source refusal
+  ---
+  duration_ms: 11.018517
+  type: 'test'
+  ...
+# Subtest: ND2-08/09 supersession, queued abandonment, exact withdrawal and explicit independent republication
+ok 3 - ND2-08/09 supersession, queued abandonment, exact withdrawal and explicit independent republication
+  ---
+  duration_ms: 18.952288
+  type: 'test'
+  ...
+# Subtest: author or independent reviewer abandon under separate authority
+ok 4 - author or independent reviewer abandon under separate authority
+  ---
+  duration_ms: 12.04899
+  type: 'test'
+  ...
+# Subtest: ND2-07 direct SQL history immutability and publication NULL/conflict/target guards
+ok 5 - ND2-07 direct SQL history immutability and publication NULL/conflict/target guards
+  ---
+  duration_ms: 9.725036
+  type: 'test'
+  ...
+# Subtest: GEM-F07/F10 invalid second append rolls back paired abandonment and deferred FK rejects an orphan
+ok 6 - GEM-F07/F10 invalid second append rolls back paired abandonment and deferred FK rejects an orphan
+  ---
+  duration_ms: 11.950103
+  type: 'test'
+  ...
+# Subtest: ND2-11/12 durable reopening, fail-closed recovery and refusal of external databases
+ok 7 - ND2-11/12 durable reopening, fail-closed recovery and refusal of external databases
+  ---
+  duration_ms: 12.309654
+  type: 'test'
+  ...
+# Subtest: GEM-F10 independent process writers contend on the same expected revision
+ok 8 - GEM-F10 independent process writers contend on the same expected revision
+  ---
+  duration_ms: 223.51321
+  type: 'test'
+  ...
+# Subtest: interrupted writer cannot leave a paired abandonment without withdrawal
+ok 9 - interrupted writer cannot leave a paired abandonment without withdrawal
+  ---
+  duration_ms: 43.998638
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 533.008819

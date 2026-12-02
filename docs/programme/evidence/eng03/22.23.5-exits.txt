@@ -1,0 +1,6 @@
+finance 0
+contracts 0
+harness 0
+live 0
+manifest 0
+secret 0

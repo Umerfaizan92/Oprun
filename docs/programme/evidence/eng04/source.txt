@@ -1,0 +1,2 @@
+Gemini-returned V2 supplied as a Markdown attachment through the central coordinator. Source baseline eb1b7b5025c1ccdc99748b8befecb30ea4c741dc. Verified sections A–J, proposed SQL and ND2-01–ND2-12. Size 32100 bytes.
+SHA-256 e82e9896c48364ff3cf0c235aa1c52fb11312094c1608bcdd48bf86d7d3ac969

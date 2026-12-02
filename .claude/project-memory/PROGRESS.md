@@ -240,3 +240,7 @@ ENG-02 reconciles CP051-F01–F08 and publishes synthetic evidence for the bound
 ## ENG-05 — SEC-01 security and verification corrections
 
 ENG-05 implements C-1 through C-4 against the ENG-02 runtime with the SEC-01 review preserved. Production-mode fixtures and CI security profiles are restored. Additional verified Stripe and Square payments receive durable operator review, and subscriber-owned Telnyx settings exclude inherited platform identifiers. Both Node versions passed the focused and contract selections. Established full verification remains blocked by durable scratch capacity, and hosted CI and targeted independent acceptance remain open. See `docs/programme/OPRUN-ENG-05-SECURITY-VERIFICATION-CLOSURE.md`.
+
+## ENG-03 — Ordinary business tax and commerce foundation
+
+The isolated synthetic C04 foundation covers effective-dated profiles, reviewed supply classifications, immutable tax snapshots in native minor units and linked purchase and adjustment evidence. Existing Finance and payment paths are preserved. D2 valuation, production tax rules, authenticated accountant authority and application integration remain open. Both Node versions passed the focused and selected integration checks. Full verification remains blocked by durable scratch capacity. See `docs/programme/OPRUN-ENG-03-COMMERCE-FOUNDATION-COMPLETION.md`.
