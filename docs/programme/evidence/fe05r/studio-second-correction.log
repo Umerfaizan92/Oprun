@@ -1,0 +1,38 @@
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: editor: [{"id":"color-contrast","nodes":["label[for=\"media-picker-3\"]",".ms-editor > .cx-field.media-picker > .mp-actions > .portal-button[type=\"button\"]",".ms-editor > .secondary-button[type=\"button\"]:nth-child(3)"]}]
++ actual - expected
+
++ [
++   {
++     id: 'color-contrast',
++     nodes: [
++       'label[for="media-picker-3"]',
++       '.ms-editor > .cx-field.media-picker > .mp-actions > .portal-button[type="button"]',
++       '.ms-editor > .secondary-button[type="button"]:nth-child(3)'
++     ]
++   }
++ ]
+- []
+
+    at file:///dev/shm/fe05r/scripts/test-media-studio-ui.mjs:73:16 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: [
+    {
+      id: 'color-contrast',
+      nodes: [
+        'label[for="media-picker-3"]',
+        '.ms-editor > .cx-field.media-picker > .mp-actions > .portal-button[type="button"]',
+        '.ms-editor > .secondary-button[type="button"]:nth-child(3)'
+      ]
+    }
+  ],
+  expected: [],
+  operator: 'deepStrictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.22.0

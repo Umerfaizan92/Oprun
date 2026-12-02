@@ -1,0 +1,4 @@
+PASS channel drafts, local campaign plans, owner assignments and no overflow at 390
+PASS channel drafts, local campaign plans, owner assignments and no overflow at 768
+PASS channel drafts, local campaign plans, owner assignments and no overflow at 1440
+PASS assigned worker sees only their channel, without credentials or owner controls

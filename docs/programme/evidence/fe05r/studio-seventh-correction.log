@@ -1,0 +1,38 @@
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: reels: [{"id":"color-contrast","nodes":["#reel-maker-panel > .cx-field.media-picker > .mp-actions > .mp-count",".rm-grid:nth-child(7) > .rm-field:nth-child(1) > .cx-label",".rm-grid:nth-child(10) > .rm-field:nth-child(1) > .cx-label"]}]
++ actual - expected
+
++ [
++   {
++     id: 'color-contrast',
++     nodes: [
++       '#reel-maker-panel > .cx-field.media-picker > .mp-actions > .mp-count',
++       '.rm-grid:nth-child(7) > .rm-field:nth-child(1) > .cx-label',
++       '.rm-grid:nth-child(10) > .rm-field:nth-child(1) > .cx-label'
++     ]
++   }
++ ]
+- []
+
+    at file:///dev/shm/fe05r/scripts/test-media-studio-ui.mjs:73:16 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: [
+    {
+      id: 'color-contrast',
+      nodes: [
+        '#reel-maker-panel > .cx-field.media-picker > .mp-actions > .mp-count',
+        '.rm-grid:nth-child(7) > .rm-field:nth-child(1) > .cx-label',
+        '.rm-grid:nth-child(10) > .rm-field:nth-child(1) > .cx-label'
+      ]
+    }
+  ],
+  expected: [],
+  operator: 'deepStrictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.22.0

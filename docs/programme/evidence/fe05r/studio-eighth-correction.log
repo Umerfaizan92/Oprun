@@ -1,0 +1,38 @@
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: reels: [{"id":"color-contrast","nodes":["button[data-template=\"before_after\"]","button[data-template=\"showcase\"]","button[data-template=\"how_we_do_it\"]"]}]
++ actual - expected
+
++ [
++   {
++     id: 'color-contrast',
++     nodes: [
++       'button[data-template="before_after"]',
++       'button[data-template="showcase"]',
++       'button[data-template="how_we_do_it"]'
++     ]
++   }
++ ]
+- []
+
+    at file:///dev/shm/fe05r/scripts/test-media-studio-ui.mjs:73:16 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: [
+    {
+      id: 'color-contrast',
+      nodes: [
+        'button[data-template="before_after"]',
+        'button[data-template="showcase"]',
+        'button[data-template="how_we_do_it"]'
+      ]
+    }
+  ],
+  expected: [],
+  operator: 'deepStrictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.22.0
