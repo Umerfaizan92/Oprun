@@ -1,0 +1,53 @@
+TAP version 13
+# [platform payments] stripe webhook processing failed
+# Subtest: F01 corrupt workspace OAuth material cannot select a platform or foreign credential
+ok 1 - F01 corrupt workspace OAuth material cannot select a platform or foreign credential
+  ---
+  duration_ms: 5.451894
+  type: 'test'
+  ...
+# Subtest: F01/F08 production callback requires trusted host and authority, even across an already-consumed flow
+ok 2 - F01/F08 production callback requires trusted host and authority, even across an already-consumed flow
+  ---
+  duration_ms: 4.565594
+  type: 'test'
+  ...
+# Subtest: F02 owned transport cannot silently reuse platform SMTP or decrypt a corrupt bundle
+ok 3 - F02 owned transport cannot silently reuse platform SMTP or decrypt a corrupt bundle
+  ---
+  duration_ms: 1.651042
+  type: 'test'
+  ...
+# Subtest: F03 active backup configuration rejects cross-family and ambiguous credentials before normalizing
+ok 4 - F03 active backup configuration rejects cross-family and ambiguous credentials before normalizing
+  ---
+  duration_ms: 1.138795
+  type: 'test'
+  ...
+# Subtest: F04 verifies tenant, provider and exact PayPal order before declining a pending payment
+ok 5 - F04 verifies tenant, provider and exact PayPal order before declining a pending payment
+  ---
+  duration_ms: 175.540604
+  type: 'test'
+  ...
+# Subtest: F05/F06 signed platform settlement needs the attempt, is retryable after an error and reconciles once
+ok 6 - F05/F06 signed platform settlement needs the attempt, is retryable after an error and reconciles once
+  ---
+  duration_ms: 4.547056
+  type: 'test'
+  ...
+# Subtest: F07 failed owned receipt rolls back effects, keeps pending admission and applies once on retry
+ok 7 - F07 failed owned receipt rolls back effects, keeps pending admission and applies once on retry
+  ---
+  duration_ms: 1.915694
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 375.239884

@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: H1: tracing wrappers and a test flag cannot bypass restricted identity in production
+ok 1 - H1: tracing wrappers and a test flag cannot bypass restricted identity in production
+  ---
+  duration_ms: 763.427969
+  type: 'test'
+  ...
+# Subtest: H1: test NODE_ENV without the explicit opt-in cannot use fingerprint compatibility
+ok 2 - H1: test NODE_ENV without the explicit opt-in cannot use fingerprint compatibility
+  ---
+  duration_ms: 150.185008
+  type: 'test'
+  ...
+# Subtest: Stripe settings check verifies read capabilities without a refund write
+ok 3 - Stripe settings check verifies read capabilities without a refund write
+  ---
+  duration_ms: 125.752416
+  type: 'test'
+  ...
+# Subtest: H2: distinct same-second status changes use current Stripe evidence, and duplicate or delayed events do not change balances
+ok 4 - H2: distinct same-second status changes use current Stripe evidence, and duplicate or delayed events do not change balances
+  ---
+  duration_ms: 144.754425
+  type: 'test'
+  ...
+# Subtest: H2: a same-second conflict with unavailable current evidence is durable and owner-visible
+ok 5 - H2: a same-second conflict with unavailable current evidence is durable and owner-visible
+  ---
+  duration_ms: 155.710927
+  type: 'test'
+  ...
+# Subtest: H3: real server survives admission, discrepancy and completion write failures, with tenant isolation and redelivery
+ok 6 - H3: real server survives admission, discrepancy and completion write failures, with tenant isolation and redelivery
+  ---
+  duration_ms: 1587.304765
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3069.546213

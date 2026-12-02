@@ -1,0 +1,14 @@
+M	SHA256SUMS.txt
+A	scripts/eng02-integration-boundaries.test.mjs
+M	scripts/verify-all.mjs
+M	src/backup-env.js
+M	src/integration-runtime.js
+M	src/integration-security.js
+M	src/integration-transports.js
+M	src/integration-webhooks.js
+M	src/message-delivery.js
+M	src/oauth-apps.js
+M	src/object-storage.js
+M	src/payments.js
+M	src/platform-pay.js
+M	src/server.js

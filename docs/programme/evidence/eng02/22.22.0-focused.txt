@@ -1,0 +1,462 @@
+TAP version 13
+# Subtest: unified inbox: inbound SMS is categorised, scored, linked and escalated; STOP suppresses; replies need approval and can be scheduled
+ok 1 - unified inbox: inbound SMS is categorised, scored, linked and escalated; STOP suppresses; replies need approval and can be scheduled
+  ---
+  duration_ms: 6526.900599
+  type: 'test'
+  ...
+# Subtest: website contact form creates an enquiry and an inbox conversation, records consent only when ticked, ignores bots
+ok 2 - website contact form creates an enquiry and an inbox conversation, records consent only when ticked, ignores bots
+  ---
+  duration_ms: 4218.859347
+  type: 'test'
+  ...
+# Subtest: voice: routed per number, assistant with business context, transcript, fallback to transfer, voicemail, apology, duplicates
+ok 3 - voice: routed per number, assistant with business context, transcript, fallback to transfer, voicemail, apology, duplicates
+  ---
+  duration_ms: 6653.082106
+  type: 'test'
+  ...
+# Subtest: campaigns: consent-only audiences, approval before any send, unsubscribe and STOP honoured, scheduling, edits after submit, tracking
+ok 4 - campaigns: consent-only audiences, approval before any send, unsubscribe and STOP honoured, scheduling, edits after submit, tracking
+  ---
+  duration_ms: 12082.498805
+  type: 'test'
+  ...
+# Subtest: founder separation: platform campaigns go only to newsletter subscribers, from the platform sender, and never mix with business data
+ok 5 - founder separation: platform campaigns go only to newsletter subscribers, from the platform sender, and never mix with business data
+  ---
+  duration_ms: 2255.650765
+  type: 'test'
+  ...
+# Subtest: provider receipts: a Resend hard bounce or spam complaint suppresses the address for that business only
+ok 6 - provider receipts: a Resend hard bounce or spam complaint suppresses the address for that business only
+  ---
+  duration_ms: 1524.213461
+  type: 'test'
+  ...
+# Subtest: own verified website: form snippet, CORS only for that origin, return to the same site (S5)
+ok 7 - own verified website: form snippet, CORS only for that origin, return to the same site (S5)
+  ---
+  duration_ms: 1169.247454
+  type: 'test'
+  ...
+# Subtest: contact form refuses posts from websites that are not the verified site (S5)
+ok 8 - contact form refuses posts from websites that are not the verified site (S5)
+  ---
+  duration_ms: 1157.628302
+  type: 'test'
+  ...
+# Subtest: website visit counts: verified site only, no personal data, bots and do-not-track skipped (S5b)
+ok 9 - website visit counts: verified site only, no personal data, bots and do-not-track skipped (S5b)
+  ---
+  duration_ms: 1348.554931
+  type: 'test'
+  ...
+# Subtest: campaigns: "Select all" sends one campaign to every ready channel, each with its own approval (T-178)
+ok 10 - campaigns: "Select all" sends one campaign to every ready channel, each with its own approval (T-178)
+  ---
+  duration_ms: 1294.688733
+  type: 'test'
+  ...
+# Subtest: media studio: "Select all platforms" saves one render per platform in that platform's shape (T-178)
+ok 11 - media studio: "Select all platforms" saves one render per platform in that platform's shape (T-178)
+  ---
+  duration_ms: 1139.231447
+  type: 'test'
+  ...
+# Subtest: campaigns and posts: several photos and a video travel with a campaign, appear in the email and the calendar (T-179)
+ok 12 - campaigns and posts: several photos and a video travel with a campaign, appear in the email and the calendar (T-179)
+  ---
+  duration_ms: 2294.317721
+  type: 'test'
+  ...
+# Subtest: inbox messages become enquiries only with the owner rule on, once per conversation, never for spam, marketing replies or ambiguous senders (T-040)
+ok 13 - inbox messages become enquiries only with the owner rule on, once per conversation, never for spam, marketing replies or ambiguous senders (T-040)
+  ---
+  duration_ms: 2443.445
+  type: 'test'
+  ...
+# Subtest: callback address check: only this application on a supported route
+ok 14 - callback address check: only this application on a supported route
+  ---
+  duration_ms: 1.319471
+  type: 'test'
+  ...
+# Subtest: legacy single-business TikTok routes are Founder only and anonymous refresh is ignored
+ok 15 - legacy single-business TikTok routes are Founder only and anonymous refresh is ignored
+  ---
+  duration_ms: 3800.115587
+  type: 'test'
+  ...
+# Subtest: Connect asks for an account choice and refuses a wrong callback address
+ok 16 - Connect asks for an account choice and refuses a wrong callback address
+  ---
+  duration_ms: 1683.884393
+  type: 'test'
+  ...
+# Subtest: a malformed Meta App ID is treated as not set up; the subscriber is never sent to Facebook with it
+ok 17 - a malformed Meta App ID is treated as not set up; the subscriber is never sent to Facebook with it
+  ---
+  duration_ms: 2055.854742
+  type: 'test'
+  ...
+# Subtest: a Meta App ID with stray spaces still works
+ok 18 - a Meta App ID with stray spaces still works
+  ---
+  duration_ms: 2289.714184
+  type: 'test'
+  ...
+# Subtest: one external account serves one workspace only
+ok 19 - one external account serves one workspace only
+  ---
+  duration_ms: 2205.713756
+  type: 'test'
+  ...
+# Subtest: a business can use its own developer app keys: write-only, isolated, used for sign-in, and changes sign out (owner request)
+ok 20 - a business can use its own developer app keys: write-only, isolated, used for sign-in, and changes sign out (owner request)
+  ---
+  duration_ms: 1802.832877
+  type: 'test'
+  ...
+# Subtest: Meta asks only for permissions the app has, and a refused sign-in stays visible on the card
+ok 21 - Meta asks only for permissions the app has, and a refused sign-in stays visible on the card
+  ---
+  duration_ms: 1808.233137
+  type: 'test'
+  ...
+# Subtest: a provider returning to another of this app's own addresses is handed back to the starting address
+ok 22 - a provider returning to another of this app's own addresses is handed back to the starting address
+  ---
+  duration_ms: 1356.706391
+  type: 'test'
+  ...
+# [payments] PayPal decline processing failed
+# [platform payments] stripe webhook processing failed
+# Subtest: F01 corrupt workspace OAuth material cannot select a platform or foreign credential
+ok 23 - F01 corrupt workspace OAuth material cannot select a platform or foreign credential
+  ---
+  duration_ms: 4.448616
+  type: 'test'
+  ...
+# Subtest: F01/F08 production callback requires trusted host and authority, even across an already-consumed flow
+ok 24 - F01/F08 production callback requires trusted host and authority, even across an already-consumed flow
+  ---
+  duration_ms: 31.128248
+  type: 'test'
+  ...
+# Subtest: F02 owned transport cannot silently reuse platform SMTP or decrypt a corrupt bundle
+ok 25 - F02 owned transport cannot silently reuse platform SMTP or decrypt a corrupt bundle
+  ---
+  duration_ms: 1.531244
+  type: 'test'
+  ...
+# Subtest: F03 active backup configuration rejects cross-family and ambiguous credentials before normalizing
+ok 26 - F03 active backup configuration rejects cross-family and ambiguous credentials before normalizing
+  ---
+  duration_ms: 0.853011
+  type: 'test'
+  ...
+# Subtest: F04 verifies tenant, provider and exact PayPal order before declining a pending payment
+ok 27 - F04 verifies tenant, provider and exact PayPal order before declining a pending payment
+  ---
+  duration_ms: 252.666976
+  type: 'test'
+  ...
+# Subtest: F05/F06 signed platform settlement needs the attempt, is retryable after an error and reconciles once
+ok 28 - F05/F06 signed platform settlement needs the attempt, is retryable after an error and reconciles once
+  ---
+  duration_ms: 54.449134
+  type: 'test'
+  ...
+# Subtest: F07 failed owned receipt rolls back effects, keeps pending admission and applies once on retry
+ok 29 - F07 failed owned receipt rolls back effects, keeps pending admission and applies once on retry
+  ---
+  duration_ms: 6.366531
+  type: 'test'
+  ...
+# Subtest: OAuth is browser/session/member bound, single use and provider checked
+ok 30 - OAuth is browser/session/member bound, single use and provider checked
+  ---
+  duration_ms: 6.355816
+  type: 'test'
+  ...
+# Subtest: reading an issued token never renews its expiry; an expired token really refreshes
+ok 31 - reading an issued token never renews its expiry; an expired token really refreshes
+  ---
+  duration_ms: 27.625229
+  type: 'test'
+  ...
+# Subtest: HTTP 200 provider error envelopes are errors, and secrets stay out of diagnostics
+ok 32 - HTTP 200 provider error envelopes are errors, and secrets stay out of diagnostics
+  ---
+  duration_ms: 5.374065
+  type: 'test'
+  ...
+# Subtest: Google discovers Analytics and reports partial Tag Manager failure independently
+ok 33 - Google discovers Analytics and reports partial Tag Manager failure independently
+  ---
+  duration_ms: 2.11698
+  type: 'test'
+  ...
+# Subtest: primary storage is off by default and never borrows backup settings
+ok 34 - primary storage is off by default and never borrows backup settings
+  ---
+  duration_ms: 2.107365
+  type: 'test'
+  ...
+# Subtest: object keys are per business, carry no file names and cannot be borrowed
+ok 35 - object keys are per business, carry no file names and cannot be borrowed
+  ---
+  duration_ms: 0.645364
+  type: 'test'
+  ...
+# Subtest: stored objects are encrypted, checksummed and audited; links are short-lived and tenant-checked
+ok 36 - stored objects are encrypted, checksummed and audited; links are short-lived and tenant-checked
+  ---
+  duration_ms: 299.653863
+  type: 'test'
+  ...
+# Subtest: file checks use real content, not names or declared types
+ok 37 - file checks use real content, not names or declared types
+  ---
+  duration_ms: 0.583622
+  type: 'test'
+  ...
+# Subtest: malware scanning: clean, infected, and a missing scanner when scanning is required
+ok 38 - malware scanning: clean, infected, and a missing scanner when scanning is required
+  ---
+  duration_ms: 31.625283
+  type: 'test'
+  ...
+# Subtest: backup copies are encrypted unless a custom endpoint is used
+ok 39 - backup copies are encrypted unless a custom endpoint is used
+  ---
+  duration_ms: 0.311731
+  type: 'test'
+  ...
+# Subtest: end to end: job evidence goes to private storage and comes back only through a signed link
+ok 40 - end to end: job evidence goes to private storage and comes back only through a signed link
+  ---
+  duration_ms: 2872.628576
+  type: 'test'
+  ...
+# Subtest: the pay link is private and stable
+ok 41 - the pay link is private and stable
+  ---
+  duration_ms: 19.162218
+  type: 'test'
+  ...
+# Subtest: when the first provider fails, the next one is tried automatically
+ok 42 - when the first provider fails, the next one is tried automatically
+  ---
+  duration_ms: 2.492444
+  type: 'test'
+  ...
+# Subtest: Stripe is asked for the exact invoice total in AUD, falling back to card only if direct debit is not enabled
+ok 43 - Stripe is asked for the exact invoice total in AUD, falling back to card only if direct debit is not enabled
+  ---
+  duration_ms: 1.499186
+  type: 'test'
+  ...
+# Subtest: a provider that is switched off or half set up is never offered
+ok 44 - a provider that is switched off or half set up is never offered
+  ---
+  duration_ms: 2.227463
+  type: 'test'
+  ...
+# Subtest: bank transfer is offered once its details are complete
+ok 45 - bank transfer is offered once its details are complete
+  ---
+  duration_ms: 0.914963
+  type: 'test'
+  ...
+# Subtest: exact decimal parsing rejects rounding, unsafe values and unsupported granularity
+ok 46 - exact decimal parsing rejects rounding, unsafe values and unsupported granularity
+  ---
+  duration_ms: 21.131008
+  type: 'test'
+  ...
+# Subtest: fractional JPY refund cannot enter the approval queue
+ok 47 - fractional JPY refund cannot enter the approval queue
+  ---
+  duration_ms: 176.026787
+  type: 'test'
+  ...
+# Subtest: fractional JPY saved-card charge is refused before creating a payment
+ok 48 - fractional JPY saved-card charge is refused before creating a payment
+  ---
+  duration_ms: 110.145672
+  type: 'test'
+  ...
+# Subtest: AUD: approved refund sends the currency's minor units
+ok 49 - AUD: approved refund sends the currency's minor units
+  ---
+  duration_ms: 102.978627
+  type: 'test'
+  ...
+# Subtest: AUD: signed cumulative refund updates hundredths once
+ok 50 - AUD: signed cumulative refund updates hundredths once
+  ---
+  duration_ms: 99.773909
+  type: 'test'
+  ...
+# Subtest: JPY: approved refund sends the currency's minor units
+ok 51 - JPY: approved refund sends the currency's minor units
+  ---
+  duration_ms: 141.252701
+  type: 'test'
+  ...
+# Subtest: JPY: signed cumulative refund updates hundredths once
+ok 52 - JPY: signed cumulative refund updates hundredths once
+  ---
+  duration_ms: 113.916126
+  type: 'test'
+  ...
+# Subtest: KWD: approved refund sends the currency's minor units
+ok 53 - KWD: approved refund sends the currency's minor units
+  ---
+  duration_ms: 119.955493
+  type: 'test'
+  ...
+# Subtest: KWD: signed cumulative refund updates hundredths once
+ok 54 - KWD: signed cumulative refund updates hundredths once
+  ---
+  duration_ms: 102.844699
+  type: 'test'
+  ...
+# Subtest: ISK: approved refund sends the currency's minor units
+ok 55 - ISK: approved refund sends the currency's minor units
+  ---
+  duration_ms: 96.05358
+  type: 'test'
+  ...
+# Subtest: ISK: signed cumulative refund updates hundredths once
+ok 56 - ISK: signed cumulative refund updates hundredths once
+  ---
+  duration_ms: 97.591384
+  type: 'test'
+  ...
+# Subtest: UGX: approved refund sends the currency's minor units
+ok 57 - UGX: approved refund sends the currency's minor units
+  ---
+  duration_ms: 94.841638
+  type: 'test'
+  ...
+# Subtest: UGX: signed cumulative refund updates hundredths once
+ok 58 - UGX: signed cumulative refund updates hundredths once
+  ---
+  duration_ms: 94.290354
+  type: 'test'
+  ...
+# Subtest: fractional JPY refund is rejected without dispatching a provider refund
+ok 59 - fractional JPY refund is rejected without dispatching a provider refund
+  ---
+  duration_ms: 93.661254
+  type: 'test'
+  ...
+# Subtest: unrepresentable signed refund is flagged once without changing balances
+ok 60 - unrepresentable signed refund is flagged once without changing balances
+  ---
+  duration_ms: 103.962592
+  type: 'test'
+  ...
+# Subtest: JPY: checkout cannot round requested precision or issue an invoice
+ok 61 - JPY: checkout cannot round requested precision or issue an invoice
+  ---
+  duration_ms: 111.678257
+  type: 'test'
+  ...
+# Subtest: AUD: checkout cannot round requested precision or issue an invoice
+ok 62 - AUD: checkout cannot round requested precision or issue an invoice
+  ---
+  duration_ms: 99.516419
+  type: 'test'
+  ...
+# Subtest: signed refund with a different currency leaves the ledger unchanged
+ok 63 - signed refund with a different currency leaves the ledger unchanged
+  ---
+  duration_ms: 127.687437
+  type: 'test'
+  ...
+# Subtest: inexact historical totals and missing provider currency preserve balances
+ok 64 - inexact historical totals and missing provider currency preserve balances
+  ---
+  duration_ms: 102.441373
+  type: 'test'
+  ...
+# Subtest: only the matching tenant refund receipt completes a submitted request
+ok 65 - only the matching tenant refund receipt completes a submitted request
+  ---
+  duration_ms: 141.111577
+  type: 'test'
+  ...
+# Subtest: ambiguous refund responses and foreign payments do not change local balances
+ok 66 - ambiguous refund responses and foreign payments do not change local balances
+  ---
+  duration_ms: 318.114154
+  type: 'test'
+  ...
+# Subtest: new and changed uploads go to S3 once; unchanged files are not re-sent
+ok 67 - new and changed uploads go to S3 once; unchanged files are not re-sent
+  ---
+  duration_ms: 71.813016
+  type: 'test'
+  ...
+# Subtest: an empty server gets its files back; a server that already has files is left alone
+ok 68 - an empty server gets its files back; a server that already has files is left alone
+  ---
+  duration_ms: 1.304839
+  type: 'test'
+  ...
+# Subtest: BACKUP_S3_BUCKET takes priority, AWS_S3_BUCKET is Render fallback, and backups can be disabled
+ok 69 - BACKUP_S3_BUCKET takes priority, AWS_S3_BUCKET is Render fallback, and backups can be disabled
+  ---
+  duration_ms: 0.394894
+  type: 'test'
+  ...
+# Subtest: AWS keys are found under common alternative names and cleaned of stray spaces
+ok 70 - AWS keys are found under common alternative names and cleaned of stray spaces
+  ---
+  duration_ms: 0.683881
+  type: 'test'
+  ...
+# Subtest: restart never marks an unconfirmed local upload as durable; failed uploads retry
+ok 71 - restart never marks an unconfirmed local upload as durable; failed uploads retry
+  ---
+  duration_ms: 1.235326
+  type: 'test'
+  ...
+# Subtest: an interrupted restore resumes missing files without overwriting existing customer files
+ok 72 - an interrupted restore resumes missing files without overwriting existing customer files
+  ---
+  duration_ms: 4.64689
+  type: 'test'
+  ...
+# Subtest: restore cannot follow symlink files or directories outside its root
+ok 73 - restore cannot follow symlink files or directories outside its root
+  ---
+  duration_ms: 2.755673
+  type: 'test'
+  ...
+# Subtest: pending restore cannot silently switch backup sources and invalid pagination fails closed
+ok 74 - pending restore cannot silently switch backup sources and invalid pagination fails closed
+  ---
+  duration_ms: 0.723259
+  type: 'test'
+  ...
+# Subtest: backup bucket selection normalizes copied values before any startup storage call
+ok 75 - backup bucket selection normalizes copied values before any startup storage call
+  ---
+  duration_ms: 0.597724
+  type: 'test'
+  ...
+1..75
+# tests 75
+# suites 0
+# pass 75
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 44243.253842

@@ -1,0 +1,257 @@
+TAP version 13
+# Subtest: callback address check: only this application on a supported route
+ok 1 - callback address check: only this application on a supported route
+  ---
+  duration_ms: 1.351689
+  type: 'test'
+  ...
+# Subtest: legacy single-business TikTok routes are Founder only and anonymous refresh is ignored
+ok 2 - legacy single-business TikTok routes are Founder only and anonymous refresh is ignored
+  ---
+  duration_ms: 1258.323569
+  type: 'test'
+  ...
+# Subtest: Connect asks for an account choice and refuses a wrong callback address
+ok 3 - Connect asks for an account choice and refuses a wrong callback address
+  ---
+  duration_ms: 998.090304
+  type: 'test'
+  ...
+# Subtest: a malformed Meta App ID is treated as not set up; the subscriber is never sent to Facebook with it
+ok 4 - a malformed Meta App ID is treated as not set up; the subscriber is never sent to Facebook with it
+  ---
+  duration_ms: 1113.442598
+  type: 'test'
+  ...
+# Subtest: a Meta App ID with stray spaces still works
+ok 5 - a Meta App ID with stray spaces still works
+  ---
+  duration_ms: 995.085444
+  type: 'test'
+  ...
+# Subtest: one external account serves one workspace only
+ok 6 - one external account serves one workspace only
+  ---
+  duration_ms: 963.788554
+  type: 'test'
+  ...
+# Subtest: a business can use its own developer app keys: write-only, isolated, used for sign-in, and changes sign out (owner request)
+ok 7 - a business can use its own developer app keys: write-only, isolated, used for sign-in, and changes sign out (owner request)
+  ---
+  duration_ms: 1074.764022
+  type: 'test'
+  ...
+# Subtest: Meta asks only for permissions the app has, and a refused sign-in stays visible on the card
+ok 8 - Meta asks only for permissions the app has, and a refused sign-in stays visible on the card
+  ---
+  duration_ms: 1034.893162
+  type: 'test'
+  ...
+# Subtest: a provider returning to another of this app's own addresses is handed back to the starting address
+ok 9 - a provider returning to another of this app's own addresses is handed back to the starting address
+  ---
+  duration_ms: 1028.543271
+  type: 'test'
+  ...
+# [platform payments] stripe webhook processing failed
+# Subtest: F01 corrupt workspace OAuth material cannot select a platform or foreign credential
+ok 10 - F01 corrupt workspace OAuth material cannot select a platform or foreign credential
+  ---
+  duration_ms: 4.578661
+  type: 'test'
+  ...
+# Subtest: F01/F08 production callback requires trusted host and authority, even across an already-consumed flow
+ok 11 - F01/F08 production callback requires trusted host and authority, even across an already-consumed flow
+  ---
+  duration_ms: 3.22526
+  type: 'test'
+  ...
+# Subtest: F02 owned transport cannot silently reuse platform SMTP or decrypt a corrupt bundle
+ok 12 - F02 owned transport cannot silently reuse platform SMTP or decrypt a corrupt bundle
+  ---
+  duration_ms: 1.361394
+  type: 'test'
+  ...
+# Subtest: F03 active backup configuration rejects cross-family and ambiguous credentials before normalizing
+ok 13 - F03 active backup configuration rejects cross-family and ambiguous credentials before normalizing
+  ---
+  duration_ms: 0.764871
+  type: 'test'
+  ...
+# Subtest: F04 verifies tenant, provider and exact PayPal order before declining a pending payment
+ok 14 - F04 verifies tenant, provider and exact PayPal order before declining a pending payment
+  ---
+  duration_ms: 154.799015
+  type: 'test'
+  ...
+# Subtest: F05/F06 signed platform settlement needs the attempt, is retryable after an error and reconciles once
+ok 15 - F05/F06 signed platform settlement needs the attempt, is retryable after an error and reconciles once
+  ---
+  duration_ms: 3.988068
+  type: 'test'
+  ...
+# Subtest: F07 failed owned receipt rolls back effects, keeps pending admission and applies once on retry
+ok 16 - F07 failed owned receipt rolls back effects, keeps pending admission and applies once on retry
+  ---
+  duration_ms: 1.790899
+  type: 'test'
+  ...
+# Subtest: OAuth is browser/session/member bound, single use and provider checked
+ok 17 - OAuth is browser/session/member bound, single use and provider checked
+  ---
+  duration_ms: 6.041155
+  type: 'test'
+  ...
+# Subtest: reading an issued token never renews its expiry; an expired token really refreshes
+ok 18 - reading an issued token never renews its expiry; an expired token really refreshes
+  ---
+  duration_ms: 15.996447
+  type: 'test'
+  ...
+# Subtest: HTTP 200 provider error envelopes are errors, and secrets stay out of diagnostics
+ok 19 - HTTP 200 provider error envelopes are errors, and secrets stay out of diagnostics
+  ---
+  duration_ms: 1.492067
+  type: 'test'
+  ...
+# Subtest: Google discovers Analytics and reports partial Tag Manager failure independently
+ok 20 - Google discovers Analytics and reports partial Tag Manager failure independently
+  ---
+  duration_ms: 3.009681
+  type: 'test'
+  ...
+# Subtest: primary storage is off by default and never borrows backup settings
+ok 21 - primary storage is off by default and never borrows backup settings
+  ---
+  duration_ms: 1.646115
+  type: 'test'
+  ...
+# Subtest: object keys are per business, carry no file names and cannot be borrowed
+ok 22 - object keys are per business, carry no file names and cannot be borrowed
+  ---
+  duration_ms: 0.582982
+  type: 'test'
+  ...
+# Subtest: stored objects are encrypted, checksummed and audited; links are short-lived and tenant-checked
+ok 23 - stored objects are encrypted, checksummed and audited; links are short-lived and tenant-checked
+  ---
+  duration_ms: 66.102471
+  type: 'test'
+  ...
+# Subtest: file checks use real content, not names or declared types
+ok 24 - file checks use real content, not names or declared types
+  ---
+  duration_ms: 0.546218
+  type: 'test'
+  ...
+# Subtest: malware scanning: clean, infected, and a missing scanner when scanning is required
+ok 25 - malware scanning: clean, infected, and a missing scanner when scanning is required
+  ---
+  duration_ms: 18.163303
+  type: 'test'
+  ...
+# Subtest: backup copies are encrypted unless a custom endpoint is used
+ok 26 - backup copies are encrypted unless a custom endpoint is used
+  ---
+  duration_ms: 0.384649
+  type: 'test'
+  ...
+# Subtest: end to end: job evidence goes to private storage and comes back only through a signed link
+ok 27 - end to end: job evidence goes to private storage and comes back only through a signed link
+  ---
+  duration_ms: 1205.398621
+  type: 'test'
+  ...
+# Subtest: the pay link is private and stable
+ok 28 - the pay link is private and stable
+  ---
+  duration_ms: 3.858036
+  type: 'test'
+  ...
+# Subtest: when the first provider fails, the next one is tried automatically
+ok 29 - when the first provider fails, the next one is tried automatically
+  ---
+  duration_ms: 2.617751
+  type: 'test'
+  ...
+# Subtest: Stripe is asked for the exact invoice total in AUD, falling back to card only if direct debit is not enabled
+ok 30 - Stripe is asked for the exact invoice total in AUD, falling back to card only if direct debit is not enabled
+  ---
+  duration_ms: 1.207195
+  type: 'test'
+  ...
+# Subtest: a provider that is switched off or half set up is never offered
+ok 31 - a provider that is switched off or half set up is never offered
+  ---
+  duration_ms: 1.367633
+  type: 'test'
+  ...
+# Subtest: bank transfer is offered once its details are complete
+ok 32 - bank transfer is offered once its details are complete
+  ---
+  duration_ms: 0.982273
+  type: 'test'
+  ...
+# Subtest: new and changed uploads go to S3 once; unchanged files are not re-sent
+ok 33 - new and changed uploads go to S3 once; unchanged files are not re-sent
+  ---
+  duration_ms: 82.078838
+  type: 'test'
+  ...
+# Subtest: an empty server gets its files back; a server that already has files is left alone
+ok 34 - an empty server gets its files back; a server that already has files is left alone
+  ---
+  duration_ms: 1.445568
+  type: 'test'
+  ...
+# Subtest: BACKUP_S3_BUCKET takes priority, AWS_S3_BUCKET is Render fallback, and backups can be disabled
+ok 35 - BACKUP_S3_BUCKET takes priority, AWS_S3_BUCKET is Render fallback, and backups can be disabled
+  ---
+  duration_ms: 0.286393
+  type: 'test'
+  ...
+# Subtest: AWS keys are found under common alternative names and cleaned of stray spaces
+ok 36 - AWS keys are found under common alternative names and cleaned of stray spaces
+  ---
+  duration_ms: 0.582652
+  type: 'test'
+  ...
+# Subtest: restart never marks an unconfirmed local upload as durable; failed uploads retry
+ok 37 - restart never marks an unconfirmed local upload as durable; failed uploads retry
+  ---
+  duration_ms: 1.170171
+  type: 'test'
+  ...
+# Subtest: an interrupted restore resumes missing files without overwriting existing customer files
+ok 38 - an interrupted restore resumes missing files without overwriting existing customer files
+  ---
+  duration_ms: 1.869715
+  type: 'test'
+  ...
+# Subtest: restore cannot follow symlink files or directories outside its root
+ok 39 - restore cannot follow symlink files or directories outside its root
+  ---
+  duration_ms: 1.058776
+  type: 'test'
+  ...
+# Subtest: pending restore cannot silently switch backup sources and invalid pagination fails closed
+ok 40 - pending restore cannot silently switch backup sources and invalid pagination fails closed
+  ---
+  duration_ms: 0.576082
+  type: 'test'
+  ...
+# Subtest: backup bucket selection normalizes copied values before any startup storage call
+ok 41 - backup bucket selection normalizes copied values before any startup storage call
+  ---
+  duration_ms: 0.342166
+  type: 'test'
+  ...
+1..41
+# tests 41
+# suites 0
+# pass 41
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 10551.40314

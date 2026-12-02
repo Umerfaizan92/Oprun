@@ -1,0 +1,19 @@
+
+[live] RBAC matrix and the end-to-end pipeline on a real server
+  FAIL stage setup
+        server exited:
+        [DIAGNOSTICS] WARN storage.persistent: Data is not on /var/data. It may be erased on restart.
+        [DIAGNOSTICS] startup degraded: 16/17 checks passed.
+        file:///dev/shm/eng02/src/server.js:5866
+        const channelOperations=createChannelOperations({db,env,runtime:integrationRuntime,connections:()=>integrationConnections,publicRow:publicIntegrationRow,readiness:integrationReadiness,audit:saasAudit,generateAiText,transports:()=>tenantTransports});
+                                                                                                                                            ^
+        
+        ReferenceError: publicIntegrationRow is not defined
+            at file:///dev/shm/eng02/src/server.js:5866:133
+            at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+        
+        Node.js v22.22.0
+        
+
+VERIFICATION FAILED: 0/1 checks passed.
+  - [live] stage setup

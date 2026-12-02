@@ -1,0 +1,198 @@
+TAP version 13
+# Subtest: F01 corrupt workspace OAuth material cannot select a platform or foreign credential
+not ok 1 - F01 corrupt workspace OAuth material cannot select a platform or foreign credential
+  ---
+  duration_ms: 5.620448
+  type: 'test'
+  location: '/dev/shm/eng02-baseline/scripts/eng02-integration-boundaries.test.mjs:28:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + {
+    +   client_id: 'platform.apps.googleusercontent.com',
+    +   client_secret: 'platform-fixture',
+    +   family: 'google',
+    +   source: 'platform'
+    + }
+    - null
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: ~
+  actual:
+    client_id: 'platform.apps.googleusercontent.com'
+    client_secret: 'platform-fixture'
+    source: 'platform'
+    family: 'google'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/eng02-baseline/scripts/eng02-integration-boundaries.test.mjs:35:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: F01/F08 production callback requires trusted host and authority, even across an already-consumed flow
+not ok 2 - F01/F08 production callback requires trusted host and authority, even across an already-consumed flow
+  ---
+  duration_ms: 6.016204
+  type: 'test'
+  location: '/dev/shm/eng02-baseline/scripts/eng02-integration-boundaries.test.mjs:42:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/eng02-baseline/scripts/eng02-integration-boundaries.test.mjs:44:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: F02 owned transport cannot silently reuse platform SMTP or decrypt a corrupt bundle
+not ok 3 - F02 owned transport cannot silently reuse platform SMTP or decrypt a corrupt bundle
+  ---
+  duration_ms: 0.944976
+  type: 'test'
+  location: '/dev/shm/eng02-baseline/scripts/eng02-integration-boundaries.test.mjs:65:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'platform.example'
+    - ''
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: ''
+  actual: 'platform.example'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/eng02-baseline/scripts/eng02-integration-boundaries.test.mjs:74:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: F03 active backup configuration rejects cross-family and ambiguous credentials before normalizing
+not ok 4 - F03 active backup configuration rejects cross-family and ambiguous credentials before normalizing
+  ---
+  duration_ms: 0.704661
+  type: 'test'
+  location: '/dev/shm/eng02-baseline/scripts/eng02-integration-boundaries.test.mjs:81:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + {
+    +   name: 'AWS_ACCESS_KEY_ID',
+    +   value: 'standard-id'
+    + }
+    - null
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: ~
+  actual:
+    name: 'AWS_ACCESS_KEY_ID'
+    value: 'standard-id'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/eng02-baseline/scripts/eng02-integration-boundaries.test.mjs:83:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: F04 verifies tenant, provider and exact PayPal order before declining a pending payment
+not ok 5 - F04 verifies tenant, provider and exact PayPal order before declining a pending payment
+  ---
+  duration_ms: 217.060786
+  type: 'test'
+  location: '/dev/shm/eng02-baseline/scripts/eng02-integration-boundaries.test.mjs:94:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'failed'
+    - 'unmatched'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'unmatched'
+  actual: 'failed'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/eng02-baseline/scripts/eng02-integration-boundaries.test.mjs:117:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: F05/F06 signed platform settlement needs the attempt, is retryable after an error and reconciles once
+not ok 6 - F05/F06 signed platform settlement needs the attempt, is retryable after an error and reconciles once
+  ---
+  duration_ms: 2.429031
+  type: 'test'
+  location: '/dev/shm/eng02-baseline/scripts/eng02-integration-boundaries.test.mjs:131:1'
+  failureType: 'testCodeFailure'
+  error: 'Synthetic private details'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    settle (file:///dev/shm/eng02-baseline/scripts/eng02-integration-boundaries.test.mjs:138:19)
+    settleOnce (file:///dev/shm/eng02-baseline/src/platform-pay.js:96:118)
+    file:///dev/shm/eng02-baseline/src/platform-pay.js:133:96
+    post (file:///dev/shm/eng02-baseline/scripts/eng02-integration-boundaries.test.mjs:22:26)
+    hook (file:///dev/shm/eng02-baseline/scripts/eng02-integration-boundaries.test.mjs:150:12)
+    TestContext.<anonymous> (file:///dev/shm/eng02-baseline/scripts/eng02-integration-boundaries.test.mjs:152:23)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+  ...
+# Subtest: F07 failed owned receipt rolls back effects, keeps pending admission and applies once on retry
+not ok 7 - F07 failed owned receipt rolls back effects, keeps pending admission and applies once on retry
+  ---
+  duration_ms: 1.345118
+  type: 'test'
+  location: '/dev/shm/eng02-baseline/scripts/eng02-integration-boundaries.test.mjs:168:1'
+  failureType: 'testCodeFailure'
+  error: 'defer is not a function'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    receipt (file:///dev/shm/eng02-baseline/scripts/eng02-integration-boundaries.test.mjs:174:104)
+    applyPending (file:///dev/shm/eng02-baseline/src/integration-webhooks.js:22:7)
+    queueReceipt (file:///dev/shm/eng02-baseline/src/integration-webhooks.js:32:5)
+    file:///dev/shm/eng02-baseline/src/integration-webhooks.js:76:33
+    post (file:///dev/shm/eng02-baseline/scripts/eng02-integration-boundaries.test.mjs:22:26)
+    hook (file:///dev/shm/eng02-baseline/scripts/eng02-integration-boundaries.test.mjs:176:19)
+    TestContext.<anonymous> (file:///dev/shm/eng02-baseline/scripts/eng02-integration-boundaries.test.mjs:179:23)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 0
+# fail 7
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 572.150865

@@ -1,0 +1,82 @@
+TAP version 13
+# Subtest: same tenant, same type, same key deduplicates to the original job and keeps its payload
+ok 1 - same tenant, same type, same key deduplicates to the original job and keeps its payload
+  ---
+  duration_ms: 122.301884
+  type: 'test'
+  ...
+# Subtest: another tenant reusing a key is refused exactly, learns nothing and changes nothing
+ok 2 - another tenant reusing a key is refused exactly, learns nothing and changes nothing
+  ---
+  duration_ms: 106.757862
+  type: 'test'
+  ...
+# Subtest: the same tenant reusing a key for a different job type is refused exactly
+ok 3 - the same tenant reusing a key for a different job type is refused exactly
+  ---
+  duration_ms: 104.923772
+  type: 'test'
+  ...
+# Subtest: a tenant is refused a platform job's key, exactly
+ok 4 - a tenant is refused a platform job's key, exactly
+  ---
+  duration_ms: 148.719305
+  type: 'test'
+  ...
+# Subtest: the platform scope (null and omitted organisation) is refused a tenant job's key, exactly
+ok 5 - the platform scope (null and omitted organisation) is refused a tenant job's key, exactly
+  ---
+  duration_ms: 148.037607
+  type: 'test'
+  ...
+# Subtest: platform scope deduplicates against itself, with null, omitted or undefined organisation alike
+ok 6 - platform scope deduplicates against itself, with null, omitted or undefined organisation alike
+  ---
+  duration_ms: 110.85052
+  type: 'test'
+  ...
+# Subtest: jobs without a key are never deduplicated and never collide
+ok 7 - jobs without a key are never deduplicated and never collide
+  ---
+  duration_ms: 99.442551
+  type: 'test'
+  ...
+# Subtest: after a refused collision the refused tenant can still enqueue its own new key
+ok 8 - after a refused collision the refused tenant can still enqueue its own new key
+  ---
+  duration_ms: 102.411619
+  type: 'test'
+  ...
+# Subtest: rows written before the fix are preserved exactly, dedupe for their own scope and are refused to others
+ok 9 - rows written before the fix are preserved exactly, dedupe for their own scope and are refused to others
+  ---
+  duration_ms: 120.278704
+  type: 'test'
+  ...
+# Subtest: two connections to one database file, called one after the other (sequential, not concurrent)
+ok 10 - two connections to one database file, called one after the other (sequential, not concurrent)
+  ---
+  duration_ms: 98.22299
+  type: 'test'
+  ...
+# Subtest: concurrent same-scope writers (4 threads, 3 rounds) create exactly one job and all others receive it
+ok 11 - concurrent same-scope writers (4 threads, 3 rounds) create exactly one job and all others receive it
+  ---
+  duration_ms: 1121.186946
+  type: 'test'
+  ...
+# Subtest: concurrent cross-tenant writers (4 tenants, 3 rounds): one wins, every other is refused exactly and sees nothing foreign
+ok 12 - concurrent cross-tenant writers (4 tenants, 3 rounds): one wins, every other is refused exactly and sees nothing foreign
+  ---
+  duration_ms: 1059.790842
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3482.779711

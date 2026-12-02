@@ -231,3 +231,7 @@ CP107 closes isolated owner-only Slice C1 and accepts C1-UI-01. CP108 adds a syn
 ## ENG-01 — Accelerated engineering foundation
 
 CP109 closes C03 Slice D1 within its synthetic scope. ENG-01 adds the repeatable test runner, loopback readiness, current route inventory, pinned browser verification and CI caching. Protocol V2.1, the outstanding register and the long-term dependency map are published alongside the ENG-01 completion report. Full verification requires adequate durable scratch and remains open for release qualification.
+
+## ENG-02 — Integration security and reliability
+
+ENG-02 reconciles CP051-F01–F08 and publishes synthetic evidence for the bounded OAuth, transport, backup and verified webhook corrections. Legacy transport authority, historical reconciliation, provider qualification, hosted CI and full durable-scratch qualification remain open. See `docs/programme/OPRUN-ENG-02-INTEGRATION-SECURITY-COMPLETION.md`.
