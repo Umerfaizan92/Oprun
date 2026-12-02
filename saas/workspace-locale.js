@@ -1,5 +1,5 @@
 // TR-72: the core catalogue holds English; the reader's language loads on demand (loadLanguage).
-import { message, formatMessage, loadLanguage } from './locale-core.js?v=fe05r-final';
+import { message, formatMessage, loadLanguage } from './locale-core.js?v=int03';
 const trigger = document.getElementById('workspace-language');
 const dialog = document.getElementById('workspace-language-dialog');
 const form = dialog?.querySelector('form');

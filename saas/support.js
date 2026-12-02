@@ -39,6 +39,13 @@
       document.body.append(foot);
       return;
     }
+    if (document.querySelector('#console-main')) {
+      const links = foot.querySelector('nav');
+      links.setAttribute('aria-label', 'Legal and trust information');
+      foot.replaceChildren(foot.querySelector('b'), links);
+      document.body.append(foot);
+      return;
+    }
     const workspaceFooter = document.querySelector('#workspace .app-footer');
     if (workspaceFooter) {
       foot.classList.add('workspace-trust-links');

@@ -184,12 +184,12 @@
 
     // Caller ID banner
     const cid = dial.web_phone
-      ? el('div', { class: 'ph-cid ok' }, svg(PHONE), el('span', {}, 'Calling from ', el('b', { text: dial.business_number }), '. Calls go straight from here to the number you dial.'),
-        dial.ready ? el('button', { type: 'button', class: 'portal-button ph-alt', text: 'Ring my mobile instead', onclick: () => { const n = clean(input.value); if (!n) { say('Enter a number first.', true); return; } ringMobile(n, match.textContent.split(' · ')[0]); } }) : null)
+      ? el('div', { class: 'ph-cid ok' }, svg(PHONE), el('span', {}, el('span',{'data-i18n':'int03.calling-from',text:'Business caller ID'}), ' · ', el('bdi', { dir:'ltr', text:dial.business_number }), el('br'), el('span',{'data-i18n':'int03.direct-call',text:'Your call goes directly to the number you dial.'})),
+        dial.ready ? el('button', { type: 'button', class: 'portal-button ph-alt', 'data-i18n':'int03.ring-mobile',text: 'Ring my mobile instead', onclick: () => { const n = clean(input.value); if (!n) { say('Enter a number first.', true); return; } ringMobile(n, match.textContent.split(' · ')[0]); } }) : null)
       : dial.ready
-      ? el('div', { class: 'ph-cid ok' }, svg(PHONE), el('span', {}, 'Calling from ', el('b', { text: dial.business_number }), `. Your mobile (${dial.your_mobile}) rings first; answer to connect.`))
-      : el('div', { class: 'ph-cid' }, svg(PHONE), el('span', { text: dial.business_number ? 'Add your mobile number to your profile to call from the business number. Until then calls go from this device.' : 'Calls go from this device. Connect your business number in AI Receptionist so people see it when you call.' }),
-        el('a', { class: 'portal-button', href: dial.business_number ? '#people/staff' : '#communications/receptionist', text: dial.business_number ? 'Add my mobile' : 'Connect number' }));
+      ? el('div', { class: 'ph-cid ok' }, svg(PHONE), el('span', {}, el('span',{'data-i18n':'int03.calling-from',text:'Business caller ID'}), ' · ', el('bdi',{dir:'ltr',text:dial.business_number}), el('br'), el('span',{'data-i18n':'int03.rings-first',text:'Your mobile rings first. Answer it to connect.'}), ' · ', el('bdi',{dir:'ltr',text:dial.your_mobile})))
+      : el('div', { class: 'ph-cid' }, svg(PHONE), el('span', { 'data-i18n': dial.business_number ? 'int03.mobile-needed' : 'int03.device-calls', text: dial.business_number ? 'Add a mobile number to your profile to call from the business number. Until then, calls use this device.' : 'Calls use this device. Connect a business number in AI Receptionist to show it to recipients.' }),
+        el('a', { class: 'portal-button', href: dial.business_number ? '#people/staff' : '#communications/receptionist', 'data-i18n': dial.business_number ? 'int03.add-mobile' : 'int03.connect-number', text: dial.business_number ? 'Add my mobile' : 'Connect number' }));
 
     cid.prepend(el('strong', dial.web_phone || dial.ready
       ? { 'data-i18n': 'fe05.phone-ready', text: 'Business calling configured' }
@@ -198,7 +198,7 @@
     if (setup && !window.SuperProNav?.resolve(setup.hash, window.SuperProUI.role())) setup.remove();
 
     // Keypad
-    const input = el('input', { class: 'ph-number', type: 'tel', inputmode: 'tel', autocomplete: 'tel', 'data-i18n-attr': 'aria-label=fe05.phone-number', 'aria-label': 'Phone number', placeholder: 'Enter a number' });
+    const input = el('input', { class: 'ph-number', type: 'tel', inputmode: 'tel', autocomplete: 'tel', 'data-i18n-attr': 'aria-label=fe05.phone-number;placeholder=int03.enter-number', 'aria-label': 'Phone number', placeholder: 'Enter a number' });
     const match = el('p', { class: 'ph-match', 'aria-live': 'polite' });
     const everyone = [...book.customers, ...book.team];
     const showMatch = () => { const d = input.value.replace(/\D/g, '').replace(/^0+/, ''); const m = d.length >= 4 ? everyone.find((c) => String(c.number).replace(/\D/g, '').includes(d)) : null; match.textContent = m ? `${m.name} · ${m.kind}` : ''; };
@@ -208,11 +208,11 @@
     const KEYS = [['1', ''], ['2', 'ABC'], ['3', 'DEF'], ['4', 'GHI'], ['5', 'JKL'], ['6', 'MNO'], ['7', 'PQRS'], ['8', 'TUV'], ['9', 'WXYZ'], ['*', ''], ['0', '+'], ['#', '']];
     const pad = el('div', { class: 'ph-pad', role: 'group', 'data-i18n-attr': 'aria-label=fe05.keypad', 'aria-label': 'Keypad' }, KEYS.map(([k, sub]) => el('button', { type: 'button', class: 'ph-key', 'aria-label': k === '0' ? '0 (hold for +)' : (k + ' ' + sub).trim(), onclick: () => press(k), oncontextmenu: (e) => { if (k === '0') { e.preventDefault(); press('+'); } } }, el('b', { text: k }), ' ', el('small', { text: sub }))));
     const keypad = el('div', { class: 'ph-keypad' },
-      el('div', { class: 'ph-display' }, input, el('button', { type: 'button', class: 'ph-back', 'aria-label': 'Delete last digit', text: '⌫', onclick: () => { input.value = input.value.slice(0, -1); showMatch(); input.focus(); } })),
+      el('div', { class: 'ph-display' }, input, el('button', { type: 'button', class: 'ph-back', 'data-i18n-attr':'aria-label=int03.delete-digit','aria-label': 'Delete last digit', text: '⌫', onclick: () => { input.value = input.value.slice(0, -1); showMatch(); input.focus(); } })),
       match, pad,
       el('div', { class: 'ph-actions' },
-        el('button', { type: 'button', class: 'ph-plus', 'aria-label': 'Add plus for an international number', text: '+', onclick: () => press('+') }),
-        el('button', { type: 'button', class: 'ph-dial', 'aria-label': 'Call', onclick: () => call(input.value, match.textContent.split(' · ')[0]) }, svg(PHONE)),
+        el('button', { type: 'button', class: 'ph-plus', 'data-i18n-attr':'aria-label=int03.add-plus','aria-label': 'Add plus for an international number', text: '+', onclick: () => press('+') }),
+        el('button', { type: 'button', class: 'ph-dial', 'data-i18n-attr':'aria-label=int03.call','aria-label': 'Call', onclick: () => call(input.value, match.textContent.split(' · ')[0]) }, svg(PHONE)),
         el('span', { class: 'ph-spacer', 'aria-hidden': 'true' })));
 
     // Recents
@@ -220,7 +220,7 @@
     const drawRecents = () => {
       recentsBox.replaceChildren(...(book.recents.length ? book.recents.map((c) => el('div', { class: 'ph-row' + (c.result === 'missed' ? ' ph-missed' : '') },
         el('span', { class: 'ph-dir', title: c.direction === 'outgoing' ? 'Outgoing' : 'Incoming' }, svg(c.direction === 'outgoing' ? OUT : IN)),
-        el('div', { class: 'ph-main' }, el('b', { text: c.name || c.number }), el('small', { text: [c.name ? c.number : null, c.direction === 'outgoing' ? 'Outgoing' : 'Incoming', c.result, c.duration ? `${Math.floor(c.duration / 60)}:${String(c.duration % 60).padStart(2, '0')}` : null].filter(Boolean).join(' · ') })),
+        el('div', { class: 'ph-main' }, el('bdi', { text: c.name || c.number }), el('small', { text: [c.name ? c.number : null, c.direction === 'outgoing' ? 'Outgoing' : 'Incoming', c.result, c.duration ? `${Math.floor(c.duration / 60)}:${String(c.duration % 60).padStart(2, '0')}` : null].filter(Boolean).join(' · ') })),
         el('time', { text: ago(c.at), datetime: c.at }), callButton(c.number, c.name || c.number),
         c.recording ? el('audio', { class: 'ph-rec-play', controls: true, preload: 'none', src: c.recording, 'aria-label': `Recording of the call with ${c.name || c.number}` }) : null)) : [el('p', { class: 'portal-empty', 'data-i18n': 'fe05.no-calls', text: 'No calls yet.' })]));
     };
@@ -249,14 +249,14 @@
     }
 
     // Contacts
-    const q = el('input', { type: 'search', class: 'ph-search', placeholder: 'Search name or number', 'data-i18n-attr': 'aria-label=fe05.search-contacts', 'aria-label': 'Search contacts' });
+    const q = el('input', { type: 'search', class: 'ph-search', placeholder: 'Search name or number', 'data-i18n-attr': 'aria-label=fe05.search-contacts;placeholder=int03.search-name', 'aria-label': 'Search contacts' });
     const contactsBox = el('div', { class: 'ph-list' });
     const drawContacts = () => {
       const term = q.value.trim().toLowerCase(), d = term.replace(/\D/g, '').replace(/^0+/, '');
       const hit = (c) => !term || String(c.name).toLowerCase().includes(term) || (d && String(c.number).replace(/\D/g, '').includes(d));
       const group = (title, list) => { const rows = list.filter(hit); return rows.length ? [el('h3', { class: 'ph-group', text: `${title} (${rows.length})` }), ...rows.map((c) => el('div', { class: 'ph-row' },
         el('span', { class: 'ph-avatar', 'aria-hidden': 'true', text: initials(c.name) }),
-        el('div', { class: 'ph-main' }, el('b', { text: c.name }), el('small', { text: `${c.number} · ${c.kind}` })),
+        el('div', { class: 'ph-main' }, el('bdi', { text: c.name }), el('small', { text: `${c.number} · ${c.kind}` })),
         callButton(c.number, c.name)))] : []; };
       const out = [...group('Customers', book.customers), ...group('Team', book.team)];
       contactsBox.replaceChildren(...(out.length ? out : [el('p', { class: 'portal-empty', text: everyone.length ? 'No contact matches that search.' : 'No contacts with a phone number yet. Add phone numbers to customers in Customers.' })]));

@@ -171,6 +171,8 @@
         }
       }
       target?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      // Phone tabs already expose the selected destination on the dock.
+      if (list.dataset.managedSections === 'phone') return;
       let chip = document.getElementById('mobile-dock-announce');
       if (!chip) { chip = make('div', 'mobile-dock-announce'); chip.id = 'mobile-dock-announce'; chip.setAttribute('role', 'status'); document.body.append(chip); }
       chip.textContent = label; chip.classList.remove('is-shown'); void chip.offsetWidth; chip.classList.add('is-shown');

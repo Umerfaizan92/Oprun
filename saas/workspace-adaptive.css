@@ -69,3 +69,19 @@
     color: var(--brand-ink, #111);
   }
 }
+
+/* Closed launchers use available layout space. Open panels retain their overlay behaviour. */
+@media (min-width:761px) {
+  .workspace-assistance:has(.sc-launch:not([hidden]),.copilot-launch:not([hidden])) {
+    display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem;
+    padding:.35rem clamp(.75rem,2vw,2rem);
+  }
+  html body.portal-workspace .workspace-assistance :is(.sc-shell[data-state=closed],#gds-copilot:has(.copilot-panel[hidden]),.copilot-launch) {
+    position:static!important;inset:auto!important;transform:none;
+  }
+}
+#dashboard-view .signature-overview:not(.focus-inactive) { padding:clamp(1rem,2vw,1.75rem);align-items:start }
+#dashboard-view .signature-focus { min-inline-size:0;overflow-wrap:anywhere }
+#dashboard-view .signature-focus h2 { margin-block:.35rem .5rem }
+#signature-shortcuts { margin-block:.75rem }
+#signature-shortcuts a:focus-visible { outline:2px solid var(--sp-focus);outline-offset:2px }
