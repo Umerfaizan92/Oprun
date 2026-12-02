@@ -73,29 +73,8 @@ html body #video-view #media-drop > small {
 html body #video-view #media-drop {
   background: var(--sp-graphite-1) !important;
 }
-html body #video-view #reel-maker-panel {
-  color: var(--sp-fg);
-  background: var(--sp-graphite-1);
-}
-html body #video-view #reel-maker-panel label,
-html body #video-view #reel-maker-panel .portal-button:not(.primary),
-html body #video-view #reel-maker-panel .secondary-button {
-  color: var(--sp-fg) !important;
-}
-html body #video-view #reel-maker-panel .portal-button:not(.primary),
-html body #video-view #reel-maker-panel .secondary-button {
-  background: var(--sp-graphite-1) !important;
-}
-html body #video-view #reel-maker-panel [data-template],
-html body #video-view #reel-maker-panel .rm-step {
-  color: var(--sp-fg) !important;
-  background: var(--sp-graphite-1) !important;
-}
-html body #video-view #reel-maker-panel .rm-grid,
-html body #video-view #reel-maker-panel .media-picker {
-  background: var(--sp-graphite-1) !important;
-}
-html body #video-view #reel-maker-panel .cx-label,
-html body #video-view #reel-maker-panel .mp-count {
-  color: var(--sp-fg) !important;
+
+/* Tool panels should be fully readable immediately when keyboard tabs select them. */
+html body.portal-workspace #video-view:not([hidden]) > .st-page {
+  animation: none;
 }
