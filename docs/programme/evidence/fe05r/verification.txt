@@ -1,0 +1,7 @@
+FE-05R final tested executable: b9f0a097f21ba5250c4b9ea61ae94badcaabace1
+Original Studio browser suite: pass on final tested executable.
+New presentation browser suite: pass on 94bed3aa00aeb016fa1f0b7491dbb3b7d0299585. The later runtime commits change Studio CSS only.
+Communications, Channels and website/SEO browsers: pass during the 11a9b025e8013ef9161a6c4f52797c3a4fda6012 workspace increment. Subsequent Growth changes scope the connections link. The remaining subsequent runtime corrections affect Studio CSS.
+Focused Node and API selection: 70 pass during development. No backend executable changes were introduced.
+Design-system catalogue check and generated public site check: pass.
+Full integrated qualification: not run. Durable preflight minimum was not met.

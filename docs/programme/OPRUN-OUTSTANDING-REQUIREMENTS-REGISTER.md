@@ -98,3 +98,7 @@ The [FE-04 completion report](OPRUN-FE-04-CONNECTED-BUSINESS-OPERATIONS-COMPLETI
 ### INT-01 frontend consolidation
 
 The [INT-01 integration](OPRUN-INT-01-FRONTEND-CONSOLIDATION-COMPLETION.md) preserves FE-06 and the accepted WEB-01→WEB-02 lineage. Full primary-runtime verification and the pinned browser remain blocked by local preflight. FE04-P01 (preferred Finance median CLS), FE04-P02 (wider Finance first paint), FE06-P01 (mobile provider heading), and earlier performance findings remain tracked. The public reveal observation, historical CP108 and dock successor dispositions remain preserved. Founder and AI workforce publication approvals and all security, commercial, infrastructure and release gates are open. FE-05, WEB-03 and WEB-04 remain pending.
+
+### FE-05R communications and media
+
+The [FE-05R engineering package](OPRUN-FE-05R-COMMUNICATIONS-MEDIA-COMPLETION.md) is submitted for central review. Full integrated qualification still requires durable scratch and the complete pinned-browser gate. Focused pinned Chromium launched successfully. Keep the intermittent public reveal observation, FE04-P01/P02, FE06-P01, INT-01 mobile Finance first paint, FE-05R new-copy localisation coverage and all existing provider, consent, regulatory and release gates open. The unpublished Grok artifacts remain unavailable for reconciliation.

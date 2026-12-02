@@ -1,0 +1,432 @@
+TAP version 13
+# Subtest: channel access is owner-controlled, tenant-bound, resource-scoped and revocable
+ok 1 - channel access is owner-controlled, tenant-bound, resource-scoped and revocable
+  ---
+  duration_ms: 167.773142
+  type: 'test'
+  ...
+# Subtest: publishing requires exact approval, claims once, and checks the current approver
+ok 2 - publishing requires exact approval, claims once, and checks the current approver
+  ---
+  duration_ms: 77.227244
+  type: 'test'
+  ...
+# Subtest: ambiguous delivery is held and a campaign approval cannot start ad spend
+ok 3 - ambiguous delivery is held and a campaign approval cannot start ad spend
+  ---
+  duration_ms: 52.17835
+  type: 'test'
+  ...
+# Subtest: provider adapters use official endpoints and only the approved reply target
+ok 4 - provider adapters use official endpoints and only the approved reply target
+  ---
+  duration_ms: 1.484113
+  type: 'test'
+  ...
+# Subtest: real server sessions cannot use workspace headers or platform keys to cross channel boundaries
+ok 5 - real server sessions cannot use workspace headers or platform keys to cross channel boundaries
+  ---
+  duration_ms: 1444.622653
+  type: 'test'
+  ...
+# Subtest: approval keeps its original reply target when later sync changes cached content
+ok 6 - approval keeps its original reply target when later sync changes cached content
+  ---
+  duration_ms: 45.09286
+  type: 'test'
+  ...
+# Subtest: channel data follows business deletion without touching another business
+ok 7 - channel data follows business deletion without touching another business
+  ---
+  duration_ms: 18.530449
+  type: 'test'
+  ...
+# Subtest: transport replies enforce WhatsApp windows and accept Business Profile update acknowledgements
+ok 8 - transport replies enforce WhatsApp windows and accept Business Profile update acknowledgements
+  ---
+  duration_ms: 0.469634
+  type: 'test'
+  ...
+# Subtest: synced content carries only provider-hosted links, previews and measured totals (T-079)
+ok 9 - synced content carries only provider-hosted links, previews and measured totals (T-079)
+  ---
+  duration_ms: 1.791496
+  type: 'test'
+  ...
+# Subtest: growth actions are permission-scoped, evidence-based and never write by themselves (T-080)
+ok 10 - growth actions are permission-scoped, evidence-based and never write by themselves (T-080)
+  ---
+  duration_ms: 19.496545
+  type: 'test'
+  ...
+# Subtest: Meta sync reads only managed Pages and linked Instagram, and replies only to synced comments (S1)
+ok 11 - Meta sync reads only managed Pages and linked Instagram, and replies only to synced comments (S1)
+  ---
+  duration_ms: 4.403934
+  type: 'test'
+  ...
+# Subtest: Instagram and Facebook image posts use public https images and publish once (S2)
+ok 12 - Instagram and Facebook image posts use public https images and publish once (S2)
+  ---
+  duration_ms: 8.776672
+  type: 'test'
+  ...
+# Subtest: draft images are additive, validated and refused where the channel cannot post them (S2)
+ok 13 - draft images are additive, validated and refused where the channel cannot post them (S2)
+  ---
+  duration_ms: 20.11516
+  type: 'test'
+  ...
+# Subtest: WhatsApp sends only approved utility templates, re-checked at send time (S3)
+ok 14 - WhatsApp sends only approved utility templates, re-checked at send time (S3)
+  ---
+  duration_ms: 1.782372
+  type: 'test'
+  ...
+# Subtest: templates are refused outside WhatsApp replies (S3)
+ok 15 - templates are refused outside WhatsApp replies (S3)
+  ---
+  duration_ms: 28.069147
+  type: 'test'
+  ...
+# Subtest: TikTok posting: permission, creator-chosen visibility, one post only, status checked (S4)
+ok 16 - TikTok posting: permission, creator-chosen visibility, one post only, status checked (S4)
+  ---
+  duration_ms: 53.468902
+  type: 'test'
+  ...
+# Subtest: Business Profile posts may carry a public photo and are length-checked (S6)
+ok 17 - Business Profile posts may carry a public photo and are length-checked (S6)
+  ---
+  duration_ms: 0.904676
+  type: 'test'
+  ...
+# Subtest: Facebook Page video and Instagram Reels post from a public video link (V1)
+ok 18 - Facebook Page video and Instagram Reels post from a public video link (V1)
+  ---
+  duration_ms: 31.530359
+  type: 'test'
+  ...
+# Subtest: YouTube uploads and X photo and video posts use the safe media fetcher and post once (V2)
+ok 19 - YouTube uploads and X photo and video posts use the safe media fetcher and post once (V2)
+  ---
+  duration_ms: 17.513246
+  type: 'test'
+  ...
+# Subtest: media fetcher refuses private addresses, wrong types and oversize files
+ok 20 - media fetcher refuses private addresses, wrong types and oversize files
+  ---
+  duration_ms: 1.211629
+  type: 'test'
+  ...
+# Subtest: unified inbox: inbound SMS is categorised, scored, linked and escalated; STOP suppresses; replies need approval and can be scheduled
+ok 21 - unified inbox: inbound SMS is categorised, scored, linked and escalated; STOP suppresses; replies need approval and can be scheduled
+  ---
+  duration_ms: 5738.005532
+  type: 'test'
+  ...
+# Subtest: website contact form creates an enquiry and an inbox conversation, records consent only when ticked, ignores bots
+ok 22 - website contact form creates an enquiry and an inbox conversation, records consent only when ticked, ignores bots
+  ---
+  duration_ms: 1208.395486
+  type: 'test'
+  ...
+# Subtest: voice: routed per number, assistant with business context, transcript, fallback to transfer, voicemail, apology, duplicates
+ok 23 - voice: routed per number, assistant with business context, transcript, fallback to transfer, voicemail, apology, duplicates
+  ---
+  duration_ms: 4019.704787
+  type: 'test'
+  ...
+# Subtest: campaigns: consent-only audiences, approval before any send, unsubscribe and STOP honoured, scheduling, edits after submit, tracking
+ok 24 - campaigns: consent-only audiences, approval before any send, unsubscribe and STOP honoured, scheduling, edits after submit, tracking
+  ---
+  duration_ms: 10140.392691
+  type: 'test'
+  ...
+# Subtest: founder separation: platform campaigns go only to newsletter subscribers, from the platform sender, and never mix with business data
+ok 25 - founder separation: platform campaigns go only to newsletter subscribers, from the platform sender, and never mix with business data
+  ---
+  duration_ms: 2618.499772
+  type: 'test'
+  ...
+# Subtest: provider receipts: a Resend hard bounce or spam complaint suppresses the address for that business only
+ok 26 - provider receipts: a Resend hard bounce or spam complaint suppresses the address for that business only
+  ---
+  duration_ms: 1336.037202
+  type: 'test'
+  ...
+# Subtest: own verified website: form snippet, CORS only for that origin, return to the same site (S5)
+ok 27 - own verified website: form snippet, CORS only for that origin, return to the same site (S5)
+  ---
+  duration_ms: 1256.812082
+  type: 'test'
+  ...
+# Subtest: contact form refuses posts from websites that are not the verified site (S5)
+ok 28 - contact form refuses posts from websites that are not the verified site (S5)
+  ---
+  duration_ms: 1021.221655
+  type: 'test'
+  ...
+# Subtest: website visit counts: verified site only, no personal data, bots and do-not-track skipped (S5b)
+ok 29 - website visit counts: verified site only, no personal data, bots and do-not-track skipped (S5b)
+  ---
+  duration_ms: 1107.050381
+  type: 'test'
+  ...
+# Subtest: campaigns: "Select all" sends one campaign to every ready channel, each with its own approval (T-178)
+ok 30 - campaigns: "Select all" sends one campaign to every ready channel, each with its own approval (T-178)
+  ---
+  duration_ms: 1084.123548
+  type: 'test'
+  ...
+# Subtest: media studio: "Select all platforms" saves one render per platform in that platform's shape (T-178)
+ok 31 - media studio: "Select all platforms" saves one render per platform in that platform's shape (T-178)
+  ---
+  duration_ms: 1200.114905
+  type: 'test'
+  ...
+# Subtest: campaigns and posts: several photos and a video travel with a campaign, appear in the email and the calendar (T-179)
+ok 32 - campaigns and posts: several photos and a video travel with a campaign, appear in the email and the calendar (T-179)
+  ---
+  duration_ms: 2434.037927
+  type: 'test'
+  ...
+# Subtest: inbox messages become enquiries only with the owner rule on, once per conversation, never for spam, marketing replies or ambiguous senders (T-040)
+ok 33 - inbox messages become enquiries only with the owner rule on, once per conversation, never for spam, marketing replies or ambiguous senders (T-040)
+  ---
+  duration_ms: 2481.015411
+  type: 'test'
+  ...
+# Subtest: Facebook post with two photos and a video: photos uploaded unpublished and attached, video posted, nothing retried
+ok 34 - Facebook post with two photos and a video: photos uploaded unpublished and attached, video posted, nothing retried
+  ---
+  duration_ms: 22.543365
+  type: 'test'
+  ...
+# Subtest: workspace transport keys are encrypted, isolated and never fall back after disconnect
+ok 35 - workspace transport keys are encrypted, isolated and never fall back after disconnect
+  ---
+  duration_ms: 23.107168
+  type: 'test'
+  ...
+# Subtest: website ownership proof is workspace-specific and private destinations are refused
+ok 36 - website ownership proof is workspace-specific and private destinations are refused
+  ---
+  duration_ms: 5.700191
+  type: 'test'
+  ...
+# Subtest: insights retain unavailable counts and cannot use an account that differs from the selected resource
+ok 37 - insights retain unavailable counts and cannot use an account that differs from the selected resource
+  ---
+  duration_ms: 1.516681
+  type: 'test'
+  ...
+# Subtest: real API OAuth callbacks respect the supplemental cookie, legacy TikTok callback and single-use state
+ok 38 - real API OAuth callbacks respect the supplemental cookie, legacy TikTok callback and single-use state
+  ---
+  duration_ms: 1073.741487
+  type: 'test'
+  ...
+# Subtest: signed tenant SMS webhook cannot update another workspace and routes only its owned recipient
+ok 39 - signed tenant SMS webhook cannot update another workspace and routes only its owned recipient
+  ---
+  duration_ms: 1035.992634
+  type: 'test'
+  ...
+# Subtest: Google resource selection reconciles SEO links without changing another workspace
+ok 40 - Google resource selection reconciles SEO links without changing another workspace
+  ---
+  duration_ms: 1.694914
+  type: 'test'
+  ...
+# Subtest: signed tenant email verifies the account, recipient and receipt ownership before routing
+ok 41 - signed tenant email verifies the account, recipient and receipt ownership before routing
+  ---
+  duration_ms: 18.170254
+  type: 'test'
+  ...
+# Subtest: token refresh keeps using the business own app when the connection was made with it
+ok 42 - token refresh keeps using the business own app when the connection was made with it
+  ---
+  duration_ms: 0.962412
+  type: 'test'
+  ...
+# Subtest: email and SMS keys that the provider refuses get a clear, key-free explanation
+ok 43 - email and SMS keys that the provider refuses get a clear, key-free explanation
+  ---
+  duration_ms: 3.686116
+  type: 'test'
+  ...
+# Subtest: website proof: new records use _oprun, older _superpro records still verify, and the not-found message names the short host
+ok 44 - website proof: new records use _oprun, older _superpro records still verify, and the not-found message names the short host
+  ---
+  duration_ms: 1.253722
+  type: 'test'
+  ...
+# Subtest: all 62 pages retain sidebar navigation and the approved primary dock
+ok 45 - all 62 pages retain sidebar navigation and the approved primary dock
+  ---
+  duration_ms: 5570.879466
+  type: 'test'
+  ...
+# Subtest: real page section handlers keep an unsaved field and adapt after native tabs rerender
+ok 46 - real page section handlers keep an unsaved field and adapt after native tabs rerender
+  ---
+  duration_ms: 819.130144
+  type: 'test'
+  ...
+# Subtest: inactive nested sections stay out of the dock and desktop returns to original controls
+ok 47 - inactive nested sections stay out of the dock and desktop returns to original controls
+  ---
+  duration_ms: 492.120122
+  type: 'test'
+  ...
+# Subtest: brand moves into footer; one original sign-out button remains last in the drawer; duplicate search is removed
+ok 48 - brand moves into footer; one original sign-out button remains last in the drawer; duplicate search is removed
+  ---
+  duration_ms: 363.307549
+  type: 'test'
+  ...
+# Subtest: chat permission changes and unread notifications stay in sync with the real launcher
+ok 49 - chat permission changes and unread notifications stay in sync with the real launcher
+  ---
+  duration_ms: 619.322554
+  type: 'test'
+  ...
+# Subtest: mobile keyboard: the bar never moves with the viewport and hides only while typing
+ok 50 - mobile keyboard: the bar never moves with the viewport and hides only while typing
+  ---
+  duration_ms: 223.837379
+  type: 'test'
+  ...
+# Subtest: bottom Menu opens the drawer without the outside-click handler closing it
+ok 51 - bottom Menu opens the drawer without the outside-click handler closing it
+  ---
+  duration_ms: 233.251018
+  type: 'test'
+  ...
+# Subtest: business identity is static on mobile and nested sub-section groups share one scroller
+ok 52 - business identity is static on mobile and nested sub-section groups share one scroller
+  ---
+  duration_ms: 490.269144
+  type: 'test'
+  ...
+# Subtest: sidebar chat badge updates keep focus inside the open Menu
+ok 53 - sidebar chat badge updates keep focus inside the open Menu
+  ---
+  duration_ms: 457.930975
+  type: 'test'
+  ...
+# Subtest: workers, contractors and other businesses stay inside their boundaries
+    # Subtest: a worker sees only jobs assigned to them, without prices or customer links
+    ok 1 - a worker sees only jobs assigned to them, without prices or customer links
+      ---
+      duration_ms: 54.568885
+      type: 'test'
+      ...
+    # Subtest: a contractor with no accepted offer sees no jobs
+    ok 2 - a contractor with no accepted offer sees no jobs
+      ---
+      duration_ms: 7.879598
+      type: 'test'
+      ...
+    # Subtest: job media follows the assignment
+    ok 3 - job media follows the assignment
+      ---
+      duration_ms: 25.050942
+      type: 'test'
+      ...
+    # Subtest: workerA is refused customers, money, messaging and owner tools
+    ok 4 - workerA is refused customers, money, messaging and owner tools
+      ---
+      duration_ms: 66.304799
+      type: 'test'
+      ...
+    # Subtest: contractorA is refused customers, money, messaging and owner tools
+    ok 5 - contractorA is refused customers, money, messaging and owner tools
+      ---
+      duration_ms: 36.10673
+      type: 'test'
+      ...
+    # Subtest: owner-only data exports are tenant-scoped, sanitised and audited
+    ok 6 - owner-only data exports are tenant-scoped, sanitised and audited
+      ---
+      duration_ms: 38.194831
+      type: 'test'
+      ...
+    # Subtest: another business cannot read or change records by id
+    ok 7 - another business cannot read or change records by id
+      ---
+      duration_ms: 23.400894
+      type: 'test'
+      ...
+    # Subtest: a workspace id sent by the browser is never trusted
+    ok 8 - a workspace id sent by the browser is never trusted
+      ---
+      duration_ms: 3.528352
+      type: 'test'
+      ...
+    # Subtest: the owner cannot lift a worker above the field-role ceiling
+    ok 9 - the owner cannot lift a worker above the field-role ceiling
+      ---
+      duration_ms: 11.933465
+      type: 'test'
+      ...
+    # Subtest: a stored grant beyond the ceiling is ignored at request time
+    ok 10 - a stored grant beyond the ceiling is ignored at request time
+      ---
+      duration_ms: 7.925326
+      type: 'test'
+      ...
+    # Subtest: office employees keep owner-granted customer access (existing behaviour)
+    ok 11 - office employees keep owner-granted customer access (existing behaviour)
+      ---
+      duration_ms: 11.349663
+      type: 'test'
+      ...
+    # Subtest: business sessions never reach founder APIs
+    ok 12 - business sessions never reach founder APIs
+      ---
+      duration_ms: 10.057266
+      type: 'test'
+      ...
+    1..12
+ok 54 - workers, contractors and other businesses stay inside their boundaries
+  ---
+  duration_ms: 1254.404144
+  type: 'test'
+  ...
+# Subtest: Phase 02 sign-in rules apply only when switched on
+    # Subtest: the founder key alone is refused and sign-in fails closed without an authenticator
+    ok 1 - the founder key alone is refused and sign-in fails closed without an authenticator
+      ---
+      duration_ms: 21.616168
+      type: 'test'
+      ...
+    # Subtest: a session older than the absolute limit is ended
+    ok 2 - a session older than the absolute limit is ended
+      ---
+      duration_ms: 6.144606
+      type: 'test'
+      ...
+    # Subtest: strict matching accepts the exact password and refuses a case-swapped one
+    ok 3 - strict matching accepts the exact password and refuses a case-swapped one
+      ---
+      duration_ms: 141.3111
+      type: 'test'
+      ...
+    1..3
+ok 55 - Phase 02 sign-in rules apply only when switched on
+  ---
+  duration_ms: 1202.334685
+  type: 'test'
+  ...
+1..55
+# tests 70
+# suites 0
+# pass 70
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 52648.422479
