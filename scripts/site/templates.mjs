@@ -1,11 +1,11 @@
 // HTML templates for the public website. Pure functions that return strings; no runtime framework.
-import { SITE, NAV, PLANS, DOMAINS, INDUSTRIES, SCENARIOS, FAQ, HELP, RECEPTIONIST_CALL, INTEGRATIONS, SECURITY } from './content.mjs';
+import { SITE, NAV, PLANS, DOMAINS, INDUSTRIES, SCENARIOS, FAQ, HELP, RECEPTIONIST_CALL, INTEGRATIONS, SECURITY, FOUNDER, PUBLIC_WORKFORCE, SHOWROOM } from './content.mjs';
 import fs from 'node:fs';
 
 const BASE = '__PUBLIC_BASE_URL__';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const icon = (id, cls = 'sp-icon') => `<svg class="${cls}" aria-hidden="true"><use href="/saas/ds/icons.svg#${id}"/></svg>`;
-const V = '20261123.tr14';
+const V = '20261202.web01';
 const ld = (obj) => `<script type="application/ld+json">${JSON.stringify(obj).replace(/</g, '\\u003c')}</script>`;
 const ORG = { '@type': 'Organization', '@id': `${BASE}/#organization`, name: SITE.name, url: `${BASE}/`, logo: `${BASE}/saas/oprun-icon-512.png` };
 const faqLd = (items) => ({ '@type': 'FAQPage', mainEntity: items.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) });
@@ -28,6 +28,7 @@ export function page({ path, title, seoTitle = null, description, body, graph = 
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${BASE}${path}">
 <meta name="theme-color" content="#070B14">
+<script src="/saas/ds/appearance.js?v=${V}"></script>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="${esc(SITE.name)}">
 <meta property="og:title" content="${esc(fullTitle)}">
@@ -45,6 +46,7 @@ export function page({ path, title, seoTitle = null, description, body, graph = 
 <link rel="stylesheet" href="/saas/ds/components.css?v=${V}">
 <link rel="stylesheet" href="/saas/ds/site.css?v=${V}">
 <link rel="stylesheet" href="/saas/brand-presence.css?v=${V}">
+<link rel="stylesheet" href="/saas/ds/cinematic.css?v=${V}">
 <script src="/saas/ds/motion.js?v=${V}" defer></script>
 ${scripts.map((s) => `<script src="${s}" defer></script>`).join('\n')}
 <script src="/saas/ds/site.js?v=${V}" defer></script>
@@ -66,9 +68,10 @@ function nav(current) {
   const link = (n) => `<li><a href="${n.href}"${current === n.href || (n.href !== '/' && current.startsWith(n.href + '/')) ? ' aria-current="page"' : ''}>${esc(n.label)}</a></li>`;
   return `<header class="sp-nav" data-nav>
   <div class="sp-nav__inner">
-    <a class="sp-brand" href="/"><img src="/saas/oprun-icon-34.webp" srcset="/saas/oprun-icon-34.webp 1x, /saas/oprun-icon-68.webp 2x, /saas/oprun-icon-102.webp 3x" alt="" width="34" height="34">${esc(SITE.name)}</a>
+    <a class="sp-brand" href="/"><img src="/saas/oprun-icon-34.webp" srcset="/saas/oprun-icon-34.webp 1x, /saas/oprun-icon-68.webp 2x, /saas/oprun-icon-102.webp 3x" alt="" width="34" height="34"><span class="sp-brand__lockup"><span>${esc(SITE.name)}</span><span class="sp-brand__slogan" aria-hidden="true">Run the world.</span></span></a>
     <nav aria-label="Main"><ul class="sp-nav__links" id="sp-nav-links">${NAV.map(link).join('')}<li class="sp-nav__signin"><a href="/saas/sign-in.html">Sign in</a></li></ul></nav>
     <div class="sp-nav__actions">
+      <button class="sp-appearance" type="button" data-appearance-toggle aria-label="Appearance: System. Change appearance"><span class="sp-appearance__glyph" aria-hidden="true"></span><span data-appearance-label>System</span></button>
       <a class="sp-btn sp-btn--ghost" href="/saas/sign-in.html">Sign in</a>
       <a class="sp-btn sp-btn--primary" href="/start">Start free trial</a>
       <button class="sp-btn sp-btn--quiet sp-nav__toggle" type="button" aria-expanded="false" aria-controls="sp-nav-links" data-nav-toggle><span class="sp-visually-hidden">Menu</span>${icon('menu')}</button>
@@ -90,6 +93,7 @@ function footer() {
     </div>
     <hr class="sp-rule" style="margin-block:var(--sp-6) var(--sp-4)">
     <p>© <span data-year>2026</span> Oprun. ${esc(SITE.tagline)}</p>
+    <p class="sp-footer__slogan">Oprun — Run the world.</p>
   </div>
 </footer>`;
 }
@@ -118,6 +122,41 @@ const posterSvg = () => `<svg class="sp-hero3d__poster" viewBox="0 0 1200 700" p
   <circle cx="420" cy="230" r="7" fill="var(--sp-cyan)"/><circle cx="520" cy="335" r="7" fill="var(--sp-cyan)"/><circle cx="980" cy="230" r="7" fill="var(--sp-gold)"/>
 </svg>`;
 
+// WEB-01 prepared sections. Each renders nothing until its content is explicitly approved in content.mjs, so no
+// unverified founder title, portrait, AI identity or showroom claim can reach the public site.
+function founderSection() {
+  if (!FOUNDER.approved || !FOUNDER.designation || !FOUNDER.vision) return '';
+  const portrait = FOUNDER.portrait ? `<img class="sp-founder__portrait" src="${esc(FOUNDER.portrait.src)}" alt="${esc(FOUNDER.portrait.alt)}" width="${FOUNDER.portrait.width}" height="${FOUNDER.portrait.height}" loading="lazy">` : '';
+  return `
+<section class="sp-section" id="founder" aria-labelledby="founder-title">
+  <div class="sp-page sp-founder" data-reveal>${portrait}
+    <div><h2 class="sp-h2" id="founder-title">${esc(FOUNDER.name)}</h2><p class="sp-founder__role">${esc(FOUNDER.designation)}</p><p class="sp-lede">${esc(FOUNDER.vision)}</p><p class="sp-footer__slogan">${esc(FOUNDER.closing)}</p></div>
+  </div>
+</section>`;
+}
+function workforceSection() {
+  const approved = PUBLIC_WORKFORCE.filter((w) => w.approved && w.name && w.role && w.classification);
+  if (!approved.length) return '';
+  return `
+<section class="sp-section" id="ai-workforce" aria-labelledby="workforce-title">
+  <div class="sp-page">
+    <div class="sp-section-head" data-reveal><h2 class="sp-h2" id="workforce-title">Your AI workforce</h2><p class="sp-lede">Every action that leaves your business still waits for your approval.</p></div>
+    <ul class="sp-workforce">${approved.map((w) => `<li class="sp-ai-card" data-reveal><span class="sp-ai-card__label">${esc(w.classification)}</span><h3 class="sp-h3">${esc(w.name)}</h3><p>${esc(w.role)}</p></li>`).join('')}</ul>
+  </div>
+</section>`;
+}
+function showroomSection() {
+  const approved = SHOWROOM.filter((x) => x.approved && x.title && x.description);
+  if (!approved.length) return '';
+  return `
+<section class="sp-section" id="showroom" aria-labelledby="showroom-title">
+  <div class="sp-page">
+    <div class="sp-section-head" data-reveal><h2 class="sp-h2" id="showroom-title">See it working</h2></div>
+    <ul class="sp-showroom">${approved.map((x) => `<li class="sp-show" data-reveal>${x.video ? `<video src="${esc(x.video)}" controls muted playsinline preload="none"${x.poster ? ` poster="${esc(x.poster)}"` : ''}></video>` : ''}<h3 class="sp-h3">${esc(x.title)}</h3><p>${esc(x.description)}</p></li>`).join('')}</ul>
+  </div>
+</section>`;
+}
+
 /* ----------------------------------------------------------------- pages */
 export function home() {
   const storySteps = [
@@ -129,15 +168,13 @@ export function home() {
     ['paid', '3:45', 'Paid before you leave', 'The customer pays by QR on their phone. The profit for the job updates.']
   ];
   const body = `
-<section class="sp-hero sp-hero--film" aria-labelledby="hero-title">
-  <div class="sp-page sp-hero__inner">
-    <h1 class="sp-display" id="hero-title">Run your world.</h1>
-    <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute"><defs><filter id="sp-film-background" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="table" tableValues="0.027451 0.027451 0.027451 0.1875 0.25 0.3125 0.375 0.4375 0.5 0.5625 0.625 0.6875 0.75 0.8125 0.875 0.9375 1.0"/><feFuncG type="table" tableValues="0.043137 0.043137 0.043137 0.1875 0.25 0.3125 0.375 0.4375 0.5 0.5625 0.625 0.6875 0.75 0.8125 0.875 0.9375 1.0"/><feFuncB type="table" tableValues="0.078431 0.078431 0.078431 0.1875 0.25 0.3125 0.375 0.4375 0.5 0.5625 0.625 0.6875 0.75 0.8125 0.875 0.9375 1.0"/></feComponentTransfer></filter></defs></svg>
-    <div class="sp-film">
-      <video class="sp-film__video" src="/saas/oprun-reel.mp4" poster="/saas/oprun-icon-512.png" autoplay muted loop playsinline preload="metadata" aria-label="Oprun feature demonstration with synchronised process captions"></video>
-      <p class="sp-film__caption" aria-live="off"><span class="sp-film__number"></span><strong class="sp-film__title">The world</strong><span class="sp-film__status">Ready.</span></p>
-    </div>
-    <div class="sp-hero__copy">
+<section class="sp-hero sp-hero--film sp-hero--cinematic" aria-labelledby="hero-title">
+  <div class="sp-cine__sky" aria-hidden="true"></div>
+  <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute"><defs><filter id="sp-film-background" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="table" tableValues="0.027451 0.027451 0.027451 0.1875 0.25 0.3125 0.375 0.4375 0.5 0.5625 0.625 0.6875 0.75 0.8125 0.875 0.9375 1.0"/><feFuncG type="table" tableValues="0.043137 0.043137 0.043137 0.1875 0.25 0.3125 0.375 0.4375 0.5 0.5625 0.625 0.6875 0.75 0.8125 0.875 0.9375 1.0"/><feFuncB type="table" tableValues="0.078431 0.078431 0.078431 0.1875 0.25 0.3125 0.375 0.4375 0.5 0.5625 0.625 0.6875 0.75 0.8125 0.875 0.9375 1.0"/></feComponentTransfer></filter></defs></svg>
+  <div class="sp-page sp-hero__inner sp-cine">
+    <div class="sp-hero__copy sp-cine__copy">
+      <p class="sp-cine__slogan">Run the world.</p>
+      <h1 class="sp-display" id="hero-title">Run your world.</h1>
       <p class="sp-hero__approve">You approve.</p>
       <p class="sp-lede"><strong>Your office runs. You approve.</strong> Oprun answers enquiries, drafts quotes and invoices, and keeps your team's paperwork in order. Nothing leaves your business until you say yes.</p>
       <div class="sp-actions">
@@ -145,25 +182,21 @@ export function home() {
         <a class="sp-btn sp-btn--ghost sp-btn--lg" href="#demo">Ask it a question</a>
       </div>
       <p class="sp-hero__note">Plans from A$49 a month, plus GST.</p>
+      <ul class="sp-cine__proof" aria-label="How Oprun works">
+        <li>Nothing sends without your approval</li>
+        <li>Built for Australian service businesses</li>
+        <li>Prices in AUD, plus GST</li>
+      </ul>
+    </div>
+    <div class="sp-cine__stage">
+      <div class="sp-film">
+        <video class="sp-film__video" src="/saas/oprun-reel.mp4" poster="/saas/oprun-icon-512.png" autoplay muted loop playsinline preload="metadata" aria-label="Oprun feature demonstration with synchronised process captions"></video>
+        <p class="sp-film__caption" aria-live="off"><span class="sp-film__number"></span><strong class="sp-film__title">The world</strong><span class="sp-film__status">Ready.</span></p>
+      </div>
     </div>
   </div>
-  <style>
-    .sp-hero--film{min-height:0;display:block;padding-top:0;background:var(--sp-midnight)}
-    .sp-hero--film .sp-hero__inner{padding-top:clamp(1.25rem,2vw,2rem);min-width:0}
-    .sp-hero--film .sp-display{margin:0 0 1rem;font-size:clamp(2.25rem,6.5vw,4.75rem);overflow-wrap:break-word}
-    .sp-film{position:relative;isolation:isolate;width:calc(100% + 2*var(--sp-gutter));margin-inline:calc(-1*var(--sp-gutter));padding-top:clamp(.5rem,1.5vw,1.25rem);background:transparent;border:0;border-radius:0;box-shadow:none;min-width:0}
-    .sp-film__video{display:block;width:100%;height:auto;max-height:min(74svh,900px);aspect-ratio:16/9;object-fit:contain;margin-inline:auto;margin-bottom:clamp(.75rem,3vw,2.5rem);transform:translateY(5%);background:var(--sp-midnight);filter:url(#sp-film-background);mask-image:linear-gradient(to right,transparent,#000 5%,#000 95%,transparent),linear-gradient(to bottom,transparent,#000 5%,#000 95%,transparent);mask-composite:intersect}
-    .sp-film__caption{position:absolute;inset:auto 4% 6%;display:flex;align-items:baseline;flex-wrap:wrap;gap:.3em .65em;margin:0;color:var(--sp-fg);font-size:clamp(1rem,1.45vw,1.25rem);line-height:1.5;text-shadow:0 2px 8px #000;pointer-events:none}
-    .sp-film__number{color:var(--sp-gold);font-size:.8em;letter-spacing:.12em}
-    .sp-film__status{color:var(--sp-fg-2)}
-    .sp-hero--film .sp-hero__copy{margin-top:1.5rem}
-    .sp-hero__approve{margin:0 0 1.25rem;font-family:var(--sp-font-display);font-size:clamp(2.75rem,6vw,5rem);line-height:1.08;letter-spacing:-.035em;color:var(--sp-gold);background:linear-gradient(180deg,#fff7e4 10%,var(--sp-gold) 78%);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent}
-    .sp-hero--film ~ .sp-demo .sp-chat{grid-template-columns:minmax(0,1fr)}
-    @media(max-width:399px){body:has(.sp-hero--film) .sp-nav__inner{gap:.5rem}body:has(.sp-hero--film) .sp-nav__actions{gap:.25rem}body:has(.sp-hero--film) .sp-nav__actions .sp-btn{padding-inline:.6rem;font-size:.8rem}}
-    @media(max-width:599px){.sp-film__caption{position:static;justify-content:center;min-height:3.5em;padding:.5rem 0;text-align:center;text-shadow:none}}
-    @media (prefers-reduced-motion:reduce){.sp-film__video{visibility:hidden}.sp-film{background:transparent url('/saas/oprun-icon-512.png') center top/contain no-repeat}.sp-film__caption{display:none}}
-  </style>
 </section>
+${founderSection()}${workforceSection()}${showroomSection()}
 
 <section class="sp-section sp-demo" id="demo" aria-labelledby="demo-title">
   <div class="sp-page sp-split">

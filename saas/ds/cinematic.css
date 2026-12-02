@@ -1,0 +1,88 @@
+/* WEB-01 Signature Cinematic Intelligence layer for the public website.
+   Loaded after site.css on every public page. Uses only the existing tokens (Obsidian, Graphite, Champagne Gold,
+   Cool Silver; Alabaster, Ivory, Burnished Gold in light), the existing Bodoni Moda and Manrope faces, and one-shot
+   entrance motion that is removed for reduced motion. No looping CSS animation. */
+
+/* ---------- brand lockup and appearance control ---------- */
+.sp-brand__lockup{display:grid;gap:.2rem;line-height:1.05}
+.sp-brand__slogan{font-family:var(--sp-font-ui);font-size:.58rem;font-weight:700;letter-spacing:.32em;color:var(--sp-gold);text-transform:uppercase}
+@media (max-width:1199px){.sp-nav .sp-brand__slogan{display:none}}
+.sp-appearance{display:inline-flex;align-items:center;gap:.45rem;min-height:40px;padding:.4rem .7rem;border:1px solid var(--sp-line-soft);border-radius:var(--sp-r-pill);background:transparent;color:var(--sp-fg-2);font:600 var(--sp-fs-xs)/1 var(--sp-font-ui);letter-spacing:.04em;cursor:pointer;transition:color var(--sp-dur-2),border-color var(--sp-dur-2),background var(--sp-dur-2)}
+.sp-appearance:hover{color:var(--sp-fg);border-color:var(--sp-line);background:var(--sp-line-soft)}
+.sp-appearance:focus-visible{outline:2px solid var(--sp-focus);outline-offset:2px}
+.sp-appearance__glyph{width:14px;height:14px;border-radius:50%;border:1.5px solid currentColor;background:linear-gradient(90deg,currentColor 50%,transparent 50%)}
+.sp-appearance[data-choice="light"] .sp-appearance__glyph{background:transparent;box-shadow:0 0 0 3px color-mix(in srgb,currentColor 18%,transparent)}
+.sp-appearance[data-choice="dark"] .sp-appearance__glyph{background:currentColor}
+@media (max-width:720px){.sp-appearance [data-appearance-label]{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.sp-appearance{padding-inline:.6rem}}
+
+/* ---------- cinematic hero ---------- */
+.sp-hero--cinematic{position:relative;isolation:isolate;overflow:hidden;display:block;min-height:0;padding:0;background:var(--sp-midnight);border-bottom:1px solid var(--sp-line-soft)}
+.sp-cine__sky{position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(55% 60% at 74% 44%,color-mix(in srgb,var(--sp-gold) 17%,transparent),transparent 70%),
+    radial-gradient(38% 45% at 8% -6%,color-mix(in srgb,var(--sp-cyan) 9%,transparent),transparent 72%),
+    radial-gradient(1.2px 1.2px at 12% 22%,var(--sp-fg-2),transparent 60%),
+    radial-gradient(1px 1px at 31% 68%,var(--sp-fg-muted),transparent 60%),
+    radial-gradient(1.4px 1.4px at 47% 14%,var(--sp-gold),transparent 60%),
+    radial-gradient(1px 1px at 58% 86%,var(--sp-fg-2),transparent 60%),
+    radial-gradient(1.2px 1.2px at 88% 18%,var(--sp-fg-2),transparent 60%),
+    radial-gradient(1px 1px at 94% 72%,var(--sp-gold),transparent 60%),
+    radial-gradient(1px 1px at 22% 92%,var(--sp-fg-muted),transparent 60%)}
+.sp-cine__sky::after{content:"";position:absolute;inset:auto 0 0;height:30%;background:linear-gradient(180deg,transparent,var(--sp-midnight))}
+.sp-cine{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(1.5rem,1rem + 2vw,3rem);align-items:center;padding-block:clamp(2rem,1.25rem + 3vw,4.5rem) clamp(2.5rem,1.5rem + 3vw,4.5rem);min-width:0}
+@media (min-width:960px){.sp-cine{grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);min-height:min(calc(100svh - 68px),860px)}}
+.sp-cine__copy{min-width:0;max-width:640px}
+.sp-cine__slogan{display:inline-flex;align-items:center;gap:.75rem;margin:0 0 1.25rem;font:700 .72rem/1 var(--sp-font-ui);letter-spacing:.38em;text-transform:uppercase;color:var(--sp-gold)}
+.sp-cine__slogan::before{content:"";width:2.5rem;height:1px;background:linear-gradient(90deg,transparent,var(--sp-gold))}
+.sp-hero--cinematic .sp-display{margin:0;font-size:clamp(3rem,1.6rem + 5.4vw,6.25rem);line-height:.98;letter-spacing:-.035em;overflow-wrap:break-word}
+.sp-hero--cinematic .sp-hero__approve{margin:.35rem 0 1.5rem;font-family:var(--sp-font-display);font-size:clamp(2.1rem,1.3rem + 3.2vw,4rem);line-height:1.04;letter-spacing:-.03em;color:var(--sp-gold);background:linear-gradient(180deg,color-mix(in srgb,var(--sp-gold) 35%,var(--sp-fg)) 8%,var(--sp-gold) 80%);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.sp-hero--cinematic .sp-lede{margin:0;max-width:56ch;color:var(--sp-fg-2)}
+.sp-hero--cinematic .sp-lede strong{color:var(--sp-fg)}
+.sp-hero--cinematic .sp-actions{margin-top:1.75rem}
+.sp-cine__proof{display:flex;flex-wrap:wrap;gap:.5rem;list-style:none;padding:0;margin:1.5rem 0 0}
+.sp-cine__proof li{display:inline-flex;align-items:center;gap:.45rem;padding:.4rem .75rem;border:1px solid var(--sp-line-soft);border-radius:var(--sp-r-pill);font-size:var(--sp-fs-xs);font-weight:600;color:var(--sp-fg-2);background:color-mix(in srgb,var(--sp-graphite-1) 55%,transparent)}
+.sp-cine__proof li::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--sp-gold)}
+
+/* The film stage is always an obsidian screen, in both appearances, so the original orbital galaxy film keeps its contrast. */
+.sp-cine__stage{position:relative;min-width:0;border-radius:var(--sp-r-stage);background:#070B14;box-shadow:0 0 0 1px rgba(230,180,85,.18),0 40px 90px -40px rgba(0,0,0,.85),0 0 120px -30px rgba(230,180,85,.28);overflow:hidden}
+.sp-cine__stage::before{content:"";position:absolute;inset:6% 9%;z-index:1;border-radius:50%;border:1px solid rgba(230,180,85,.16);transform:rotate(-12deg);pointer-events:none}
+.sp-cine__stage::after{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.04),transparent 30%);pointer-events:none}
+.sp-hero--cinematic .sp-film{position:relative;width:100%;margin:0;padding:0;background:transparent;border:0;box-shadow:none}
+.sp-hero--cinematic .sp-film__video{display:block;width:100%;height:auto;aspect-ratio:16/10;max-height:none;object-fit:contain;margin:0;transform:none;background:#070B14;filter:url(#sp-film-background)}
+.sp-hero--cinematic .sp-film__caption{position:absolute;inset:auto 5% 5%;z-index:2;display:flex;align-items:baseline;flex-wrap:wrap;gap:.3em .65em;margin:0;color:#EDF1F8;font-size:clamp(.95rem,.8rem + .4vw,1.15rem);line-height:1.5;text-shadow:0 2px 10px #000;pointer-events:none}
+.sp-hero--cinematic .sp-film__number{color:#E6B455;font-size:.8em;letter-spacing:.12em}
+.sp-hero--cinematic .sp-film__status{color:#C9CED8}
+@media (max-width:959px){.sp-cine__stage{border-radius:22px}}
+@media (max-width:599px){.sp-hero--cinematic .sp-film__caption{position:static;justify-content:center;min-height:3.25em;padding:.6rem 1rem;text-align:center;text-shadow:none;background:#0F1522}}
+/* Compact public navigation on phones, on every public page (the appearance control adds one 40px button). */
+@media (max-width:440px){.sp-site .sp-nav__inner{gap:.5rem}.sp-site .sp-nav__actions{gap:.25rem}.sp-site .sp-nav__actions .sp-btn{padding-inline:.6rem;font-size:.8rem}.sp-site .sp-nav .sp-appearance{min-height:36px;padding-inline:.5rem}}
+@media (max-width:360px){.sp-site .sp-nav .sp-brand__lockup{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+
+/* One-shot entrance; nothing repeats. */
+@keyframes sp-cine-in{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
+html.sp-motion .sp-cine__slogan{animation:sp-cine-in 800ms var(--sp-ease-out) both}
+html.sp-motion .sp-hero--cinematic .sp-hero__approve{animation:sp-cine-in 900ms 160ms var(--sp-ease-out) both}
+html.sp-motion .sp-cine__proof{animation:sp-cine-in 900ms 320ms var(--sp-ease-out) both}
+html.sp-motion .sp-cine__stage{animation:sp-cine-in 1100ms 120ms var(--sp-ease-out) both}
+
+@media (prefers-reduced-motion:reduce){
+  html.sp-motion .sp-cine__slogan,html.sp-motion .sp-hero--cinematic .sp-hero__approve,html.sp-motion .sp-cine__proof,html.sp-motion .sp-cine__stage{animation:none}
+  .sp-hero--cinematic .sp-film__video{visibility:hidden}
+  .sp-hero--cinematic .sp-film{background:#070B14 url('/saas/oprun-icon-512.png') center/contain no-repeat}
+  .sp-hero--cinematic .sp-film__caption{display:none}
+}
+
+/* ---------- editorial rhythm across public pages ---------- */
+.sp-site .sp-section-head>.sp-h2:first-child::before{content:"";display:block;width:3rem;height:1px;margin-bottom:1.1rem;background:linear-gradient(90deg,var(--sp-gold),transparent)}
+.sp-footer__slogan{margin-top:var(--sp-2);font:700 .68rem/1.4 var(--sp-font-ui);letter-spacing:.34em;text-transform:uppercase;color:var(--sp-gold)}
+
+/* ---------- prepared, approval-gated sections (render only with approved content) ---------- */
+.sp-founder{display:grid;gap:clamp(1.5rem,1rem + 2vw,3rem);align-items:center}
+@media (min-width:900px){.sp-founder{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr)}}
+.sp-founder__portrait{width:100%;height:auto;border-radius:var(--sp-r-stage);box-shadow:var(--sp-shadow-2)}
+.sp-founder__role{color:var(--sp-gold);font-weight:700;letter-spacing:.04em}
+.sp-workforce,.sp-showroom{display:grid;gap:var(--sp-5);grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));list-style:none;padding:0;margin:0}
+.sp-ai-card,.sp-show{display:grid;gap:var(--sp-3);padding:var(--sp-5);border:1px solid var(--sp-line-soft);border-radius:var(--sp-r-card);background:var(--sp-graphite-1)}
+.sp-ai-card__label{font-size:var(--sp-fs-xs);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--sp-fg-muted)}
+.sp-show video{width:100%;border-radius:var(--sp-r-control);background:#070B14}
+.sp-hero--cinematic ~ .sp-demo .sp-chat{grid-template-columns:minmax(0,1fr)}

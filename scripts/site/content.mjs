@@ -219,3 +219,20 @@ export const SECURITY = [
   ['book', 'A record of important actions', 'Important actions are recorded in a tamper-evident log, and support can only see limited summaries if you approve a time-limited request.'],
   ['briefcase', 'Your data stays yours', 'Owners can export business data at any time. Records are kept until you complete the verified deletion process.']
 ];
+
+/* WEB-01 prepared structures. Each section renders only when its record is explicitly approved, so the public site
+   never presents an unverified person, AI identity or demonstration. Approval follows the Signature Cinematic
+   amendment: Founder likeness and designation need confirmed publication authority; AI identities need the coverage
+   register (portrait provenance, biography, actual capabilities); showroom items need genuine synthetic-data recordings. */
+export const FOUNDER = {
+  approved: false,
+  name: 'Faizan Sabir',
+  designation: null,          // 'Founder & CEO, Oprun' remains subject to public-profile confirmation.
+  portrait: null,             // { src, width, height, alt } once an authorised derivative exists.
+  vision: null,               // Approved vision copy only; the proposed line is unauthenticated draft.
+  closing: 'OPRUN — RUN THE WORLD.',
+};
+// Approved public AI identities: { id, name, department, title, portrait, summary, abilities[], limitations[], video }.
+export const PUBLIC_WORKFORCE = [];
+// Approved showroom demonstrations: { id, title, summary, poster, src, captions, transcript, durationSeconds }.
+export const SHOWROOM = [];
