@@ -192,3 +192,7 @@ Synthetic monitoring and refusal verified with scope, revision, provenance, fres
 ### IND-06A service operations
 
 Owner-only explicit site booking and unallocated rescheduling are engineered. Site calendars, staff site grants, commencement, cancellation, reassignment, full application and browser qualification, and multi-connection concurrency remain open. [IND-06A dispositions](OPRUN-IND-06A-SERVICE-RUNTIME-INTEGRATION-COMPLETION.md)
+
+### IND-06B inventory operations
+
+Owner location and pool controls now use C02 runtime paths. Historical reconciliation enrolment, durable staff location grants, transfer reversal and in-transit work, service materials and hybrid integration, authenticated and browser qualification, and multi-connection concurrency remain outstanding. All IND-06A follow-ups remain open. [IND-06B dispositions](OPRUN-IND-06B-INVENTORY-RUNTIME-INTEGRATION-COMPLETION.md)

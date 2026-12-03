@@ -1,0 +1,19 @@
+dd6f5f26c95241d776d044e9d88cf4548750d6ee
+v22.23.5
+TAP version 13
+# Subtest: C02 runtime locations preserve history and commit transfers exactly once
+ok 1 - C02 runtime locations preserve history and commit transfers exactly once
+  ---
+  duration_ms: 485.327447
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 719.738591
+exit=0
