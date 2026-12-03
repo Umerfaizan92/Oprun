@@ -50,8 +50,18 @@ export function attachC02ProductAnchor(db, { organisationId: org, actorId }, { o
   return { order_id: orderId, work_order_id: jobId, revision: expectedRevision + 1 };
 }
 
+// A booking can already exist before bind_service records a billing anchor.
+export function requiresC02JobBilling(db, org, jobId) {
+  if (resolveC02BillingAnchor(db, org, jobId)) return true;
+  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_orders'").get()) return false;
+  return Boolean(db.prepare(`SELECT 1 FROM tenant_documents b
+    JOIN c02_orders o ON o.organisation_id=b.organisation_id
+      AND o.quote_id=b.source_id AND o.customer_id=b.customer_id
+    WHERE b.organisation_id=? AND b.work_order_id=? AND b.kind='booking' LIMIT 1`).get(org, jobId));
+}
+
 export function isC02ManagedDocument(db, org, document) {
-  if (document.work_order_id && resolveC02BillingAnchor(db, org, document.work_order_id)) return true;
+  if (document.work_order_id && requiresC02JobBilling(db, org, document.work_order_id)) return true;
   if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_orders'").get()) return false;
   return Boolean(db.prepare(`SELECT 1 FROM c02_orders WHERE organisation_id=? AND (quote_id=? OR booking_id=?)
     UNION ALL SELECT 1 FROM c02_invoice_links WHERE organisation_id=? AND invoice_id=? LIMIT 1`)

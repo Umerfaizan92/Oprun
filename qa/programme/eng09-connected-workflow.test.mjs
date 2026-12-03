@@ -4,6 +4,7 @@ import test from 'node:test';
 import Database from 'better-sqlite3';
 import { installC02Schema } from '../../src/c02-schema.js';
 import { startServer } from '../../scripts/test-server.mjs';
+import { installSyntheticStockSites, syntheticStockSites } from '../../scripts/fixtures/ind03-stock-sites.mjs';
 import { seedOwner } from '../../scripts/visual/session.mjs';
 
 const config='/api/saas/workspace-configuration';
@@ -55,10 +56,11 @@ test('finance formalisation failure rolls back the quotation and enquiry transit
   assert.equal(document.total_cents,2200);
 });
 
-for (const model of ['service','product','hybrid']) {
+for (const model of ['service','product','hybrid','hybrid-product-first','hybrid-service-first']) {
   test(`${model} journey uses approved configuration, customer and enquiry through to unissued Finance draft`,async t=>{
     const {server,owner,db,call,check}=await connectedFixture(t,model);
     const product=model!=='service', service=model!=='product';
+    const successor=model.startsWith('hybrid-');
     const value=[...(product?['products: Retail parts']:[]),...(service?['services: Installation']:[])].join('\n');
     const {session}=await check(200,'GET','/api/saas/onboarding/interview');
     await check(200,'PUT','/api/saas/onboarding/interview/answers/business_activities',{value,state:'answered',revision:session.revision});
@@ -79,11 +81,20 @@ for (const model of ['service','product','hybrid']) {
     }
     const plan=await operatingRevision(initialPlan,'Synthetic branch');
     const {customer,enquiry}=await createEnquiry(check);
-    let item;
+    let item, site;
     if(product){
-      item=(await check(201,'POST','/api/saas/stock/items',{name:'Synthetic spare',unit:'each',cost:2})).id;
+      item=(await check(201,'POST','/api/saas/stock/items',{name:'Synthetic spare',sku:'HYBRID-PART',unit:'each',cost:2})).id;
       await check(201,'POST',`/api/saas/stock/items/${item}/operations`,{action:'enroll',unit:'each',quantumAtoms:1000000},
         {'Idempotency-Key':randomUUID()});
+      if (successor) {
+        installSyntheticStockSites(db);
+        const sites=syntheticStockSites(db);
+        const command=payload=>sites.command({organisationId:owner.org,actorId:owner.uid,key:randomUUID()},payload);
+        const created=command({action:'approve_site',label:'Synthetic parts pool',type:model==='hybrid-product-first'?'vehicle':'workshop'});
+        assert.equal(created.status,201);
+        site=created.body.site_id;
+        assert.equal(command({action:'bind_empty_pool',site,item}).status,201);
+      }
       const move=await call('POST',`/api/saas/stock/items/${item}/move`,{kind:'in',qty:'3',unit_cost:2},
         {'Idempotency-Key':randomUUID()});
       assert.ok([200,201].includes(move.status),move.text);
@@ -137,14 +148,38 @@ for (const model of ['service','product','hybrid']) {
       const book=await check(201,'POST',`${pipeline}/quotes/${quoteId}/book`,{
         start_at:new Date(Date.now()+48*3600000).toISOString(),revision:quote.revision});
       job=book.work_order_id;
+      const productFirst=model==='hybrid-product-first';
+      const jobDraftPath=`${finance}/jobs/${job}/draft-invoice`;
+      const completeJob=()=>check(200,'POST',`${pipeline}/jobs/${job}/complete`,{});
+      const rejectDraft=()=>check(409,'POST',jobDraftPath,{revision},{'Idempotency-Key':randomUUID()});
+      if (successor) {
+        await check(409,'POST',finance+'/documents',{
+          kind:'invoice', customer_id:customer, title:'Unbound ordinary draft', work_order_id:job, lines,
+        });
+        if (!productFirst) {
+          await completeJob();
+          await rejectDraft();
+        }
+      }
       revision=(await c02(200,{action:'bind_service',orderId:order.order_id,bookingId:book.id,expectedRevision:revision})).revision;
-      await check(200,'POST',`${pipeline}/jobs/${job}/complete`,{});
-      revision=(await c02(200,{action:'fulfil_service',lineId:quote.lines.at(-1).id,expectedRevision:revision})).revision;
+      if (productFirst) {
+        revision=(await c02(200,{action:'fulfil_product',lineId:quote.lines[0].id,expectedRevision:revision,quantity:'1'})).revision;
+        await rejectDraft();
+      }
+      if (!successor || productFirst) await completeJob();
+      const complete={action:'fulfil_service',lineId:quote.lines.at(-1).id,expectedRevision:revision};
+      const completionKey=randomUUID();
+      const completion=await c02(200,complete,completionKey);
+      revision=completion.revision;
+      if (successor) {
+        assert.deepEqual(await c02(200,complete,completionKey),completion);
+        if (!productFirst) await rejectDraft();
+      }
     } else {
       assert.ok(job);
       await check(409,'POST',`${pipeline}/jobs/${job}/complete`,{});
     }
-    if(product)revision=(await c02(200,{action:'fulfil_product',lineId:quote.lines[0].id,expectedRevision:revision,quantity:'1'})).revision;
+    if(product && model!=='hybrid-product-first')revision=(await c02(200,{action:'fulfil_product',lineId:quote.lines[0].id,expectedRevision:revision,quantity:'1'})).revision;
     const draftPath=`${finance}/jobs/${job}/draft-invoice`;
     const draftHeaders={'Idempotency-Key':randomUUID()};
     const bill=await check(201,'POST',draftPath,{revision},draftHeaders);
@@ -154,6 +189,26 @@ for (const model of ['service','product','hybrid']) {
     assert.equal(invoice.issued_at,null);
     assert.equal(invoice.total_cents,(product?2200:0)+(service?5500:0));
     assert.equal(invoice.lines.length,lines.length);
+    if (successor) {
+      const mapped=db.prepare(`SELECT p.site,p.sku,r.item_id,r.held_atoms,o.billing_job_id,o.booking_id,
+        f.work_order_id,m.work_order_id AS movement_job,i.billed_atoms
+        FROM c02_invoice_lines i
+        JOIN c02_orders o ON o.organisation_id=i.organisation_id AND o.id=i.order_id
+        JOIN c02_reservations r ON r.organisation_id=i.organisation_id AND r.line_id=i.line_id
+        JOIN ind03_pools p ON p.org=r.organisation_id AND p.item=r.item_id
+        JOIN c02_fulfilments f ON f.organisation_id=i.organisation_id AND f.line_id=i.line_id
+        JOIN stock_moves m ON m.organisation_id=f.organisation_id AND m.id=f.movement_id
+        WHERE i.organisation_id=? AND i.invoice_id=? AND i.line_id=?`).get(owner.org,bill.invoice_id,quote.lines[0].id);
+      assert.equal(mapped.site,site);
+      assert.equal(mapped.sku,'HYBRID-PART');
+      assert.equal(mapped.item_id,item);
+      assert.equal(mapped.held_atoms,0);
+      assert.equal(mapped.billing_job_id,job);
+      assert.ok(mapped.booking_id);
+      assert.equal(mapped.movement_job,job);
+      assert.equal(mapped.billed_atoms,1000000);
+      await check(409,'POST',draftPath,{revision},{'Idempotency-Key':randomUUID()});
+    }
     const preserved=db.prepare('SELECT source_id,customer_id,revision FROM tenant_documents WHERE id=?').get(quoteId);
     assert.deepEqual(preserved,{source_id:enquiry,customer_id:customer,revision:quote.revision});
     assert.equal(db.prepare('SELECT count(*) FROM job_payments WHERE organisation_id=?').pluck().get(owner.org),0);

@@ -8,7 +8,7 @@ import { quoteLocalDate } from '../quote-acceptance.js';
 //
 // Rules: issued documents never change. Corrections are made with an adjustment note. Refunds, credit notes and other
 // financial adjustments run through the automation engine as Level 3 actions, so a named person approves each one.
-import { isC02ManagedDocument, resolveC02BillingAnchor } from '../c02-billing-anchor.js';
+import { isC02ManagedDocument, requiresC02JobBilling } from '../c02-billing-anchor.js';
 import { C02BusinessConflict, executeC02Command } from '../c02-commands.js';
 import { hasUnresolvedC02ProductCost, readC02BillingEvidence } from '../c02-finance-readiness.js';
 import { atomsToLegacyQuantity } from '../c02-quantity.js';
@@ -213,7 +213,7 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
     if (customer_id && !buyer(org, customer_id).id) return E(400, 'That customer is not in this business.');
     if (['invoice', 'deposit'].includes(kind)) {
       const j = job(org, work_order_id); if (!j) return E(400, 'Invoices are raised against a job so payments can be tracked. Choose the job.');
-      if (resolveC02BillingAnchor(db, org, j.id) && internalProof !== consolidatedDraftProof) return E(409, 'This order requires consolidated billing.');
+      if (requiresC02JobBilling(db, org, j.id) && internalProof !== consolidatedDraftProof) return E(409, 'This order requires consolidated billing.');
       if (kind === 'invoice' && db.prepare("SELECT 1 FROM tenant_documents WHERE organisation_id=? AND kind='invoice' AND work_order_id=? AND status<>'cancelled'").get(org, j.id)) return E(409, 'This job already has an invoice. Change it with an adjustment note, or cancel the draft first.');
       customer_id ||= j.customer_id || null;
     }
@@ -1114,7 +1114,7 @@ export function createFinance({ db, env = {}, payments = null, pipeline = null, 
   // ---------------- AI-prepared invoice drafts ----------------
   function draftFromJob(org, jobId, actor) {
     const j = job(org, jobId); if (!j) return E(404, 'Job not found.');
-    if (resolveC02BillingAnchor(db, org, j.id)) return E(409, 'This order requires consolidated billing.');
+    if (requiresC02JobBilling(db, org, j.id)) return E(409, 'Use consolidated billing after binding the service booking and recording product and service completion.');
     if (!j.completed_at) return E(409, 'Mark the job complete before drafting its invoice.');
     if (db.prepare("SELECT 1 FROM tenant_documents WHERE organisation_id=? AND kind='invoice' AND work_order_id=? AND status<>'cancelled'").get(org, j.id)) return E(409, 'This job already has an invoice.');
     const booking = db.prepare("SELECT * FROM tenant_documents WHERE organisation_id=? AND kind='booking' AND work_order_id=?").get(org, j.id);
