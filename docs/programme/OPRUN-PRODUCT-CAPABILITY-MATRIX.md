@@ -128,3 +128,7 @@ The existing commercial order joins the reserved pool to its verified service bo
 ### IND-06R environment status
 
 IND-06R verified the clean accepted checkpoint, lockfile identity, reusable Node/SQLite/Playwright components and the durable storage blocker. Application and browser qualification remain outstanding. [Recovery evidence](OPRUN-IND-06R-QUALIFICATION-RECOVERY-COMPLETION.md)
+
+### IND-06F01 scoped operational authority
+
+Grant management and scoped reads remain outstanding pending a qualifying durable environment. [Transfer preflight](OPRUN-IND-06F01-SCOPED-OPERATIONAL-AUTHORITY-COMPLETION.md)

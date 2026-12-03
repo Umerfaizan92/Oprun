@@ -204,3 +204,7 @@ Booking scope is revalidated at binding, fulfilment and Finance drafting. Single
 ### IND-06R qualification recovery
 
 The unchanged full preflight refused execution. Durable storage, complete checkout, full local authentication and populated pinned browser verification remain open. The IND-06F register orders F01–F10 with acceptance evidence and keeps IND-06D paused. [Recovery and implementation sequence](OPRUN-IND-06R-QUALIFICATION-RECOVERY-COMPLETION.md)
+
+### IND-06F01 transfer preflight
+
+The fresh durable-storage check failed before materialisation. F01 and F02 remain authorised subject to baseline qualification. F03 through F10 remain open. [IND-06F01 continuation checkpoint](OPRUN-IND-06F01-SCOPED-OPERATIONAL-AUTHORITY-COMPLETION.md)
