@@ -1,0 +1,19 @@
+{
+ "root": "/dev/shm/be01",
+ "noC03Schema": [
+  200,
+  null
+ ],
+ "emptyC03Schema": [
+  200,
+  null
+ ],
+ "created": 201,
+ "populatedC03": [
+  500,
+  null
+ ],
+ "logTail": [
+  "[request] 500 GET /api/saas/data-export id=37343ae4-1e4e-41c0-be8b-b1c2367a467a 13ms"
+ ]
+}

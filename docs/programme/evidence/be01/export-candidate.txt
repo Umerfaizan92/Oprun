@@ -1,0 +1,18 @@
+ff7ac2b6f49ca5bbe39f01db88d806337d57ddf4
+{
+ "root": "/dev/shm/be01",
+ "noC03Schema": [
+  200,
+  null
+ ],
+ "emptyC03Schema": [
+  200,
+  null
+ ],
+ "created": 201,
+ "populatedC03": [
+  200,
+  null
+ ],
+ "logTail": []
+}

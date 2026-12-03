@@ -1,0 +1,146 @@
+ff7ac2b6f49ca5bbe39f01db88d806337d57ddf4
+v22.22.0
+TAP version 13
+# Subtest: keyed quotation and legacy stock commands are replay-safe and tenant-scoped
+ok 1 - keyed quotation and legacy stock commands are replay-safe and tenant-scoped
+  ---
+  duration_ms: 1380.35362
+  type: 'test'
+  ...
+# Subtest: populated private C03 fixture does not break ordinary tenant export
+ok 2 - populated private C03 fixture does not break ordinary tenant export
+  ---
+  duration_ms: 1038.530467
+  type: 'test'
+  ...
+# Subtest: production IPC harness exercises configured callback host checks
+ok 3 - production IPC harness exercises configured callback host checks
+  ---
+  duration_ms: 989.272553
+  type: 'test'
+  ...
+# Subtest: ordinary startup with no IPC does not emit harness readiness
+ok 4 - ordinary startup with no IPC does not emit harness readiness
+  ---
+  duration_ms: 1192.082019
+  type: 'test'
+  ...
+# Subtest: ordinary startup with no token does not emit harness readiness
+ok 5 - ordinary startup with no token does not emit harness readiness
+  ---
+  duration_ms: 952.313439
+  type: 'test'
+  ...
+# Subtest: ordinary startup with invalid token does not emit harness readiness
+ok 6 - ordinary startup with invalid token does not emit harness readiness
+  ---
+  duration_ms: 917.824131
+  type: 'test'
+  ...
+# Subtest: ordinary startup with noncanonical port does not emit harness readiness
+ok 7 - ordinary startup with noncanonical port does not emit harness readiness
+  ---
+  duration_ms: 970.615608
+  type: 'test'
+  ...
+# Subtest: owned messaging uses only subscriber identifiers and platform transport remains explicit
+ok 8 - owned messaging uses only subscriber identifiers and platform transport remains explicit
+  ---
+  duration_ms: 0.732191
+  type: 'test'
+  ...
+# Subtest: stripe concurrent verified attempts preserve one settlement and one durable operator review
+ok 9 - stripe concurrent verified attempts preserve one settlement and one durable operator review
+  ---
+  duration_ms: 9.619059
+  type: 'test'
+  ...
+# Subtest: square concurrent verified attempts preserve one settlement and one durable operator review
+ok 10 - square concurrent verified attempts preserve one settlement and one durable operator review
+  ---
+  duration_ms: 3.868851
+  type: 'test'
+  ...
+# Subtest: a Work quote is the formal quotation, with the same totals, listed in Money
+ok 11 - a Work quote is the formal quotation, with the same totals, listed in Money
+  ---
+  duration_ms: 1106.184955
+  type: 'test'
+  ...
+# Subtest: the finance documents API still accepts existing quotation requests (no endpoint is broken)
+ok 12 - the finance documents API still accepts existing quotation requests (no endpoint is broken)
+  ---
+  duration_ms: 1041.150899
+  type: 'test'
+  ...
+# Subtest: pipeline: enquiry to payment with propagation, isolation and honest refusals
+ok 13 - pipeline: enquiry to payment with propagation, isolation and honest refusals
+  ---
+  duration_ms: 1202.296163
+  type: 'test'
+  ...
+# Subtest: pipeline: the older booking route also creates the job, and staff permissions apply
+ok 14 - pipeline: the older booking route also creates the job, and staff permissions apply
+  ---
+  duration_ms: 1130.297276
+  type: 'test'
+  ...
+# Subtest: pipeline notifications: new enquiry, job ready to invoice and overdue invoice, once each, never to the person who did it (T-043)
+ok 15 - pipeline notifications: new enquiry, job ready to invoice and overdue invoice, once each, never to the person who did it (T-043)
+  ---
+  duration_ms: 3477.15272
+  type: 'test'
+  ...
+# Subtest: the pay link is private and stable
+ok 16 - the pay link is private and stable
+  ---
+  duration_ms: 4.108086
+  type: 'test'
+  ...
+# Subtest: when the first provider fails, the next one is tried automatically
+ok 17 - when the first provider fails, the next one is tried automatically
+  ---
+  duration_ms: 2.476036
+  type: 'test'
+  ...
+# Subtest: Stripe is asked for the exact invoice total in AUD, falling back to card only if direct debit is not enabled
+ok 18 - Stripe is asked for the exact invoice total in AUD, falling back to card only if direct debit is not enabled
+  ---
+  duration_ms: 1.150429
+  type: 'test'
+  ...
+# Subtest: a provider that is switched off or half set up is never offered
+ok 19 - a provider that is switched off or half set up is never offered
+  ---
+  duration_ms: 1.258177
+  type: 'test'
+  ...
+# Subtest: bank transfer is offered once its details are complete
+ok 20 - bank transfer is offered once its details are complete
+  ---
+  duration_ms: 0.922352
+  type: 'test'
+  ...
+# SAAS PLATFORM TEST PASSED: envelope, owner-only export, tenant isolation, VEVO gate, signed webhooks, approvals gate, erasure with statutory retention, audit context.
+# Subtest: scripts/saas-platform.test.mjs
+ok 6 - scripts/saas-platform.test.mjs
+  ---
+  duration_ms: 3372.001794
+  type: 'test'
+  ...
+# Subtest: workspace configuration approval, isolated revisions and rollback through the real server
+ok 22 - workspace configuration approval, isolated revisions and rollback through the real server
+  ---
+  duration_ms: 1784.843921
+  type: 'test'
+  ...
+1..22
+# tests 22
+# suites 0
+# pass 22
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 21068.778933
+exit=0

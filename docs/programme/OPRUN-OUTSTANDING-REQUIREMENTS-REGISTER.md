@@ -132,3 +132,7 @@ Durable full verification and hosted CI qualification remain blocked or unverifi
 ### INF-02 reliability implementation
 
 Operator probes and snapshot verification are implemented within synthetic engineering scope. Full durable qualification and hosted CI allowance remain open. Preserve PRG08 recovery targets, actual independent custody and financial and media restoration proof, O4 capacity, tenant object accounting, contention telemetry, provider readiness and all previous release requirements. [INF-02 completion](OPRUN-INF-02-INFRASTRUCTURE-RELIABILITY-IMPLEMENTATION-COMPLETION.md)
+
+### BE-01 bounded command integrity
+
+S4-O2 and E19 have engineered keyed replay protection for the ordinary enquiry quote and legacy stock movement commands. Unkeyed client paths and integrated concurrency qualification remain open. P1-C03-EXPORT's reproduced HTTP 500 is corrected with a partial, allowlisted historical-revision disposition. P1 completeness, S2-O2, S2-O3 and every previously open activation dependency remain subject to their recorded gates. [BE-01 dispositions](OPRUN-BE-01-BACKEND-SECURITY-FINANCIAL-INTEGRITY-COMPLETION.md)

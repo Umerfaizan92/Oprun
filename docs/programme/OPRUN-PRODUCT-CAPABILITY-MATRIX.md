@@ -56,3 +56,7 @@ Operations-authorised storage reporting, private object-storage support, SQLite 
 ### INF-02 operator reliability
 
 Oprun Central reports measured database responsiveness, WAL and filesystem capacity, queue lease warnings and recorded backup freshness behind existing operations permissions. Snapshot structural verification is implemented. Production recovery, host telemetry, storage accounting and qualification remain open. [INF-02 completion](OPRUN-INF-02-INFRASTRUCTURE-RELIABILITY-IMPLEMENTATION-COMPLETION.md)
+
+### BE-01 integrity evidence
+
+Keyed quotation and legacy stock movement replay and safe partial export of unsupported historical configuration revisions pass focused synthetic verification. Full qualification, payment discrepancy resolution and regulatory data export coverage remain open. [BE-01 completion](OPRUN-BE-01-BACKEND-SECURITY-FINANCIAL-INTEGRITY-COMPLETION.md)
