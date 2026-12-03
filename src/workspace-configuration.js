@@ -98,11 +98,15 @@ const exportMetadata = z.object({
 export function exportWorkspaceConfiguration(db, organisationId) {
   return db.prepare(`SELECT revision,schema_version,configuration_json,metadata_json,approved_by,approved_at,restored_from
     FROM workspace_configuration_revisions WHERE organisation_id=? ORDER BY revision`).all(organisationId)
-    .map(({ configuration_json, metadata_json, ...approval }) => ({
-      ...approval,
-      configuration: config.parse(JSON.parse(configuration_json)),
-      metadata: exportMetadata.parse(JSON.parse(metadata_json)),
-    }));
+    .map(({ configuration_json, metadata_json, ...approval }) => {
+      try {
+        return { ...approval, configuration: config.parse(JSON.parse(configuration_json)),
+          metadata: exportMetadata.parse(JSON.parse(metadata_json)) };
+      } catch (error) {
+        if (!(error instanceof SyntaxError || error instanceof z.ZodError)) throw error;
+        return { ...approval, configuration: null, metadata: null, export_status: 'unsupported_revision_payload' };
+      }
+    });
 }
 
 export function installWorkspaceConfiguration(app, { db, requireSaasUser, getProviderCapabilities, interview, rankWorkspace }) {

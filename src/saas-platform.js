@@ -1,3 +1,4 @@
+import { createLegacyCommandRunner, validLegacyCommandKey } from './legacy-command-receipts.js';
 import { hasC03Subject } from './c03-schema.js';
 import { hasUnresolvedC02ProductCost } from './c02-finance-readiness.js';
 import { C02BusinessConflict, executeC02Command } from './c02-commands.js';
@@ -618,6 +619,7 @@ export function installSaasPlatform(app, deps) {
     saasAudit(req, 'stock.item_archived', 'stock_item', result.id, {});
     return ok(res, { archived: true });
   });
+  const legacyStockCommand = createLegacyCommandRunner(db);
   // One movement. "in" adds (and may update the unit cost), "use" takes off stock for a job, "adjust" sets a counted level, "waste" takes off without a job.
   app.post('/api/saas/stock/items/:id/move', commsLimiter, requireSaasUser, (req, res) => {
     const org = req.saas.organisation_id, role = String(req.saas.role || '').toLowerCase(), senior = SENIOR.includes(role);
@@ -662,7 +664,9 @@ export function installSaasPlatform(app, deps) {
       if (result.status < 300) return ok(res, result.body, result.status);
       return res.status(result.status).json({ ok: false, ...result.body, error: 'The enrolled stock movement could not be applied.' });
     }
-    const result = db.transaction(() => {
+    const key = req.get('Idempotency-Key');
+    if (!validLegacyCommandKey(key)) return fail(res, 400, 'The command key must be a version 4 UUID.');
+    const result = legacyStockCommand({ org, actor: req.saas.user_id, operation: 'stock_move', key, inputs: [it.id, d] }, () => {
       if (isC02StockEnrolled(db, org, it.id)) return { error: 'Stock enrolment changed. Refresh and retry.' };
       const current = db.prepare('SELECT * FROM stock_items WHERE organisation_id=? AND id=? AND active=1').get(org, it.id);
       if (!current) return { missing: true };
@@ -673,11 +677,11 @@ export function installSaasPlatform(app, deps) {
       db.prepare(`INSERT INTO stock_moves (id,organisation_id,item_id,kind,qty,unit_cost_cents,work_order_id,note,created_by_user_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)`).run(crypto.randomUUID(), org, it.id, d.kind, delta, unitCost, d.work_order_id || null, blank(d.note), req.saas.user_id, now);
       if (d.kind === 'in' && d.unit_cost !== undefined) db.prepare(`UPDATE stock_items SET cost_cents=?,updated_at=? WHERE id=? AND organisation_id=?`).run(unitCost, now, it.id, org);
       if (d.kind === 'use') syncJobFinance(org, d.work_order_id, req.saas.user_id);
-      return { delta, on_hand: Math.round((onHand + delta) * 1000) / 1000 };
-    }).immediate();
+      saasAudit(req, 'stock.moved', 'stock_item', it.id, { kind: d.kind, qty: delta, work_order_id: d.work_order_id || null });
+      return { ok: true, on_hand: Math.round((onHand + delta) * 1000) / 1000 };
+    });
     if (result.missing) return fail(res, 404, 'Item not found.');
-    if (result.error) return fail(res, 409, result.error);
-    saasAudit(req, 'stock.moved', 'stock_item', it.id, { kind: d.kind, qty: result.delta, work_order_id: d.work_order_id || null });
+    if (result.error) return fail(res, result.status || 409, result.error);
     return ok(res, { on_hand: result.on_hand }, 201);
   });
   app.get('/api/saas/stock/items/:id/moves', requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {

@@ -1,3 +1,4 @@
+import { createLegacyCommandRunner, validLegacyCommandKey } from './legacy-command-receipts.js';
 // Phase 04: the subscriber business pipeline, Enquiry → Quote → Booking → Allocation → Completion → Invoice → Payment.
 // It connects the tenant business documents (tenant_documents: enquiry, quote, booking, invoice) to the existing jobs
 // (work_orders: worker offers and allocation, completion, job price, invoice dates, payments). Every query is scoped to
@@ -178,6 +179,7 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
   });
 
   // ---------- 2. quote from an enquiry ----------
+  const quoteCommand = createLegacyCommandRunner(db);
   const quoteSchema = z.object({ amount: z.number().positive().max(10000000), gst_applies: z.boolean().default(true), details: z.string().trim().max(20000).optional(), title: z.string().trim().min(2).max(240).optional() }).strict();
   /** Quote draft from an enquiry. Shared by the Quotes screen and the automation engine. */
   function createQuoteFromEnquiry(org, actorId, enquiryId, { amount, gst_applies = true, details, title } = {}) {
@@ -198,9 +200,18 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
   app.post('/api/saas/pipeline/enquiries/:id/quote', requireSaasUser, can('customers', 'create'), (req, res) => {
     const p = quoteSchema.safeParse(req.body);
     if (!p.success) return fail(res, 400, 'Enter the quote amount in dollars, excluding GST.');
-    const r = createQuoteFromEnquiry(req.saas.organisation_id, req.saas.user_id, req.params.id, p.data);
+    const key = req.get('Idempotency-Key');
+    if (!validLegacyCommandKey(key)) return fail(res, 400, 'The command key must be a version 4 UUID.');
+    const org = req.saas.organisation_id, actor = req.saas.user_id;
+    let created = false;
+    const r = quoteCommand({ org, actor, operation: 'enquiry_quote', key, inputs: [req.params.id, p.data] }, () => {
+      const result = createQuoteFromEnquiry(org, actor, req.params.id, p.data);
+      created = result.ok;
+      return result;
+    });
     if (!r.ok) return fail(res, r.status, r.error);
-    saasAudit(req, 'quote.created_from_enquiry', 'quote', r.id, { enquiry: r.enquiry_id, amount_cents: r.amount_cents, gst_cents: r.gst_cents });
+    if (created) saasAudit(req, 'quote.created_from_enquiry', 'quote', r.id,
+      { enquiry: r.enquiry_id, amount_cents: r.amount_cents, gst_cents: r.gst_cents });
     res.status(201).json({ ok: true, id: r.id, amount_cents: r.amount_cents, gst_cents: r.gst_cents, total_cents: r.total_cents });
   });
 

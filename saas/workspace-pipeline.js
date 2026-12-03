@@ -73,7 +73,7 @@
     const submit = el('button', { type: 'submit', class: 'portal-button primary', text: submitLabel });
     f.append(el('div', { class: 'pl-actions' }, submit, el('button', { type: 'button', class: 'portal-button', text: 'Cancel', onclick: () => f.remove() })));
     f.addEventListener('submit', async (e) => {
-      e.preventDefault(); submit.disabled = true;
+      e.preventDefault(); if (submit.disabled) return; submit.disabled = true;
       const values = {};
       for (const fd of fields) { const i = f.elements[fd.name]; values[fd.name] = fd.type === 'checkbox' ? i.checked : i.value; }
       try { await onSubmit(values); say(section, doneText); await refresh(section.dataset.plView); }
@@ -279,11 +279,16 @@
     if (r.kind === 'enquiry') {
       if (r.status === 'quoted') a.append(recordLink('quotes',{source:r.id},'See related quotes') || '');
       if (['open', 'draft'].includes(r.status) && can('customers', 'create')) a.append(act(S, 'Create quote', async () => {
+        let lastInput, key;
         inlineForm(S, c, 'Quote for ' + (r.customer?.name || 'this customer'), [
           { name: 'amount', label: 'Price excluding GST (AUD)', type: 'number', min: '0.01', step: '0.01', required: true },
           { name: 'gst_applies', label: 'Add GST (10%)', type: 'checkbox', value: true },
           { name: 'details', label: 'What the quote covers', type: 'textarea', value: r.body, max: 20000 }
-        ], 'Save quote draft', (v) => post(`/api/saas/pipeline/enquiries/${r.id}/quote`, { amount: Number(v.amount), gst_applies: v.gst_applies, details: v.details }), 'Quote draft saved. Approve it in Quotes.');
+        ], 'Save quote draft', (v) => {
+          const body = JSON.stringify({ amount: Number(v.amount), gst_applies: v.gst_applies, details: v.details });
+          if (body !== lastInput) { key = crypto.randomUUID(); lastInput = body; }
+          return api(`/api/saas/pipeline/enquiries/${r.id}/quote`, { method: 'POST', body, headers: { 'Idempotency-Key': key } });
+        }, 'Quote draft saved. Approve it in Quotes.');
         return false;
       }, { primary: true }));
       if (['open', 'draft', 'quoted'].includes(r.status) && can('customers', 'edit')) a.append(act(S, 'Close as lost', () => post(`/api/saas/pipeline/enquiries/${r.id}/close`), { done: 'Enquiry closed.' }));
