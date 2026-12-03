@@ -144,3 +144,7 @@ S2-O2 and S2-O3 have a bounded engineering correction for newly account-bound St
 ### BE-03 provider custody
 
 Uncertain Stripe and Square platform checkout holds and historical custody review are implemented in bounded engineering. Independent evidence admission, verified historical associations, release of holds, cross-provider reconciliation and central approval of historical verification successors remain open. Preserve every previous activation, privacy and recovery gate. [BE-03 dispositions](OPRUN-BE-03-PROVIDER-CREDENTIAL-RECONCILIATION-COMPLETION.md)
+
+### BE-04 synthetic financial recovery
+
+Independent evidence admission and two-human hold release are implemented within a dedicated synthetic fixture. Production wiring, provider ledger and account provenance, reference recovery, mandatory historical gate reconciliation and independent activation approval remain open. All existing privacy, authentication, financial and infrastructure gates carry forward. [BE-04 completion](OPRUN-BE-04-FINANCIAL-RECOVERY-COMPLETION.md)

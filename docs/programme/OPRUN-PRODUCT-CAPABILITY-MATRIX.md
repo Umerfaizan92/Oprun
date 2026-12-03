@@ -68,3 +68,7 @@ New, authenticated and account-bound amount discrepancies on settled platform in
 ### BE-03 platform checkout custody
 
 The custody view shows held Stripe and Square checkouts, account-version conflicts and missing historical evidence. Scoped operators may append immutable evidence references and dispositions. Independent ownership verification, hold release, provider execution and production qualification remain open. [BE-03 evidence](OPRUN-BE-03-PROVIDER-CREDENTIAL-RECONCILIATION-COMPLETION.md)
+
+### BE-04 recovery foundation
+
+Authenticated evidence admission and two-human decisions are isolated synthetic capabilities. Confirmed execution enters reconciliation and independently confirmed non-execution alone can release a synthetic hold. Production checkout and operator workflows retain BE-03 boundaries. [BE-04 policy](OPRUN-BE-04-FINANCIAL-RECOVERY-COMPLETION.md)

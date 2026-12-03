@@ -1,0 +1,85 @@
+1ae6a1834d5bee4df844237b87d800b6e5fae919
+v22.23.5
+TAP version 13
+# Subtest: BE-02 SEC-02 successor binds Stripe and Square discrepancies and preserves settlement
+ok 1 - BE-02 SEC-02 successor binds Stripe and Square discrepancies and preserves settlement
+  ---
+  duration_ms: 23.353431
+  type: 'test'
+  ...
+# Subtest: operator review decisions are scoped, immutable and replay-safe
+ok 2 - operator review decisions are scoped, immutable and replay-safe
+  ---
+  duration_ms: 1272.014504
+  type: 'test'
+  ...
+# Subtest: stripe holds lost responses, interrupted commands and receipt rollback
+ok 3 - stripe holds lost responses, interrupted commands and receipt rollback
+  ---
+  duration_ms: 20.590335
+  type: 'test'
+  ...
+# Subtest: square holds lost responses, interrupted commands and receipt rollback
+ok 4 - square holds lost responses, interrupted commands and receipt rollback
+  ---
+  duration_ms: 11.750336
+  type: 'test'
+  ...
+# Subtest: a lost client response cannot create another public checkout
+ok 5 - a lost client response cannot create another public checkout
+  ---
+  duration_ms: 2.532271
+  type: 'test'
+  ...
+# Subtest: SEC-02 successor refuses settlement on historically unbound Stripe and Square attempts
+ok 6 - SEC-02 successor refuses settlement on historically unbound Stripe and Square attempts
+  ---
+  duration_ms: 5.892424
+  type: 'test'
+  ...
+# Subtest: founder can append immutable custody notes but subscriber cannot read or decide
+ok 7 - founder can append immutable custody notes but subscriber cannot read or decide
+  ---
+  duration_ms: 1268.608363
+  type: 'test'
+  ...
+# Subtest: stripe authenticated non-execution releases only with two distinct authorised humans
+ok 8 - stripe authenticated non-execution releases only with two distinct authorised humans
+  ---
+  duration_ms: 14.557904
+  type: 'test'
+  ...
+# Subtest: square authenticated non-execution releases only with two distinct authorised humans
+ok 9 - square authenticated non-execution releases only with two distinct authorised humans
+  ---
+  duration_ms: 4.893458
+  type: 'test'
+  ...
+# Subtest: execution on a historical checkout goes to reconciliation without changing the invoice
+ok 10 - execution on a historical checkout goes to reconciliation without changing the invoice
+  ---
+  duration_ms: 2.048566
+  type: 'test'
+  ...
+# Subtest: unresolved, stale, revoked, rotated, changed invoice and conflicting evidence all stay held
+ok 11 - unresolved, stale, revoked, rotated, changed invoice and conflicting evidence all stay held
+  ---
+  duration_ms: 9.602644
+  type: 'test'
+  ...
+# Subtest: failed approval persistence rolls back release and preserves a retryable revision
+ok 12 - failed approval persistence rolls back release and preserves a retryable revision
+  ---
+  duration_ms: 2.580922
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2979.110174
+exit=0
