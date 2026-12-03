@@ -191,7 +191,7 @@ for (const model of ['service','product','hybrid','hybrid-product-first','hybrid
     assert.equal(invoice.lines.length,lines.length);
     if (successor) {
       const mapped=db.prepare(`SELECT p.site,p.sku,r.item_id,r.held_atoms,o.billing_job_id,o.booking_id,
-        f.work_order_id,m.work_order_id AS movement_job,i.billed_atoms
+        m.work_order_id AS movement_job,m.item_id AS movement_item,i.billed_atoms
         FROM c02_invoice_lines i
         JOIN c02_orders o ON o.organisation_id=i.organisation_id AND o.id=i.order_id
         JOIN c02_reservations r ON r.organisation_id=i.organisation_id AND r.line_id=i.line_id
@@ -205,7 +205,8 @@ for (const model of ['service','product','hybrid','hybrid-product-first','hybrid
       assert.equal(mapped.held_atoms,0);
       assert.equal(mapped.billing_job_id,job);
       assert.ok(mapped.booking_id);
-      assert.equal(mapped.movement_job,job);
+      assert.equal(mapped.movement_job,null);
+      assert.equal(mapped.movement_item,item);
       assert.equal(mapped.billed_atoms,1000000);
       await check(409,'POST',draftPath,{revision},{'Idempotency-Key':randomUUID()});
     }
