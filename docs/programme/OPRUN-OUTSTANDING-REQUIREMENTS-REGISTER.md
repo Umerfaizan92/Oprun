@@ -188,3 +188,7 @@ Legacy Finance draft guard corrected for C02 bookings before explicit binding. Q
 ### IND-05 industry eligibility and compliance
 
 Synthetic monitoring and refusal verified with scope, revision, provenance, freshness and separate human review checks. Production evidence admission, trusted snapshot adapter, multiple-rule coverage, monitoring and writer integration and sector-specific activation remain open. [IND-05 dispositions](OPRUN-IND-05-INDUSTRY-ELIGIBILITY-COMPLIANCE-COMPLETION.md)
+
+### IND-06A service operations
+
+Owner-only explicit site booking and unallocated rescheduling are engineered. Site calendars, staff site grants, commencement, cancellation, reassignment, full application and browser qualification, and multi-connection concurrency remain open. [IND-06A dispositions](OPRUN-IND-06A-SERVICE-RUNTIME-INTEGRATION-COMPLETION.md)

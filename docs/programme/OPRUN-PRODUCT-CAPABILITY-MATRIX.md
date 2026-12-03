@@ -112,3 +112,7 @@ Existing C02 joint service and product draft billing passed focused verification
 ### IND-05 industry eligibility
 
 An isolated executable monitor exercises synthetic evidence verification, separate human approval and fail-closed refusal. The package adds no production eligibility or activation. [IND-05 evidence](OPRUN-IND-05-INDUSTRY-ELIGIBILITY-COMPLIANCE-COMPLETION.md)
+
+### IND-06A site booking and rescheduling
+
+Existing quote booking and Bookings workspace now support optional C01 site attribution and rescheduling future bookings without offer history. Focused route fixtures verified owner-only authority and durable replay. [IND-06A evidence](OPRUN-IND-06A-SERVICE-RUNTIME-INTEGRATION-COMPLETION.md)
