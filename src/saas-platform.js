@@ -65,7 +65,7 @@ function csvCell(v) {
 }
 function toCsv(rows) {
   if (!rows.length) return '';
-  const cols = Object.keys(rows[0]);
+  const cols = [...new Set(rows.flatMap(Object.keys))];
   return [cols.join(','), ...rows.map((r) => cols.map((c) => csvCell(r[c])).join(','))].join('\r\n') + '\r\n';
 }
 const hmacHex = (secret, data) => crypto.createHmac('sha256', secret).update(data).digest('hex');
@@ -154,6 +154,10 @@ export function installSaasPlatform(app, deps) {
     if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(table)) return [];
     return db.prepare(`SELECT ${columns} FROM ${table} WHERE organisation_id=? ORDER BY id`).all(org);
   };
+  const exportExclusions = [
+    'private_workforce_evidence', 'file_contents', 'authentication_and_integration_secrets',
+    'complete_finance_and_stock_ledgers', 'provider_and_backup_data', 'unsupported_revision_payloads'
+  ];
   const EXPORTS = {
     portal_mail:o=>db.prepare('SELECT id,direction,recipient,subject,body,category,status,revision,scheduled_at,created_at,updated_at FROM portal_mail WHERE scope=\'business\' AND owner_id=?').all(o),
     mail_activity:o=>db.prepare('SELECT mail_id,actor,action,revision,created_at FROM portal_mail_events WHERE scope=\'business\' AND owner_id=? ORDER BY id').all(o),
@@ -169,6 +173,8 @@ export function installSaasPlatform(app, deps) {
     c02_fulfilments: c02Export('c02_fulfilments', 'id,line_id,kind,qty_atoms,movement_id,work_order_id,recorded_at'),
     c02_remedy_cases: c02Export('c02_remedy_cases', 'id,order_id,line_id,state,safety_concern,escalated_at,revision'),
 
+    customers: (o) => db.prepare(`SELECT id,name,email,phone,address,notes,status,source,created_at,updated_at
+      FROM tenant_customers WHERE organisation_id=? ORDER BY id`).all(o),
     onboarding_profile: (o) => db.prepare(`SELECT * FROM onboarding_profiles WHERE organisation_id=?`).all(o),
     workers: (o) => db.prepare(`SELECT * FROM workers WHERE organisation_id=?`).all(o),
     worker_skills: (o) => db.prepare(`SELECT s.* FROM worker_skills s JOIN workers w ON w.id=s.worker_id WHERE w.organisation_id=?`).all(o),
@@ -196,6 +202,8 @@ export function installSaasPlatform(app, deps) {
       saasAudit(req, 'privacy.data_exported', 'organisation', org, { format, table, rows: rows.length });
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="${table}-${stamp}.csv"`);
+      res.setHeader('X-Oprun-Export-Complete', 'false');
+      res.setHeader('X-Oprun-Export-Exclusions', exportExclusions.join(','));
       res.setHeader('Cache-Control', 'no-store');
       return res.send(toCsv(rows));
     }
@@ -206,7 +214,15 @@ export function installSaasPlatform(app, deps) {
     saasAudit(req, 'privacy.data_exported', 'organisation', org, { format, tables: Object.keys(tables) });
     res.setHeader('Cache-Control', 'no-store');
     if (req.query.download === '1') res.setHeader('Content-Disposition', `attachment; filename="export-${stamp}.json"`);
-    return ok(res, { exported_at: isoNow(), format_version: 1, organisation_id: org, note: 'Secrets, password hashes, tokens and stored file paths are excluded. Uploaded files are not included.', tables });
+    return ok(res, { exported_at: isoNow(), format_version: 1, organisation_id: org, note: 'This is a partial tenant export. See the manifest for exclusions.',
+      manifest: {
+        complete: false,
+        scope: only ? 'single_table' : 'ordinary_tenant_export',
+        exported_tables: Object.fromEntries(Object.entries(tables).map(([name, rows]) => [name, rows.length])),
+        exclusions: exportExclusions,
+        unsupported_workspace_revisions: tables.workspace_configuration_revisions?.filter(
+          (row) => row.export_status === 'unsupported_revision_payload').length ?? null
+      }, tables });
   });
 
   // ===== Privacy requests and statutory erasure =====
