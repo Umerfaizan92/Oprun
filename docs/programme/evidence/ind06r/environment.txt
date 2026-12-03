@@ -1,0 +1,75 @@
+5cc215b25daaafc118ff82a9a98939ece196ea0b 74b78ab6ce713476f0756228c0f0f8dac5e497ea 2958765353b97345742cb22fdd0c402032ab256b
+74b78ab6ce713476f0756228c0f0f8dac5e497ea 9979217dbaf3d0418fce6f3d56a3b0124e128519 9a4ed27c421a6380fcffa47585205360689d6396
+9979217dbaf3d0418fce6f3d56a3b0124e128519 dd6f5f26c95241d776d044e9d88cf4548750d6ee ac83c8edbb82a8ee7882475fc0a7cde1b938a7cd
+Sparse-excluded entries 4910
+4933
+blob:none
+count: 95
+size: 1460
+in-pack: 772
+packs: 78
+size-pack: 3028
+prune-packable: 0
+garbage: 0
+size-garbage: 0
+Filesystem      1B-blocks       Used  Available Use% Mounted on
+overlay        8417406976 7970009088    1126400 100% /workspace
+overlay        8417406976 7970009088    1126400 100% /tmp
+shm            5226217472          0 5226217472   0% /dev/shm
+Filesystem     Inodes  IUsed  IFree IUse% Mounted on
+overlay        524288 225209 299079   43% /tmp
+/workspace device=27
+/workspace overlay
+/workspace/scratch device=27
+/workspace overlay
+/workspace/shared device=27
+/workspace overlay
+/tmp device=27
+/tmp overlay
+/dev/shm device=41
+/dev/shm tmpfs
+/var/tmp device=27
+/ overlay
+Quota utility unavailable
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+VERSION_ID="13"
+x86_64
+294M	/workspace/Oprun/node_modules
+656M	/tmp/oprun-playwright
+185M	/tmp/oprun-node22220
+185M	/tmp/oprun-node22
+65432666bbea54a539f8a35af4da9da20356bc6980d640ed13bc0e67d130e721  package-lock.json
+100644 blob 4fe760badd03264604b9103ed94d483b4e87f54a	package-lock.json
+100644 blob 0264722083428793f77180a481c066ed7dbd3d59	src/server.js
+100644 blob 2580cc290a5bb965f810c67176741fb80f9a067e	saas/workspace.html
+/tmp/oprun-playwright/chromium-1234
+/tmp/oprun-playwright/chromium_headless_shell-1234
+v22.22.0
+better-sqlite3 expected 12.4.1 installed 12.4.1
+playwright expected 1.62.1 installed 1.62.1
+playwright-core expected 1.62.1 installed 1.62.1
+SQLite 3.50.4
+v22.23.5
+better-sqlite3 expected 12.4.1 installed 12.4.1
+playwright expected 1.62.1 installed 1.62.1
+playwright-core expected 1.62.1 installed 1.62.1
+SQLite 3.50.4
+docs/programme/evidence/c81/litestream.mjs.txt
+docs/programme/evidence/c81/litestream.txt
+docs/programme/evidence/eng09/22.22.0-browser.txt
+docs/programme/evidence/eng09/22.23.5-browser.txt
+docs/programme/evidence/eng09/baseline-gap-browser.txt
+docs/programme/evidence/eng09/browser-initial.txt
+docs/programme/evidence/ind01/browser.txt
+docs/programme/evidence/ind02/browser-initial.txt
+docs/programme/evidence/ind02/browser.txt
+docs/programme/evidence/ind03/browser.txt
+docs/programme/evidence/ind04/browser.txt
+docs/programme/evidence/sec04/selection/eng09-browser-22220.exit
+docs/programme/evidence/sec04/selection/eng09-browser-22220.tap
+docs/programme/evidence/sec04/selection/eng09-browser-22235.exit
+docs/programme/evidence/sec04/selection/eng09-browser-22235.tap
+qa/programme/eng09-connected-workflow-browser.mjs
+scripts/ind02-booking-browser.mjs
+scripts/ind03-stock-browser.mjs
+scripts/install-litestream.mjs

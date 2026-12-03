@@ -200,3 +200,7 @@ Owner location and pool controls now use C02 runtime paths. Historical reconcili
 ### IND-06C hybrid runtime
 
 Booking scope is revalidated at binding, fulfilment and Finance drafting. Single-connection synthetic routes passed both completion orders. Full qualification, site and pool grants, service scheduling and cancellation, historical stock reconciliation, and hybrid amendment and recovery remain open. [Dependency-ordered runtime completion register](OPRUN-IND-06C-HYBRID-RUNTIME-INTEGRATION-COMPLETION.md)
+
+### IND-06R qualification recovery
+
+The unchanged full preflight refused execution. Durable storage, complete checkout, full local authentication and populated pinned browser verification remain open. The IND-06F register orders F01–F10 with acceptance evidence and keeps IND-06D paused. [Recovery and implementation sequence](OPRUN-IND-06R-QUALIFICATION-RECOVERY-COMPLETION.md)
