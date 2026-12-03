@@ -3,7 +3,10 @@ import { createLegacyCommandRunner, validLegacyCommandKey } from './legacy-comma
 // It connects the tenant business documents (tenant_documents: enquiry, quote, booking, invoice) to the existing jobs
 // (work_orders: worker offers and allocation, completion, job price, invoice dates, payments). Every query is scoped to
 // the signed-in organisation; nothing here trusts an organisation id from the client.
-import { isC02ManagedDocument, resolveC02BillingAnchor } from './c02-billing-anchor.js';
+import { resolveC02Attribution } from './c02-attribution.js';
+import { C02BusinessConflict } from './c02-commands.js';
+import { createWorkspaceRevisionHistory } from './workspace-identity-history.js';
+import { isC02ManagedDocument, requiresC02JobBilling, resolveC02BillingAnchor } from './c02-billing-anchor.js';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 
@@ -15,7 +18,7 @@ export function gstFor(exCents, applies) { return applies ? Math.round(exCents *
 
 export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAccess, syncJobFinance, events = { emit() {} }, leadSources = { current: null }, quoteHooks = {} }) {
   const cols = new Set(db.prepare('PRAGMA table_info(tenant_documents)').all().map((c) => c.name));
-  for (const [name, type] of [['source_id', 'TEXT'], ['work_order_id', 'TEXT'], ['gst_applies', 'INTEGER NOT NULL DEFAULT 1'], ['gst_cents', 'INTEGER NOT NULL DEFAULT 0'], ['issued_at', 'TEXT'], ['due_at', 'TEXT'], ['paid_at', 'TEXT'], ['channel', 'TEXT'], ['reference', 'TEXT'], ['estimated_hours', 'REAL']]) {
+  for (const [name, type] of [['source_id', 'TEXT'], ['work_order_id', 'TEXT'], ['gst_applies', 'INTEGER NOT NULL DEFAULT 1'], ['gst_cents', 'INTEGER NOT NULL DEFAULT 0'], ['issued_at', 'TEXT'], ['due_at', 'TEXT'], ['paid_at', 'TEXT'], ['channel', 'TEXT'], ['reference', 'TEXT'], ['estimated_hours', 'REAL'], ['operating_site_json', 'TEXT']]) {
     if (!cols.has(name)) db.exec(`ALTER TABLE tenant_documents ADD COLUMN ${name} ${type}`);
   }
   db.exec('CREATE INDEX IF NOT EXISTS tenant_documents_source ON tenant_documents(organisation_id,source_id)');
@@ -86,6 +89,8 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
       amount_cents: d.amount_cents, gst_applies: d.gst_applies !== 0, gst_cents: d.gst_cents || 0, total_cents: total(d),
       start_at: d.start_at, issued_at: d.issued_at || null, due_at: d.due_at || null, paid_at: d.paid_at || null,
       acceptance_evidence: d.acceptance_evidence || null, estimated_hours: d.estimated_hours ?? null, created_at: d.created_at, updated_at: d.updated_at,
+      can_reschedule: d.kind==='booking' && reschedulable(org,d,j),
+      operating_site: d.operating_site_json ? JSON.parse(d.operating_site_json) : null,
       links: linkState(org, d), review: d.work_order_id && d.kind === 'booking' ? reviewFor(org, d.work_order_id) : null,
       job: j ? { id: j.id, title: j.title, status: j.status, start_at: j.start_at, address: j.address, completed_at: j.completed_at, price_cents: j.price_cents, paid_cents: j.paid_cents, owing_cents: Math.max(0, j.price_cents + (j.late_fee_cents || 0) - j.paid_cents), invoice_issued_at: j.invoice_issued_at, due_at: j.due_at, offers: Object.fromEntries(offers.map((o) => [o.status, o.n])) } : null
     };
@@ -216,7 +221,55 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
   });
 
   // ---------- 3. booking from an accepted quote → job ready for allocation ----------
-  const bookSchema = z.object({ start_at: z.iso.datetime({ offset: true }), revision: z.number().int().positive(), address: z.string().trim().max(300).optional(), estimated_hours: z.number().positive().max(1000).optional(), required_workers: z.number().int().min(1).max(50).optional() }).strict();
+  const explicitStart = z.iso.datetime({ offset: true });
+  const revision = z.number().int().positive().max(Number.MAX_SAFE_INTEGER - 1);
+  const siteChoice = z.object({
+    revision, activityId: z.string().max(64), packId: z.string().max(64),
+    locationOrdinal: z.number().int().min(0).max(7),
+  }).strict();
+  const bookSchema = z.object({ start_at: explicitStart, revision, address: z.string().trim().max(300).optional(), estimated_hours: z.number().positive().max(1000).optional(), required_workers: z.number().int().min(1).max(50).optional(), operating_site: siteChoice.optional() }).strict();
+  const isOwner = req => Boolean(db.prepare(`SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id
+    WHERE m.organisation_id=? AND m.user_id=? AND m.role='owner' AND m.status='active' AND u.status='active'`)
+    .get(req.saas.organisation_id,req.saas.user_id));
+  const runOwnerScheduling = (req, command, apply) => db.transaction(() =>
+    isOwner(req) ? quoteCommand(command,apply) : {ok:false,status:403,error:'Only the owner can change this booking schedule.'}
+  ).immediate();
+  const schedulingError = (status,error) => ({ok:false,status,error});
+  const history = () => createWorkspaceRevisionHistory(db);
+
+  function bookingSite(org, choice) {
+    const attribution = resolveC02Attribution(db,org,{...choice,lineKind:'service'});
+    const head = history().latest.get(org);
+    const activity = JSON.parse(head.configuration_json).activities.find(row=>row.key===choice.activityId);
+    const context = activity.operating_context;
+    const site = context.declaration.locations[choice.locationOrdinal];
+    if (context.review!=='owner_reviewed' || site.state!=='reported' || !['mobile','premises'].includes(site.mode)) {
+      throw new C02BusinessConflict('C02_ACTIVITY_UNAVAILABLE');
+    }
+    return {...attribution,mode:site.mode};
+  }
+
+  app.get('/api/saas/pipeline/booking-sites', requireSaasUser, can('jobs','create'), (req,res) => {
+    if (!isOwner(req)) return fail(res,403,'Only the owner can select an operating site.');
+    const org=req.saas.organisation_id;
+    const sites=db.transaction(() => {
+      const head=history().latest.get(org);
+      if (!head) return [];
+      return JSON.parse(head.configuration_json).activities.flatMap(activity =>
+        (activity.operating_context?.declaration.locations || []).flatMap((_,locationOrdinal) => {
+          const selection={revision:head.revision,activityId:activity.key,packId:activity.pack_key,locationOrdinal};
+          try {
+            const site=bookingSite(org,selection);
+            return [{selection,label:site.location_label,mode:site.mode,activity:activity.label}];
+          } catch (error) {
+            if (!(error instanceof C02BusinessConflict)) throw error;
+            return [];
+          }
+        }));
+    })();
+    res.json({sites});
+  });
+
   /** Accepted quote → booking + job ready for allocation. Shared by the Bookings screen and the customer's quote link. */
   function bookQuote(org, actorId, q, opts, { emit = true } = {}) {
     const id = crypto.randomUUID(), now = iso(), start = new Date(opts.start_at).toISOString();
@@ -228,11 +281,21 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
               WHERE l.organisation_id=o.organisation_id AND l.order_id=o.id AND l.kind='service')`).get(org,q.id)) {
         throw Object.assign(new Error('Product fulfilment does not require a service booking.'), { status:409 });
       }
+      const site = opts.operating_site ? bookingSite(org,opts.operating_site) : null;
+      if (site && db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_orders'").get() &&
+          db.prepare(`SELECT 1 FROM c02_orders o WHERE o.organisation_id=? AND o.quote_id=? AND (
+            NOT EXISTS (SELECT 1 FROM c02_lines l WHERE l.organisation_id=o.organisation_id AND l.order_id=o.id AND l.kind='service')
+            OR EXISTS (SELECT 1 FROM c02_lines l WHERE l.organisation_id=o.organisation_id AND l.order_id=o.id AND l.kind='service'
+              AND (l.approved_revision IS NOT ? OR l.activity_id IS NOT ? OR l.pack_id IS NOT ? OR l.location_ordinal IS NOT ?)))`)
+            .get(org,q.id,site.approved_revision,site.activity_id,site.pack_id,site.location_ordinal)) {
+        throw Object.assign(new Error('The site must match all service lines on the commercial order.'), {status:409});
+      }
       const moved = db.prepare(`UPDATE tenant_documents SET status='booked',updated_at=? WHERE id=? AND organisation_id=? AND status='accepted'`).run(now, q.id, org).changes;
       if (moved !== 1) throw Object.assign(new Error('This quote is no longer waiting to be booked.'), { status: 409 });
       db.prepare(`INSERT INTO tenant_documents (id,organisation_id,kind,customer_id,title,body,amount_cents,gst_applies,gst_cents,start_at,source_id,status,created_by,created_at,updated_at) VALUES (?,?,'booking',?,?,?,?,?,?,?,?,'booked',?,?,?)`)
         .run(id, org, q.customer_id, q.title, q.body, q.amount_cents, q.gst_applies, q.gst_cents, start, q.id, actorId, now, now);
       jobId = createJobForBooking(org, actorId, q, id, { ...opts, start_at: start });
+      if (site) db.prepare('UPDATE tenant_documents SET operating_site_json=? WHERE organisation_id=? AND id=?').run(JSON.stringify(site),org,id);
     }).immediate();
     if (emit) events.emit(org, 'job.booked', { booking_id: id, work_order_id: jobId }, { key: id });
     return { id, work_order_id: jobId };
@@ -243,10 +306,12 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
     const key = req.get('Idempotency-Key');
     if (!validLegacyCommandKey(key)) return fail(res, 400, 'The command key must be a version 4 UUID.');
     const org = req.saas.organisation_id, actor = req.saas.user_id;
+    if (p.data.operating_site && !key) return fail(res,400,'Selecting an operating site requires a command key.');
     let created = false;
     let r;
     try {
-      r = quoteCommand({ org, actor, operation: 'quote_booking', key, inputs: [req.params.id, p.data] }, () => {
+      const run = p.data.operating_site ? (command,apply) => runOwnerScheduling(req,command,apply) : quoteCommand;
+      r = run({ org, actor, operation: 'quote_booking', key, inputs: [req.params.id, p.data] }, () => {
         const q = doc(org, req.params.id, 'quote');
         if (!q) return { ok: false, status: 404, error: 'Quote not found.' };
         if (q.status !== 'accepted' || q.revision !== p.data.revision) {
@@ -257,6 +322,7 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
         return { ok: true, ...result };
       });
     } catch (error) {
+      if (error instanceof C02BusinessConflict) return fail(res,409,'That operating site is unavailable. Refresh and choose a current approved ordinary site.');
       if (error.status) return fail(res, error.status, error.message);
       throw error;
     }
@@ -266,6 +332,37 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
       saasAudit(req, 'quote.booking_created', 'booking', r.id, { quote: req.params.id, work_order: r.work_order_id });
     }
     res.status(201).json(r);
+  });
+
+  const rescheduleSchema=z.object({revision,start_at:explicitStart}).strict();
+  function reschedulable(org,d,j) {
+    return Boolean(j && d.status==='booked' && j.status==='awaiting_allocation' &&
+      !j.completed_at && Date.parse(j.start_at)>Date.now() &&
+      !db.prepare('SELECT 1 FROM job_offers WHERE organisation_id=? AND work_order_id=? LIMIT 1').get(org,j.id));
+  }
+
+  app.post('/api/saas/pipeline/bookings/:id/reschedule',requireSaasUser,can('jobs','edit'),(req,res) => {
+    const key=req.get('Idempotency-Key'), parsed=rescheduleSchema.safeParse(req.body);
+    if (!key || !validLegacyCommandKey(key) || !parsed.success) {
+      return fail(res,400,'Supply the booking revision, an explicit time offset and a command key.');
+    }
+    const {organisation_id:org,user_id:actor}=req.saas;
+    const result=runOwnerScheduling(req,{org,actor,operation:'booking_reschedule',key,inputs:[req.params.id,parsed.data]},()=>{
+      const booking=doc(org,req.params.id,'booking');
+      if (!booking) return schedulingError(404,'Booking not found.');
+      const j=job(org,booking.work_order_id);
+      if (booking.revision!==parsed.data.revision || !reschedulable(org,booking,j)) {
+        return schedulingError(409,'Refresh this booking. Only future bookings with no worker offers can be rescheduled here.');
+      }
+      const start=new Date(parsed.data.start_at).toISOString(), now=iso();
+      if (start<=now) return schedulingError(409,'Choose a future start time.');
+      db.prepare('UPDATE work_orders SET start_at=?,updated_at=? WHERE organisation_id=? AND id=?').run(start,now,org,j.id);
+      db.prepare('UPDATE tenant_documents SET start_at=?,revision=revision+1,updated_at=? WHERE organisation_id=? AND id=?').run(start,now,org,booking.id);
+      saasAudit(req,'booking.rescheduled','booking',booking.id,{previous_start:j.start_at,start_at:start,revision:booking.revision+1});
+      return {ok:true,id:booking.id,work_order_id:j.id,start_at:start,revision:booking.revision+1};
+    });
+    if (!result.ok) return fail(res,result.status,result.error);
+    res.json(result);
   });
 
   // ---------- 5. completion ----------
@@ -291,7 +388,7 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
   function createInvoiceFromJob(org, actorId, jobId) {
     const j = job(org, jobId);
     if (!j) return { ok: false, status: 404, error: 'Job not found.' };
-    if (resolveC02BillingAnchor(db, org, j.id)) return { ok: false, status: 409, error: 'This order requires consolidated billing.' };
+    if (requiresC02JobBilling(db, org, j.id)) return { ok: false, status: 409, error: 'This order requires consolidated billing.' };
     if (!j.completed_at) return { ok: false, status: 409, error: 'Mark the job complete before invoicing it.' };
     if (db.prepare(`SELECT 1 FROM tenant_documents WHERE organisation_id=? AND kind='invoice' AND work_order_id=? AND status<>'cancelled'`).get(org, j.id)) return { ok: false, status: 409, error: 'This job already has an invoice.' };
     const booking = db.prepare(`SELECT * FROM tenant_documents WHERE organisation_id=? AND kind='booking' AND work_order_id=?`).get(org, j.id);

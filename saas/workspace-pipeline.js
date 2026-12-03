@@ -30,6 +30,7 @@
   const day = (v) => (v ? new Date(v).toLocaleDateString('en-AU', { dateStyle: 'medium' }) : '');
   // Hides buttons a person cannot use; the server still enforces every permission.
   const {currentWorkspace,recordParameter,recordLink}=window.SuperProUI;
+  const isOwner = () => (window.GDS_SESSION?.membership?.role || window.GDS_SESSION?.user?.role) === 'owner';
   const can = (feature, action = 'read') => (!window.GDS_SESSION?.access || typeof window.SuperProCan !== 'function' ? true : window.SuperProCan(feature, action));
 
   async function api(path, opt = {}) {
@@ -253,6 +254,7 @@
     if (r.start_at) meta.push('Booked for ' + date(r.start_at));
     if (r.job && r.kind === 'booking') meta.push(r.job.completed_at ? 'Job complete ' + day(r.job.completed_at) : JOB_STATUS[r.job.status] || r.job.status, !r.job.completed_at && r.job.offers?.accepted ? `${r.job.offers.accepted} worker${r.job.offers.accepted > 1 ? 's' : ''} accepted` : null, r.job.address);
     if (r.due_at) meta.push('Due ' + day(r.due_at));
+    if (r.operating_site) meta.push('Operating site: ' + r.operating_site.location_label + ' · ' + r.operating_site.mode);
     if (r.links && ['quote', 'booking'].includes(r.kind)) meta.push(linkLine(r.links));
     if (r.review) meta.push(`Customer rated ${'★'.repeat(r.review.rating)}${'☆'.repeat(5 - r.review.rating)}${r.review.comment ? ': “' + String(r.review.comment).slice(0, 120) + '”' : ''}`);
     if (r.kind === 'quote' && r.start_at && ['approved', 'accepted'].includes(r.status)) meta.push('Proposed time ' + date(r.start_at));
@@ -324,14 +326,24 @@
       }));
       if (r.status === 'accepted' && can('jobs', 'create')) a.append(act(S, 'Book the job', async () => {
         let lastInput, bookingKey;
+        const sites = isOwner() ? (await api('/api/saas/pipeline/booking-sites')).sites : [];
         inlineForm(S, c, 'Book the job', [
           { name: 'start_at', label: 'Date and time', type: 'datetime-local', required: true },
+          ...(sites.length ? [
+            { name: 'site', label: 'Operating site', type: 'select', options: [['','No operating site'], ...sites.map((site,i) => [String(i), site.activity + ' · ' + site.label + ' (' + site.mode + ')'])] },
+            { name: 'offset', label: 'UTC offset for site bookings (for example +08:00)', placeholder: '+08:00', max: 6 }
+          ] : []),
           { name: 'address', label: 'Job address', value: r.customer?.address || '', max: 300 },
           { name: 'estimated_hours', label: 'Estimated hours', type: 'number', min: '0.25', step: '0.25' },
           { name: 'required_workers', label: 'Workers needed', type: 'number', min: '1', step: '1', value: '1' }
         ], 'Create booking and job', (v) => {
           if (!v.start_at) throw new Error('Choose the date and time.');
           const body = { start_at: new Date(v.start_at).toISOString(), revision: r.revision };
+          if (v.site) {
+            if (!/^[+-]\d{2}:\d{2}$/.test(v.offset)) throw new Error('Enter the UTC offset for the selected date and time.');
+            body.start_at = v.start_at + v.offset;
+            body.operating_site = sites[Number(v.site)].selection;
+          }
           if (v.address) body.address = v.address;
           if (v.estimated_hours) body.estimated_hours = Number(v.estimated_hours);
           if (v.required_workers) body.required_workers = Number(v.required_workers);
@@ -344,6 +356,20 @@
     }
     if (r.kind === 'booking' && r.job) {
       const j = r.job;
+      if (r.can_reschedule && isOwner() && can('jobs','edit')) a.append(act(S, 'Reschedule', async () => {
+        let lastInput, key;
+        inlineForm(S,c,'Reschedule unallocated booking',[
+          {name:'start_at',label:'New date and time',type:'datetime-local',required:true},
+          {name:'offset',label:'UTC offset for the new time',placeholder:'+08:00',required:true,max:6},
+        ],'Save new time',v=>{
+          if (!/^[+-]\d{2}:\d{2}$/.test(v.offset)) throw new Error('Enter the UTC offset for the selected date and time.');
+          const body=JSON.stringify({start_at:v.start_at+v.offset,revision:r.revision});
+          if (body!==lastInput) { lastInput=body; key=crypto.randomUUID(); }
+          return api(`/api/saas/pipeline/bookings/${r.id}/reschedule`,{method:'POST',body,headers:{'Idempotency-Key':key}});
+        },'Booking and job rescheduled.');
+        return false;
+      }));
+
       if (!j.completed_at && j.status !== 'allocated' && can('jobs', 'approve')) a.append(act(S, j.status === 'offered' ? 'Offer again' : 'Offer to workers', async () => { await offerChooser(S, c, j); return false; }, { primary: true }));
       if (!j.completed_at && can('jobs', 'edit')) a.append(act(S, 'Mark job complete', () => post(`/api/saas/pipeline/jobs/${j.id}/complete`), { done: 'Job marked complete. You can invoice it now.' }));
       if (j.completed_at && !r.review && can('customers', 'edit')) a.append(act(S, r.links?.kind === 'review' && !r.links.outcome ? 'Ask for a review again' : 'Ask for a review', async () => {
