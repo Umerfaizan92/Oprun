@@ -108,7 +108,7 @@ export function createBackups({ db, env = process.env, databasePath, clientFacto
       const integrity = copy.pragma('integrity_check', { simple: true });
       const audit = verifyAuditChain(copy);
       const tables = copy.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => r.name);
-      const counts = Object.fromEntries(tables.map((t) => { try { return [t, copy.prepare(`SELECT COUNT(*) n FROM "${t}"`).get().n]; } catch { return [t, null]; } }));
+      const counts = Object.fromEntries(tables.map((t) => { try { return [t, copy.prepare(`SELECT COUNT(*) n FROM "${t.replaceAll('"', '""')}"`).get().n]; } catch { return [t, null]; } }));
       copy.close();
       if (integrity !== 'ok') throw new Error('The snapshot failed SQLite integrity_check: ' + String(integrity).slice(0, 200));
       const raw = fs.readFileSync(file), gz = zlib.gzipSync(raw, { level: 6 }), hash = sha256(gz), d = new Date(started);
@@ -150,34 +150,49 @@ export function createBackups({ db, env = process.env, databasePath, clientFacto
     if (!target()) return { ok: false, status: 'not_configured', error: 'No backup target is configured.' };
     const id = crypto.randomUUID(), t0 = clock();
     db.prepare("INSERT INTO reliability_restore_tests (id,started_at,status,trigger) VALUES (?,?,'running',?)").run(id, now(), trigger);
-    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-verify-'));
+    let work;
     const fail = (msg, extra = {}) => { db.prepare("UPDATE reliability_restore_tests SET status='failed',finished_at=?,error=?,seconds=?,backup_key=COALESCE(?,backup_key),checksum_ok=?,integrity=?,audit_ok=? WHERE id=?").run(now(), String(msg).slice(0, 500), (clock() - t0) / 1000, extra.key || null, extra.checksum_ok ?? null, extra.integrity ?? null, extra.audit_ok ?? null, id); return { ok: false, id, status: 'failed', error: msg, ...extra }; };
     try {
+      work = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-verify-'));
       key ||= await latestSnapshotKey();
       if (!key) return fail('No snapshot found to test. Run a backup first.');
-      if (!key.startsWith(prefix('snapshots') + '/') || key.includes('..')) return fail('That is not a snapshot key.');
+      if (!key.startsWith(prefix('snapshots') + '/') || !key.endsWith('.sqlite.gz') || key.includes('..')) return fail('That is not a snapshot key.');
       const manifest = JSON.parse((await get(key.replace(/\.sqlite\.gz$/, '.manifest.json'))).toString('utf8'));
-      const gz = await get(key);
-      const checksum_ok = sha256(gz) === manifest.sha256;
-      if (!checksum_ok) return fail('The downloaded snapshot does not match its recorded SHA-256. It may be damaged or altered.', { key, checksum_ok: 0 });
-      const file = path.join(work, 'restored.sqlite'); fs.writeFileSync(file, zlib.gunzipSync(gz));
-      const r = new Database(file, { readonly: true });
-      const integrity = r.pragma('integrity_check', { simple: true }), audit = verifyAuditChain(r);
-      const tables = r.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all().map((x) => x.name);
-      const gaps = [];
-      for (const t of tables) {
-        let a = null, b = null; try { b = r.prepare(`SELECT COUNT(*) n FROM "${t}"`).get().n; } catch { /* skip */ }
-        try { a = db.prepare(`SELECT COUNT(*) n FROM "${t}"`).get().n; } catch { /* table gone from live */ }
-        const expected = manifest.tables?.[t];
-        if (expected !== undefined && expected !== null && b !== expected) gaps.push({ table: t, problem: `snapshot has ${b} rows, manifest says ${expected}` });
-        // Live data grows after the snapshot; far fewer rows live than in the snapshot points at data loss since.
-        if (a !== null && b !== null && a < b * 0.5 && b > 20) gaps.push({ table: t, problem: `live has ${a} rows, snapshot had ${b}` });
+      if (manifest?.format !== 1 || manifest.kind !== 'sqlite-snapshot' || manifest.key !== key ||
+          !/^[a-f0-9]{64}$/.test(manifest.sha256) || !Number.isSafeInteger(manifest.bytes) ||
+          !Number.isSafeInteger(manifest.raw_bytes) || manifest.raw_bytes <= 0 || !manifest.tables || Array.isArray(manifest.tables) ||
+          typeof manifest.tables !== 'object' || !Object.keys(manifest.tables).length ||
+          Object.values(manifest.tables).some((count) => !Number.isSafeInteger(count) || count < 0)) {
+        return fail('Snapshot manifest is incomplete or does not match the requested object.');
       }
-      r.close();
-      const ok = integrity === 'ok' && audit.ok && !gaps.length;
-      db.prepare(`UPDATE reliability_restore_tests SET status=?,finished_at=?,backup_key=?,seconds=?,checksum_ok=1,integrity=?,audit_ok=?,tables=?,gaps_json=?,error=? WHERE id=?`).run(ok ? 'passed' : 'failed', now(), key, (clock() - t0) / 1000, integrity, audit.ok ? 1 : 0, tables.length, JSON.stringify(gaps), ok ? null : (integrity !== 'ok' ? 'integrity_check failed' : !audit.ok ? 'audit chain broken' : 'row counts differ'), id);
-      return { ok, id, key, checksum_ok: true, integrity, audit_ok: audit.ok, tables: tables.length, gaps, seconds: (clock() - t0) / 1000 };
-    } catch (e) { resetClient(); return fail(e.message); } finally { fs.rmSync(work, { recursive: true, force: true }); }
+      const gz = await get(key);
+      const checksum_ok = gz.length === manifest.bytes && sha256(gz) === manifest.sha256;
+      if (!checksum_ok) return fail('The downloaded snapshot does not match its recorded SHA-256. It may be damaged or altered.', { key, checksum_ok: 0 });
+      const raw = zlib.gunzipSync(gz, { maxOutputLength: manifest.raw_bytes });
+      if (raw.length !== manifest.raw_bytes) return fail('Restored size differs from the manifest.', { key, checksum_ok: 1 });
+      const file = path.join(work, 'restored.sqlite'); fs.writeFileSync(file, raw);
+      const r = new Database(file, { readonly: true });
+      let integrity, audit, tables;
+      const gaps = [];
+      try {
+        integrity = r.pragma('integrity_check', { simple: true });
+        audit = verifyAuditChain(r);
+        tables = r.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all().map((x) => x.name);
+        const tableNames = new Set(tables);
+        for (const t of new Set([...tableNames, ...Object.keys(manifest.tables)])) {
+          let a = null, b = null; try { if (tableNames.has(t)) b = r.prepare(`SELECT COUNT(*) n FROM "${t.replaceAll('"', '""')}"`).get().n; } catch { /* skip */ }
+          try { a = db.prepare(`SELECT COUNT(*) n FROM "${t.replaceAll('"', '""')}"`).get().n; } catch { /* table gone from live */ }
+          const expected = manifest.tables?.[t];
+          if (!Object.hasOwn(manifest.tables, t) || b !== expected) gaps.push({ table: t, problem: `snapshot has ${b} rows, manifest says ${expected}` });
+          // Live data grows after the snapshot; far fewer rows live than in the snapshot points at data loss since.
+          if (a !== null && b !== null && a < b * 0.5 && b > 20) gaps.push({ table: t, problem: `live has ${a} rows, snapshot had ${b}` });
+        }
+      } finally { r.close(); }
+      const auditComplete = audit.ok && !audit.truncated;
+      const ok = integrity === 'ok' && auditComplete && !gaps.length;
+      db.prepare(`UPDATE reliability_restore_tests SET status=?,finished_at=?,backup_key=?,seconds=?,checksum_ok=1,integrity=?,audit_ok=?,tables=?,gaps_json=?,error=? WHERE id=?`).run(ok ? 'passed' : 'failed', now(), key, (clock() - t0) / 1000, integrity, auditComplete ? 1 : 0, tables.length, JSON.stringify(gaps), ok ? null : (integrity !== 'ok' ? 'integrity_check failed' : !auditComplete ? 'audit verification incomplete or broken' : 'row counts differ'), id);
+      return { ok, id, key, checksum_ok: true, integrity, audit_ok: auditComplete, tables: tables.length, gaps, seconds: (clock() - t0) / 1000 };
+    } catch { resetClient(); return fail('Snapshot verification could not read or restore the object.'); } finally { if (work) fs.rmSync(work, { recursive: true, force: true }); }
   }
 
   // ---------------- configuration backup (no secret values, ever) ----------------

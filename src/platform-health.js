@@ -2,6 +2,7 @@
 // Read-only. Founder or permitted operator staff only (platform identity). Reports names and yes/no readiness, never
 // secret values. Infrastructure and background jobs come from the Phase 02 routes /api/operator/system and /jobs.
 import { backupBucket } from './backup-env.js';
+import { BACKUP_POLICY } from './reliability/backup.js';
 import { storageConfig } from './object-storage.js';
 
 const DAY = 86400000;
@@ -53,11 +54,21 @@ export function installPlatformHealth(app, { db, env, platform, policy, legalVer
   // Where files and the database are kept, and whether backups are configured. Names and yes/no only.
   app.get('/api/operator/platform/backups', ...guard('operations'), (req, res) => {
     const primary = storageConfig(env), bucket = backupBucket(env);
+    const observed = Date.now();
+    const snapshot = one("SELECT finished_at FROM reliability_backups WHERE kind='snapshot' AND status='ok' ORDER BY started_at DESC LIMIT 1");
+    const latest = one("SELECT status FROM reliability_backups WHERE kind='snapshot' ORDER BY started_at DESC LIMIT 1");
+    const at = Date.parse(snapshot?.finished_at);
+    const age = Number.isFinite(at) && at <= observed ? (observed - at) / (DAY / 24) : null;
+    const disabled = /^(1|true|yes)$/i.test(String(env.BACKUP_DISABLED || ''));
+    const freshness = disabled ? 'disabled' : latest?.status === 'failed' ? 'degraded' :
+      age === null ? 'unknown' : age > BACKUP_POLICY.snapshot_max_age_hours ? 'stale' : 'recorded';
     res.json({
       ok: true,
+      observed_at: new Date(observed).toISOString(),
+      snapshot: { state: freshness, last_success_at: age === null ? null : snapshot.finished_at },
       primary_files: { mode: primary.mode, ready: primary.ready, problems: primary.problems, separate_from_backup: primary.mode === 's3' && primary.bucket && bucket ? primary.bucket !== bucket : null },
       database_backup: {
-        configured: has(bucket), disabled: /^(1|true|yes)$/i.test(String(env.BACKUP_DISABLED || '')),
+        configured: has(bucket), disabled,
         encryption: has(env.BACKUP_S3_KMS_KEY_ID) ? 'KMS key' : has(env.BACKUP_S3_SSE) ? String(env.BACKUP_S3_SSE) : 'S3 default',
         uploads_included: has(env.BACKUP_S3_UPLOADS_PREFIX), region: env.BACKUP_S3_REGION || env.AWS_REGION || null
       },

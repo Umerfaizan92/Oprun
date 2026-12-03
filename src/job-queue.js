@@ -114,11 +114,15 @@ export function createJobQueue({ db, log = console, workerId = 'w-' + crypto.ran
     const r = db.prepare(`UPDATE background_jobs SET status='cancelled',finished_at=?,updated_at=? WHERE id=? AND status IN ('queued','failed')`).run(iso(clock()), iso(clock()), id);
     return r.changes > 0;
   }
-  function stats() {
+  function stats({ lease = false } = {}) {
     const counts = Object.fromEntries(STATUSES.map((s) => [s, 0]));
     for (const r of db.prepare('SELECT status,COUNT(*) n FROM background_jobs GROUP BY status').all()) counts[r.status] = r.n;
-    const oldest = db.prepare("SELECT MIN(run_at) at FROM background_jobs WHERE status IN ('queued','failed') AND run_at<=?").get(iso(clock())).at;
-    return { counts, oldest_due_seconds: oldest ? Math.max(0, Math.round((clock() - Date.parse(oldest)) / 1000)) : 0, registered: [...handlers.keys()].sort(), worker: workerId };
+    const observed = clock();
+    const oldest = db.prepare("SELECT MIN(run_at) at FROM background_jobs WHERE status IN ('queued','failed') AND run_at<=?").get(iso(observed)).at;
+    const leaseSignal = lease ? { expired_or_missing_lease: Boolean(db.prepare(
+      "SELECT 1 FROM background_jobs WHERE status='running' AND (locked_until<? OR locked_until IS NULL) LIMIT 1"
+    ).get(iso(observed))) } : {};
+    return { counts, oldest_due_at: oldest, oldest_due_seconds: oldest ? Math.max(0, Math.round((observed - Date.parse(oldest)) / 1000)) : 0, ...leaseSignal, registered: [...handlers.keys()].sort(), worker: workerId };
   }
   function list({ status = null, limit = 100 } = {}) {
     const rows = status && STATUSES.includes(status)

@@ -2,7 +2,12 @@
 // Logs never contain query strings, bodies, cookies or header values other than the request ID.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
 import { securityPosture } from './security-policy.js';
+
+function measure(read) {
+  try { return read(); } catch { return null; }
+}
 
 const REQUEST_ID = /^[A-Za-z0-9._-]{8,64}$/;
 // Long identifiers in paths are replaced so logs show the route, not customer or record IDs.
@@ -33,12 +38,24 @@ export function installObservabilityRoutes(app, { db, queue, platform, storage, 
   app.get('/readyz', (req, res) => {
     let database = false;
     try { database = db.prepare('SELECT 1 ok').get().ok === 1; } catch { database = false; }
-    const jobs = queue.stats();
-    const jobsHealthy = jobs.oldest_due_seconds < 900;
+    const jobs = measure(() => queue.stats());
+    const jobsHealthy = Number.isFinite(jobs?.oldest_due_seconds) && jobs.oldest_due_seconds < 900;
     res.set('cache-control', 'no-store').status(database && jobsHealthy ? 200 : 503).json({ ok: database && jobsHealthy, database, jobs: jobsHealthy });
   });
   app.get('/api/operator/system', platform.identity, platform.permit('operations', 'read'), (req, res) => {
-    let dbBytes = null; try { dbBytes = fs.statSync(databasePath).size; } catch { /* unknown */ }
+    const dbBytes = measure(() => fs.statSync(databasePath).size);
+    const usableFile = dbBytes !== null;
+    const volume = usableFile ? measure(() => {
+      const disk = fs.statfsSync(path.dirname(databasePath));
+      return { total_bytes: disk.blocks * disk.bsize, available_bytes: disk.bavail * disk.bsize };
+    }) : null;
+    const answers = measure(() => db.prepare('SELECT 1 ok').get().ok === 1);
+    const walBytes = usableFile ? measure(() => {
+      try { return fs.statSync(databasePath + '-wal').size; }
+      catch (error) { if (error.code === 'ENOENT') return 0; throw error; }
+    }) : null;
+    const jobs = measure(() => queue.stats({ lease: true }));
+    res.set('cache-control', 'no-store');
     const mem = process.memoryUsage();
     res.json({
       ok: true,
@@ -46,7 +63,10 @@ export function installObservabilityRoutes(app, { db, queue, platform, storage, 
       node: process.version,
       memory_mb: { rss: Math.round(mem.rss / 1048576), heap_used: Math.round(mem.heapUsed / 1048576) },
       database_mb: dbBytes === null ? null : Math.round(dbBytes / 104857.6) / 10,
-      jobs: queue.stats(),
+      observed_at: new Date().toISOString(),
+      database: { state: answers === true ? 'operational' : 'unavailable', wal_bytes: walBytes, integrity: 'unknown', write_contention: 'unknown' },
+      database_volume: volume,
+      jobs,
       storage: { primary_mode: storage.config.mode, primary_ready: storage.config.ready, problems: storage.config.problems },
       security: securityPosture(env),
       log_format: /^json$/i.test(String(env.LOG_FORMAT || '')) ? 'json' : 'text'

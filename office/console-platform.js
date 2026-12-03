@@ -49,8 +49,13 @@
       const st = j.stats || {};
       host.append(
         grid(stat('Server running for', dur(d.uptime_seconds), `Node ${d.node}`), stat('Memory in use', `${d.memory_mb.rss} MB`, `Heap ${d.memory_mb.heap_used} MB`),
-          stat('Database size', d.database_mb === null ? 'Unknown' : `${d.database_mb} MB`), stat('Background jobs waiting', String(st.counts?.queued ?? 0), st.oldest_due_seconds ? `Oldest waiting ${dur(st.oldest_due_seconds)}` : 'None overdue')),
-        section('File storage', el('p', {}, `Mode: ${d.storage.primary_mode === 's3' ? 'private S3 bucket' : 'server disk'} · Ready: `, yes(d.storage.primary_ready)), d.storage.problems?.length ? el('ul', {}, d.storage.problems.map((p) => el('li', { text: p }))) : null),
+          stat('Database size', d.database_mb === null ? 'Unknown' : `${d.database_mb} MB`), stat('Background jobs waiting', String(st.counts?.queued ?? 'Unknown'), st.oldest_due_seconds ? `Oldest waiting ${dur(st.oldest_due_seconds)}` : st.oldest_due_seconds === 0 ? 'None overdue' : 'Age unknown')),
+        section('Database and capacity',
+          note(d.observed_at ? `Observed ${new Date(d.observed_at).toLocaleString()}` : 'Observation time unknown.'),
+          el('p', {text: `Database probe: ${d.database?.state || 'unknown'} · Integrity: ${d.database?.integrity || 'unknown'} · Write contention: ${d.database?.write_contention || 'unknown'}`}),
+          el('p', {text: `WAL bytes: ${d.database?.wal_bytes ?? 'Unknown'} · Database filesystem available bytes: ${d.database_volume?.available_bytes ?? 'Unknown'} / ${d.database_volume?.total_bytes ?? 'Unknown'}`}),
+          d.jobs?.expired_or_missing_lease ? note('A running job has an expired or missing lease. Check its execution record before retrying.') : null),
+        section('File storage', el('p', {}, `Mode: ${d.storage.primary_mode === 's3' ? 'private S3 bucket' : 'server disk'} · S3 configuration ready: `, yes(d.storage.primary_ready)), d.storage.problems?.length ? el('ul', {}, d.storage.problems.map((p) => el('li', { text: p }))) : null),
         section('Background jobs', table([['status', 'Status', label], ['count', 'Jobs']], Object.entries(st.counts || {}).map(([status, count]) => ({ status, count }))),
           table([['type', 'Job'], ['status', 'Status', label], ['attempts', 'Attempts'], ['last_error', 'Last error', (v) => v || '']], (j.jobs || []).filter((x) => ['failed', 'dead'].includes(x.status)).slice(0, 20), 'No failed jobs.')),
         section('Security posture', table([['id', 'Check', (v) => label(String(v).replace(/^security\./, ''))], ['status', 'Status', (v) => el('span', { class: 'portal-status' + (v === 'pass' ? ' good' : ''), text: v === 'pass' ? 'OK' : 'Needs attention' })], ['detail', 'Detail']], Array.isArray(d.security) ? d.security : []), note('In development every check shows OK; in production a missing setting shows Needs attention.')),
@@ -60,12 +65,13 @@
     async 'platform/backups'(host, api) {
       const d = await api('/api/operator/platform/backups');
       host.append(
+        note(`Snapshot evidence: ${d.snapshot?.state || 'unknown'}. Last recorded success: ${d.snapshot?.last_success_at ? new Date(d.snapshot.last_success_at).toLocaleString() : 'Unknown'}.`),
         section('Database backups', table([['k', 'Check'], ['v', 'Status', (v) => (typeof v === 'boolean' ? yes(v) : String(v ?? 'Not set'))]], [
           { k: 'Backup bucket configured', v: d.database_backup.configured }, { k: 'Backups disabled by setting', v: d.database_backup.disabled },
-          { k: 'Encryption', v: d.database_backup.encryption }, { k: 'Uploaded files included', v: d.database_backup.uploads_included }, { k: 'Region', v: d.database_backup.region },
-          { k: 'Database on the persistent disk', v: d.persistent_disk }])),
-        section('Customer files', table([['k', 'Check'], ['v', 'Status', (v) => (typeof v === 'boolean' ? yes(v) : String(v))]], [
-          { k: 'Storage mode', v: d.primary_files.mode === 's3' ? 'Private S3 bucket' : 'Server disk' }, { k: 'Ready', v: d.primary_files.ready }, { k: 'Separate from the backup bucket', v: d.primary_files.separate_from_backup }]),
+          { k: 'Encryption configuration', v: d.database_backup.encryption }, { k: 'Upload backup prefix configured', v: d.database_backup.uploads_included }, { k: 'Region', v: d.database_backup.region },
+          { k: 'Configured path under persistent mount', v: d.persistent_disk }])),
+        section('Customer files', table([['k', 'Check'], ['v', 'Status', (v) => (typeof v === 'boolean' ? yes(v) : String(v ?? 'Unknown'))]], [
+          { k: 'Storage mode', v: d.primary_files.mode === 's3' ? 'Private S3 bucket' : 'Server disk' }, { k: 'S3 configuration ready', v: d.primary_files.ready }, { k: 'Separate from the backup bucket', v: d.primary_files.separate_from_backup }]),
           d.primary_files.problems?.length ? el('ul', {}, d.primary_files.problems.map((p) => el('li', { text: p }))) : null),
         section('Restore drill', (() => {
           const rd = d.restore_drill, at = (v) => (v ? new Date(v).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' }) : '');
@@ -83,7 +89,7 @@
         note(d.note),
         grid(stat('AI requests, 30 days', d.ai_requests_30_days === null ? 'Not recorded' : String(d.ai_requests_30_days)),
           stat('Quality checks, 30 days', d.quality_checks_30_days ? String(d.quality_checks_30_days.runs) : 'Not recorded', d.quality_checks_30_days?.runs ? `${d.quality_checks_30_days.passed} passed · average score ${d.quality_checks_30_days.average_score}` : null),
-          stat('AI provider connected', d.providers.text ? 'Yes' : 'No', d.providers.free_mode ? 'Free mode is on' : null), stat('Provider cost', 'Not recorded', 'See the AI provider’s billing')),
+          stat('AI provider configured', d.providers.text ? 'Yes' : 'No', d.providers.free_mode ? 'Free mode is on' : null), stat('Provider cost', 'Not recorded', 'See the AI provider’s billing')),
         section('Busiest businesses', table([['business', 'Business'], ['requests', 'AI requests']], d.by_business, 'No AI requests in the last 30 days.')),
         section('All recorded usage', table([['kind', 'Kind', label], ['count', 'Count']], d.usage_by_kind_30_days, 'No usage recorded in the last 30 days.'))
       );
