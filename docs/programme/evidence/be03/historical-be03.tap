@@ -1,0 +1,66 @@
+e97a5e12478449e43a8b014e78620b056a1169f3
+TAP version 13
+# Subtest: C-3: operator settlement then provider payment, redelivery of a review, async failure, wrong amount and empty Square id
+not ok 1 - C-3: operator settlement then provider payment, redelivery of a review, async failure, wrong amount and empty Square id
+  ---
+  duration_ms: 15.499193
+  type: 'test'
+  location: '/dev/shm/be03/docs/programme/evidence/sec02/sec02-probes.test.mjs:31:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      {
+    +   error: null,
+    +   status: 'created'
+    -   error: 'Additional verified payment requires reconciliation',
+    -   status: 'review'
+      }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    status: 'review'
+    error: 'Additional verified payment requires reconciliation'
+  actual:
+    status: 'created'
+    error: ~
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/be03/docs/programme/evidence/sec02/sec02-probes.test.mjs:62:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: when the first provider fails, the next one is tried automatically
+not ok 2 - when the first provider fails, the next one is tried automatically
+  ---
+  duration_ms: 9.708679
+  type: 'test'
+  location: '/dev/shm/be03/scripts/platform-pay.test.mjs:27:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/be03/scripts/platform-pay.test.mjs:33:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 0
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 290.387097
+exit=1

@@ -1,0 +1,24 @@
+e2d2747ff228c59ca898e815cef0a214eb316d1b
+TAP version 13
+# Subtest: C-3: operator settlement then provider payment, redelivery of a review, async failure, wrong amount and empty Square id
+ok 1 - C-3: operator settlement then provider payment, redelivery of a review, async failure, wrong amount and empty Square id
+  ---
+  duration_ms: 14.781161
+  type: 'test'
+  ...
+# Subtest: when the first provider fails, the next one is tried automatically
+ok 2 - when the first provider fails, the next one is tried automatically
+  ---
+  duration_ms: 10.912187
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 283.758103
+exit=0

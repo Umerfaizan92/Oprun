@@ -1,0 +1,55 @@
+1ef008d43869df075b6dc0ea160989f90d26f722
+v22.22.0
+TAP version 13
+# Subtest: ENG-01 preserves the complete CP109 literal route inventory and private module boundary
+ok 1 - ENG-01 preserves the complete CP109 literal route inventory and private module boundary
+  ---
+  duration_ms: 511.226678
+  type: 'test'
+  ...
+# Subtest: BE-02 SEC-02 successor binds Stripe and Square discrepancies and preserves settlement
+ok 2 - BE-02 SEC-02 successor binds Stripe and Square discrepancies and preserves settlement
+  ---
+  duration_ms: 27.390981
+  type: 'test'
+  ...
+# Subtest: operator review decisions are scoped, immutable and replay-safe
+ok 3 - operator review decisions are scoped, immutable and replay-safe
+  ---
+  duration_ms: 1323.754315
+  type: 'test'
+  ...
+# Subtest: stripe holds lost responses, interrupted commands and receipt rollback
+ok 4 - stripe holds lost responses, interrupted commands and receipt rollback
+  ---
+  duration_ms: 19.452019
+  type: 'test'
+  ...
+# Subtest: square holds lost responses, interrupted commands and receipt rollback
+ok 5 - square holds lost responses, interrupted commands and receipt rollback
+  ---
+  duration_ms: 8.120123
+  type: 'test'
+  ...
+# Subtest: SEC-02 successor refuses settlement on historically unbound Stripe and Square attempts
+ok 6 - SEC-02 successor refuses settlement on historically unbound Stripe and Square attempts
+  ---
+  duration_ms: 4.803114
+  type: 'test'
+  ...
+# Subtest: founder can append immutable custody notes but subscriber cannot read or decide
+ok 7 - founder can append immutable custody notes but subscriber cannot read or decide
+  ---
+  duration_ms: 1044.346098
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3224.338394
+exit=0

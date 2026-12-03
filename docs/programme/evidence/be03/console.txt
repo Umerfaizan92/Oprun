@@ -1,0 +1,5 @@
+e97a5e12478449e43a8b014e78620b056a1169f3
+PASS founder platform tabs at 1440px
+PASS founder platform tabs at 390px
+CONSOLE PLATFORM CHECKS PASSED: 16
+exit=0

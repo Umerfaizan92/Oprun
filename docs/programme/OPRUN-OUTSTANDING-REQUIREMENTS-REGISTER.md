@@ -140,3 +140,7 @@ S4-O2 and E19 have engineered keyed replay protection for the ordinary enquiry q
 ### BE-02 payment discrepancy review
 
 S2-O2 and S2-O3 have a bounded engineering correction for newly account-bound Stripe and Square platform payment attempts. Historical attempts, credential-version custody, external execution and independent release qualification remain open. Preserve all BE-01 and infrastructure carry-forward gates. [BE-02 dispositions](OPRUN-BE-02-PAYMENT-RECONCILIATION-COMPLETION.md)
+
+### BE-03 provider custody
+
+Uncertain Stripe and Square platform checkout holds and historical custody review are implemented in bounded engineering. Independent evidence admission, verified historical associations, release of holds, cross-provider reconciliation and central approval of historical verification successors remain open. Preserve every previous activation, privacy and recovery gate. [BE-03 dispositions](OPRUN-BE-03-PROVIDER-CREDENTIAL-RECONCILIATION-COMPLETION.md)

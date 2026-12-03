@@ -64,3 +64,7 @@ Keyed quotation and legacy stock movement replay and safe partial export of unsu
 ### BE-02 platform billing review
 
 New, authenticated and account-bound amount discrepancies on settled platform invoices enter scoped operator review. Immutable decisions record acknowledgement, investigation, uncertainty or a no-action disposition. Provider execution, historical reconciliation and production qualification remain open. [BE-02 completion](OPRUN-BE-02-PAYMENT-RECONCILIATION-COMPLETION.md)
+
+### BE-03 platform checkout custody
+
+The custody view shows held Stripe and Square checkouts, account-version conflicts and missing historical evidence. Scoped operators may append immutable evidence references and dispositions. Independent ownership verification, hold release, provider execution and production qualification remain open. [BE-03 evidence](OPRUN-BE-03-PROVIDER-CREDENTIAL-RECONCILIATION-COMPLETION.md)
