@@ -87,6 +87,10 @@
       };
       host.append(section('Payment discrepancies', note('Review decisions record findings without moving funds.'), reviewHost));
       await refreshReviews();
+      const custody = await api('/api/operator/platform/payment-custody').catch(() => null);
+      if (custody) host.append(section('Payment credential custody',
+        table([['invoice_id','Invoice identifier'],['provider','Provider',label],['created_at','Held since']],custody.holds,'No uncertain checkout holds.'),
+        table([['number','Invoice'],['provider','Provider',label],['state','Custody state',label]],custody.attempts,'No recorded platform attempts.')));
     },
     async system(host, api) {
       const [d, j] = await Promise.all([api('/api/operator/system'), api('/api/operator/jobs')]);

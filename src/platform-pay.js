@@ -33,6 +33,26 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
     organisation_id TEXT NOT NULL, credential_version TEXT NOT NULL
   )`);
   const reviews = createPlatformPaymentReview(db);
+  db.exec(`CREATE TABLE IF NOT EXISTS platform_checkout_holds (
+    invoice_id TEXT PRIMARY KEY, organisation_id TEXT NOT NULL, provider TEXT NOT NULL,
+    credential_version TEXT NOT NULL, created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS platform_custody_notes (
+    subject TEXT NOT NULL, command_key TEXT NOT NULL, actor TEXT NOT NULL,
+    evidence_ref TEXT NOT NULL, disposition TEXT NOT NULL, created_at TEXT NOT NULL,
+    PRIMARY KEY(subject,command_key)
+  );
+  CREATE TRIGGER IF NOT EXISTS platform_custody_notes_update BEFORE UPDATE ON platform_custody_notes
+    BEGIN SELECT RAISE(ABORT,'Custody history is immutable'); END;
+  CREATE TRIGGER IF NOT EXISTS platform_custody_notes_delete BEFORE DELETE ON platform_custody_notes
+    BEGIN SELECT RAISE(ABORT,'Custody history is immutable'); END;
+  CREATE TRIGGER IF NOT EXISTS platform_custody_notes_replace BEFORE INSERT ON platform_custody_notes
+    WHEN EXISTS (SELECT 1 FROM platform_custody_notes WHERE subject=NEW.subject AND command_key=NEW.command_key)
+    BEGIN SELECT RAISE(ABORT,'Custody history is immutable'); END;`);
+  const held = db.prepare('SELECT 1 FROM platform_checkout_holds WHERE invoice_id=?');
+  const acquire = db.prepare('INSERT INTO platform_checkout_holds VALUES (?,?,?,?,?) ON CONFLICT(invoice_id) DO NOTHING');
+  const release = db.prepare('DELETE FROM platform_checkout_holds WHERE invoice_id=?');
+  const uncertain = () => ({ ok: false, uncertain: true });
   const version = (blob) => blob ? crypto.createHash('sha256').update(blob).digest('hex') : null;
   const knownPayment = (value) => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
   const base = () => String(env.PUBLIC_BASE_URL || '').replace(/\/$/, '');
@@ -47,7 +67,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
   async function call(url, init, label) {
     let r; try { r = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(15000) }); } catch { throw new Error(`${label} could not be reached.`); }
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(`${label}: ${String(d?.error?.message || d?.message || d?.error_description || d?.errors?.[0]?.detail || `HTTP ${r.status}`).slice(0, 200)}`);
+    if (!r.ok) throw Object.assign(new Error(`${label}: ${String(d?.error?.message || d?.message || d?.error_description || d?.errors?.[0]?.detail || `HTTP ${r.status}`).slice(0, 200)}`), { status: r.status });
     return d;
   }
   const form = (obj) => { const p = new URLSearchParams(); const walk = (o, pre) => { for (const [k, v] of Object.entries(o)) { const key = pre ? `${pre}[${k}]` : k; if (v && typeof v === 'object') walk(v, key); else if (v !== undefined && v !== null && v !== '') p.append(key, String(v)); } }; walk(obj, ''); return p.toString(); };
@@ -67,7 +87,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
   const creators = {
     async stripe(inv, token, c) {
       const make = (methods) => call('https://api.stripe.com/v1/checkout/sessions', { method: 'POST', headers: { authorization: `Bearer ${c.secret_key}`, 'content-type': 'application/x-www-form-urlencoded', 'idempotency-key': `inv-${inv.id}-${Date.now() >> 14}` }, body: form({ mode: 'payment', client_reference_id: inv.id, customer_email: db.prepare(`SELECT u.email FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.organisation_id=? AND m.role='owner' ORDER BY m.rowid LIMIT 1`).get(inv.organisation_id)?.email, success_url: `${base()}/pay/${token}?paid=1`, cancel_url: `${base()}/pay/${token}`, payment_method_types: methods, metadata: { invoice_id: inv.id, invoice_number: inv.number }, line_items: [{ quantity: 1, price_data: { currency: 'aud', unit_amount: inv.total_cents, product_data: { name: `Oprun, invoice ${inv.number}` } } }] }) }, 'Stripe');
-      let d; try { d = await make(['card', 'au_becs_debit']); } catch (e) { if (!/payment method|becs|capabilit/i.test(e.message)) throw e; d = await make(['card']); }
+      let d; try { d = await make(['card', 'au_becs_debit']); } catch (e) { if (e.status !== 400 || !/payment method|becs|capabilit/i.test(e.message)) throw e; d = await make(['card']); }
       if (!d.url) throw new Error('Stripe did not return a payment page.'); return { url: d.url, external_id: d.id };
     },
     async paypal(inv, token) {
@@ -89,25 +109,41 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
   }
   const bankDetails = (inv) => { const c = config('bank'); return complete('bank') ? { account_name: c.account_name, bsb: c.bsb, account_number: c.account_number, payid: c.payid || null, reference: inv.number } : null; };
 
-  async function start(inv, token, wanted) {
+  const existingCheckout = db.prepare(`SELECT 1 FROM platform_pay_attempts
+    WHERE invoice_id=? AND provider IN ('stripe','square') AND status='created' LIMIT 1`);
+  const reserve = db.transaction((inv, provider, encrypted, single) => {
+    if (single && existingCheckout.get(inv.id)) return false;
+    return Boolean(acquire.run(inv.id, inv.organisation_id, provider, version(encrypted), iso()).changes);
+  });
+  async function start(inv, token, wanted, { single = false } = {}) {
     const tried = [];
+    if (held.get(inv.id) || (single && existingCheckout.get(inv.id))) return uncertain();
     const list = (wanted && wanted !== 'auto' ? [wanted] : order()).filter((p) => creators[p] && usable(p));
     for (const p of list) {
       const encrypted = row(p)?.config_enc;
+      const guarded = p === 'stripe' || p === 'square';
+      if (guarded && !reserve.immediate(inv, p, encrypted, single)) return uncertain();
       let result;
       try { result = await creators[p](inv, token, unseal(encrypted)); }
       catch (e) {
+        if (guarded) return uncertain();
         attempt(inv.id, p, 'failed', null, e.message);
         tried.push({ provider: p, error: e.message });
         continue;
       }
-      // A provider returned a checkout. If its local receipt fails, do not try another provider.
-      db.transaction(() => {
-        const id = attempt(inv.id, p, 'created', result.external_id);
-        if ((p === 'stripe' || p === 'square') && knownPayment(result.external_id)) {
-          db.prepare('INSERT INTO platform_pay_attempt_bindings VALUES (?,?,?)').run(id, inv.organisation_id, version(encrypted));
-        }
-      }).immediate();
+      if (guarded && (!knownPayment(result.external_id) || row(p)?.config_enc !== encrypted || !row(p)?.enabled)) return uncertain();
+      try {
+        db.transaction(() => {
+          const id = attempt(inv.id, p, 'created', result.external_id);
+          if (guarded) {
+            db.prepare('INSERT INTO platform_pay_attempt_bindings VALUES (?,?,?)').run(id, inv.organisation_id, version(encrypted));
+            release.run(inv.id);
+          }
+        }).immediate();
+      } catch (error) {
+        if (guarded) return uncertain();
+        throw error;
+      }
       return { ok: true, provider: p, url: result.url, tried };
     }
     return { ok: false, tried, bank: bankDetails(inv) };
@@ -166,7 +202,8 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
     app.post('/api/pay/:token/start', limiter, async (req, res) => {
       const inv = invoiceFor(req.params.token), p = z.object({ method: z.string().max(20).optional() }).safeParse(req.body || {});
       if (!inv || policy?.active(inv.organisation_id) || !p.success || !['sent', 'approved'].includes(inv.status)) return res.status(409).json({ ok: false, error: 'This invoice cannot be paid online right now.' });
-      const r = await start(inv, req.params.token, p.data.method);
+      const r = await start(inv, req.params.token, p.data.method, { single: true });
+      if (r.uncertain) return res.status(409).json({ ok: false, error: 'Payment setup needs reconciliation. Contact billing before trying again.' });
       if (r.ok) return res.json({ ok: true, url: r.url, provider: r.provider, switched: r.tried.length > 0 });
       res.status(502).json({ ok: false, error: 'We could not open an online payment page just now. You can pay by bank transfer below, or try again in a few minutes.', bank: r.bank });
     });
@@ -186,7 +223,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
     app.post('/api/webhooks/payments/platform-stripe', async (req, res) => {
       try {
         const encrypted=row('stripe')?.config_enc, c=unseal(encrypted);
-        if (!c.webhook_secret || !verifyStripeSignature(req.rawBody, req.get('stripe-signature'), c.webhook_secret)) return res.status(400).json({ok:false});
+        if (!row('stripe')?.enabled || !c.webhook_secret || !verifyStripeSignature(req.rawBody, req.get('stripe-signature'), c.webhook_secret)) return res.status(400).json({ok:false});
         const ev=req.body||{}, s=ev.data?.object||{};
         const mode=/^(?:sk|rk)_(live|test)_/.exec(c.secret_key||'')?.[1];
         if(!mode||ev.livemode!==(mode==='live')||ev.account)return res.json({ok:true});
@@ -195,7 +232,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
         const binding=providerAttempt('stripe',s.id);
         if(binding?.invoice_id!==invoiceId)return res.json({ok:true});
         const inv=db.prepare('SELECT * FROM platform_invoices WHERE id=?').get(invoiceId);
-        if (!inv||s.currency!=='aud'||accountBinding(inv,binding,encrypted)===false)return res.json({ok:true});
+        if (!inv||s.currency!=='aud'||accountBinding(inv,binding,encrypted)!==true)return res.json({ok:true});
         if (['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(ev.type)&&s.payment_status==='paid') {
           const reference = `Stripe ${String(s.payment_intent||s.id).slice(0,40)}`;
           if (s.amount_total === inv.total_cents) await settleAttempt(inv,binding,reference,'stripe');
@@ -214,12 +251,12 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
         const encrypted=row('square')?.config_enc, c=unseal(encrypted), sig=req.get('x-square-hmacsha256-signature');
         const url=`${base()}/api/webhooks/payments/platform-square`;
         const expected=c.signature_key?crypto.createHmac('sha256',c.signature_key).update(url+(req.rawBody||'')).digest('base64'):'';
-        if(!sig||!expected||!safeEqual(sig,expected))return res.status(400).json({ok:false});
+        if(!row('square')?.enabled||!sig||!expected||!safeEqual(sig,expected))return res.status(400).json({ok:false});
         const pay=req.body?.data?.object?.payment;
         if(pay?.status==='COMPLETED'&&typeof pay.id==='string'&&pay.id.trim()&&pay.order_id&&pay.location_id===c.location_id&&c.location_id){
           const binding=providerAttempt('square',pay.order_id);
           const inv=binding&&db.prepare('SELECT * FROM platform_invoices WHERE id=?').get(binding.invoice_id);
-          if(inv&&pay.amount_money?.currency==='AUD'&&accountBinding(inv,binding,encrypted)!==false){
+          if(inv&&pay.amount_money?.currency==='AUD'&&accountBinding(inv,binding,encrypted)===true){
             const reference = `Square ${String(pay.id).slice(0,40)}`;
             if (pay.amount_money.amount === inv.total_cents) await settleAttempt(inv,binding,reference,'square');
             else reviewDifference(inv,binding,'square',pay.id,pay.amount_money.amount,reference,encrypted);
@@ -283,5 +320,56 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
       inv ? res.json({ ok: true, url: payUrl(inv) }) : res.status(409).json({ ok: false, error: 'Only an approved or sent invoice has a payment link.' });
     });
   }
-  return { install, payUrl, start, methodsFor, order, usable, attentionItems, installReviews: reviews.install };
+  function installReviews(app, platform) {
+    reviews.install(app, platform);
+    const url = '/api/operator/platform/payment-custody';
+    const guard = (action) => [platform.identity, platform.permit('billing', action)];
+    const lookup = (subject) => {
+      if (!/^(checkout|attempt):[A-Za-z0-9_-]{1,128}$/.test(subject)) return false;
+      const [kind, id] = subject.split(':');
+      if (kind === 'checkout' && held.get(id)) return true;
+      return kind === 'attempt' && Boolean(db.prepare("SELECT 1 FROM platform_pay_attempts WHERE id=? AND provider IN ('stripe','square')").get(id));
+    };
+    const notes = db.prepare('SELECT actor,evidence_ref,disposition,created_at FROM platform_custody_notes WHERE subject=? ORDER BY rowid DESC LIMIT 50');
+    app.get(url, ...guard('read'), (req, res) => {
+      const attempts = db.prepare(`SELECT a.id,a.invoice_id,a.provider,a.external_id,a.status,i.number,b.credential_version,p.enabled,p.config_enc
+        FROM platform_pay_attempts a JOIN platform_invoices i ON i.id=a.invoice_id
+        LEFT JOIN platform_pay_attempt_bindings b ON b.attempt_id=a.id
+        LEFT JOIN platform_pay_providers p ON p.provider=a.provider
+        WHERE a.provider IN ('stripe','square') ORDER BY a.created_at DESC LIMIT 50`).all()
+        .map(({credential_version,enabled,config_enc,...item}) => {
+          const state = !credential_version ? 'missing_evidence'
+            : !enabled || credential_version !== version(config_enc) ? 'credential_conflict'
+            : item.status === 'paid' ? 'recorded_settlement' : 'bound_attempt';
+          return { ...item, state };
+        });
+      const holds = db.prepare('SELECT invoice_id,provider,created_at FROM platform_checkout_holds ORDER BY created_at DESC LIMIT 50').all();
+      res.set('Cache-Control','no-store').json({ ok: true, attempts, holds });
+    });
+    app.get(url + '/:subject', ...guard('read'), (req, res) => {
+      const subject = req.params.subject;
+      if (!lookup(subject)) return res.status(404).json({ok:false});
+      return res.set('Cache-Control','no-store').json({ok:true, notes:notes.all(subject)});
+    });
+    const note = z.object({
+      key:z.uuidv4(), evidence_ref:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/),
+      disposition:z.enum(['missing_evidence','ambiguous_ownership','credential_conflict','uncertain_execution','unresolved_discrepancy','independent_evidence_referred'])
+    }).strict();
+    const append = db.transaction((subject, actor, input) => {
+      if (!lookup(subject)) return 404;
+      const key = input.key.toLowerCase();
+      const existing = db.prepare('SELECT actor,evidence_ref,disposition FROM platform_custody_notes WHERE subject=? AND command_key=?').get(subject,key);
+      if (existing) return existing.actor === actor && existing.evidence_ref === input.evidence_ref && existing.disposition === input.disposition ? 200 : 409;
+      db.prepare('INSERT INTO platform_custody_notes VALUES (?,?,?,?,?,?)').run(subject,key,actor,input.evidence_ref,input.disposition,iso());
+      return 200;
+    });
+    app.post(url + '/:subject/notes', ...guard('edit'), platform.permit('security','read'), (req,res) => {
+      const input = note.safeParse(req.body);
+      if (!input.success) return res.status(400).json({ok:false});
+      const status = append.immediate(req.params.subject,req.platform.id,input.data);
+      return res.set('Cache-Control','no-store').status(status).json({ok:status===200});
+    });
+  }
+
+  return { install, payUrl, start, methodsFor, order, usable, attentionItems, installReviews };
 }
