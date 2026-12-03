@@ -12,12 +12,12 @@ const rpID = 'localhost';
 const fixtureId = /^fixture-[a-z0-9-]{1,80}$/;
 
 export function createPasskeyFixture(db, { origin, clock }) {
-  if (!/^http:\/\/localhost:\d+$/.test(origin) ||
+  if (!/^https?:\/\/localhost:\d+$/.test(origin) ||
       db.prepare("SELECT 1 FROM sqlite_schema WHERE name IN ('organisations','platform_users')").get())
     throw new Error('Expected isolated loopback identity fixture');
   db.exec(`
     CREATE TABLE person(id TEXT PRIMARY KEY, realm TEXT, tenant TEXT, role TEXT, active INTEGER DEFAULT 1,
-      generation INTEGER DEFAULT 1, bootstrap TEXT);
+      generation INTEGER DEFAULT 1, bootstrap TEXT, bootstrap_expires INTEGER);
     CREATE TABLE passkey(id TEXT PRIMARY KEY, person TEXT NOT NULL, public_key BLOB, counter INTEGER,
       device_type TEXT, backed_up INTEGER, revoked INTEGER DEFAULT 0);
     CREATE TABLE challenge(id TEXT PRIMARY KEY, person TEXT NOT NULL, purpose TEXT NOT NULL,
@@ -28,7 +28,7 @@ export function createPasskeyFixture(db, { origin, clock }) {
     CREATE TABLE recovery_referral(hash TEXT PRIMARY KEY, person TEXT, generation INTEGER, expires INTEGER, claimed INTEGER DEFAULT 0);
     CREATE TABLE approval_request(id TEXT PRIMARY KEY, requester TEXT, tenant TEXT, realm TEXT,
       revision INTEGER, expires INTEGER);
-    CREATE TABLE approval(request TEXT PRIMARY KEY, actor TEXT, credential TEXT, revision INTEGER, ceremony TEXT, at INTEGER);
+    CREATE TABLE approval(request TEXT PRIMARY KEY, actor TEXT, credential TEXT, revision INTEGER, ceremony TEXT, at INTEGER, generation INTEGER);
     CREATE TABLE history(id INTEGER PRIMARY KEY, actor TEXT, action TEXT, credential TEXT, at INTEGER);
   `);
   for (const [table, key] of [['approval','request'],['history','id']]) {
@@ -52,7 +52,7 @@ export function createPasskeyFixture(db, { origin, clock }) {
   const canApprove = (person,request,revision) => request && request.revision===revision && request.expires>clock() &&
     person.role==='approver' && person.id!==request.requester && person.realm===request.realm && person.tenant===request.tenant;
   const authorises = (person,purpose,authority) => purpose === 'register'
-    ? (token(authority) && person.bootstrap===hash(authority) && !activeKeys.all(person.id).length) || freshSession(authority,person.id)
+    ? (token(authority) && person.bootstrap===hash(authority) && (person.bootstrap_expires==null || person.bootstrap_expires>clock()) && !activeKeys.all(person.id).length) || freshSession(authority,person.id)
     : purpose === 'authenticate' || (purpose === 'approve' && freshSession(authority,person.id));
   async function begin({id,purpose,authority,request=null,revision=null}) {
     const p=getPerson.get(id);
@@ -84,7 +84,7 @@ export function createPasskeyFixture(db, { origin, clock }) {
       if(db.prepare('SELECT 1 FROM passkey WHERE id=?').get(key.id)) return null;
       db.prepare('INSERT INTO passkey VALUES (?,?,?,?,?,?,0)').run(key.id,p.id,Buffer.from(key.publicKey),key.counter,
         info.credentialDeviceType,Number(info.credentialBackedUp));
-      db.prepare('UPDATE person SET bootstrap=NULL WHERE id=?').run(p.id);
+      db.prepare('UPDATE person SET bootstrap=NULL,bootstrap_expires=NULL WHERE id=?').run(p.id);
       history.run(p.id,'enrol',key.id,clock());
       return {credential:key.id};
     }
@@ -94,7 +94,7 @@ export function createPasskeyFixture(db, { origin, clock }) {
       db.prepare('SELECT 1 FROM approval WHERE request=?').get(c.request))) return null;
     db.prepare('UPDATE passkey SET counter=?,backed_up=? WHERE id=?').run(info.newCounter,Number(info.credentialBackedUp),current.id);
     if(c.purpose==='approve') {
-      db.prepare('INSERT INTO approval VALUES (?,?,?,?,?,?)').run(c.request,p.id,current.id,c.revision,c.id,clock());
+      db.prepare('INSERT INTO approval VALUES (?,?,?,?,?,?,?)').run(c.request,p.id,current.id,c.revision,c.id,clock(),p.generation);
       return {approved:true};
     }
     const value=secret();

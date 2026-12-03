@@ -1,0 +1,143 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import Database from 'better-sqlite3';
+import {createServer} from 'node:https';
+import {execFileSync} from 'node:child_process';
+import {generateKeyPairSync,randomBytes,sign} from 'node:crypto';
+import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createStagingHttp} from './fixtures/be09/http.mjs';
+import {createRecoveryFixture} from './fixtures/be09/recovery.mjs';
+
+test('HTTPS passkeys, two-human recovery and migration controls in pinned Chromium', {timeout:30_000}, async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'be09-tls-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const key=join(dir,'key.pem'),cert=join(dir,'cert.pem');
+  execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-subj','/CN=localhost','-days','1','-keyout',key,'-out',cert],{stdio:'ignore'});
+  let app;
+  const server=createServer({key:readFileSync(key),cert:readFileSync(cert)},(req,res)=>app(req,res));
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>{server.closeAllConnections();server.close();});
+  const origin='https://localhost:'+server.address().port;
+  const legacyToken=randomBytes(32).toString('base64url');
+  let now=1_000_000;
+  const clock=()=>now;
+  const db=new Database(':memory:');
+  t.after(()=>db.close());
+  const harness=createStagingHttp(db,{origin,clock,legacyToken});
+  app=harness.app;
+  const signed=generateKeyPairSync('ed25519');
+  const recovery=createRecoveryFixture(db,{proofKey:signed.publicKey,clock});
+  const browser=await chromium.launch();
+  t.after(()=>browser.close());
+  console.log('Chromium',browser.version());
+  assert.equal(browser.version(),'151.0.7922.34');
+  const tenant='fixture-tenant';
+  async function client(id,realm='platform',scope=tenant){
+    const bootstrap=harness.auth.provision(id,realm,scope,'approver');
+    const context=await browser.newContext({ignoreHTTPSErrors:true});
+    const page=await context.newPage();
+    await page.goto(origin);
+    const csrf=await page.evaluate(async()=> (await (await fetch('/csrf')).json()).csrf);
+    const cdp=await context.newCDPSession(page);
+    await cdp.send('WebAuthn.enable');
+    const add=()=>cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'usb',
+      hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+    let device=await add();
+    const post=(path,data)=>page.evaluate(async ({path,data,csrf})=>{
+      const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Fixture-CSRF':csrf},body:JSON.stringify(data)});
+      return {status:res.status,result:res.ok&&res.status!==204?await res.json():null};
+    },{path,data,csrf});
+    const begin=(purpose,extra={})=>post('/begin',{id,purpose,...extra});
+    const collect=async(purpose,extra={})=>{
+      const start=await begin(purpose,extra);
+      assert.equal(start.status,200,JSON.stringify(start));
+      const result=await page.evaluate(async ({options,register})=>{
+        const publicKey=register?PublicKeyCredential.parseCreationOptionsFromJSON(options):PublicKeyCredential.parseRequestOptionsFromJSON(options);
+        return (await (register?navigator.credentials.create({publicKey}):navigator.credentials.get({publicKey}))).toJSON();
+      },{options:start.result.options,register:purpose==='register'});
+      return {id,handle:start.result.handle,response:result,...(extra.bootstrap?{bootstrap:extra.bootstrap}:{})};
+    };
+    const ceremony=async(purpose,extra={})=>post('/finish',await collect(purpose,extra));
+    assert.equal((await begin('register',{bootstrap:legacyToken})).status,403);
+    assert.equal((await ceremony('register',{bootstrap})).status,200);
+    assert.equal((await ceremony('authenticate')).status,200);
+    return {id,context,page,csrf,post,begin,collect,ceremony,replaceDevice:async()=>{
+      await cdp.send('WebAuthn.removeVirtualAuthenticator',device); device=await add();
+    }};
+  }
+
+  const founder=await client('fixture-founder');
+  assert.equal((await founder.post('/legacy',{token:legacyToken})).status,200);
+  const badOrigin=await founder.context.request.post(origin+'/begin',{headers:{origin:'https://localhost:9999','x-fixture-csrf':founder.csrf},data:{id:founder.id,purpose:'authenticate'}});
+  assert.equal(badOrigin.status(),403);
+  assert.equal((await founder.context.request.post(origin+'/begin',{headers:{origin},data:{id:founder.id,purpose:'authenticate'}})).status(),403);
+  const previous=(await founder.context.cookies()).find(c=>c.name==='__Host-be09-session');
+  assert.ok(previous.secure && previous.httpOnly && previous.sameSite==='Strict');
+  assert.equal((await founder.ceremony('authenticate')).status,200);
+  assert.equal((await founder.context.request.get(origin+'/whoami',{headers:{cookie:'__Host-be09-session='+previous.value}})).status(),401);
+  const rp=await founder.collect('authenticate');
+  const data=Buffer.from(rp.response.response.authenticatorData,'base64url'); data[0]^=1;
+  rp.response.response.authenticatorData=data.toString('base64url');
+  assert.equal((await founder.post('/finish',rp)).status,403);
+  assert.equal((await founder.post('/finish',rp)).status,403);
+  const delayed=await founder.collect('authenticate');
+  now+=60_001;
+  assert.equal((await founder.post('/finish',delayed)).status,403);
+  assert.equal((await founder.ceremony('authenticate')).status,200);
+  await founder.replaceDevice();
+  assert.equal((await founder.ceremony('register')).status,200);
+  assert.equal((await founder.ceremony('authenticate')).status,200);
+  harness.setLegacyEnabled(false);
+  assert.equal((await founder.post('/legacy',{token:legacyToken})).status,403);
+  assert.equal((await founder.context.request.get(origin+'/whoami')).status(),200);
+  db.prepare('UPDATE person SET active=0 WHERE id=?').run(founder.id);
+  assert.equal((await founder.context.request.get(origin+'/whoami')).status(),401);
+  harness.setLegacyEnabled(true);
+  assert.equal((await founder.post('/legacy',{token:legacyToken})).status,200);
+
+  db.prepare('UPDATE person SET active=1,generation=generation+1 WHERE id=?').run(founder.id);
+  assert.equal((await founder.ceremony('authenticate')).status,200);
+
+  const investigator=await client('fixture-investigator');
+  const approver=await client('fixture-officer');
+  const foreign=await client('fixture-foreign','subscriber','fixture-foreign-tenant');
+  db.prepare('INSERT INTO synthetic_recovery_officers VALUES (?,?)').run(investigator.id,'investigate');
+  db.prepare('INSERT INTO synthetic_recovery_officers VALUES (?,?)').run(approver.id,'approve');
+  const caseId='fixture-founder-loss';
+  const evidence=JSON.stringify({caseId,subject:founder.id,tenant,realm:'platform',
+    scope:'replace_lost_passkeys',provenance:'fixture-proofing-officer',timestamp:now});
+  assert.equal(recovery.pending(caseId,founder.id),true);
+  assert.equal(recovery.admit(evidence,Buffer.alloc(64)),false);
+  assert.equal(recovery.prepare(caseId,'investigate','Unverified'),false);
+  assert.equal(recovery.admit(evidence,sign(null,Buffer.from(evidence),signed.privateKey)),true);
+  assert.equal(recovery.prepare(caseId,'investigate','Synthetic identity proof independently checked'),true);
+  const review={request:caseId+'-investigate',revision:1};
+  assert.equal((await foreign.begin('approve',review)).status,403);
+  assert.equal((await founder.begin('approve',review)).status,403);
+  assert.equal((await founder.begin('register',{bootstrap:legacyToken})).status,403);
+  assert.equal((await investigator.ceremony('approve',review)).status,200);
+  assert.deepEqual(recovery.decide(caseId,'investigate'),{pending:true});
+  assert.equal(recovery.prepare(caseId,'approve','Confirm replacement scope and revoke all old keys'),true);
+  assert.equal((await approver.ceremony('approve',{request:caseId+'-approve',revision:1})).status,200);
+  db.prepare('UPDATE person SET active=0 WHERE id=?').run(approver.id);
+  assert.equal(recovery.decide(caseId,'approve'),null);
+  db.prepare('UPDATE person SET active=1 WHERE id=?').run(approver.id);
+  const [released,replayed]=await Promise.all([1,2].map(()=>Promise.resolve().then(()=>recovery.decide(caseId,'approve'))));
+  assert.ok(released.replacement);
+  assert.equal(replayed,null);
+  assert.equal((await founder.context.request.get(origin+'/whoami')).status(),401);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM passkey WHERE person=? AND revoked=1').get(founder.id).n,2);
+  assert.throws(()=>db.exec('DELETE FROM synthetic_recovery_events'),/immutable/);
+  await founder.replaceDevice();
+  assert.equal((await founder.ceremony('register',{bootstrap:released.replacement})).status,200);
+  assert.equal((await founder.begin('register',{bootstrap:released.replacement})).status,403);
+  assert.equal((await founder.ceremony('authenticate')).status,200);
+  const expiredBootstrap=harness.auth.provision('fixture-expired','platform',tenant,'member');
+  db.prepare("UPDATE person SET bootstrap_expires=? WHERE id='fixture-expired'").run(now+1);
+  now+=60_001;
+  assert.equal((await founder.post('/begin',{id:'fixture-expired',purpose:'register',bootstrap:expiredBootstrap})).status,403);
+  assert.equal(recovery.decide(caseId,'approve'),null);
+});
