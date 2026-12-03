@@ -323,6 +323,7 @@
         return false;
       }));
       if (r.status === 'accepted' && can('jobs', 'create')) a.append(act(S, 'Book the job', async () => {
+        let lastInput, bookingKey;
         inlineForm(S, c, 'Book the job', [
           { name: 'start_at', label: 'Date and time', type: 'datetime-local', required: true },
           { name: 'address', label: 'Job address', value: r.customer?.address || '', max: 300 },
@@ -334,7 +335,9 @@
           if (v.address) body.address = v.address;
           if (v.estimated_hours) body.estimated_hours = Number(v.estimated_hours);
           if (v.required_workers) body.required_workers = Number(v.required_workers);
-          return post(`/api/saas/pipeline/quotes/${r.id}/book`, body);
+          const input = JSON.stringify(body);
+          if (input !== lastInput) { bookingKey = crypto.randomUUID(); lastInput = input; }
+          return api(`/api/saas/pipeline/quotes/${r.id}/book`, { method: 'POST', body: input, headers: { 'Idempotency-Key': bookingKey } });
         }, 'Booked. The job is in Bookings and Jobs, ready to offer to workers.');
         return false;
       }, { primary: true }));

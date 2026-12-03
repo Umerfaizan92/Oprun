@@ -218,7 +218,7 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
   // ---------- 3. booking from an accepted quote → job ready for allocation ----------
   const bookSchema = z.object({ start_at: z.iso.datetime({ offset: true }), revision: z.number().int().positive(), address: z.string().trim().max(300).optional(), estimated_hours: z.number().positive().max(1000).optional(), required_workers: z.number().int().min(1).max(50).optional() }).strict();
   /** Accepted quote → booking + job ready for allocation. Shared by the Bookings screen and the customer's quote link. */
-  function bookQuote(org, actorId, q, opts) {
+  function bookQuote(org, actorId, q, opts, { emit = true } = {}) {
     const id = crypto.randomUUID(), now = iso(), start = new Date(opts.start_at).toISOString();
     let jobId;
     db.transaction(() => {
@@ -234,19 +234,38 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
         .run(id, org, q.customer_id, q.title, q.body, q.amount_cents, q.gst_applies, q.gst_cents, start, q.id, actorId, now, now);
       jobId = createJobForBooking(org, actorId, q, id, { ...opts, start_at: start });
     }).immediate();
-    events.emit(org, 'job.booked', { booking_id: id, work_order_id: jobId }, { key: id });
+    if (emit) events.emit(org, 'job.booked', { booking_id: id, work_order_id: jobId }, { key: id });
     return { id, work_order_id: jobId };
   }
   app.post('/api/saas/pipeline/quotes/:id/book', requireSaasUser, can('jobs', 'create'), (req, res) => {
     const p = bookSchema.safeParse(req.body);
     if (!p.success) return fail(res, 400, 'Choose the booking date and time.');
-    const org = req.saas.organisation_id, q = doc(org, req.params.id, 'quote');
-    if (!q) return fail(res, 404, 'Quote not found.');
-    if (q.status !== 'accepted' || q.revision !== p.data.revision) return fail(res, 409, 'Only an accepted quote can be booked. Record the customer acceptance first.');
+    const key = req.get('Idempotency-Key');
+    if (!validLegacyCommandKey(key)) return fail(res, 400, 'The command key must be a version 4 UUID.');
+    const org = req.saas.organisation_id, actor = req.saas.user_id;
+    let created = false;
     let r;
-    try { r = bookQuote(org, req.saas.user_id, q, p.data); } catch (e) { if (e.status) return fail(res, e.status, e.message); throw e; }
-    saasAudit(req, 'quote.booking_created', 'booking', r.id, { quote: q.id, work_order: r.work_order_id });
-    res.status(201).json({ ok: true, id: r.id, work_order_id: r.work_order_id });
+    try {
+      r = quoteCommand({ org, actor, operation: 'quote_booking', key, inputs: [req.params.id, p.data] }, () => {
+        const q = doc(org, req.params.id, 'quote');
+        if (!q) return { ok: false, status: 404, error: 'Quote not found.' };
+        if (q.status !== 'accepted' || q.revision !== p.data.revision) {
+          return { ok: false, status: 409, error: 'Only an accepted quote can be booked. Record the customer acceptance first.' };
+        }
+        const result = bookQuote(org, actor, q, p.data, { emit: false });
+        created = true;
+        return { ok: true, ...result };
+      });
+    } catch (error) {
+      if (error.status) return fail(res, error.status, error.message);
+      throw error;
+    }
+    if (!r.ok) return fail(res, r.status, r.error);
+    if (created) {
+      events.emit(org, 'job.booked', { booking_id: r.id, work_order_id: r.work_order_id }, { key: r.id });
+      saasAudit(req, 'quote.booking_created', 'booking', r.id, { quote: req.params.id, work_order: r.work_order_id });
+    }
+    res.status(201).json(r);
   });
 
   // ---------- 5. completion ----------

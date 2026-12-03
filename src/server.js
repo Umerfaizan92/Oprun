@@ -4211,7 +4211,15 @@ function offerWorkOrder(org,actorId,job,{workerIds=null}={}){
   let eligible=evaluation.eligible;
   if(workerIds){const chosen=new Set(workerIds);eligible=eligible.filter(w=>chosen.has(w.id));}
   const ins=db.prepare(`INSERT OR IGNORE INTO job_offers (id,organisation_id,work_order_id,worker_id,status,offered_at,offered_by_user_id,work_rights_status_at_offer,vevo_status_at_offer) VALUES (?,?,?,?, 'offered',?,?,?,?)`);
-  db.transaction(()=>{for(const w of eligible)ins.run(crypto.randomUUID(),org,job.id,w.id,now,actorId,w.work_rights_status||null,w.vevo_status||null);db.prepare(`UPDATE work_orders SET status=?,updated_at=? WHERE id=?`).run(eligible.length?'offered':'awaiting_allocation',now,job.id)})();
+  const offered=db.transaction(()=>{
+    const changed=db.prepare(`UPDATE work_orders SET status=?,updated_at=? WHERE id=? AND organisation_id=?
+      AND status IN ('awaiting_allocation','offered') AND completed_at IS NULL`)
+      .run(eligible.length?'offered':'awaiting_allocation',now,job.id,org).changes;
+    if(!changed)return false;
+    for(const w of eligible)ins.run(crypto.randomUUID(),org,job.id,w.id,now,actorId,w.work_rights_status||null,w.vevo_status||null);
+    return true;
+  }).immediate();
+  if(!offered)return {skills,evaluated,eligible:[],blocked:true};
   for(const w of eligible){const workerUser=db.prepare(`SELECT user_id FROM workers WHERE id=? AND organisation_id=?`).get(w.id,org)?.user_id;if(workerUser)notifications.notifyUser(org,workerUser,{kind:'job_offered',title:`New job offered: ${job.title}`,body:'Open Oprun to accept or decline.',link:'#jobs',urgent:true,dedupe:`offer:${job.id}:${w.id}`}).catch(()=>{})}
   return {skills,evaluated,eligible};
 }
@@ -4230,7 +4238,8 @@ app.post('/api/saas/work-orders/:id/offer',requireSaasUser,requireSaasRole('owne
   const body=z.object({worker_ids:z.array(z.string().min(1).max(64)).min(1).max(50).optional()}).strict().safeParse(req.body||{});
   if(!body.success)return res.status(400).json({ok:false,error:'Choose the workers to offer this job to, or offer it to everyone eligible.'});
   if(body.data.worker_ids){const ok=new Set(evaluateWorkOrder(req.saas.organisation_id,job).eligible.map(w=>w.id));const bad=body.data.worker_ids.filter(id=>!ok.has(id));if(bad.length)return res.status(409).json({ok:false,error:'Some chosen workers are not eligible for this job (skills, availability or compliance). Refresh and choose again.'});}
-  const {skills,evaluated,eligible}=offerWorkOrder(req.saas.organisation_id,req.saas.user_id,job,{workerIds:body.data.worker_ids||null});
+  const {skills,evaluated,eligible,blocked}=offerWorkOrder(req.saas.organisation_id,req.saas.user_id,job,{workerIds:body.data.worker_ids||null});
+  if(blocked)return res.status(409).json({ok:false,error:'This job is no longer open for allocation.'});
   saasAudit(req,'work_order.offered','work_order',job.id,{eligible_workers:eligible.length,required_skills:skills,mode:body.data.worker_ids?'chosen':'pool'});
   res.json({
     ok:true,eligible_workers:eligible.map(w=>({id:w.id,full_name:w.full_name,level:w.worker_level})),offered:eligible.length,
@@ -4386,22 +4395,49 @@ app.post('/api/saas/job-offers/:id/respond',requireSaasUser,(req,res)=>{
     WHERE o.id=? AND o.organisation_id=? AND worker.user_id=? AND worker.status='active'`).get(req.params.id,req.saas.organisation_id,req.saas.user_id);
   if(!offer)return res.status(404).json({ok:false,error:'Offer not found'});
   if(offer.status!=='offered')return res.status(409).json({ok:false,error:'Offer has already been answered.'});
-  if(parsed.data.status==='accepted'){const rights=workerComplianceState(req.saas.organisation_id,offer.worker_id);if(rights.work_rights_expired||(rights.vevo_required&&!rights.vevo_ok))return res.status(409).json({ok:false,error:'Your work-rights check is not current, so this job cannot be accepted. Ask your manager to update it.'})}
   const now=new Date().toISOString();
+  const org=req.saas.organisation_id;
   const accepted=db.transaction(()=>{
-    if (resolveC02BillingAnchor(db,req.saas.organisation_id,offer.work_order_id)?.kind==='product_fulfilment') return null;
-    // Never accept more workers than the job requires (checked inside the transaction so concurrent accepts cannot over-allocate).
+    if (resolveC02BillingAnchor(db,org,offer.work_order_id)?.kind==='product_fulfilment') return null;
+    // Recheck the actor and the committed schedule under the same write lock as acceptance.
+    const job=db.prepare(`SELECT * FROM work_orders WHERE id=? AND organisation_id=?`).get(offer.work_order_id,org);
+    const active=db.prepare(`SELECT w.availability_status,a.status,a.returns_at FROM workers w
+      JOIN memberships m ON m.organisation_id=w.organisation_id AND m.user_id=w.user_id AND m.status='active'
+      JOIN users u ON u.id=w.user_id AND u.status='active'
+      LEFT JOIN staff_availability a ON a.organisation_id=w.organisation_id AND a.user_id=w.user_id
+      WHERE w.id=? AND w.organisation_id=? AND w.user_id=? AND w.status='active'`).get(offer.worker_id,org,req.saas.user_id);
+    if(!active||!job||job.status==='cancelled'||job.completed_at||(offer.expires_at&&!(Date.parse(offer.expires_at)>Date.parse(now)))) return null;
     if(parsed.data.status==='accepted'){
-      const already=db.prepare(`SELECT COUNT(*) count FROM job_offers WHERE work_order_id=? AND organisation_id=? AND status='accepted'`).get(offer.work_order_id,req.saas.organisation_id).count;
-      if(already>=offer.required_workers)return -1;
+      const rights=workerComplianceState(org,offer.worker_id);
+      if(rights.work_rights_expired||(rights.vevo_required&&!rights.vevo_ok))return -2;
+      const start=Date.parse(job.start_at);
+      if(active.availability_status!=='available' ||
+          (['unavailable','on_leave','day_off'].includes(active.status) &&
+            (!active.returns_at || !(Date.parse(active.returns_at)<=start)))) return -3;
+      const duration=Number(job.estimated_hours)*3600000;
+      const scheduled=db.prepare(`SELECT j.start_at,j.estimated_hours FROM job_offers o JOIN work_orders j
+        ON j.id=o.work_order_id AND j.organisation_id=o.organisation_id
+        JOIN workers w ON w.id=o.worker_id AND w.organisation_id=o.organisation_id
+        WHERE o.organisation_id=? AND w.user_id=? AND o.status='accepted' AND j.id<>?
+          AND j.status<>'cancelled' AND j.completed_at IS NULL`);
+      for(const other of scheduled.iterate(org,req.saas.user_id,job.id)){
+        const otherStart=Date.parse(other.start_at), otherDuration=Number(other.estimated_hours)*3600000;
+        if(!Number.isFinite(start)||!Number.isFinite(otherStart)||start===otherStart||
+          (duration>0&&otherStart>start&&otherStart<start+duration)||
+          (otherDuration>0&&start>otherStart&&start<otherStart+otherDuration)) return -3;
+      }
+      const already=db.prepare(`SELECT COUNT(*) count FROM job_offers WHERE work_order_id=? AND organisation_id=? AND status='accepted'`).get(offer.work_order_id,org).count;
+      if(already>=job.required_workers)return -1;
     }
     const changed=db.prepare(`UPDATE job_offers SET status=?,responded_at=? WHERE id=? AND organisation_id=? AND status='offered'`).run(parsed.data.status,now,offer.id,req.saas.organisation_id).changes;
     if(changed!==1)return null;
     const count=db.prepare(`SELECT COUNT(*) count FROM job_offers WHERE work_order_id=? AND organisation_id=? AND status='accepted'`).get(offer.work_order_id,req.saas.organisation_id).count;
-    if(count>=offer.required_workers)db.prepare(`UPDATE work_orders SET status='allocated',updated_at=? WHERE id=? AND organisation_id=?`).run(now,offer.work_order_id,req.saas.organisation_id);
+    if(count>=job.required_workers)db.prepare(`UPDATE work_orders SET status='allocated',updated_at=? WHERE id=? AND organisation_id=?`).run(now,offer.work_order_id,req.saas.organisation_id);
     return count;
   }).immediate();
   if(accepted===-1)return res.status(409).json({ok:false,error:'This job already has all the workers it needs.'});
+  if(accepted===-2)return res.status(409).json({ok:false,error:'Your work-rights check is not current, so this job cannot be accepted. Ask your manager to update it.'});
+  if(accepted===-3)return res.status(409).json({ok:false,error:'This job conflicts with your availability or another assignment.'});
   if(accepted===null)return res.status(409).json({ok:false,error:'Offer has already been answered.'});
   saasAudit(req,'job_offer.responded','job_offer',offer.id,{status:parsed.data.status});
   // T-165: the last required worker accepted: the job is confirmed, the team is told and the customer confirmation is staged.
