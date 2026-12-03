@@ -148,3 +148,7 @@ Uncertain Stripe and Square platform checkout holds and historical custody revie
 ### BE-04 synthetic financial recovery
 
 Independent evidence admission and two-human hold release are implemented within a dedicated synthetic fixture. Production wiring, provider ledger and account provenance, reference recovery, mandatory historical gate reconciliation and independent activation approval remain open. All existing privacy, authentication, financial and infrastructure gates carry forward. [BE-04 completion](OPRUN-BE-04-FINANCIAL-RECOVERY-COMPLETION.md)
+
+### BE-05 privacy, export and identity
+
+Tenant customer export and partial coverage notices are implemented and the retention planner is isolated. D1 production trust, P1 legal holds and closure, complete classification and export, large dataset qualification, and independent backup and restore treatment remain open. Financial recovery and every earlier activation dependency carry forward. [BE-05 dispositions](OPRUN-BE-05-PRIVACY-RETENTION-AUTHENTICATION-COMPLETION.md)

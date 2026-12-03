@@ -72,3 +72,7 @@ The custody view shows held Stripe and Square checkouts, account-version conflic
 ### BE-04 recovery foundation
 
 Authenticated evidence admission and two-human decisions are isolated synthetic capabilities. Confirmed execution enters reconciliation and independently confirmed non-execution alone can release a synthetic hold. Production checkout and operator workflows retain BE-03 boundaries. [BE-04 policy](OPRUN-BE-04-FINANCIAL-RECOVERY-COMPLETION.md)
+
+### BE-05 privacy boundaries
+
+Owner-only ordinary export supports tenant customers and documents known omissions. Historical configuration payloads outside the supported format remain excluded and identified. Retention eligibility and approval separation are synthetic only. Production deletion, complete export and production authentication qualification remain open. [BE-05 evidence](OPRUN-BE-05-PRIVACY-RETENTION-AUTHENTICATION-COMPLETION.md)

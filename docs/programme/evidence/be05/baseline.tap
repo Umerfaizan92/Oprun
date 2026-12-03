@@ -1,0 +1,28 @@
+9615d9b6ca523ca3505f09dbf7887a128c1f3cbc
+TAP version 13
+# Subtest: ordinary exports include tenant customers and disclose coverage limits
+not ok 1 - ordinary exports include tenant customers and disclose coverage limits
+  ---
+  duration_ms: 1410.402756
+  type: 'test'
+  location: '/dev/shm/be03/scripts/be05-export.test.mjs:7:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot read properties of undefined (reading 'map')"
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/be03/scripts/be05-export.test.mjs:25:46)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1501.295457
+exit=1
