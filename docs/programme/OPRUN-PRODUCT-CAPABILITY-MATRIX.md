@@ -48,3 +48,7 @@ INT-03 adds bounded graphical review evidence for approved synthetic service, pr
 | GF-06, GF-09, GF-10 and GF-11 | Partial. | Full communications and RTL chrome, dashboard presentation and timing, secondary navigation and populated workflow coverage. |
 | Private Founder, workforce and Showroom | Existing approval gates retained. | Owner content and release approval. Showroom model filtering remains deferred for lack of verified applicability metadata. |
 | Performance and production | Release gates remain open. | Evidence and preservation limits are recorded in the [central reconciliation](OPRUN-INT-03-CENTRAL-RECONCILIATION.md). |
+
+### INF-01 infrastructure and operator evidence
+
+Operations-authorised storage reporting, private object-storage support, SQLite snapshot and replication tooling and queue reporting are implemented. Isolated restore and bounded backup-reporting behaviour are verified. Production capacity, attachment recovery, replica freshness, custody, provider readiness, expenditure and hosted qualification remain unverified. [INF-01 completion](OPRUN-INF-01-INFRASTRUCTURE-RELIABILITY-COMPLETION.md)

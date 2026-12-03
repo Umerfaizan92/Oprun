@@ -124,3 +124,7 @@ INT-03 at `1773a0269947205f1e093ad0d2a440634c2d1421` is accepted within bounded 
 ### INT-04 targeted frontend candidate
 
 The [INT-04 completion report](OPRUN-INT-04-TARGETED-FRONTEND-COMPLETION.md) records bounded Phone secondary-navigation, RTL dialling and dynamic copy corrections. Keep broader locale/SEO review, the populated density and permission visual matrix, matched Finance root-cause investigation, original GEM-06 preservation and full integrated qualification open. Prior owner and release gates remain in place.
+
+### INF-01 infrastructure qualification
+
+Durable full verification and hosted CI qualification remain blocked or unverified. Retain PRG08, O4, ACT-LT, production recovery, approved custody and key recovery, provider and financial reconciliation, and all earlier release dependencies. The infrastructure inventory and isolated restore tests establish bounded engineering evidence only. Keep remaining frontend observations for practical testing. [INF-01 completion](OPRUN-INF-01-INFRASTRUCTURE-RELIABILITY-COMPLETION.md)

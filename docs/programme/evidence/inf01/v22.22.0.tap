@@ -1,0 +1,108 @@
+75d233f16447cc26ee3d8f979461f3390e8f5475
+v22.22.0
+TAP version 13
+# Subtest: backup monitoring distinguishes separate, shared and unconfirmed bucket configuration
+ok 1 - backup monitoring distinguishes separate, shared and unconfirmed bucket configuration
+  ---
+  duration_ms: 2.970247
+  type: 'test'
+  ...
+# Subtest: primary storage is off by default and never borrows backup settings
+ok 2 - primary storage is off by default and never borrows backup settings
+  ---
+  duration_ms: 1.661264
+  type: 'test'
+  ...
+# Subtest: object keys are per business, carry no file names and cannot be borrowed
+ok 3 - object keys are per business, carry no file names and cannot be borrowed
+  ---
+  duration_ms: 0.79219
+  type: 'test'
+  ...
+# Subtest: stored objects are encrypted, checksummed and audited; links are short-lived and tenant-checked
+ok 4 - stored objects are encrypted, checksummed and audited; links are short-lived and tenant-checked
+  ---
+  duration_ms: 102.765564
+  type: 'test'
+  ...
+# Subtest: file checks use real content, not names or declared types
+ok 5 - file checks use real content, not names or declared types
+  ---
+  duration_ms: 0.631633
+  type: 'test'
+  ...
+# Subtest: malware scanning: clean, infected, and a missing scanner when scanning is required
+ok 6 - malware scanning: clean, infected, and a missing scanner when scanning is required
+  ---
+  duration_ms: 20.432161
+  type: 'test'
+  ...
+# Subtest: backup copies are encrypted unless a custom endpoint is used
+ok 7 - backup copies are encrypted unless a custom endpoint is used
+  ---
+  duration_ms: 0.395013
+  type: 'test'
+  ...
+# Subtest: end to end: job evidence goes to private storage and comes back only through a signed link
+ok 8 - end to end: job evidence goes to private storage and comes back only through a signed link
+  ---
+  duration_ms: 1504.64256
+  type: 'test'
+  ...
+# Subtest: founder console platform data
+ok 9 - founder console platform data
+  ---
+  duration_ms: 1050.583829
+  type: 'test'
+  ...
+# Subtest: business and platform email stay separate
+ok 10 - business and platform email stay separate
+  ---
+  duration_ms: 1071.309867
+  type: 'test'
+  ...
+# Subtest: backups: encrypted snapshot with manifest, restore verification, tamper detection, config backup without secrets, bucket checks
+ok 11 - backups: encrypted snapshot with manifest, restore verification, tamper detection, config backup without secrets, bucket checks
+  ---
+  duration_ms: 1243.639179
+  type: 'test'
+  ...
+# Subtest: monitoring: all components checked, failures open alerts, recovery closes them, acknowledgement, daily summary and readiness, access
+ok 12 - monitoring: all components checked, failures open alerts, recovery closes them, acknowledgement, daily summary and readiness, access
+  ---
+  duration_ms: 1109.164425
+  type: 'test'
+  ...
+# Subtest: self-healing: temporary failures of safe jobs are retried twice at most; destructive or permanent ones are never retried; caches cleared
+ok 13 - self-healing: temporary failures of safe jobs are retried twice at most; destructive or permanent ones are never retried; caches cleared
+  ---
+  duration_ms: 7.25002
+  type: 'test'
+  ...
+# Subtest: approval-only recovery: requests need a named approver, nothing runs automatically, the restore script needs an approval, uses it once and never overwrites
+ok 14 - approval-only recovery: requests need a named approver, nothing runs automatically, the restore script needs an approval, uses it once and never overwrites
+  ---
+  duration_ms: 1881.74385
+  type: 'test'
+  ...
+# Subtest: backup folders follow the Litestream path, so snapshots and config share one IAM-granted root (production uses super-pro-v2/db)
+ok 15 - backup folders follow the Litestream path, so snapshots and config share one IAM-granted root (production uses super-pro-v2/db)
+  ---
+  duration_ms: 0.292492
+  type: 'test'
+  ...
+# Subtest: a replicated database restores with integrity, audit chain and matching counts
+ok 16 - a replicated database restores with integrity, audit chain and matching counts
+  ---
+  duration_ms: 4465.139881
+  type: 'test'
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 12773.869839
