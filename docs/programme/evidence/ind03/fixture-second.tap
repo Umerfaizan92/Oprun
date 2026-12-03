@@ -1,0 +1,17 @@
+TAP version 13
+# Subtest: explicit stock pools and transfers reuse C02 reservations and exact Finance drafts
+ok 1 - explicit stock pools and transfers reuse C02 reservations and exact Finance drafts
+  ---
+  duration_ms: 1748.482012
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1877.124689
+exit=0

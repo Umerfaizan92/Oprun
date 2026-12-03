@@ -1,0 +1,4 @@
+d742d8bc058a9f94a6961b0ed72ceceb4a931ea0
+1280px existing stock workspace displays both synthetic catalogue rows
+390px existing stock workspace displays both synthetic catalogue rows
+exit=0

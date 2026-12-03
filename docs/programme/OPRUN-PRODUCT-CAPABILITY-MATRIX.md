@@ -100,3 +100,7 @@ The existing service, product and hybrid paths reached unissued finance drafts i
 ### IND-02 scheduling and allocation
 
 Keyed booking and transactional worker acceptance conflict checks are engineered and synthetically verified. Operating-site history stays within the accepted C01/C02 boundary. Full site scheduling, workforce dispatch and production qualification remain open. [IND-02 lifecycle](OPRUN-IND-02-SERVICE-SCHEDULING-WORKFORCE-COMPLETION.md)
+
+### IND-03 physical stock pools
+
+Implemented and verified in isolation. Tenant-owned stock-pool metadata and atomic paired transfers reuse the existing C02 ledger, reservations and durable receipts. Existing draft finance and catalogue paths passed focused regression checks. Application activation and production qualification remain outstanding. [IND-03 compatibility contract](OPRUN-IND-03-MULTILOCATION-INVENTORY-COMPLETION.md)

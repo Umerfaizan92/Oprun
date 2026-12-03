@@ -176,3 +176,7 @@ Nine synthetic activity profiles and three representative connected workflows pa
 ### IND-02 scheduling integrity
 
 Keyed quote booking now replays its committed IDs. The existing offer path preserves allocated job state and worker acceptance serialises committed availability and overlap checks. Site grants, work calendars, rescheduling and cancellation breadth, all writer and production concurrency qualification remain open. [IND-02 dispositions](OPRUN-IND-02-SERVICE-SCHEDULING-WORKFORCE-COMPLETION.md)
+
+### IND-03 stock locations and fulfilment
+
+Synthetic independent stock-pool mapping and atomic transfers over C02 v7 verified. Production site authorisation, historic stock reconciliation and migration, scoped staff grants, location-aware catalogue and fulfilment UI, transfer reversal and multi-instance qualification remain open. IND-04 must qualify stock-to-job attribution and combined draft gating. [IND-03 evidence and dispositions](OPRUN-IND-03-MULTILOCATION-INVENTORY-COMPLETION.md)

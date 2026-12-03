@@ -1,0 +1,33 @@
+TAP version 13
+# Subtest: explicit stock pools and transfers reuse C02 reservations and exact Finance drafts
+not ok 1 - explicit stock pools and transfers reuse C02 reservations and exact Finance drafts
+  ---
+  duration_ms: 1724.402261
+  type: 'test'
+  location: '/dev/shm/be03/scripts/ind03-stock-sites.test.mjs:10:1'
+  failureType: 'testCodeFailure'
+  error: 'Invalid C02 business refusal code'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    new C02BusinessConflict (file:///dev/shm/be03/src/c02-commands.js:23:47)
+    refuse (file:///dev/shm/be03/scripts/fixtures/ind03-stock-sites.mjs:16:27)
+    apply (file:///dev/shm/be03/scripts/fixtures/ind03-stock-sites.mjs:95:15)
+    Function.<anonymous> (file:///dev/shm/be03/src/c02-commands.js:66:22)
+    Function.sqliteTransaction (/workspace/Oprun/node_modules/better-sqlite3/lib/methods/transaction.js:65:24)
+    executeC02Command (file:///dev/shm/be03/src/c02-commands.js:87:20)
+    Object.command (file:///dev/shm/be03/scripts/fixtures/ind03-stock-sites.mjs:75:14)
+    command (file:///dev/shm/be03/scripts/ind03-stock-sites.test.mjs:23:46)
+    TestContext.<anonymous> (file:///dev/shm/be03/scripts/ind03-stock-sites.test.mjs:41:16)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1903.942376
+exit=1
