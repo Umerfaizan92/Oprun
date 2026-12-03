@@ -1,0 +1,31 @@
+5113122ae5cb06aa37f3c16cf389a7d2eeb7ee61
+v22.22.0
+TAP version 13
+# Subtest: Inventory: competing holds from independent processes, legacy writes respect reservations, physical observation blocks commitments, replenishment keeps the observation open, affected-order release then recount restores availability, other orders keep their holds, unit and archive protection, unenrolled legacy behaviour
+ok 1 - Inventory: competing holds from independent processes, legacy writes respect reservations, physical observation blocks commitments, replenishment keeps the observation open, affected-order release then recount restores availability, other orders keep their holds, unit and archive protection, unenrolled legacy behaviour
+  ---
+  duration_ms: 1640.361519
+  type: 'test'
+  ...
+# Subtest: hybrid billing waits for independent product and service evidence
+ok 2 - hybrid billing waits for independent product and service evidence
+  ---
+  duration_ms: 1186.695117
+  type: 'test'
+  ...
+# Subtest: consolidated partial product invoice uses one draft and one immutable line mapping
+ok 3 - consolidated partial product invoice uses one draft and one immutable line mapping
+  ---
+  duration_ms: 1117.528207
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4215.309071
+exit=0

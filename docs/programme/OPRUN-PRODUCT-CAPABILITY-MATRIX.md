@@ -92,3 +92,7 @@ Actual WebAuthn verification with virtual devices, scoped approvals and survivin
 ### BE-09 identity rehearsal
 
 Verified browser passkeys, secure fixture cookies, distinct human recovery approvals and synthetic legacy rollback are isolated staging capabilities. Existing application authentication remains in force. [BE-09 completion](OPRUN-BE-09-IDENTITY-MIGRATION-RECOVERY-COMPLETION.md)
+
+### IND-01 adaptive operations
+
+The existing service, product and hybrid paths reached unissued finance drafts in synthetic verification. Owner-approved activities and operating locations supplied tenant-bound commercial context. Regulated eligibility, physical stock location accounting and wider production readiness remain unqualified. [IND-01 readiness matrix](OPRUN-IND-01-ADAPTIVE-BUSINESS-OPERATIONS-COMPLETION.md)

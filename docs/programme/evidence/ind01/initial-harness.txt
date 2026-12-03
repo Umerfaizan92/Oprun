@@ -1,0 +1,2 @@
+Initial matrix rehearsal failed in all nine profiles because the test read the declaration from the wrong response field. The accepted response nests it under operating_context. The probe was also corrected to invoke the attribution resolver inside its required guarded transaction. No application defect was inferred.
+The second rehearsal found that ordinary activity identifiers are tenant-local and can coincide. Corrected the probe to check tenant-qualified resolution or refusal, and to exercise direct foreign-tenant headers separately.

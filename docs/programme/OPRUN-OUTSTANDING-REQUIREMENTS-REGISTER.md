@@ -168,3 +168,7 @@ Pinned-browser WebAuthn verification and single-device-loss recovery are impleme
 ### BE-09 migration and recovery
 
 Isolated loopback TLS WebAuthn and dual-control recovery passed synthetic rehearsal. Real identity proofing, attended devices, independent release acceptance, controlled Founder migration and per-writer cutover remain open. All financial, privacy, regulated and production gates carry forward. [BE-09 dispositions](OPRUN-BE-09-IDENTITY-MIGRATION-RECOVERY-COMPLETION.md)
+
+### IND-01 adaptive operations
+
+Nine synthetic activity profiles and three representative connected workflows passed bounded qualification. Site-specific stock pools, variant coverage, workforce dispatch and operational cancellation breadth, independent regulatory review, and full production qualification remain open. Preserve all BE and existing activation gates. [IND-01 dispositions](OPRUN-IND-01-ADAPTIVE-BUSINESS-OPERATIONS-COMPLETION.md)

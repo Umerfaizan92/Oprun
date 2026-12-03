@@ -1,0 +1,141 @@
+5113122ae5cb06aa37f3c16cf389a7d2eeb7ee61
+v22.22.0
+TAP version 13
+# Subtest: finance formalisation failure rolls back the quotation and enquiry transition
+ok 1 - finance formalisation failure rolls back the quotation and enquiry transition
+  ---
+  duration_ms: 1601.011674
+  type: 'test'
+  ...
+# Subtest: service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 2 - service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1359.307274
+  type: 'test'
+  ...
+# Subtest: product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 3 - product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1296.258344
+  type: 'test'
+  ...
+# Subtest: hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 4 - hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1200.724539
+  type: 'test'
+  ...
+# Subtest: IND-01 owner-approved activity/location matrix across nine business profiles
+    # Subtest: mobile-service
+    ok 1 - mobile-service
+      ---
+      duration_ms: 139.565799
+      type: 'test'
+      ...
+    # Subtest: cleaning-service
+    ok 2 - cleaning-service
+      ---
+      duration_ms: 47.114538
+      type: 'test'
+      ...
+    # Subtest: appointments
+    ok 3 - appointments
+      ---
+      duration_ms: 38.004837
+      type: 'test'
+      ...
+    # Subtest: retail
+    ok 4 - retail
+      ---
+      duration_ms: 37.303632
+      type: 'test'
+      ...
+    # Subtest: distribution
+    ok 5 - distribution
+      ---
+      duration_ms: 32.683038
+      type: 'test'
+      ...
+    # Subtest: online-goods
+    ok 6 - online-goods
+      ---
+      duration_ms: 31.761999
+      type: 'test'
+      ...
+    # Subtest: installation
+    ok 7 - installation
+      ---
+      duration_ms: 42.945617
+      type: 'test'
+      ...
+    # Subtest: repair
+    ok 8 - repair
+      ---
+      duration_ms: 32.31419
+      type: 'test'
+      ...
+    # Subtest: mixed
+    ok 9 - mixed
+      ---
+      duration_ms: 46.222492
+      type: 'test'
+      ...
+    1..9
+ok 5 - IND-01 owner-approved activity/location matrix across nine business profiles
+  ---
+  duration_ms: 1383.231625
+  type: 'test'
+  ...
+# Subtest: keyed quotation and legacy stock commands are replay-safe and tenant-scoped
+ok 6 - keyed quotation and legacy stock commands are replay-safe and tenant-scoped
+  ---
+  duration_ms: 1098.386726
+  type: 'test'
+  ...
+# Subtest: populated private C03 fixture does not break ordinary tenant export
+ok 7 - populated private C03 fixture does not break ordinary tenant export
+  ---
+  duration_ms: 1216.963412
+  type: 'test'
+  ...
+# WORK ORDER RUNTIME RBAC PASSED: 7 roles, tenant isolation, assigned visibility, offer ownership, finance restrictions.
+# Subtest: scripts/workorder-runtime-auth.test.mjs
+ok 4 - scripts/workorder-runtime-auth.test.mjs
+  ---
+  duration_ms: 2973.883339
+  type: 'test'
+  ...
+# Subtest: the exact presented plan replaces interview activities, retains manual activity, and frees capacity
+ok 9 - the exact presented plan replaces interview activities, retains manual activity, and frees capacity
+  ---
+  duration_ms: 1650.706018
+  type: 'test'
+  ...
+# Subtest: ranking limits share tenant reservations and enforce user and tenant budgets across connections
+ok 10 - ranking limits share tenant reservations and enforce user and tenant budgets across connections
+  ---
+  duration_ms: 3.690701
+  type: 'test'
+  ...
+# Subtest: ranking returns retry feedback during an in-flight request and times out to deterministic rules
+ok 11 - ranking returns retry feedback during an in-flight request and times out to deterministic rules
+  ---
+  duration_ms: 9231.17879
+  type: 'test'
+  ...
+# Subtest: workspace configuration approval, isolated revisions and rollback through the real server
+ok 12 - workspace configuration approval, isolated revisions and rollback through the real server
+  ---
+  duration_ms: 2567.847575
+  type: 'test'
+  ...
+1..12
+# tests 21
+# suites 0
+# pass 21
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 26210.817337
+exit=0
