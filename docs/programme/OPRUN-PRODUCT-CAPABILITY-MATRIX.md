@@ -120,3 +120,7 @@ Existing quote booking and Bookings workspace now support optional C01 site attr
 ### IND-06B physical inventory
 
 Owner-only stock locations and transfers use existing C02 stock items and quantity controls. Focused runtime route testing reached an exact unissued Finance draft after partial fulfilment from the selected pool. Historical enrolment and production qualification remain gated. [IND-06B receipts](OPRUN-IND-06B-INVENTORY-RUNTIME-INTEGRATION-COMPLETION.md)
+
+### IND-06C hybrid runtime attribution
+
+The existing commercial order joins the reserved pool to its verified service booking and job. Both completion orders reached one exact unissued draft in focused route verification. Broader operational and production qualification remain outstanding. [IND-06C evidence](OPRUN-IND-06C-HYBRID-RUNTIME-INTEGRATION-COMPLETION.md)

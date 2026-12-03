@@ -1,0 +1,60 @@
+9979217dbaf3d0418fce6f3d56a3b0124e128519
+TAP version 13
+# Subtest: hybrid runtime: product first
+not ok 1 - hybrid runtime: product first
+  ---
+  duration_ms: 360.252592
+  type: 'test'
+  location: '/tmp/oprun-ind05/scripts/ind06c-hybrid-runtime.test.mjs:15:42'
+  failureType: 'testCodeFailure'
+  error: |-
+    {"ok":true,"booking_id":"930bde67-2fef-4cd8-a199-249aa5c317e6","order_id":"e8a13b9b-dd52-4b47-abf9-b0b170624ee0","revision":4,"work_order_id":"074dd161-c8c4-4cc1-afb2-e3883e9eeedf"}
+    
+    200 !== 409
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 409
+  actual: 200
+  operator: 'strictEqual'
+  stack: |-
+    check (file:///tmp/oprun-ind05/scripts/ind06c-hybrid-runtime.test.mjs:61:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async TestContext.<anonymous> (file:///tmp/oprun-ind05/scripts/ind06c-hybrid-runtime.test.mjs:110:3)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: hybrid runtime: service first
+not ok 2 - hybrid runtime: service first
+  ---
+  duration_ms: 246.974223
+  type: 'test'
+  location: '/tmp/oprun-ind05/scripts/ind06c-hybrid-runtime.test.mjs:15:42'
+  failureType: 'testCodeFailure'
+  error: |-
+    {"ok":true,"booking_id":"fdeb7e80-3e71-4906-ba71-4c00b80d03de","order_id":"fd4e3d89-9ac9-4444-9f43-5d82f70a4e2f","revision":4,"work_order_id":"4c644b44-0adc-4368-b9a8-d7d56c5c56e8"}
+    
+    200 !== 409
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 409
+  actual: 200
+  operator: 'strictEqual'
+  stack: |-
+    check (file:///tmp/oprun-ind05/scripts/ind06c-hybrid-runtime.test.mjs:61:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async TestContext.<anonymous> (file:///tmp/oprun-ind05/scripts/ind06c-hybrid-runtime.test.mjs:110:3)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 0
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 919.716843
+exit=1

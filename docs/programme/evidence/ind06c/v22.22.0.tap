@@ -1,0 +1,37 @@
+74b78ab6ce713476f0756228c0f0f8dac5e497ea
+v22.22.0
+TAP version 13
+# Subtest: site-bound booking and durable rescheduling use the existing pipeline routes
+ok 1 - site-bound booking and durable rescheduling use the existing pipeline routes
+  ---
+  duration_ms: 129.160391
+  type: 'test'
+  ...
+# Subtest: C02 runtime locations preserve history and commit transfers exactly once
+ok 2 - C02 runtime locations preserve history and commit transfers exactly once
+  ---
+  duration_ms: 376.278808
+  type: 'test'
+  ...
+# Subtest: hybrid runtime: product first
+ok 3 - hybrid runtime: product first
+  ---
+  duration_ms: 411.25607
+  type: 'test'
+  ...
+# Subtest: hybrid runtime: service first
+ok 4 - hybrid runtime: service first
+  ---
+  duration_ms: 332.102499
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1897.581829
+exit=0

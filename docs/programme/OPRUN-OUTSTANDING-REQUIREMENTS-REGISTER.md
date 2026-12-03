@@ -196,3 +196,7 @@ Owner-only explicit site booking and unallocated rescheduling are engineered. Si
 ### IND-06B inventory operations
 
 Owner location and pool controls now use C02 runtime paths. Historical reconciliation enrolment, durable staff location grants, transfer reversal and in-transit work, service materials and hybrid integration, authenticated and browser qualification, and multi-connection concurrency remain outstanding. All IND-06A follow-ups remain open. [IND-06B dispositions](OPRUN-IND-06B-INVENTORY-RUNTIME-INTEGRATION-COMPLETION.md)
+
+### IND-06C hybrid runtime
+
+Booking scope is revalidated at binding, fulfilment and Finance drafting. Single-connection synthetic routes passed both completion orders. Full qualification, site and pool grants, service scheduling and cancellation, historical stock reconciliation, and hybrid amendment and recovery remain open. [Dependency-ordered runtime completion register](OPRUN-IND-06C-HYBRID-RUNTIME-INTEGRATION-COMPLETION.md)
