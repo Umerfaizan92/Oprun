@@ -60,3 +60,7 @@ Oprun Central reports measured database responsiveness, WAL and filesystem capac
 ### BE-01 integrity evidence
 
 Keyed quotation and legacy stock movement replay and safe partial export of unsupported historical configuration revisions pass focused synthetic verification. Full qualification, payment discrepancy resolution and regulatory data export coverage remain open. [BE-01 completion](OPRUN-BE-01-BACKEND-SECURITY-FINANCIAL-INTEGRITY-COMPLETION.md)
+
+### BE-02 platform billing review
+
+New, authenticated and account-bound amount discrepancies on settled platform invoices enter scoped operator review. Immutable decisions record acknowledgement, investigation, uncertainty or a no-action disposition. Provider execution, historical reconciliation and production qualification remain open. [BE-02 completion](OPRUN-BE-02-PAYMENT-RECONCILIATION-COMPLETION.md)

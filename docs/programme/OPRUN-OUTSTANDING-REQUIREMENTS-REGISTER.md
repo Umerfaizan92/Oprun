@@ -136,3 +136,7 @@ Operator probes and snapshot verification are implemented within synthetic engin
 ### BE-01 bounded command integrity
 
 S4-O2 and E19 have engineered keyed replay protection for the ordinary enquiry quote and legacy stock movement commands. Unkeyed client paths and integrated concurrency qualification remain open. P1-C03-EXPORT's reproduced HTTP 500 is corrected with a partial, allowlisted historical-revision disposition. P1 completeness, S2-O2, S2-O3 and every previously open activation dependency remain subject to their recorded gates. [BE-01 dispositions](OPRUN-BE-01-BACKEND-SECURITY-FINANCIAL-INTEGRITY-COMPLETION.md)
+
+### BE-02 payment discrepancy review
+
+S2-O2 and S2-O3 have a bounded engineering correction for newly account-bound Stripe and Square platform payment attempts. Historical attempts, credential-version custody, external execution and independent release qualification remain open. Preserve all BE-01 and infrastructure carry-forward gates. [BE-02 dispositions](OPRUN-BE-02-PAYMENT-RECONCILIATION-COMPLETION.md)

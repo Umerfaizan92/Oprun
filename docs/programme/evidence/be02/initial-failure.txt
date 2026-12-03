@@ -1,0 +1,2 @@
+Initial synthetic run failed with SQLITE_ERROR because the review insert used one placeholder too few. Both runtime and test fixture statements were corrected.
+Second synthetic run found that the fixture invoice insert needed named columns after baseline startup added pay_token.

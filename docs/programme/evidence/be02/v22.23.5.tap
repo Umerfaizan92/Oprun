@@ -1,0 +1,109 @@
+cb9a6a9b9feb84725b7e62a344c433d65e517b64
+v22.23.5
+TAP version 13
+# Subtest: ENG-01 preserves the complete CP109 literal route inventory and private module boundary
+ok 1 - ENG-01 preserves the complete CP109 literal route inventory and private module boundary
+  ---
+  duration_ms: 481.248939
+  type: 'test'
+  ...
+# Subtest: BE-02 SEC-02 successor binds Stripe and Square discrepancies and preserves settlement
+ok 2 - BE-02 SEC-02 successor binds Stripe and Square discrepancies and preserves settlement
+  ---
+  duration_ms: 38.81637
+  type: 'test'
+  ...
+# Subtest: operator review decisions are scoped, immutable and replay-safe
+ok 3 - operator review decisions are scoped, immutable and replay-safe
+  ---
+  duration_ms: 1314.387917
+  type: 'test'
+  ...
+# Subtest: production IPC harness exercises configured callback host checks
+ok 4 - production IPC harness exercises configured callback host checks
+  ---
+  duration_ms: 1057.71323
+  type: 'test'
+  ...
+# Subtest: ordinary startup with no IPC does not emit harness readiness
+ok 5 - ordinary startup with no IPC does not emit harness readiness
+  ---
+  duration_ms: 957.317171
+  type: 'test'
+  ...
+# Subtest: ordinary startup with no token does not emit harness readiness
+ok 6 - ordinary startup with no token does not emit harness readiness
+  ---
+  duration_ms: 953.267233
+  type: 'test'
+  ...
+# Subtest: ordinary startup with invalid token does not emit harness readiness
+ok 7 - ordinary startup with invalid token does not emit harness readiness
+  ---
+  duration_ms: 1652.86554
+  type: 'test'
+  ...
+# Subtest: ordinary startup with noncanonical port does not emit harness readiness
+ok 8 - ordinary startup with noncanonical port does not emit harness readiness
+  ---
+  duration_ms: 1230.456542
+  type: 'test'
+  ...
+# Subtest: owned messaging uses only subscriber identifiers and platform transport remains explicit
+ok 9 - owned messaging uses only subscriber identifiers and platform transport remains explicit
+  ---
+  duration_ms: 0.928282
+  type: 'test'
+  ...
+# Subtest: stripe concurrent verified attempts preserve one settlement and one durable operator review
+ok 10 - stripe concurrent verified attempts preserve one settlement and one durable operator review
+  ---
+  duration_ms: 20.894523
+  type: 'test'
+  ...
+# Subtest: square concurrent verified attempts preserve one settlement and one durable operator review
+ok 11 - square concurrent verified attempts preserve one settlement and one durable operator review
+  ---
+  duration_ms: 8.860859
+  type: 'test'
+  ...
+# Subtest: the pay link is private and stable
+ok 12 - the pay link is private and stable
+  ---
+  duration_ms: 38.75184
+  type: 'test'
+  ...
+# Subtest: when the first provider fails, the next one is tried automatically
+ok 13 - when the first provider fails, the next one is tried automatically
+  ---
+  duration_ms: 4.029983
+  type: 'test'
+  ...
+# Subtest: Stripe is asked for the exact invoice total in AUD, falling back to card only if direct debit is not enabled
+ok 14 - Stripe is asked for the exact invoice total in AUD, falling back to card only if direct debit is not enabled
+  ---
+  duration_ms: 4.888942
+  type: 'test'
+  ...
+# Subtest: a provider that is switched off or half set up is never offered
+ok 15 - a provider that is switched off or half set up is never offered
+  ---
+  duration_ms: 2.316912
+  type: 'test'
+  ...
+# Subtest: bank transfer is offered once its details are complete
+ok 16 - bank transfer is offered once its details are complete
+  ---
+  duration_ms: 4.668786
+  type: 'test'
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8433.438892
+exit=0
