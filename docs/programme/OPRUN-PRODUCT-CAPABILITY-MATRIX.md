@@ -104,3 +104,7 @@ Keyed booking and transactional worker acceptance conflict checks are engineered
 ### IND-03 physical stock pools
 
 Implemented and verified in isolation. Tenant-owned stock-pool metadata and atomic paired transfers reuse the existing C02 ledger, reservations and durable receipts. Existing draft finance and catalogue paths passed focused regression checks. Application activation and production qualification remain outstanding. [IND-03 compatibility contract](OPRUN-IND-03-MULTILOCATION-INVENTORY-COMPLETION.md)
+
+### IND-04 hybrid billing
+
+Existing C02 joint service and product draft billing passed focused verification in both completion orders. Ordinary draft creation for an unbound C02 booking now fails closed. Stock-pool attribution was exercised with isolated IND-03 metadata. [IND-04 qualification](OPRUN-IND-04-INTEGRATED-HYBRID-OPERATIONS-COMPLETION.md)

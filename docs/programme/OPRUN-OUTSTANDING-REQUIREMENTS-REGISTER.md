@@ -180,3 +180,7 @@ Keyed quote booking now replays its committed IDs. The existing offer path prese
 ### IND-03 stock locations and fulfilment
 
 Synthetic independent stock-pool mapping and atomic transfers over C02 v7 verified. Production site authorisation, historic stock reconciliation and migration, scoped staff grants, location-aware catalogue and fulfilment UI, transfer reversal and multi-instance qualification remain open. IND-04 must qualify stock-to-job attribution and combined draft gating. [IND-03 evidence and dispositions](OPRUN-IND-03-MULTILOCATION-INVENTORY-COMPLETION.md)
+
+### IND-04 hybrid operations
+
+Legacy Finance draft guard corrected for C02 bookings before explicit binding. Qualified synthetic sequences in both completion orders. Hybrid amendment and cancellation policy, staff-scoped execution, UI controls, concurrency and production stock-location integration remain open. [IND-04 dispositions](OPRUN-IND-04-INTEGRATED-HYBRID-OPERATIONS-COMPLETION.md)
