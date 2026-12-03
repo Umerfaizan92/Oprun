@@ -156,3 +156,7 @@ Tenant customer export and partial coverage notices are implemented and the rete
 ### BE-06 data portability
 
 The scoped synthetic snapshot fixture passed volume probes through 100,000 narrow records on both supported Node versions. Production export streaming, durable volume and writer-contention qualification, role and field classification, closure and complete export remain open. D1 individual human authentication and trusted writers and all prior gates carry forward. [BE-06 completion](OPRUN-BE-06-DATA-PORTABILITY-SCALABILITY-COMPLETION.md)
+
+### BE-07 human identity foundation
+
+Synthetic enrolment, session revocation, recovery referral and attributable step-up approvals passed focused checks. D1 actual passkey verification, production identity and recovery, writer-by-writer migration, Founder continuity and individual credential qualification remain open. Preserve all prior gates. [BE-07 completion](OPRUN-BE-07-HUMAN-AUTHENTICATION-COMPLETION.md)

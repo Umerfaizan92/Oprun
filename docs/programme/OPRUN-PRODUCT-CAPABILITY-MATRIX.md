@@ -80,3 +80,7 @@ Owner-only ordinary export supports tenant customers and documents known omissio
 ### BE-06 portability qualification
 
 Stable paged snapshots, bounded staging and manifests are implemented in a synthetic fixture. Ordinary owner export retains BE-05 partial scope. Production wiring, independent release qualification and full legal portability coverage remain open. [BE-06 classification](OPRUN-BE-06-EXPORT-CLASSIFICATION.md)
+
+### BE-07 identity and approvals
+
+Individual lifecycle and human approvals are isolated fixture capabilities. Real WebAuthn and authenticated human approvals in production remain pending. The existing operator and subscriber authentication paths are preserved. [BE-07 architecture](OPRUN-BE-07-HUMAN-AUTHENTICATION-COMPLETION.md)
