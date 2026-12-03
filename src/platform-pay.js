@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
+import { createPlatformPaymentReview } from './platform-payment-review.js';
 import { verifyStripeSignature } from './payments.js';
 
 const iso = () => new Date().toISOString();
@@ -27,6 +28,13 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
     CREATE TABLE IF NOT EXISTS platform_pay_providers (provider TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, config_enc TEXT, hint TEXT, position INTEGER NOT NULL DEFAULT 99, updated_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS platform_pay_attempts (id TEXT PRIMARY KEY, invoice_id TEXT NOT NULL, provider TEXT NOT NULL, external_id TEXT, status TEXT NOT NULL, error TEXT, created_at TEXT NOT NULL, FOREIGN KEY(invoice_id) REFERENCES platform_invoices(id) ON DELETE CASCADE);
     CREATE INDEX IF NOT EXISTS idx_pay_attempt_ext ON platform_pay_attempts(provider, external_id);`);
+  db.exec(`CREATE TABLE IF NOT EXISTS platform_pay_attempt_bindings (
+    attempt_id TEXT PRIMARY KEY REFERENCES platform_pay_attempts(id) ON DELETE CASCADE,
+    organisation_id TEXT NOT NULL, credential_version TEXT NOT NULL
+  )`);
+  const reviews = createPlatformPaymentReview(db);
+  const version = (blob) => blob ? crypto.createHash('sha256').update(blob).digest('hex') : null;
+  const knownPayment = (value) => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
   const base = () => String(env.PUBLIC_BASE_URL || '').replace(/\/$/, '');
   const seal = (o) => JSON.stringify(runtime.encryptBundle({ v: o }));
   const unseal = (blob) => { try { return blob ? runtime.decryptBundle(blob).v || {} : {}; } catch { return {}; } };
@@ -57,8 +65,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
 
   // Each creator returns { url, external_id }. They only ask the provider to collect the exact invoice total in AUD.
   const creators = {
-    async stripe(inv, token) {
-      const c = config('stripe');
+    async stripe(inv, token, c) {
       const make = (methods) => call('https://api.stripe.com/v1/checkout/sessions', { method: 'POST', headers: { authorization: `Bearer ${c.secret_key}`, 'content-type': 'application/x-www-form-urlencoded', 'idempotency-key': `inv-${inv.id}-${Date.now() >> 14}` }, body: form({ mode: 'payment', client_reference_id: inv.id, customer_email: db.prepare(`SELECT u.email FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.organisation_id=? AND m.role='owner' ORDER BY m.rowid LIMIT 1`).get(inv.organisation_id)?.email, success_url: `${base()}/pay/${token}?paid=1`, cancel_url: `${base()}/pay/${token}`, payment_method_types: methods, metadata: { invoice_id: inv.id, invoice_number: inv.number }, line_items: [{ quantity: 1, price_data: { currency: 'aud', unit_amount: inv.total_cents, product_data: { name: `Oprun, invoice ${inv.number}` } } }] }) }, 'Stripe');
       let d; try { d = await make(['card', 'au_becs_debit']); } catch (e) { if (!/payment method|becs|capabilit/i.test(e.message)) throw e; d = await make(['card']); }
       if (!d.url) throw new Error('Stripe did not return a payment page.'); return { url: d.url, external_id: d.id };
@@ -68,8 +75,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
       const d = await call(`${paypalBase(c)}/v2/checkout/orders`, { method: 'POST', headers: { authorization: `Bearer ${at}`, 'content-type': 'application/json', 'paypal-request-id': `inv-${inv.id}-${Date.now() >> 14}` }, body: JSON.stringify({ intent: 'CAPTURE', purchase_units: [{ reference_id: inv.number, custom_id: inv.id, description: `Oprun invoice ${inv.number}`, amount: { currency_code: 'AUD', value: (inv.total_cents / 100).toFixed(2) } }], payment_source: { paypal: { experience_context: { brand_name: 'Oprun', user_action: 'PAY_NOW', return_url: `${base()}/api/pay/${token}/paypal-return`, cancel_url: `${base()}/pay/${token}` } } } }) }, 'PayPal');
       const link = (d.links || []).find((l) => ['payer-action', 'approve'].includes(l.rel))?.href; if (!link) throw new Error('PayPal did not return a payment link.'); return { url: link, external_id: d.id };
     },
-    async square(inv, token) {
-      const c = config('square');
+    async square(inv, token, c) {
       const d = await call(`${squareBase(c)}/v2/online-checkout/payment-links`, { method: 'POST', headers: { authorization: `Bearer ${c.access_token}`, 'content-type': 'application/json', 'square-version': '2024-10-17' }, body: JSON.stringify({ idempotency_key: crypto.randomUUID(), quick_pay: { name: `Oprun invoice ${inv.number}`, price_money: { amount: inv.total_cents, currency: 'AUD' }, location_id: c.location_id }, checkout_options: { redirect_url: `${base()}/pay/${token}?paid=1` }, payment_note: inv.number }) }, 'Square');
       const l = d.payment_link; if (!l?.url) throw new Error('Square did not return a payment link.'); return { url: l.url, external_id: l.order_id || l.id };
     },
@@ -87,8 +93,22 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
     const tried = [];
     const list = (wanted && wanted !== 'auto' ? [wanted] : order()).filter((p) => creators[p] && usable(p));
     for (const p of list) {
-      try { const r = await creators[p](inv, token); attempt(inv.id, p, 'created', r.external_id); return { ok: true, provider: p, url: r.url, tried }; }
-      catch (e) { attempt(inv.id, p, 'failed', null, e.message); tried.push({ provider: p, error: e.message }); }
+      const encrypted = row(p)?.config_enc;
+      let result;
+      try { result = await creators[p](inv, token, unseal(encrypted)); }
+      catch (e) {
+        attempt(inv.id, p, 'failed', null, e.message);
+        tried.push({ provider: p, error: e.message });
+        continue;
+      }
+      // A provider returned a checkout. If its local receipt fails, do not try another provider.
+      db.transaction(() => {
+        const id = attempt(inv.id, p, 'created', result.external_id);
+        if ((p === 'stripe' || p === 'square') && knownPayment(result.external_id)) {
+          db.prepare('INSERT INTO platform_pay_attempt_bindings VALUES (?,?,?)').run(id, inv.organisation_id, version(encrypted));
+        }
+      }).immediate();
+      return { ok: true, provider: p, url: result.url, tried };
     }
     return { ok: false, tried, bank: bankDetails(inv) };
   }
@@ -114,10 +134,22 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
         attempt.id,invoice.id,provider,attempt.external_id);
   }
 
+  function accountBinding(invoice, attempt, encrypted) {
+    const binding = db.prepare('SELECT organisation_id,credential_version FROM platform_pay_attempt_bindings WHERE attempt_id=?').get(attempt.id);
+    return binding ? binding.organisation_id === invoice.organisation_id && binding.credential_version === version(encrypted) : null;
+  }
+
+  function reviewDifference(invoice, attempt, provider, paymentId, received, reference, encrypted) {
+    if (invoice.status !== 'paid' || !['created', 'failed'].includes(attempt.status) ||
+        !knownPayment(paymentId) || !Number.isSafeInteger(received) || received <= 0) return;
+    if (accountBinding(invoice, attempt, encrypted) !== true) return;
+    reviews.record({ invoice, attempt, provider, paymentId, received, reference });
+  }
+
   function attentionItems() {
     return db.prepare(`SELECT i.organisation_id AS org,i.id AS invoice_id,i.number,a.id AS attempt_id,a.created_at AS "when"
       FROM platform_pay_attempts a JOIN platform_invoices i ON i.id=a.invoice_id
-      WHERE a.status='review'`).all().map(({number,...item})=>({
+      WHERE a.status='review' AND NOT EXISTS (SELECT 1 FROM platform_payment_review_cases c JOIN platform_payment_review_events e ON e.case_id=c.id WHERE c.attempt_id=a.id AND e.decision='resolved_no_action')`).all().map(({number,...item})=>({
       ...item,kind:'platform_payment_review',level:'action',text:`Invoice ${number}: additional verified payment requires reconciliation`
     }));
   }
@@ -153,7 +185,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
     // ----- signed messages from providers -----
     app.post('/api/webhooks/payments/platform-stripe', async (req, res) => {
       try {
-        const c=config('stripe');
+        const encrypted=row('stripe')?.config_enc, c=unseal(encrypted);
         if (!c.webhook_secret || !verifyStripeSignature(req.rawBody, req.get('stripe-signature'), c.webhook_secret)) return res.status(400).json({ok:false});
         const ev=req.body||{}, s=ev.data?.object||{};
         const mode=/^(?:sk|rk)_(live|test)_/.exec(c.secret_key||'')?.[1];
@@ -163,10 +195,12 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
         const binding=providerAttempt('stripe',s.id);
         if(binding?.invoice_id!==invoiceId)return res.json({ok:true});
         const inv=db.prepare('SELECT * FROM platform_invoices WHERE id=?').get(invoiceId);
-        if (!inv||s.currency!=='aud'||s.amount_total!==inv.total_cents)return res.json({ok:true});
+        if (!inv||s.currency!=='aud'||accountBinding(inv,binding,encrypted)===false)return res.json({ok:true});
         if (['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(ev.type)&&s.payment_status==='paid') {
-          await settleAttempt(inv,binding,`Stripe ${String(s.payment_intent||s.id).slice(0,40)}`,'stripe');
-        } else if(ev.type==='checkout.session.async_payment_failed'&&['sent','approved'].includes(inv.status)) {
+          const reference = `Stripe ${String(s.payment_intent||s.id).slice(0,40)}`;
+          if (s.amount_total === inv.total_cents) await settleAttempt(inv,binding,reference,'stripe');
+          else reviewDifference(inv,binding,'stripe',s.payment_intent,s.amount_total,reference,encrypted);
+        } else if(ev.type==='checkout.session.async_payment_failed'&&s.amount_total===inv.total_cents&&['sent','approved'].includes(inv.status)) {
           db.prepare("UPDATE platform_pay_attempts SET status='failed',error='Direct debit was refused' WHERE id=? AND status='created'").run(binding.id);
         }
         return res.json({ok:true});
@@ -177,7 +211,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
     });
     app.post('/api/webhooks/payments/platform-square', async (req, res) => {
       try {
-        const c=config('square'), sig=req.get('x-square-hmacsha256-signature');
+        const encrypted=row('square')?.config_enc, c=unseal(encrypted), sig=req.get('x-square-hmacsha256-signature');
         const url=`${base()}/api/webhooks/payments/platform-square`;
         const expected=c.signature_key?crypto.createHmac('sha256',c.signature_key).update(url+(req.rawBody||'')).digest('base64'):'';
         if(!sig||!expected||!safeEqual(sig,expected))return res.status(400).json({ok:false});
@@ -185,8 +219,10 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
         if(pay?.status==='COMPLETED'&&typeof pay.id==='string'&&pay.id.trim()&&pay.order_id&&pay.location_id===c.location_id&&c.location_id){
           const binding=providerAttempt('square',pay.order_id);
           const inv=binding&&db.prepare('SELECT * FROM platform_invoices WHERE id=?').get(binding.invoice_id);
-          if(inv&&pay.amount_money?.currency==='AUD'&&pay.amount_money.amount===inv.total_cents){
-            await settleAttempt(inv,binding,`Square ${String(pay.id).slice(0,40)}`,'square');
+          if(inv&&pay.amount_money?.currency==='AUD'&&accountBinding(inv,binding,encrypted)!==false){
+            const reference = `Square ${String(pay.id).slice(0,40)}`;
+            if (pay.amount_money.amount === inv.total_cents) await settleAttempt(inv,binding,reference,'square');
+            else reviewDifference(inv,binding,'square',pay.id,pay.amount_money.amount,reference,encrypted);
           }
         }
         return res.json({ok:true});
@@ -247,5 +283,5 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
       inv ? res.json({ ok: true, url: payUrl(inv) }) : res.status(409).json({ ok: false, error: 'Only an approved or sent invoice has a payment link.' });
     });
   }
-  return { install, payUrl, start, methodsFor, order, usable, attentionItems };
+  return { install, payUrl, start, methodsFor, order, usable, attentionItems, installReviews: reviews.install };
 }

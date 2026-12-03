@@ -6365,6 +6365,7 @@ installTeamAccounts(app,{db,requireSaasUser,requireSaasRole,authLimiter,password
 */
 
 const platformIdentity=createPlatformIdentity({db,env,validTotp,founderAuthenticate:requireAdmin,onFounderLogout:req=>{const token=String(req.get('x-admin-key')||'');if(token.startsWith('sps.'))db.prepare('INSERT OR IGNORE INTO revoked_operator_sessions VALUES (?,?)').run(crypto.createHash('sha256').update(token).digest('hex'),new Date(Number(token.split('.')[1])).toISOString())}});
+platformPay.installReviews(app,platformIdentity);
 platformIdentity.install(app,{limiter:operatorLoginLimiter});
 installOperatorConsole(app,{db,env,platform:platformIdentity,policy:subscriptionPolicy,requireSaasUser,requireSaasRole,saasAudit,entitlements});
 // Phase 04: founder revenue, storage and backups, AI usage, compliance and configuration (read-only).

@@ -43,6 +43,50 @@
         section('By plan', table([['plan', 'Plan'], ['monthly_fee_cents', 'Price a month', money], ['active', 'Paying'], ['trialing', 'Trial'], ['waived', 'Waived'], ['other', 'Other']], d.plans)),
         section('Platform invoices', table([['status', 'Status', label], ['count', 'Invoices'], ['total_cents', 'Total', money]], d.invoices, 'No platform invoices yet.'))
       );
+      const reviewUrl = '/api/operator/platform/payment-reviews';
+      const reviewHost = el('div');
+      const refreshReviews = async () => {
+        try {
+          const data = await api(reviewUrl);
+          const cards = data.cases.map((item) => {
+            const box = el('article', { class: 'portal-panel' },
+              el('h4', { text: item.invoice_number }),
+              el('p', { text: `${label(item.provider)} · ${label(item.state)} · ${item.currency} ${money(item.received_cents)} received / ${money(item.expected_cents)} expected` }));
+            const detail = el('p', { role: 'status' });
+            const read = el('button', { type: 'button', class: 'portal-button', text: 'View evidence and history' });
+            read.addEventListener('click', async () => {
+              try {
+                const {review, history} = await api(reviewUrl + '/' + encodeURIComponent(item.id));
+                detail.textContent = `Original reference ${review.original_payment_ref}. Provider payment ${review.payment_id}. ` +
+                  history.map((event) => `${event.created_at} · ${event.actor_id} · ${label(event.decision)} · ${event.note}`).join(' | ');
+              } catch (error) { detail.textContent = error.message; }
+            });
+            box.append(read, detail);
+            if (data.can_edit && item.next_decisions.length) {
+              const decision = el('select', { 'aria-label': 'Decision' }, ...item.next_decisions.map(value => el('option', { value, text: label(value) })));
+              const reason = el('textarea', { 'aria-label': 'Decision reason', maxlength: 500, rows: 2 });
+              const save = el('button', { type: 'button', class: 'portal-button', text: 'Record review decision' });
+              let pending;
+              save.addEventListener('click', async () => {
+                if (!reason.value.trim()) { detail.textContent = 'Enter a reason.'; reason.focus(); return; }
+                const input = { revision: item.revision, decision: decision.value, note: reason.value.trim() };
+                const fingerprint = JSON.stringify(input);
+                if (pending?.fingerprint !== fingerprint) pending = { fingerprint, key: crypto.randomUUID() };
+                save.disabled = true;
+                try {
+                  await api(reviewUrl + '/' + encodeURIComponent(item.id) + '/decisions', { method: 'POST', body: JSON.stringify({ ...input, key: pending.key }) });
+                  await refreshReviews();
+                } catch (error) { detail.textContent = error.message; save.disabled = false; }
+              });
+              box.append(decision, reason, save);
+            }
+            return box;
+          });
+          reviewHost.replaceChildren(...(cards.length ? cards : [note('No payment discrepancies recorded.')]));
+        } catch (error) { reviewHost.replaceChildren(note(error.message)); }
+      };
+      host.append(section('Payment discrepancies', note('Review decisions record findings without moving funds.'), reviewHost));
+      await refreshReviews();
     },
     async system(host, api) {
       const [d, j] = await Promise.all([api('/api/operator/system'), api('/api/operator/jobs')]);
