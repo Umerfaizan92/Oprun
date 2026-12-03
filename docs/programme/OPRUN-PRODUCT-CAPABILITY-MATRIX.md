@@ -84,3 +84,7 @@ Stable paged snapshots, bounded staging and manifests are implemented in a synth
 ### BE-07 identity and approvals
 
 Individual lifecycle and human approvals are isolated fixture capabilities. Real WebAuthn and authenticated human approvals in production remain pending. The existing operator and subscriber authentication paths are preserved. [BE-07 architecture](OPRUN-BE-07-HUMAN-AUTHENTICATION-COMPLETION.md)
+
+### BE-08 passkeys
+
+Actual WebAuthn verification with virtual devices, scoped approvals and surviving-device recovery are isolated engineering capabilities. Existing production sign-in and Founder access remain in force. [BE-08 completion](OPRUN-BE-08-WEBAUTHN-SECURE-RECOVERY-COMPLETION.md)

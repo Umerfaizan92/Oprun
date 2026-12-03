@@ -1,0 +1,61 @@
+f0c8bc36016062f54a27ee4ec1ee010d6fd1e838
+v22.22.0
+TAP version 13
+# Subtest: individual enrolment requires fresh administrator authority and fixes employee role
+ok 1 - individual enrolment requires fresh administrator authority and fixes employee role
+  ---
+  duration_ms: 12.768165
+  type: 'test'
+  ...
+# Subtest: login proof is bound, single-use and time-limited; recovery channels cannot elevate
+ok 2 - login proof is bound, single-use and time-limited; recovery channels cannot elevate
+  ---
+  duration_ms: 2.691625
+  type: 'test'
+  ...
+# Subtest: approval binds realm, human identity, current revision and fresh ceremony
+ok 3 - approval binds realm, human identity, current revision and fresh ceremony
+  ---
+  duration_ms: 3.95431
+  type: 'test'
+  ...
+# Subtest: self approval and permission changes committed by another writer fail closed
+ok 4 - self approval and permission changes committed by another writer fail closed
+  ---
+  duration_ms: 2.730563
+  type: 'test'
+  ...
+# Subtest: single-use recovery code records referral without enrolling a credential or issuing a session
+ok 5 - single-use recovery code records referral without enrolling a credential or issuing a session
+  ---
+  duration_ms: 2.555875
+  type: 'test'
+  ...
+# Chromium 151.0.7922.34
+# Subtest: pinned Chromium passkeys, revocation, approval and staging rollback
+not ok 6 - pinned Chromium passkeys, revocation, approval and staging rollback
+  ---
+  duration_ms: 416.093789
+  type: 'test'
+  location: '/dev/shm/be03/scripts/be08-passkeys.test.mjs:7:1'
+  failureType: 'unhandledRejection'
+  error: "Message may have object 'params' property"
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    assert (/workspace/Oprun/node_modules/playwright-core/lib/coreBundle.js:463:11)
+    _CRSession._onMessage (/workspace/Oprun/node_modules/playwright-core/lib/coreBundle.js:34801:11)
+    CRConnection._onMessage (/workspace/Oprun/node_modules/playwright-core/lib/coreBundle.js:34738:20)
+    Immediate.<anonymous> (/workspace/Oprun/node_modules/playwright-core/lib/coreBundle.js:39185:28)
+    process.processImmediate (node:internal/timers:485:21)
+    process.callbackTrampoline (node:internal/async_hooks:130:17)
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 5
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1299.601134
+exit=1

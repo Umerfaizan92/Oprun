@@ -160,3 +160,7 @@ The scoped synthetic snapshot fixture passed volume probes through 100,000 narro
 ### BE-07 human identity foundation
 
 Synthetic enrolment, session revocation, recovery referral and attributable step-up approvals passed focused checks. D1 actual passkey verification, production identity and recovery, writer-by-writer migration, Founder continuity and individual credential qualification remain open. Preserve all prior gates. [BE-07 completion](OPRUN-BE-07-HUMAN-AUTHENTICATION-COMPLETION.md)
+
+### BE-08 WebAuthn staging
+
+Pinned-browser WebAuthn verification and single-device-loss recovery are implemented in an isolated staging fixture. D1 proofed recovery from total device loss, physical and synchronised authenticator qualification, legacy-stage coexistence, actual human writer attribution and Owner-approved migration remain open. Preserve BE-04 and all earlier gates. [BE-08 dispositions](OPRUN-BE-08-WEBAUTHN-SECURE-RECOVERY-COMPLETION.md)

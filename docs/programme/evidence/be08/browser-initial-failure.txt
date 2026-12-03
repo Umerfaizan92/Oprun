@@ -1,0 +1,3 @@
+Initial browser rehearsal passed. Restoring a virtual authenticator private credential via CDP produced Playwright unhandledRejection: Message may have object params property. Replaced this fixture with a previously collected authenticator assertion that arrives after revocation. No credentials were printed.
+A subsequent virtual replacement rehearsal raised InvalidStateError when two active virtual devices competed selection. The rehearsal now removes the surviving device from Chromium before registering its replacement, while retaining its recently verified server session.
+The final receipt retained the incorrect CDP parameter incident. Passing the expected parameter object and using only one active virtual device for replacement fixed the browser fixture.
