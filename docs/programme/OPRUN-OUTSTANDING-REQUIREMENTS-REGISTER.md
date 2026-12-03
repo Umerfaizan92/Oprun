@@ -164,3 +164,7 @@ Synthetic enrolment, session revocation, recovery referral and attributable step
 ### BE-08 WebAuthn staging
 
 Pinned-browser WebAuthn verification and single-device-loss recovery are implemented in an isolated staging fixture. D1 proofed recovery from total device loss, physical and synchronised authenticator qualification, legacy-stage coexistence, actual human writer attribution and Owner-approved migration remain open. Preserve BE-04 and all earlier gates. [BE-08 dispositions](OPRUN-BE-08-WEBAUTHN-SECURE-RECOVERY-COMPLETION.md)
+
+### BE-09 migration and recovery
+
+Isolated loopback TLS WebAuthn and dual-control recovery passed synthetic rehearsal. Real identity proofing, attended devices, independent release acceptance, controlled Founder migration and per-writer cutover remain open. All financial, privacy, regulated and production gates carry forward. [BE-09 dispositions](OPRUN-BE-09-IDENTITY-MIGRATION-RECOVERY-COMPLETION.md)
