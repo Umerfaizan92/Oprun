@@ -128,3 +128,7 @@ The [INT-04 completion report](OPRUN-INT-04-TARGETED-FRONTEND-COMPLETION.md) rec
 ### INF-01 infrastructure qualification
 
 Durable full verification and hosted CI qualification remain blocked or unverified. Retain PRG08, O4, ACT-LT, production recovery, approved custody and key recovery, provider and financial reconciliation, and all earlier release dependencies. The infrastructure inventory and isolated restore tests establish bounded engineering evidence only. Keep remaining frontend observations for practical testing. [INF-01 completion](OPRUN-INF-01-INFRASTRUCTURE-RELIABILITY-COMPLETION.md)
+
+### INF-02 reliability implementation
+
+Operator probes and snapshot verification are implemented within synthetic engineering scope. Full durable qualification and hosted CI allowance remain open. Preserve PRG08 recovery targets, actual independent custody and financial and media restoration proof, O4 capacity, tenant object accounting, contention telemetry, provider readiness and all previous release requirements. [INF-02 completion](OPRUN-INF-02-INFRASTRUCTURE-RELIABILITY-IMPLEMENTATION-COMPLETION.md)

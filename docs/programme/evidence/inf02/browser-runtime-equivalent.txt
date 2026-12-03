@@ -1,0 +1,5 @@
+8cb8d71f61c1ee69c848a317765f2023ef2c6eb7
+151.0.7922.34
+PASS founder platform tabs at 1440px
+PASS founder platform tabs at 390px
+CONSOLE PLATFORM CHECKS PASSED: 16

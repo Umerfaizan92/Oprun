@@ -1,0 +1,197 @@
+c50922fe20ef85ebc1f0b86c92098dd7fa16cd35
+v22.23.5
+TAP version 13
+# Subtest: backup monitoring distinguishes separate, shared and unconfirmed bucket configuration
+ok 1 - backup monitoring distinguishes separate, shared and unconfirmed bucket configuration
+  ---
+  duration_ms: 2.632528
+  type: 'test'
+  ...
+# Subtest: unavailable probes are contained and do not report success
+ok 2 - unavailable probes are contained and do not report success
+  ---
+  duration_ms: 2.215973
+  type: 'test'
+  ...
+# Subtest: scoped monitoring and recovery reject missing or incomplete evidence
+not ok 3 - scoped monitoring and recovery reject missing or incomplete evidence
+  ---
+  duration_ms: 1083.289605
+  type: 'test'
+  location: '/dev/shm/inf02/scripts/inf02-reliability.test.mjs:32:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    500 !== 403
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 403
+  actual: 500
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/inf02/scripts/inf02-reliability.test.mjs:51:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: an idempotency key never creates a second job
+ok 4 - an idempotency key never creates a second job
+  ---
+  duration_ms: 101.893758
+  type: 'test'
+  ...
+# Subtest: failures retry with growing delays, then move to dead letters, and can be retried by hand
+ok 5 - failures retry with growing delays, then move to dead letters, and can be retried by hand
+  ---
+  duration_ms: 98.852525
+  type: 'test'
+  ...
+# Subtest: a job whose worker died is picked up again after its lease, and two claims never get the same job
+ok 6 - a job whose worker died is picked up again after its lease, and two claims never get the same job
+  ---
+  duration_ms: 96.866422
+  type: 'test'
+  ...
+# Subtest: a handler that hangs is stopped by its timeout and counted as a failure
+ok 7 - a handler that hangs is stopped by its timeout and counted as a failure
+  ---
+  duration_ms: 221.267344
+  type: 'test'
+  ...
+# Subtest: cancelled jobs never run; unknown job types are left for a worker that knows them
+ok 8 - cancelled jobs never run; unknown job types are left for a worker that knows them
+  ---
+  duration_ms: 99.581843
+  type: 'test'
+  ...
+# Subtest: log routes hide record identifiers
+ok 9 - log routes hide record identifiers
+  ---
+  duration_ms: 0.625423
+  type: 'test'
+  ...
+# Subtest: founder views: jobs, system and readiness on a real server
+ok 10 - founder views: jobs, system and readiness on a real server
+  ---
+  duration_ms: 1126.781953
+  type: 'test'
+  ...
+# Subtest: primary storage is off by default and never borrows backup settings
+ok 11 - primary storage is off by default and never borrows backup settings
+  ---
+  duration_ms: 1.54994
+  type: 'test'
+  ...
+# Subtest: object keys are per business, carry no file names and cannot be borrowed
+ok 12 - object keys are per business, carry no file names and cannot be borrowed
+  ---
+  duration_ms: 0.679153
+  type: 'test'
+  ...
+# Subtest: stored objects are encrypted, checksummed and audited; links are short-lived and tenant-checked
+ok 13 - stored objects are encrypted, checksummed and audited; links are short-lived and tenant-checked
+  ---
+  duration_ms: 81.358134
+  type: 'test'
+  ...
+# Subtest: file checks use real content, not names or declared types
+ok 14 - file checks use real content, not names or declared types
+  ---
+  duration_ms: 0.542411
+  type: 'test'
+  ...
+# Subtest: malware scanning: clean, infected, and a missing scanner when scanning is required
+ok 15 - malware scanning: clean, infected, and a missing scanner when scanning is required
+  ---
+  duration_ms: 14.866289
+  type: 'test'
+  ...
+# Subtest: backup copies are encrypted unless a custom endpoint is used
+ok 16 - backup copies are encrypted unless a custom endpoint is used
+  ---
+  duration_ms: 0.304069
+  type: 'test'
+  ...
+# Subtest: end to end: job evidence goes to private storage and comes back only through a signed link
+ok 17 - end to end: job evidence goes to private storage and comes back only through a signed link
+  ---
+  duration_ms: 1196.264834
+  type: 'test'
+  ...
+# Subtest: founder console platform data
+ok 18 - founder console platform data
+  ---
+  duration_ms: 1091.722984
+  type: 'test'
+  ...
+# Subtest: business and platform email stay separate
+ok 19 - business and platform email stay separate
+  ---
+  duration_ms: 1005.03021
+  type: 'test'
+  ...
+# Subtest: isolation: own tables with no business link, operator-only routes, no subscriber data
+ok 20 - isolation: own tables with no business link, operator-only routes, no subscriber data
+  ---
+  duration_ms: 178.013022
+  type: 'test'
+  ...
+# Subtest: permissions, departments, teams and conflicts
+ok 21 - permissions, departments, teams and conflicts
+  ---
+  duration_ms: 151.712684
+  type: 'test'
+  ...
+# Subtest: availability, time off and workload
+ok 22 - availability, time off and workload
+  ---
+  duration_ms: 128.889903
+  type: 'test'
+  ...
+# Subtest: backups: encrypted snapshot with manifest, restore verification, tamper detection, config backup without secrets, bucket checks
+ok 23 - backups: encrypted snapshot with manifest, restore verification, tamper detection, config backup without secrets, bucket checks
+  ---
+  duration_ms: 1325.124336
+  type: 'test'
+  ...
+# Subtest: monitoring: all components checked, failures open alerts, recovery closes them, acknowledgement, daily summary and readiness, access
+ok 24 - monitoring: all components checked, failures open alerts, recovery closes them, acknowledgement, daily summary and readiness, access
+  ---
+  duration_ms: 1150.502197
+  type: 'test'
+  ...
+# Subtest: self-healing: temporary failures of safe jobs are retried twice at most; destructive or permanent ones are never retried; caches cleared
+ok 25 - self-healing: temporary failures of safe jobs are retried twice at most; destructive or permanent ones are never retried; caches cleared
+  ---
+  duration_ms: 4.849703
+  type: 'test'
+  ...
+# Subtest: approval-only recovery: requests need a named approver, nothing runs automatically, the restore script needs an approval, uses it once and never overwrites
+ok 26 - approval-only recovery: requests need a named approver, nothing runs automatically, the restore script needs an approval, uses it once and never overwrites
+  ---
+  duration_ms: 2582.338891
+  type: 'test'
+  ...
+# Subtest: backup folders follow the Litestream path, so snapshots and config share one IAM-granted root (production uses super-pro-v2/db)
+ok 27 - backup folders follow the Litestream path, so snapshots and config share one IAM-granted root (production uses super-pro-v2/db)
+  ---
+  duration_ms: 0.315546
+  type: 'test'
+  ...
+# Subtest: a replicated database restores with integrity, audit chain and matching counts
+ok 28 - a replicated database restores with integrity, audit chain and matching counts
+  ---
+  duration_ms: 4525.297
+  type: 'test'
+  ...
+1..28
+# tests 28
+# suites 0
+# pass 27
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 16878.157788

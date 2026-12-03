@@ -52,3 +52,7 @@ INT-03 adds bounded graphical review evidence for approved synthetic service, pr
 ### INF-01 infrastructure and operator evidence
 
 Operations-authorised storage reporting, private object-storage support, SQLite snapshot and replication tooling and queue reporting are implemented. Isolated restore and bounded backup-reporting behaviour are verified. Production capacity, attachment recovery, replica freshness, custody, provider readiness, expenditure and hosted qualification remain unverified. [INF-01 completion](OPRUN-INF-01-INFRASTRUCTURE-RELIABILITY-COMPLETION.md)
+
+### INF-02 operator reliability
+
+Oprun Central reports measured database responsiveness, WAL and filesystem capacity, queue lease warnings and recorded backup freshness behind existing operations permissions. Snapshot structural verification is implemented. Production recovery, host telemetry, storage accounting and qualification remain open. [INF-02 completion](OPRUN-INF-02-INFRASTRUCTURE-RELIABILITY-IMPLEMENTATION-COMPLETION.md)
