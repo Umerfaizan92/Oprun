@@ -1,0 +1,11 @@
+e6dbd3fce4697091c5c94fa32ca8d5e638bb3850
+v22.23.5
+{"mode":"materialised","records":100,"counts":{"customers":50,"jobs":50},"elapsed_ms":1.463932000000007,"peak_rss_kib":58100,"temporary_bytes":0,"output_bytes":4438,"writer_ms":null}
+{"mode":"paged","records":100,"counts":{"customers":50,"jobs":50},"elapsed_ms":4.385206999999994,"peak_rss_kib":59004,"temporary_bytes":7295,"output_bytes":7295,"writer_ms":0.32916600000000074}
+{"mode":"materialised","records":1000,"counts":{"customers":500,"jobs":500},"elapsed_ms":3.3675130000000024,"peak_rss_kib":58980,"temporary_bytes":0,"output_bytes":46092,"writer_ms":null}
+{"mode":"paged","records":1000,"counts":{"customers":500,"jobs":500},"elapsed_ms":7.873086999999998,"peak_rss_kib":59580,"temporary_bytes":71902,"output_bytes":71902,"writer_ms":0.36635100000000165}
+{"mode":"materialised","records":10000,"counts":{"customers":5000,"jobs":5000},"elapsed_ms":23.295885000000006,"peak_rss_kib":65316,"temporary_bytes":0,"output_bytes":480596,"writer_ms":null}
+{"mode":"paged","records":10000,"counts":{"customers":5000,"jobs":5000},"elapsed_ms":33.562386000000004,"peak_rss_kib":63196,"temporary_bytes":735909,"output_bytes":735909,"writer_ms":0.1388549999999995}
+{"mode":"materialised","records":100000,"counts":{"customers":50000,"jobs":50000},"elapsed_ms":213.62903899999998,"peak_rss_kib":121848,"temporary_bytes":0,"output_bytes":5005600,"writer_ms":null}
+{"mode":"paged","records":100000,"counts":{"customers":50000,"jobs":50000},"elapsed_ms":257.125758,"peak_rss_kib":75412,"temporary_bytes":7555916,"output_bytes":7555916,"writer_ms":0.19114199999999926}
+exit=0

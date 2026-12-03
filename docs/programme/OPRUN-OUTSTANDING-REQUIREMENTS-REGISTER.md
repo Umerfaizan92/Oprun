@@ -152,3 +152,7 @@ Independent evidence admission and two-human hold release are implemented within
 ### BE-05 privacy, export and identity
 
 Tenant customer export and partial coverage notices are implemented and the retention planner is isolated. D1 production trust, P1 legal holds and closure, complete classification and export, large dataset qualification, and independent backup and restore treatment remain open. Financial recovery and every earlier activation dependency carry forward. [BE-05 dispositions](OPRUN-BE-05-PRIVACY-RETENTION-AUTHENTICATION-COMPLETION.md)
+
+### BE-06 data portability
+
+The scoped synthetic snapshot fixture passed volume probes through 100,000 narrow records on both supported Node versions. Production export streaming, durable volume and writer-contention qualification, role and field classification, closure and complete export remain open. D1 individual human authentication and trusted writers and all prior gates carry forward. [BE-06 completion](OPRUN-BE-06-DATA-PORTABILITY-SCALABILITY-COMPLETION.md)

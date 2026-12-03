@@ -1,0 +1,56 @@
+e6dbd3fce4697091c5c94fa32ca8d5e638bb3850
+v22.23.5
+TAP version 13
+# Subtest: keyed quotation and legacy stock commands are replay-safe and tenant-scoped
+ok 1 - keyed quotation and legacy stock commands are replay-safe and tenant-scoped
+  ---
+  duration_ms: 1254.487938
+  type: 'test'
+  ...
+# Subtest: populated private C03 fixture does not break ordinary tenant export
+ok 2 - populated private C03 fixture does not break ordinary tenant export
+  ---
+  duration_ms: 1216.844801
+  type: 'test'
+  ...
+# Subtest: ordinary exports include tenant customers and disclose coverage limits
+ok 3 - ordinary exports include tenant customers and disclose coverage limits
+  ---
+  duration_ms: 1274.718595
+  type: 'test'
+  ...
+# Subtest: synthetic retention planner preserves holds, history and authorisation separation
+ok 4 - synthetic retention planner preserves holds, history and authorisation separation
+  ---
+  duration_ms: 1.377765
+  type: 'test'
+  ...
+# Subtest: stable snapshot preserves tenant-qualified links, counts and checksum during WAL writes
+ok 5 - stable snapshot preserves tenant-qualified links, counts and checksum during WAL writes
+  ---
+  duration_ms: 6.213867
+  type: 'test'
+  ...
+# Subtest: unauthorised, revoked, expired, cancelled, interrupted and oversized exports clean up
+ok 6 - unauthorised, revoked, expired, cancelled, interrupted and oversized exports clean up
+  ---
+  duration_ms: 3.416356
+  type: 'test'
+  ...
+# SAAS PLATFORM TEST PASSED: envelope, owner-only export, tenant isolation, VEVO gate, signed webhooks, approvals gate, erasure with statutory retention, audit context.
+# Subtest: scripts/saas-platform.test.mjs
+ok 4 - scripts/saas-platform.test.mjs
+  ---
+  duration_ms: 3705.36293
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7646.120698
+exit=0

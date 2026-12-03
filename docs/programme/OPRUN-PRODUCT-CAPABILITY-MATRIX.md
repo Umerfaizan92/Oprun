@@ -76,3 +76,7 @@ Authenticated evidence admission and two-human decisions are isolated synthetic 
 ### BE-05 privacy boundaries
 
 Owner-only ordinary export supports tenant customers and documents known omissions. Historical configuration payloads outside the supported format remain excluded and identified. Retention eligibility and approval separation are synthetic only. Production deletion, complete export and production authentication qualification remain open. [BE-05 evidence](OPRUN-BE-05-PRIVACY-RETENTION-AUTHENTICATION-COMPLETION.md)
+
+### BE-06 portability qualification
+
+Stable paged snapshots, bounded staging and manifests are implemented in a synthetic fixture. Ordinary owner export retains BE-05 partial scope. Production wiring, independent release qualification and full legal portability coverage remain open. [BE-06 classification](OPRUN-BE-06-EXPORT-CLASSIFICATION.md)
