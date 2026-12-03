@@ -1,0 +1,58 @@
+TAP version 13
+# Subtest: hybrid-product-first journey uses approved configuration, customer and enquiry through to unissued Finance draft
+not ok 1 - hybrid-product-first journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1818.922563
+  type: 'test'
+  location: '/dev/shm/ind04/qa/programme/eng09-connected-workflow.test.mjs:59:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    {"ok":true,"document":{"id":"4520cf27-829e-4748-91f0-a5a5b10a0cfd","kind":"invoice","number":null,"title":"Unbound ordinary draft","status":"draft","stored_status":"draft","customer_id":"3e66dd49-d17b-48da-bcbe-f691527c412d","customer":"Synthetic Buyer","work_order_id":"e65cfdfe-2404-4fcf-a352-52a47bec037e","parent_id":null,"revision":1,"ex_cents":7000,"gst_cents":700,"total_cents":7700,"issued_at":null,"due_at":null,"valid_until":null,"created_at":"2026-12-03T08:57:30.208Z","ai_prepared":false,"reason":null,"heading":"Tax invoice","money":{"total_cents":7700,"credited_cents":0,"paid_cents":0,"late_fee_cents":0,"owing_cents":7700,"job_price_cents":7700,"payments":[]},"lines":[{"id":"3c873029-b430-4d26-95a7-650846428414","description":"Parts","quantity":1,"unit_cents":2000,"discount_cents":0,"tax_code":"GST","ex_cents":2000,"gst_cents":200,"inc_cents":2200},{"id":"8f15c05d-49d6-4978-a564-3fad068c458a","description":"Installation","quantity":1,"unit_cents":5000,"discount_cents":0,"tax_code":"GST","ex_cents":5000,"gst_cents":500,"inc_cents":5500}],"body":"","prices_include_gst":false,"seller":{"name":"Harbour Plumbing Pty Ltd","abn":"51824753556","country":"AU","tax_label":"GST","tax_id_label":"ABN","tax_number":null,"currency":"AUD","locale":"en-AU","address":"","email":"owner-hybrid-product-first@eng09.example.test","phone":"","gst_registered":true,"gst_status_set":true,"prices_include_gst":false},"buyer":{"id":"3e66dd49-d17b-48da-bcbe-f691527c412d","name":"Synthetic Buyer","e
+    
+    201 !== 409
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 409
+  actual: 201
+  operator: 'strictEqual'
+  stack: |-
+    check (file:///dev/shm/ind04/qa/programme/eng09-connected-workflow.test.mjs:27:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async TestContext.<anonymous> (file:///dev/shm/ind04/qa/programme/eng09-connected-workflow.test.mjs:146:9)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: hybrid-service-first journey uses approved configuration, customer and enquiry through to unissued Finance draft
+not ok 2 - hybrid-service-first journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1331.66994
+  type: 'test'
+  location: '/dev/shm/ind04/qa/programme/eng09-connected-workflow.test.mjs:59:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    {"ok":true,"document":{"id":"1d4f53b9-4f0c-4276-ad62-ca2d5980800a","kind":"invoice","number":null,"title":"Unbound ordinary draft","status":"draft","stored_status":"draft","customer_id":"de1032bf-b8fb-491d-88bd-1f2fea5cb7a2","customer":"Synthetic Buyer","work_order_id":"762a53b1-3f9c-47c3-b977-04873f4cd7fa","parent_id":null,"revision":1,"ex_cents":7000,"gst_cents":700,"total_cents":7700,"issued_at":null,"due_at":null,"valid_until":null,"created_at":"2026-12-03T08:57:31.540Z","ai_prepared":false,"reason":null,"heading":"Tax invoice","money":{"total_cents":7700,"credited_cents":0,"paid_cents":0,"late_fee_cents":0,"owing_cents":7700,"job_price_cents":7700,"payments":[]},"lines":[{"id":"199310d7-f3f5-4447-bed6-8d1a041760f5","description":"Parts","quantity":1,"unit_cents":2000,"discount_cents":0,"tax_code":"GST","ex_cents":2000,"gst_cents":200,"inc_cents":2200},{"id":"54804de9-c29a-4af0-89cc-42bd16f999e2","description":"Installation","quantity":1,"unit_cents":5000,"discount_cents":0,"tax_code":"GST","ex_cents":5000,"gst_cents":500,"inc_cents":5500}],"body":"","prices_include_gst":false,"seller":{"name":"Harbour Plumbing Pty Ltd","abn":"51824753556","country":"AU","tax_label":"GST","tax_id_label":"ABN","tax_number":null,"currency":"AUD","locale":"en-AU","address":"","email":"owner-hybrid-service-first@eng09.example.test","phone":"","gst_registered":true,"gst_status_set":true,"prices_include_gst":false},"buyer":{"id":"de1032bf-b8fb-491d-88bd-1f2fea5cb7a2","name":"Synthetic Buyer","e
+    
+    201 !== 409
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 409
+  actual: 201
+  operator: 'strictEqual'
+  stack: |-
+    check (file:///dev/shm/ind04/qa/programme/eng09-connected-workflow.test.mjs:27:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async TestContext.<anonymous> (file:///dev/shm/ind04/qa/programme/eng09-connected-workflow.test.mjs:146:9)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 0
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3268.631779

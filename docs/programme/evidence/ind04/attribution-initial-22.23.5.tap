@@ -1,0 +1,87 @@
+c1a3ba8c73486ac53cdeb347c6c7fe82d07eec35
+v22.23.5
+TAP version 13
+# Subtest: finance formalisation failure rolls back the quotation and enquiry transition
+ok 1 - finance formalisation failure rolls back the quotation and enquiry transition
+  ---
+  duration_ms: 1192.202858
+  type: 'test'
+  ...
+# Subtest: service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 2 - service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1234.029209
+  type: 'test'
+  ...
+# Subtest: product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 3 - product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1196.758392
+  type: 'test'
+  ...
+# Subtest: hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 4 - hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1248.590615
+  type: 'test'
+  ...
+# Subtest: hybrid-product-first journey uses approved configuration, customer and enquiry through to unissued Finance draft
+not ok 5 - hybrid-product-first journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1232.340199
+  type: 'test'
+  location: '/dev/shm/ind04/qa/programme/eng09-connected-workflow.test.mjs:60:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + null
+    - 'd7dd008e-fed6-4cd0-9baf-67e6fdb933c5'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'd7dd008e-fed6-4cd0-9baf-67e6fdb933c5'
+  actual: ~
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/ind04/qa/programme/eng09-connected-workflow.test.mjs:208:14)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: hybrid-service-first journey uses approved configuration, customer and enquiry through to unissued Finance draft
+not ok 6 - hybrid-service-first journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1474.168916
+  type: 'test'
+  location: '/dev/shm/ind04/qa/programme/eng09-connected-workflow.test.mjs:60:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + null
+    - '393459fb-92fc-44fe-8397-234d21fe7403'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: '393459fb-92fc-44fe-8397-234d21fe7403'
+  actual: ~
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/ind04/qa/programme/eng09-connected-workflow.test.mjs:208:14)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 4
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7684.915285
+exit=1

@@ -1,0 +1,4 @@
+d43b1ae870ccf3f71745df985d5d5633f019b543
+1280px quotation handoff passed
+390px quotation handoff passed
+exit=0

@@ -1,0 +1,49 @@
+d43b1ae870ccf3f71745df985d5d5633f019b543
+v22.22.0
+TAP version 13
+# Subtest: finance formalisation failure rolls back the quotation and enquiry transition
+ok 1 - finance formalisation failure rolls back the quotation and enquiry transition
+  ---
+  duration_ms: 1345.139989
+  type: 'test'
+  ...
+# Subtest: service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 2 - service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1211.789676
+  type: 'test'
+  ...
+# Subtest: product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 3 - product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1365.622496
+  type: 'test'
+  ...
+# Subtest: hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 4 - hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1276.034901
+  type: 'test'
+  ...
+# Subtest: hybrid-product-first journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 5 - hybrid-product-first journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1347.007032
+  type: 'test'
+  ...
+# Subtest: hybrid-service-first journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 6 - hybrid-service-first journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1418.364855
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8086.601312
+exit=0
