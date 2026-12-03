@@ -1,0 +1,133 @@
+e38bd3726589d8f24696f3bbb714fca69adfeff4
+v22.22.0
+TAP version 13
+# Subtest: complete human review does not activate execution
+ok 1 - complete human review does not activate execution
+  ---
+  duration_ms: 30.991006
+  type: 'test'
+  ...
+# Subtest: withdrawn requirement
+ok 2 - withdrawn requirement
+  ---
+  duration_ms: 2.120132
+  type: 'test'
+  ...
+# Subtest: missing evidence
+ok 3 - missing evidence
+  ---
+  duration_ms: 0.305351
+  type: 'test'
+  ...
+# Subtest: location mismatch
+ok 4 - location mismatch
+  ---
+  duration_ms: 0.271201
+  type: 'test'
+  ...
+# Subtest: changed requirement revision
+ok 5 - changed requirement revision
+  ---
+  duration_ms: 0.396806
+  type: 'test'
+  ...
+# Subtest: pending review
+ok 6 - pending review
+  ---
+  duration_ms: 0.372771
+  type: 'test'
+  ...
+# Subtest: expired evidence at exclusive boundary
+ok 7 - expired evidence at exclusive boundary
+  ---
+  duration_ms: 0.220536
+  type: 'test'
+  ...
+# Subtest: withdrawn evidence
+ok 8 - withdrawn evidence
+  ---
+  duration_ms: 0.331239
+  type: 'test'
+  ...
+# Subtest: rejected evidence
+ok 9 - rejected evidence
+  ---
+  duration_ms: 0.618664
+  type: 'test'
+  ...
+# Subtest: missing attributable provenance
+ok 10 - missing attributable provenance
+  ---
+  duration_ms: 0.60953
+  type: 'test'
+  ...
+# Subtest: revoked verifier
+ok 11 - revoked verifier
+  ---
+  duration_ms: 0.252262
+  type: 'test'
+  ...
+# Subtest: stale evidence revision
+ok 12 - stale evidence revision
+  ---
+  duration_ms: 0.193356
+  type: 'test'
+  ...
+# Subtest: pending approval
+ok 13 - pending approval
+  ---
+  duration_ms: 0.195058
+  type: 'test'
+  ...
+# Subtest: different tenant approver
+ok 14 - different tenant approver
+  ---
+  duration_ms: 0.248497
+  type: 'test'
+  ...
+# Subtest: self approval
+ok 15 - self approval
+  ---
+  duration_ms: 0.189911
+  type: 'test'
+  ...
+# Subtest: AI approval
+ok 16 - AI approval
+  ---
+  duration_ms: 0.182399
+  type: 'test'
+  ...
+# Subtest: superseded approval session
+ok 17 - superseded approval session
+  ---
+  duration_ms: 5.731356
+  type: 'test'
+  ...
+# Subtest: superseded verification decision
+ok 18 - superseded verification decision
+  ---
+  duration_ms: 0.218273
+  type: 'test'
+  ...
+# Subtest: foreign and anonymous callers receive no evidence status
+ok 19 - foreign and anonymous callers receive no evidence status
+  ---
+  duration_ms: 0.150482
+  type: 'test'
+  ...
+# Subtest: unavailable snapshot or authority fails closed
+ok 20 - unavailable snapshot or authority fails closed
+  ---
+  duration_ms: 0.39249
+  type: 'test'
+  ...
+1..20
+# tests 20
+# suites 0
+# pass 20
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 136.206717
+exit=0

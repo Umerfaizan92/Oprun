@@ -108,3 +108,7 @@ Implemented and verified in isolation. Tenant-owned stock-pool metadata and atom
 ### IND-04 hybrid billing
 
 Existing C02 joint service and product draft billing passed focused verification in both completion orders. Ordinary draft creation for an unbound C02 booking now fails closed. Stock-pool attribution was exercised with isolated IND-03 metadata. [IND-04 qualification](OPRUN-IND-04-INTEGRATED-HYBRID-OPERATIONS-COMPLETION.md)
+
+### IND-05 industry eligibility
+
+An isolated executable monitor exercises synthetic evidence verification, separate human approval and fail-closed refusal. The package adds no production eligibility or activation. [IND-05 evidence](OPRUN-IND-05-INDUSTRY-ELIGIBILITY-COMPLIANCE-COMPLETION.md)
