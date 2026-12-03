@@ -55,7 +55,7 @@ export function installPlatformHealth(app, { db, env, platform, policy, legalVer
     const primary = storageConfig(env), bucket = backupBucket(env);
     res.json({
       ok: true,
-      primary_files: { mode: primary.mode, ready: primary.ready, problems: primary.problems, separate_from_backup: !primary.bucket || !bucket || primary.bucket !== bucket },
+      primary_files: { mode: primary.mode, ready: primary.ready, problems: primary.problems, separate_from_backup: primary.mode === 's3' && primary.bucket && bucket ? primary.bucket !== bucket : null },
       database_backup: {
         configured: has(bucket), disabled: /^(1|true|yes)$/i.test(String(env.BACKUP_DISABLED || '')),
         encryption: has(env.BACKUP_S3_KMS_KEY_ID) ? 'KMS key' : has(env.BACKUP_S3_SSE) ? String(env.BACKUP_S3_SSE) : 'S3 default',
