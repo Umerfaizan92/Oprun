@@ -1,3 +1,4 @@
+import { resolveC02ServiceLink } from './c02-service-link.js';
 import { randomUUID } from 'node:crypto';
 import { C02BusinessConflict } from './c02-commands.js';
 import { atomsToLegacyQuantity, legacyQuantityToAtoms, parseQuantityAtoms, sumQuantityAtoms } from './c02-quantity.js';
@@ -89,6 +90,7 @@ export function mutateC02ProductLine(db, context, kind, { lineId, expectedRevisi
           AND ((o.billing_anchor_kind='product_fulfilment' AND j.product_order_id=o.id)
             OR (o.billing_anchor_kind='service' AND j.product_order_id IS NULL))`)
         .get(org, line.billing_job_id, line.order_id)) refuse('C02_BILLING_ANCHOR_REVIEW');
+      if (line.billing_anchor_kind==='service' && !resolveC02ServiceLink(db,org,line.order_id)) refuse('C02_BILLING_ANCHOR_REVIEW');
       movementId = randomUUID();
       db.prepare(`INSERT INTO stock_moves
         (id,organisation_id,item_id,kind,qty,unit_cost_cents,created_by_user_id,created_at)

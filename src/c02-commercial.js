@@ -1,3 +1,4 @@
+import { resolveC02ServiceLink } from './c02-service-link.js';
 import { attachC02ProductAnchor } from './c02-billing-anchor.js';
 import { randomUUID } from 'node:crypto';
 import { C02BusinessConflict } from './c02-commands.js';
@@ -108,22 +109,19 @@ export function confirmC02Order(db, context, { orderId, expectedRevision, quoteR
 export function recordC02ServiceFulfilment(db, context, { lineId, expectedRevision }) {
   if (!db.inTransaction) throw new Error('C02 service evidence requires a guarded transaction');
   const { organisationId: org, actorId, commandKey } = context;
-  const row = db.prepare(`SELECT l.*,o.revision,o.state,j.id AS job_id,j.completed_at,j.status AS job_status
+  const row = db.prepare(`SELECT l.*,o.revision,o.state
     FROM c02_lines l JOIN c02_orders o ON o.organisation_id=l.organisation_id AND o.id=l.order_id
-    JOIN tenant_documents b ON b.organisation_id=o.organisation_id AND b.id=o.booking_id
-      AND b.kind='booking' AND b.source_id=o.quote_id AND b.customer_id=o.customer_id
-    JOIN work_orders j ON j.organisation_id=o.organisation_id AND j.id=b.work_order_id AND j.customer_id=o.customer_id
-    LEFT JOIN c02_orders anchor ON anchor.organisation_id=j.organisation_id AND anchor.billing_job_id=j.id
-    WHERE l.organisation_id=? AND l.id=? AND l.kind='service'
-      AND (anchor.billing_anchor_kind IS NULL OR anchor.billing_anchor_kind='service')`).get(org, lineId);
-  if (!row || !row.frozen_at || row.revision !== expectedRevision || !row.completed_at || row.job_status === 'cancelled' ||
-      !['confirmed', 'reserved', 'partially_fulfilled'].includes(row.state)) refuse('C02_SERVICE_EVIDENCE_REQUIRED');
+    WHERE l.organisation_id=? AND l.id=? AND l.kind='service'`).get(org,lineId);
+  if (!row || !row.frozen_at || row.revision!==expectedRevision ||
+      !['confirmed','reserved','partially_fulfilled'].includes(row.state)) refuse('C02_SERVICE_EVIDENCE_REQUIRED');
+  const link=resolveC02ServiceLink(db,org,row.order_id);
+  if (!link?.completed_at) refuse('C02_SERVICE_EVIDENCE_REQUIRED');
   if (db.prepare('SELECT 1 FROM c02_fulfilments WHERE organisation_id=? AND line_id=?').get(org, lineId) ||
       row.cancelled_atoms >= row.qty_atoms) refuse('C02_SERVICE_ALREADY_RESOLVED');
   const at = new Date().toISOString();
   db.prepare(`INSERT INTO c02_fulfilments (organisation_id,id,line_id,kind,command_key,qty_atoms,work_order_id,recorded_by,recorded_at)
     VALUES (?,?,?,'fulfil_service',?,?,?,?,?)`).run(org, randomUUID(), lineId, commandKey,
-      row.qty_atoms - row.cancelled_atoms, row.job_id, actorId, at);
+      row.qty_atoms - row.cancelled_atoms, link.work_order_id, actorId, at);
   const state = c02OrderProgress(db, org, row.order_id);
   db.prepare('UPDATE c02_orders SET state=?,revision=revision+1,updated_at=? WHERE organisation_id=? AND id=?').run(state, at, org, row.order_id);
   const body = { line_id: lineId, state, revision: row.revision + 1 };
@@ -135,21 +133,16 @@ export function recordC02ServiceFulfilment(db, context, { lineId, expectedRevisi
 export function bindC02ServiceBooking(db, context, { orderId, bookingId, expectedRevision }) {
   if (!db.inTransaction) throw new Error('C02 service binding requires a guarded transaction');
   const org=context.organisationId;
-  const row=db.prepare(`SELECT j.id AS job_id FROM c02_orders o
-    JOIN tenant_documents b ON b.organisation_id=o.organisation_id AND b.id=? AND b.kind='booking'
-      AND b.source_id=o.quote_id AND b.customer_id=o.customer_id
-    JOIN work_orders j ON j.organisation_id=o.organisation_id AND j.id=b.work_order_id AND j.customer_id=o.customer_id
-    WHERE o.organisation_id=? AND o.id=? AND o.revision=? AND o.billing_job_id IS NULL AND o.booking_id IS NULL
-      AND o.state IN ('confirmed','reserved','partially_fulfilled') AND b.status<>'cancelled'
-      AND j.status<>'cancelled' AND j.product_order_id IS NULL AND j.start_at IS NOT NULL
-      AND EXISTS(SELECT 1 FROM c02_lines l WHERE l.organisation_id=o.organisation_id AND l.order_id=o.id
-        AND l.kind='service' AND l.frozen_at IS NOT NULL)
-      AND NOT EXISTS(SELECT 1 FROM c02_orders a WHERE a.organisation_id=o.organisation_id AND a.billing_job_id=j.id)`)
-    .get(bookingId,org,orderId,expectedRevision);
-  if (!row) refuse('C02_SERVICE_EVIDENCE_REQUIRED');
+  const current=db.prepare(`SELECT 1 FROM c02_orders o WHERE o.organisation_id=? AND o.id=?
+    AND o.revision=? AND o.state IN ('confirmed','reserved','partially_fulfilled')
+    AND EXISTS(SELECT 1 FROM c02_lines l WHERE l.organisation_id=o.organisation_id AND l.order_id=o.id
+      AND l.kind='service' AND l.frozen_at IS NOT NULL)`).get(org,orderId,expectedRevision);
+  const link=current && resolveC02ServiceLink(db,org,orderId,bookingId);
+  if (!link || db.prepare('SELECT 1 FROM c02_orders WHERE organisation_id=? AND billing_job_id=?')
+    .get(org,link.work_order_id)) refuse('C02_SERVICE_EVIDENCE_REQUIRED');
   db.prepare(`UPDATE c02_orders SET booking_id=?,billing_job_id=?,billing_anchor_kind='service',
-    revision=revision+1,updated_at=? WHERE organisation_id=? AND id=?`).run(bookingId,row.job_id,new Date().toISOString(),org,orderId);
-  const body={order_id:orderId,booking_id:bookingId,work_order_id:row.job_id,revision:expectedRevision+1};
+    revision=revision+1,updated_at=? WHERE organisation_id=? AND id=?`).run(bookingId,link.work_order_id,new Date().toISOString(),org,orderId);
+  const body={order_id:orderId,booking_id:bookingId,work_order_id:link.work_order_id,revision:expectedRevision+1};
   return {status:200,body,audit:{entityType:'c02_order',entityId:orderId,details:body}};
 }
 

@@ -366,10 +366,14 @@
       }
       if (!doc.commercial.order_id) return panel;
       controls.append(act(tr('open', 'Open order'), async () => {
-        const { order, lines, cases, bookings=[], correction=[], replacement_options=[], billing_status } = await api('/api/saas/pipeline/commercial-orders/' + encodeURIComponent(doc.commercial.order_id));
+        const { order, lines, cases, bookings=[], correction=[], replacement_options=[], billing_status, service_job } = await api('/api/saas/pipeline/commercial-orders/' + encodeURIComponent(doc.commercial.order_id));
         const revision = {expectedRevision:order.revision};
         const orderAction = (action, data = {}) => command(ops,{action,...revision,...data});
         const body = el('div', { class: 'fx-panel' }, el('p', { text: tr('state.'+order.state, order.state.replaceAll('_',' ')) }));
+        if (service_job) body.append(el('p',{text:service_job.completed_at
+          ? tr('serviceJobComplete','Linked service job completed')
+          : tr('serviceJobPending','Linked service job still needs completion')}),
+          el('a',{href:'#work/jobs?job='+encodeURIComponent(service_job.work_order_id),text:tr('linkedJob','Open linked service job')}));
         if (billing_status) body.append(note(tr('anchorReview','Finance must review the missing billing work order.')));
         if (order.state === 'draft') {
           const [plan, stock] = await Promise.all([api('/api/saas/workspace-configuration'), api('/api/saas/stock')]);

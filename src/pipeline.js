@@ -367,20 +367,29 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
 
   // ---------- 5. completion ----------
   app.post('/api/saas/pipeline/jobs/:id/complete', requireSaasUser, can('jobs', 'edit'), (req, res) => {
-    const org = req.saas.organisation_id, j = job(org, req.params.id);
-    if (!j) return fail(res, 404, 'Job not found.');
-    if (resolveC02BillingAnchor(db, org, j.id)?.kind === 'product_fulfilment') {
-      return fail(res, 409, 'This work order can only be completed through product fulfilment.');
-    }
-    if (j.completed_at) return fail(res, 409, 'This job is already marked complete.');
-    if (j.status === 'cancelled') return fail(res, 409, 'A cancelled job cannot be completed.');
-    const now = iso();
-    db.prepare('UPDATE work_orders SET completed_at=?,updated_at=? WHERE id=? AND organisation_id=? AND completed_at IS NULL').run(now, now, j.id, org);
-    db.prepare(`UPDATE tenant_documents SET status='completed',updated_at=? WHERE organisation_id=? AND kind='booking' AND work_order_id=?`).run(now, org, j.id);
-    syncJobFinance?.(org, j.id, req.saas.user_id);
-    saasAudit(req, 'work_order.completed', 'work_order', j.id, {});
-    events.emit(org, 'job.completed', { work_order_id: j.id }, { key: j.id });
-    res.json({ ok: true, completed_at: now });
+    const {organisation_id:org,user_id:actor}=req.saas;
+    const key=req.get('Idempotency-Key');
+    if (!validLegacyCommandKey(key)) return fail(res,400,'The command key must be a version 4 UUID.');
+    let completed=false;
+    const result=quoteCommand({org,actor,operation:'pipeline_job_complete',key,inputs:[req.params.id]},()=>{
+      const j=job(org,req.params.id);
+      if (!j) return schedulingError(404,'Job not found.');
+      if (resolveC02BillingAnchor(db,org,j.id)?.kind==='product_fulfilment') {
+        return schedulingError(409,'This work order can only be completed through product fulfilment.');
+      }
+      if (j.completed_at) return schedulingError(409,'This job is already marked complete.');
+      if (j.status==='cancelled') return schedulingError(409,'A cancelled job cannot be completed.');
+      const now=iso();
+      db.prepare('UPDATE work_orders SET completed_at=?,updated_at=? WHERE id=? AND organisation_id=?').run(now,now,j.id,org);
+      db.prepare(`UPDATE tenant_documents SET status='completed',updated_at=? WHERE organisation_id=? AND kind='booking' AND work_order_id=?`).run(now,org,j.id);
+      syncJobFinance?.(org,j.id,actor);
+      saasAudit(req,'work_order.completed','work_order',j.id,{});
+      completed=true;
+      return {ok:true,completed_at:now};
+    });
+    if (!result.ok) return fail(res,result.status,result.error);
+    if (completed) events.emit(org,'job.completed',{work_order_id:req.params.id},{key:req.params.id});
+    res.json(result);
   });
 
   // ---------- 6. invoice from a completed job ----------

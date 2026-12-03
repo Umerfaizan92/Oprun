@@ -1,3 +1,4 @@
+import { hasC02ProductObligation } from './c02-service-link.js';
 import { hasStockSites, stockSiteFor } from './stock-sites.js';
 import { createLegacyCommandRunner, validLegacyCommandKey } from './legacy-command-receipts.js';
 import { hasC03Subject } from './c03-schema.js';
@@ -677,6 +678,7 @@ export function installSaasPlatform(app, deps) {
           const privileged = SENIOR.includes(currentRole);
           if (!privileged && d.kind !== 'use') return false;
           if (!payload.jobId) return d.kind !== 'use';
+          if (d.kind==='use' && hasC02ProductObligation(db,org,payload.jobId)) return false;
           if (!db.prepare('SELECT 1 FROM work_orders WHERE organisation_id=? AND id=?').get(org, payload.jobId) ||
               resolveC02BillingAnchor(db, org, payload.jobId)?.kind === 'product_fulfilment') return false;
           return privileged || Boolean(db.prepare(`SELECT 1 FROM job_offers o JOIN workers w
@@ -696,6 +698,9 @@ export function installSaasPlatform(app, deps) {
     if (!validLegacyCommandKey(key)) return fail(res, 400, 'The command key must be a version 4 UUID.');
     const result = legacyStockCommand({ org, actor: req.saas.user_id, operation: 'stock_move', key, inputs: [it.id, d] }, () => {
       if (isC02StockEnrolled(db, org, it.id)) return { error: 'Stock enrolment changed. Refresh and retry.' };
+      if (d.kind==='use' && hasC02ProductObligation(db,org,d.work_order_id)) {
+        return {status:409,error:'Record delivery through the commercial order for this job.'};
+      }
       const current = db.prepare('SELECT * FROM stock_items WHERE organisation_id=? AND id=? AND active=1').get(org, it.id);
       if (!current) return { missing: true };
       const onHand = Number(db.prepare(`SELECT COALESCE(SUM(qty),0) q FROM stock_moves WHERE item_id=? AND organisation_id=?`).get(it.id, org).q);

@@ -1,3 +1,4 @@
+import { resolveC02ServiceLink } from './c02-service-link.js';
 import { C02BusinessConflict } from './c02-commands.js';
 import { legacyQuantityToAtoms } from './c02-quantity.js';
 
@@ -46,7 +47,7 @@ export function readC02BillingEvidence(db, org, orderId, currentRuleset, current
   }
   if (order.billing_anchor_kind === 'product_fulfilment') {
     if (order.product_order_id !== order.id || order.start_at !== null || order.completed_at !== null) refuse('C02_BILLING_EVIDENCE_REQUIRED');
-  } else if (!order.completed_at || order.product_order_id !== null || order.job_status === 'cancelled') {
+  } else if (!resolveC02ServiceLink(db,org,order.id)?.completed_at) {
     refuse('C02_BILLING_EVIDENCE_REQUIRED');
   }
   const linkedInvoice = db.prepare(`SELECT 1 FROM c02_invoice_links WHERE organisation_id=? AND order_id=? AND state='linked' AND invoice_id IS NOT ?`)

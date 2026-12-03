@@ -1,3 +1,4 @@
+import { resolveC02ServiceLink } from './c02-service-link.js';
 import { hasStockSites, installStockSites, stockSiteFor, stockSites } from './stock-sites.js';
 import { C02_SCHEMA_VERSION } from './c02-schema.js';
 import { z } from 'zod';
@@ -188,7 +189,7 @@ export function installC02OwnerRoutes(app, { db, requireSaasUser, requireSaasRol
         WHERE o.organisation_id=? AND o.id=? AND o.billing_job_id IS NULL
           AND j.product_order_id IS NULL AND j.start_at IS NOT NULL AND j.status<>'cancelled'
           AND NOT EXISTS(SELECT 1 FROM c02_orders bound WHERE bound.organisation_id=o.organisation_id AND bound.billing_job_id=j.id)
-        ORDER BY j.start_at,b.id`).all(org,order.id);
+        ORDER BY j.start_at,b.id`).all(org,order.id).filter(b=>resolveC02ServiceLink(db,org,order.id,b.id));
       const correction=db.prepare(`SELECT original_order_id,replacement_order_id,recorded_at FROM c02_order_corrections
         WHERE organisation_id=? AND (original_order_id=? OR replacement_order_id=?)`).all(org,order.id,order.id);
       const replacementOptions = ['cancelled','partially_fulfilled_remainder_cancelled'].includes(order.state) &&
@@ -200,7 +201,8 @@ export function installC02OwnerRoutes(app, { db, requireSaasUser, requireSaasRol
               AND NOT EXISTS(SELECT 1 FROM c02_order_corrections c WHERE c.organisation_id=r.organisation_id AND c.replacement_order_id=r.id)
               AND NOT EXISTS(SELECT 1 FROM c02_invoice_links i WHERE i.organisation_id=r.organisation_id AND i.order_id=r.id)
             ORDER BY r.confirmed_at DESC LIMIT 100`).all(org,order.id) : [];
-      return { order,lines,cases,bookings,correction,replacement_options:replacementOptions,...(hasUnanchoredDelivery && { billing_status:'billing_anchor_review' }) };
+      const serviceJob=order.billing_anchor_kind==='service' ? resolveC02ServiceLink(db,org,order.id) : null;
+      return { order,lines,cases,bookings,service_job:serviceJob,correction,replacement_options:replacementOptions,...(hasUnanchoredDelivery && { billing_status:'billing_anchor_review' }) };
     })();
     return result ? send(res,{status:200,body:result}) : missing(res);
   });
