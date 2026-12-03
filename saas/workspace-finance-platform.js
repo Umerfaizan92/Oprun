@@ -379,7 +379,7 @@
           const inputs = doc.lines.filter(line => line.id).map(line => {
             const type = select([['service',tr('service','Service')],['product',tr('product','Product')]]);
             const activity = select([['',tr('choose','Choose')],...activities.map(a=>[a.key,a.label || a.key])]);
-            const item = select([['',tr('choose','Choose')],...items.map(i=>[i.id,i.name])]);
+            const item = select([['',tr('choose','Choose')],...items.map(i=>[i.id,i.name+' · '+(i.location?.label || tr('unassignedPool','No assigned stock location'))])]);
             item.disabled = true;
             type.addEventListener('change',()=>{item.disabled = type.value !== 'product';});
             body.append(el('fieldset', {}, el('legend',{text:line.description}), field(tr('type','Line type'),type),
@@ -407,6 +407,7 @@
           for (const line of lines) {
             const row=el('fieldset',{},el('legend',{text:line.description}),
               el('p',{text:line.kind==='product'?tr('product','Product'):tr('service','Service')}));
+            if (line.stock_location) row.append(el('p',{text:tr('stockLocation','Stock location')+' · '+line.stock_location.label}));
             for (const [label,atoms] of [['ordered',line.qty_atoms],['reserved',line.held_atoms],['delivered',line.fulfilled_atoms],['cancelled',line.cancelled_atoms]]) {
               row.append(el('p',{text:tr(label,label)+ ' · ' + String(atoms/1000000) + ' ' + line.unit}));
             }

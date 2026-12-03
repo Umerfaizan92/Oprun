@@ -6,7 +6,7 @@
   const STATUS={ok:['In stock','ok'],low:['Running low','warn'],out:['Out of stock','bad'],excess:['Not moving','info']};
   let items=[];
   const t = (key,fallback) => window.OprunLocale?.t?.('c02.stock.'+key,{}) ?? fallback;
-  const counted = (atoms,unit) => atoms == null ? t('unknown','Unknown') : num(Number(atoms)/1000000)+' '+unit;
+  const counted = (atoms,unit) => atoms == null ? t('unknown','Unknown') : Number(Number(atoms)/1000000).toLocaleString('en-AU',{maximumFractionDigits:6})+' '+unit;
   const commandKeys=new WeakMap();
   function stockCommand(element, path, body) {
     let entries=commandKeys.get(element);
@@ -43,9 +43,61 @@
         .map(([l,v,sub],i)=>el('article',{class:'panel finance-kpi'+(i===2&&s.low+s.out?' fin-warn':'')},el('small',{text:l}),el('strong',{text:v}),el('span',{text:sub}))));
     $('#stock-reorder').replaceChildren(...(d.reorder.length?d.reorder.map(i=>el('article',{class:'row-card'},el('header',{},el('div',{},el('b',{text:i.name}),el('div',{class:'muted',text:`${num(i.on_hand)} ${i.unit} left${i.supplier?', supplier '+i.supplier:''}`})),el('strong',{text:`Order ${num(i.suggested_order)} ${i.unit}`})))):[el('div',{class:'empty-state'},el('b',{text:'Nothing to order'}),el('span',{text:'Items appear here when they reach the reorder level you set.'}))]));
     $('#stock-top').replaceChildren(...(d.most_used.length?d.most_used.map(i=>el('article',{class:'row-card'},el('header',{},el('b',{text:i.name}),el('strong',{text:`${num(i.used_30d)} ${i.unit}`})))):[el('div',{class:'empty-state'},el('b',{text:'No usage yet'}),el('span',{text:'Record what each job used and the busiest items show here.'}))]));
-    $('#stock-list').replaceChildren(...(items.length?items.map(i=>{const [label,tone]=i.status==='reconciliation_required' ? [t('review','Reconciliation required'),'warn'] : STATUS[i.status];
-      return el('article',{class:'row-card signature-operation-record'},el('header',{},el('div',{},el('b',{text:i.name}),el('div',{class:'muted',text:i.status==='reconciliation_required' ? t('review','Reconciliation required') : i.available_atoms === undefined ? `${num(i.on_hand)} ${i.unit} on hand, ${money(i.cost_cents)} each${i.days_left!==null?`, about ${i.days_left} days left at this pace`:''}` : `${t('available','Verified available')}: ${counted(i.available_atoms,i.unit)} · ${t('reserved','Reserved')}: ${counted(i.held_atoms,i.unit)}`})),el('span',{class:`status-pill ${tone}`,text:label})),
+    const list=$('#stock-list');
+    const locationButton=el('button',{class:'secondary-button',type:'button',text:'Manage stock locations',onclick:manageLocations});
+    list.replaceChildren(...(d.owner_operations ? [locationButton] : []),...(items.length?items.map(i=>{const [label,tone]=i.status==='reconciliation_required' ? [t('review','Reconciliation required'),'warn'] : STATUS[i.status];
+      return el('article',{class:'row-card signature-operation-record'},el('header',{},el('div',{},el('b',{text:i.name}),i.location ? el('span',{class:'status-pill',text:i.location.label}) : null,el('div',{class:'muted',text:i.status==='reconciliation_required' ? t('review','Reconciliation required') : i.available_atoms === undefined ? `${num(i.on_hand)} ${i.unit} on hand, ${money(i.cost_cents)} each${i.days_left!==null?`, about ${i.days_left} days left at this pace`:''}` : `On hand: ${counted(i.ledger_atoms,i.unit)} · ${t('available','Verified available')}: ${counted(i.available_atoms,i.unit)} · ${t('reserved','Reserved')}: ${counted(i.held_atoms,i.unit)}`})),el('span',{class:`status-pill ${tone}`,text:label})),
         el('div',{class:'cust-evidence'},el('button',{class:'secondary-button compact',type:'button',text:'Update stock',onclick:()=>move(i)}),el('button',{class:'secondary-button compact',type:'button',text:'Edit',onclick:()=>edit(i)}),d.owner_operations ? el('button',{class:'secondary-button compact',type:'button',text:t('operations','Stock operations'),onclick:()=>operations(i)}) : null))}):[el('div',{class:'empty-state'},el('b',{text:'No items yet'}),el('span',{text:'Add what you sell or use on jobs. Not every business needs this section.'}))]));
+  }
+  async function manageLocations() {
+    const current=window.SuperProUI.currentWorkspace();
+    const path='/api/saas/stock/locations';
+    let data;
+    try { data=await api(path); } catch(error) { if(current()) note(error.message,true); return; }
+    if (!current()) return;
+    const dialog=el('dialog',{'aria-label':'Stock locations'},el('h2',{text:'Stock locations'}));
+    const status=el('p',{role:'status'});
+    const label=id=>data.sites.find(site=>site.id===id)?.label ?? '';
+    const option=(value,text)=>el('option',{value,text});
+    function field(name,title,options) {
+      const input=options ? el('select',{name,required:true},option('','Choose'),...options) :
+        el('input',{name,required:true,maxlength:name==='quantity'?15:name==='reason'?160:80});
+      return el('label',{},title,input);
+    }
+    function form(action,title,...fields) {
+      const button=el('button',{type:'submit',text:title,class:'secondary-button'});
+      const f=el('form',{class:'portal-form'},el('h3',{text:title}),...fields,button);
+      f.onsubmit=async e=>{
+        e.preventDefault();
+        if (!current() || button.disabled) return;
+        button.disabled=true;
+        try {
+          await stockCommand(f,path,{action,...Object.fromEntries(new FormData(f))});
+          dialog.close();
+          if (current()) { load(); manageLocations(); }
+        } catch(error) {
+          if (current()) status.textContent=error.payload?.error || error.message;
+          button.disabled=false;
+        }
+      };
+      return f;
+    }
+    const poolOptions=data.pools.map(pool=>option(pool.item,pool.name+' · '+label(pool.site)));
+    const enrolled=items.filter(item=>!item.location && item.sku && item.ledger_atoms==='0' && !item.reconciliation_required);
+    dialog.append(el('button',{type:'button',text:'Close',onclick:()=>dialog.close()}),
+      el('ul',{},...data.sites.map(site=>el('li',{text:site.label+' · '+site.type}))),
+      form('approve_site','Create stock location',field('label','Location name'),
+        field('type','Location type',['warehouse','retail','workshop','distribution','vehicle','other'].map(type=>option(type,type)))),
+      data.sites.length && enrolled.length ? form('bind_empty_pool','Bind an unused item',
+        field('site','Stock location',data.sites.map(site=>option(site.id,site.label))),
+        field('item','Enrolled item',enrolled.map(item=>option(item.id,item.name+' · '+item.sku)))) : null,
+      data.pools.length>1 ? form('transfer','Transfer stock',field('from','Source pool',poolOptions),
+        field('to','Destination pool',poolOptions.map(node=>node.cloneNode(true))),
+        field('quantity','Quantity'),field('reason','Reason')) : null,
+      status);
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    document.body.append(dialog);
+    dialog.showModal();
   }
   async function operations(item) {
     const path='/api/saas/stock/items/'+encodeURIComponent(item.id)+'/operations';
@@ -113,7 +165,8 @@
   async function move(item,presetJob){
     const f=$('#stock-move-form');f.reset();f.dataset.id=item.id;$('#stock-move-title').textContent='Update '+item.name;
     const jobs=await jobOptions();f.elements.work_order_id.replaceChildren(el('option',{value:'',text:'Choose a job'}),...jobs.map(j=>el('option',{value:j.id,text:j.title,selected:j.id===presetJob?true:null})));
-    f.elements.kind.value=presetJob?'use':'in';sync();$('#stock-move-dialog').showModal();
+    for (const option of f.elements.kind.options) option.disabled=Boolean(item.location) && !['in','adjust'].includes(option.value);
+    f.elements.kind.value=presetJob && !item.location?'use':'in';sync();$('#stock-move-dialog').showModal();
   }
   function sync(){const f=$('#stock-move-form'),k=f.elements.kind.value;$('#stock-job-field').hidden=k!=='use';$('#stock-cost-field').hidden=k!=='in';$('#stock-qty-label').textContent=k==='adjust'?'Counted quantity':'Quantity';f.elements.work_order_id.required=k==='use'}
   $('#stock-move-form')?.elements.kind.addEventListener('change',sync);

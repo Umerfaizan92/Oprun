@@ -1,3 +1,4 @@
+import { hasStockSites, stockSiteFor } from './stock-sites.js';
 import { createLegacyCommandRunner, validLegacyCommandKey } from './legacy-command-receipts.js';
 import { hasC03Subject } from './c03-schema.js';
 import { hasUnresolvedC02ProductCost } from './c02-finance-readiness.js';
@@ -555,11 +556,14 @@ export function installSaasPlatform(app, deps) {
     const access = { saas: { ...req.saas, role } };
     return Boolean(session && c02WriteEntitled?.(org) && canAccess?.(access, 'stock', 'read') && canAccess?.(access, 'stock', 'edit'));
   }
-  function stockOverview(org) {
+  function stockOverview(org, includePools) {
+    const pools=hasStockSites(db);
     const items = db.prepare(`SELECT i.*,COALESCE((SELECT SUM(qty) FROM stock_moves m WHERE m.item_id=i.id AND m.organisation_id=i.organisation_id),0) on_hand,
         COALESCE((SELECT SUM(-qty) FROM stock_moves m WHERE m.item_id=i.id AND m.organisation_id=i.organisation_id AND m.kind='use' AND substr(m.created_at,1,10)>=date('now','-30 day')),0) used_30d,
         (SELECT MAX(created_at) FROM stock_moves m WHERE m.item_id=i.id AND m.organisation_id=i.organisation_id AND m.kind='use') last_used_at
-      FROM stock_items i WHERE i.organisation_id=? AND i.active=1 ORDER BY i.name COLLATE NOCASE`).all(org);
+      FROM stock_items i WHERE i.organisation_id=? AND i.active=1
+        ${pools && !includePools ? 'AND NOT EXISTS(SELECT 1 FROM ind03_pools p WHERE p.org=i.organisation_id AND p.item=i.id)' : ''}
+      ORDER BY i.name COLLATE NOCASE`).all(org);
     return items.map((i) => {
       if (isC02StockEnrolled(db, org, i.id)) {
         let stock;
@@ -571,7 +575,7 @@ export function installSaasPlatform(app, deps) {
         const onHand = stock.ledger_atoms === null ? null : Number(stock.ledger_atoms) / 1000000;
         const available = stock.available_atoms === null ? null : Number(stock.available_atoms) / 1000000;
         const status = available === null ? 'reconciliation_required' : available === 0 ? 'out' : available <= i.reorder_level ? 'low' : 'ok';
-        return { id: i.id, name: i.name, sku: i.sku, unit: i.unit, cost_cents: i.cost_cents, reorder_level: i.reorder_level,
+        return { id: i.id, location: pools ? stockSiteFor(db,org,i.id) : null, name: i.name, sku: i.sku, unit: i.unit, cost_cents: i.cost_cents, reorder_level: i.reorder_level,
           reorder_qty: i.reorder_qty, supplier: i.supplier, used_30d: i.used_30d, ...stock,
           on_hand: onHand, available, status, days_left: null, suggested_order: 0,
           value_cents: Math.round(Math.max(0, onHand) * i.cost_cents) };
@@ -584,14 +588,16 @@ export function installSaasPlatform(app, deps) {
     });
   }
   app.get('/api/saas/stock', requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
-    const items = stockOverview(req.saas.organisation_id);
+    const items = stockOverview(req.saas.organisation_id,req.saas.role==='owner');
     const ownerOperations = req.saas.role==='owner' && Boolean(db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_schema'").get());
     ok(res, { ...(ownerOperations && { owner_operations:true }), items, summary: { count: items.length, value_cents: items.reduce((a, i) => a + i.value_cents, 0), low: items.filter((i) => i.status === 'low').length, out: items.filter((i) => i.status === 'out').length, excess: items.filter((i) => i.status === 'excess').length },
       most_used: [...items].sort((a, b) => b.used_30d - a.used_30d).filter((i) => i.used_30d > 0).slice(0, 5), reorder: items.filter((i) => i.suggested_order > 0) });
   });
   // Field staff only need names to record what they used; no costs or quantities.
   app.get('/api/saas/stock/choices', requireSaasUser, (req, res) => {
-    ok(res, { items: db.prepare(`SELECT id,name,unit FROM stock_items WHERE organisation_id=? AND active=1 ORDER BY name COLLATE NOCASE`).all(req.saas.organisation_id) });
+    ok(res, { items: db.prepare(`SELECT i.id,i.name,i.unit FROM stock_items i WHERE i.organisation_id=? AND i.active=1
+      ${hasStockSites(db) ? 'AND NOT EXISTS(SELECT 1 FROM ind03_pools p WHERE p.org=i.organisation_id AND p.item=i.id)' : ''}
+      ORDER BY i.name COLLATE NOCASE`).all(req.saas.organisation_id) });
   });
   app.post('/api/saas/stock/items', commsLimiter, requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
     const p = itemBody.safeParse(req.body);
@@ -613,6 +619,11 @@ export function installSaasPlatform(app, deps) {
         const membership = db.prepare("SELECT role FROM memberships WHERE organisation_id=? AND user_id=? AND status='active'").get(org, req.saas.user_id);
         if (!membership || !SENIOR.includes(membership.role) || !c02StockWriteAllowed(req, membership.role)) {
           return { status: 403, error: 'Stock settings are unavailable.' };
+        }
+        const location=stockSiteFor(db,org,it.id);
+        if (location && membership.role!=='owner') return {status:404,error:'Item not found.'};
+        if (location && d.sku!==undefined && blank(d.sku)!==it.sku) {
+          return {status:409,error:'A stock pool SKU cannot be changed.'};
         }
         if (d.unit !== undefined && d.unit !== it.unit) return { status: 409, error: 'An enrolled stock unit cannot be changed.' };
       }
@@ -662,6 +673,7 @@ export function installSaasPlatform(app, deps) {
         authorize({ role: currentRole }) {
           if (!c02StockWriteAllowed(req, currentRole)) return false;
           if (!db.prepare('SELECT 1 FROM stock_items WHERE organisation_id=? AND id=? AND active=1').get(org, it.id)) return false;
+          if (stockSiteFor(db,org,it.id) && (currentRole!=='owner' || !['in','adjust'].includes(d.kind) || payload.jobId)) return false;
           const privileged = SENIOR.includes(currentRole);
           if (!privileged && d.kind !== 'use') return false;
           if (!payload.jobId) return d.kind !== 'use';
@@ -701,6 +713,7 @@ export function installSaasPlatform(app, deps) {
     return ok(res, { on_hand: result.on_hand }, 201);
   });
   app.get('/api/saas/stock/items/:id/moves', requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
+    if (req.saas.role!=='owner' && stockSiteFor(db,req.saas.organisation_id,req.params.id)) return fail(res,404,'Item not found.');
     ok(res, { moves: db.prepare(`SELECT m.id,m.kind,m.qty,m.unit_cost_cents,m.note,m.created_at,w.title job_title FROM stock_moves m LEFT JOIN work_orders w ON w.id=m.work_order_id AND w.organisation_id=m.organisation_id WHERE m.item_id=? AND m.organisation_id=? ORDER BY m.created_at DESC LIMIT 100`).all(req.params.id, req.saas.organisation_id) });
   });
 

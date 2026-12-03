@@ -1,3 +1,4 @@
+import { hasStockSites, installStockSites, stockSiteFor, stockSites } from './stock-sites.js';
 import { C02_SCHEMA_VERSION } from './c02-schema.js';
 import { z } from 'zod';
 import { executeC02Command, C02BusinessConflict } from './c02-commands.js';
@@ -44,6 +45,14 @@ export function installC02OwnerRoutes(app, { db, requireSaasUser, requireSaasRol
   };
   const send = (res,{status,body}) => res.status(status).json({
     ok:status<300,...body,
+    ...({
+      C02_IND03_LEGACY_POOL_REQUIRES_RECONCILIATION:{error:'This item has stock or order history and needs reconciliation before it can be assigned a location.'},
+      C02_IND03_TARGET_UNAVAILABLE:{error:'Choose two different locations with the same SKU, unit and quantity increment.'},
+      C02_IND03_COST_REVIEW_REQUIRED:{error:'The recorded unit costs differ. Resolve the cost difference before transferring.'},
+      C02_IND03_POOL_ALREADY_BOUND:{error:'This item or location SKU is already assigned.'},
+      C02_STOCK_UNAVAILABLE:{error:'There is insufficient unreserved stock in the chosen pool.'},
+      C02_STOCK_RECONCILIATION_REQUIRED:{error:'Resolve the stock discrepancy before moving stock.'},
+    }[body.code] || {}),
     ...(body.code === 'C02_QUOTE_REVIEW_REQUIRED' && {
       error:quoteGuidance[body.reason] ?? 'Review the quotation’s issue and acceptance evidence in Finance.',
     }),
@@ -56,6 +65,23 @@ export function installC02OwnerRoutes(app, { db, requireSaasUser, requireSaasRol
   });
   const missing = res=>send(res,{status:404,body:{code:'C02_TARGET_UNAVAILABLE'}});
   const itemExists = (org,itemId)=> Boolean(db.prepare('SELECT 1 FROM stock_items WHERE organisation_id=? AND id=? AND active=1').get(org,itemId));
+
+  const sitesPath='/api/saas/stock/locations';
+  app.get(sitesPath,...owner,(req,res)=>{
+    const identity=scope(req);
+    const result=db.transaction(()=>{
+      if (!phase(req) || !authorizeC02Owner(req,{...identity,role:'owner'},'stock','read')) return null;
+      return hasStockSites(db) ? stockSites(db).list(identity.organisationId) : {sites:[],pools:[]};
+    })();
+    return result ? send(res,{status:200,body:result}) : missing(res);
+  });
+  app.post(sitesPath,...owner,(req,res)=>{
+    if (!phase(req)) return missing(res);
+    const identity=scope(req);
+    if (!authorizeC02Owner(req,{...identity,role:'owner'},'stock','edit')) return missing(res);
+    if (!hasStockSites(db)) installStockSites(db);
+    return send(res,stockSites(db).command(identity,req.body,context=>authorizeC02Owner(req,context,'stock','edit')));
+  });
 
   app.post('/api/saas/stock/items/:id/operations', ...owner, (req,res)=>{
     if (!phase(req)) return missing(res);
@@ -92,7 +118,7 @@ export function installC02OwnerRoutes(app, { db, requireSaasUser, requireSaasRol
         FROM c02_reservations r JOIN c02_lines l ON l.organisation_id=r.organisation_id AND l.id=r.line_id
         JOIN c02_orders o ON o.organisation_id=l.organisation_id AND o.id=l.order_id
         WHERE r.organisation_id=? AND r.item_id=? AND r.held_atoms>0 ORDER BY o.id,l.id`).all(org,itemId);
-      return { stock,commitments };
+      return { stock,commitments,location:stockSiteFor(db,org,itemId) };
     });
     try {
       const result=view();
@@ -144,11 +170,14 @@ export function installC02OwnerRoutes(app, { db, requireSaasUser, requireSaasRol
       const order=db.prepare(`SELECT id,quote_id,booking_id,billing_job_id,billing_anchor_kind,state,revision
         FROM c02_orders WHERE organisation_id=? AND id=?`).get(org,req.params.id);
       if (!order) return null;
-      const lines=db.prepare(`SELECT l.id,l.position,l.kind,l.description,l.qty_atoms,l.cancelled_atoms,l.unit,l.approved_revision,l.unit_cents,l.discount_cents,l.currency,
+      const canReadStock=authorizeC02Owner(req,{...identity,role:'owner'},'stock','read');
+      const lines=db.prepare(`SELECT l.stock_item_id,l.id,l.position,l.kind,l.description,l.qty_atoms,l.cancelled_atoms,l.unit,l.approved_revision,l.unit_cents,l.discount_cents,l.currency,
         COALESCE(r.held_atoms,0) held_atoms,COALESCE((SELECT SUM(f.qty_atoms) FROM c02_fulfilments f
           WHERE f.organisation_id=l.organisation_id AND f.line_id=l.id),0) fulfilled_atoms
         FROM c02_lines l LEFT JOIN c02_reservations r ON r.organisation_id=l.organisation_id AND r.line_id=l.id
-        WHERE l.organisation_id=? AND l.order_id=? ORDER BY l.position`).all(org,order.id);
+        WHERE l.organisation_id=? AND l.order_id=? ORDER BY l.position`).all(org,order.id).map(({stock_item_id,...line})=>({
+          ...line,...(canReadStock && stock_item_id && {stock_location:stockSiteFor(db,org,stock_item_id)}),
+        }));
       const hasUnanchoredDelivery = !order.billing_job_id && lines.some(line => line.kind === 'product' && line.fulfilled_atoms > 0);
       const cases = db.prepare(`SELECT id,state,revision FROM c02_remedy_cases
         WHERE organisation_id=? AND order_id=? ORDER BY created_at,id`).all(org,order.id);
