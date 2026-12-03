@@ -1,0 +1,49 @@
+TAP version 13
+# Subtest: keyed booking replay returns the same booking and work order
+ok 1 - keyed booking replay returns the same booking and work order
+  ---
+  duration_ms: 1399.028598
+  type: 'test'
+  ...
+# Subtest: workers cannot accept overlapping known-duration jobs and adjacent slots remain available
+not ok 2 - workers cannot accept overlapping known-duration jobs and adjacent slots remain available
+  ---
+  duration_ms: 1052.823156
+  type: 'test'
+  location: '/dev/shm/be03/scripts/ind02-scheduling.test.mjs:33:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    [{"status":409,"json":{"ok":false,"error":"Your work-rights check is not current, so this job cannot be accepted. Ask your manager to update it."},"text":"{\"ok\":false,\"error\":\"Your work-rights check is not current, so this job cannot be accepted. Ask your manager to update it.\"}"},{"status":409,"json":{"ok":false,"error":"Your work-rights check is not current, so this job cannot be accepted. Ask your manager to update it."},"text":"{\"ok\":false,\"error\":\"Your work-rights check is not current, so this job cannot be accepted. Ask your manager to update it.\"}"}]
+    + actual - expected
+    
+      [
+    -   200,
+        409,
+    +   409
+      ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: 200
+    1: 409
+  actual:
+    0: 409
+    1: 409
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/be03/scripts/ind02-scheduling.test.mjs:52:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 1
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2530.285256
+exit=1

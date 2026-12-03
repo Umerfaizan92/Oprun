@@ -172,3 +172,7 @@ Isolated loopback TLS WebAuthn and dual-control recovery passed synthetic rehear
 ### IND-01 adaptive operations
 
 Nine synthetic activity profiles and three representative connected workflows passed bounded qualification. Site-specific stock pools, variant coverage, workforce dispatch and operational cancellation breadth, independent regulatory review, and full production qualification remain open. Preserve all BE and existing activation gates. [IND-01 dispositions](OPRUN-IND-01-ADAPTIVE-BUSINESS-OPERATIONS-COMPLETION.md)
+
+### IND-02 scheduling integrity
+
+Keyed quote booking now replays its committed IDs. The existing offer path preserves allocated job state and worker acceptance serialises committed availability and overlap checks. Site grants, work calendars, rescheduling and cancellation breadth, all writer and production concurrency qualification remain open. [IND-02 dispositions](OPRUN-IND-02-SERVICE-SCHEDULING-WORKFORCE-COMPLETION.md)

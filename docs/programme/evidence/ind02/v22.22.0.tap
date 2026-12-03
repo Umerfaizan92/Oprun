@@ -1,0 +1,86 @@
+f4735760fa8611f0ecf131d92550cf3e2bc29737
+v22.22.0
+TAP version 13
+# Subtest: finance formalisation failure rolls back the quotation and enquiry transition
+ok 1 - finance formalisation failure rolls back the quotation and enquiry transition
+  ---
+  duration_ms: 1349.215828
+  type: 'test'
+  ...
+# Subtest: service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 2 - service journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1264.896423
+  type: 'test'
+  ...
+# Subtest: product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 3 - product journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1288.894917
+  type: 'test'
+  ...
+# Subtest: hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+ok 4 - hybrid journey uses approved configuration, customer and enquiry through to unissued Finance draft
+  ---
+  duration_ms: 1351.950893
+  type: 'test'
+  ...
+# Subtest: keyed quotation and legacy stock commands are replay-safe and tenant-scoped
+ok 5 - keyed quotation and legacy stock commands are replay-safe and tenant-scoped
+  ---
+  duration_ms: 1172.880618
+  type: 'test'
+  ...
+# Subtest: populated private C03 fixture does not break ordinary tenant export
+ok 6 - populated private C03 fixture does not break ordinary tenant export
+  ---
+  duration_ms: 1020.551919
+  type: 'test'
+  ...
+# Subtest: keyed booking replay returns the same booking and work order
+ok 7 - keyed booking replay returns the same booking and work order
+  ---
+  duration_ms: 1179.119369
+  type: 'test'
+  ...
+# Subtest: workers cannot accept overlapping known-duration jobs and adjacent slots remain available
+ok 8 - workers cannot accept overlapping known-duration jobs and adjacent slots remain available
+  ---
+  duration_ms: 1123.467301
+  type: 'test'
+  ...
+# Subtest: pipeline: enquiry to payment with propagation, isolation and honest refusals
+ok 9 - pipeline: enquiry to payment with propagation, isolation and honest refusals
+  ---
+  duration_ms: 1219.946545
+  type: 'test'
+  ...
+# Subtest: pipeline: the older booking route also creates the job, and staff permissions apply
+ok 10 - pipeline: the older booking route also creates the job, and staff permissions apply
+  ---
+  duration_ms: 1088.437735
+  type: 'test'
+  ...
+# Subtest: pipeline notifications: new enquiry, job ready to invoice and overdue invoice, once each, never to the person who did it (T-043)
+ok 11 - pipeline notifications: new enquiry, job ready to invoice and overdue invoice, once each, never to the person who did it (T-043)
+  ---
+  duration_ms: 3499.767918
+  type: 'test'
+  ...
+# WORK ORDER RUNTIME RBAC PASSED: 7 roles, tenant isolation, assigned visibility, offer ownership, finance restrictions.
+# Subtest: scripts/workorder-runtime-auth.test.mjs
+ok 5 - scripts/workorder-runtime-auth.test.mjs
+  ---
+  duration_ms: 2756.215304
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 18543.785071
+exit=0

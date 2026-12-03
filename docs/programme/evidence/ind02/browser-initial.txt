@@ -1,0 +1,8 @@
+Filesystem      1B-blocks       Used Available Use% Mounted on
+overlay        8417406976 7962128384   9007104 100% /
+## codex/ind02-service-scheduling-workforce-20261203
+?? docs/programme/evidence/ind02/
+?? scripts/ind02-booking-browser.mjs
+1280px owner booking lost-response replay passed
+390px owner booking lost-response replay passed
+exit=0

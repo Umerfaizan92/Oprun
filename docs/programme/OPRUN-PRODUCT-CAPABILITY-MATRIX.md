@@ -96,3 +96,7 @@ Verified browser passkeys, secure fixture cookies, distinct human recovery appro
 ### IND-01 adaptive operations
 
 The existing service, product and hybrid paths reached unissued finance drafts in synthetic verification. Owner-approved activities and operating locations supplied tenant-bound commercial context. Regulated eligibility, physical stock location accounting and wider production readiness remain unqualified. [IND-01 readiness matrix](OPRUN-IND-01-ADAPTIVE-BUSINESS-OPERATIONS-COMPLETION.md)
+
+### IND-02 scheduling and allocation
+
+Keyed booking and transactional worker acceptance conflict checks are engineered and synthetically verified. Operating-site history stays within the accepted C01/C02 boundary. Full site scheduling, workforce dispatch and production qualification remain open. [IND-02 lifecycle](OPRUN-IND-02-SERVICE-SCHEDULING-WORKFORCE-COMPLETION.md)

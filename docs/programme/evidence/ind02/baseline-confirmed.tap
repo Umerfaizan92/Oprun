@@ -1,0 +1,67 @@
+Runtime files from 97c471df63b9bca28c8ccb380ab02d18c92d780a
+TAP version 13
+# Subtest: keyed booking replay returns the same booking and work order
+not ok 1 - keyed booking replay returns the same booking and work order
+  ---
+  duration_ms: 1403.171237
+  type: 'test'
+  location: '/dev/shm/be03/scripts/ind02-scheduling.test.mjs:8:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    {"ok":false,"error":"Only an accepted quote can be booked. Record the customer acceptance first."}
+    
+    409 !== 201
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 201
+  actual: 409
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/be03/scripts/ind02-scheduling.test.mjs:20:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: workers cannot accept overlapping known-duration jobs and adjacent slots remain available
+not ok 2 - workers cannot accept overlapping known-duration jobs and adjacent slots remain available
+  ---
+  duration_ms: 1273.483313
+  type: 'test'
+  location: '/dev/shm/be03/scripts/ind02-scheduling.test.mjs:33:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    [{"status":200,"json":{"ok":true,"accepted_workers":1,"data":{"accepted_workers":1}},"text":"{\"ok\":true,\"accepted_workers\":1,\"data\":{\"accepted_workers\":1}}"},{"status":200,"json":{"ok":true,"accepted_workers":1,"data":{"accepted_workers":1}},"text":"{\"ok\":true,\"accepted_workers\":1,\"data\":{\"accepted_workers\":1}}"}]
+    + actual - expected
+    
+      [
+        200,
+    +   200
+    -   409
+      ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: 200
+    1: 409
+  actual:
+    0: 200
+    1: 200
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///dev/shm/be03/scripts/ind02-scheduling.test.mjs:52:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 0
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2739.402293
+exit=1
