@@ -4,6 +4,15 @@ import test from 'node:test';
 import Database from 'better-sqlite3';
 import express from 'express';
 import {installPipeline} from '../src/pipeline.js';
+import {startServer} from './test-server.mjs';
+import {seedOwner} from './visual/session.mjs';
+
+const fixtureConfiguration=()=>({packs:[{key:'pack'}],activities:[{key:'repair',pack_key:'pack',label:'Repairs',
+    operating_context:{review:'owner_reviewed',declaration:{role:'primary',model:'services',payer:'customer',scope:'ordinary',locations:[
+      {code:'Workshop',mode:'premises',state:'reported',country:'AU',region:'WA'},
+      {code:'Mobile west',mode:'mobile',state:'reported',country:'AU',region:'WA'},
+    ]}}}]});
+const fixtureMetadata=JSON.stringify({composition:{models:[{activity_key:'repair',model:'services'}]}});
 
 test('site-bound booking and durable rescheduling use the existing pipeline routes',async t=>{
   const db=new Database(':memory:');
@@ -27,14 +36,9 @@ test('site-bound booking and durable rescheduling use the existing pipeline rout
       ('quote','org','quote','Repair',1200,'accepted'),('legacy','org','quote','Legacy',1750,'accepted');
     UPDATE tenant_documents SET customer_id='buyer' WHERE id='quote';
   `);
-  const configuration={packs:[{key:'pack'}],activities:[{key:'repair',pack_key:'pack',label:'Repairs',
-    operating_context:{review:'owner_reviewed',declaration:{role:'primary',model:'services',payer:'customer',scope:'ordinary',locations:[
-      {code:'Workshop',mode:'premises',state:'reported',country:'AU',region:'WA'},
-      {code:'Mobile west',mode:'mobile',state:'reported',country:'AU',region:'WA'},
-    ]}}}]};
+  const configuration=fixtureConfiguration();
   const config=db.prepare("INSERT INTO workspace_configuration_revisions VALUES ('org',?,?,?,NULL)");
-  const metadata=JSON.stringify({composition:{models:[{activity_key:'repair',model:'services'}]}});
-  config.run(1,JSON.stringify(configuration),metadata);
+  config.run(1,JSON.stringify(configuration),fixtureMetadata);
   const app=express(), audit=[];
   app.use(express.json());
   installPipeline(app,{db,staffAccess:{can:()=>true},saasAudit:(_req,action)=>audit.push(action),
@@ -80,7 +84,7 @@ test('site-bound booking and durable rescheduling use the existing pipeline rout
   assert.equal(JSON.parse(before).location_label,'Mobile west');
   assert.equal(db.prepare('SELECT address FROM work_orders WHERE id=?').pluck().get(booked.work_order_id),'Customer destination');
   configuration.activities[0].operating_context.declaration.scope='regulated';
-  config.run(2,JSON.stringify(configuration),metadata);
+  config.run(2,JSON.stringify(configuration),fixtureMetadata);
   assert.deepEqual(JSON.parse((await call('/booking-sites')).body).sites,[]);
   const legacy=await call('/quotes/legacy/book',{revision:1,start_at:body.start_at});
   assert.equal(legacy.status,201,legacy.body);
@@ -111,4 +115,53 @@ test('site-bound booking and durable rescheduling use the existing pipeline rout
   assert.match(draft.body,/requires consolidated billing/);
   assert.equal(db.prepare("SELECT COUNT(*) FROM tenant_documents WHERE kind='invoice'").pluck().get(),0);
 
+});
+
+test('booking site discovery and rescheduling enforce real tenant sessions', async t=>{
+  const server=await startServer();
+  t.after(()=>server.stop());
+  const owner=await seedOwner(server);
+  const manager=await seedOwner(server,{email:'manager@example.test'});
+  const foreign=await seedOwner(server,{email:'foreign@example.test'});
+  const db=new Database(server.dbPath);
+  t.after(()=>db.close());
+  const now=new Date().toISOString();
+  db.prepare("INSERT INTO memberships (organisation_id,user_id,role,created_at) VALUES (?,?,'manager',?)")
+    .run(owner.org,manager.uid,now);
+  db.prepare(`INSERT INTO workspace_configuration_revisions
+    (organisation_id,revision,schema_version,configuration_json,metadata_json,context_hash,approved_by,approved_at)
+    VALUES (?,1,1,?,?,'synthetic',?,?)`)
+    .run(owner.org,JSON.stringify(fixtureConfiguration()),fixtureMetadata,owner.uid,now);
+  const quote=randomUUID();
+  db.prepare(`INSERT INTO tenant_documents(id,organisation_id,kind,title,status,amount_cents,revision,created_by,created_at,updated_at)
+    VALUES (?,?,'quote','Synthetic authority check','accepted',1200,1,?,?,?)`).run(quote,owner.org,owner.uid,now,now);
+  const call=(method,path,actor,body,key=randomUUID(),organisation=actor?.org)=>{
+    return server.call(method,'/api/saas/pipeline'+path,{
+      cookie:actor?.cookie,body,headers:{'Idempotency-Key':key,...(organisation?{'X-Organisation-Id':organisation}:{})},
+    });
+  };
+  assert.equal((await call('GET','/booking-sites')).status,401);
+  assert.equal((await call('GET','/booking-sites',manager,undefined,undefined,owner.org)).status,403);
+  assert.equal((await call('GET','/booking-sites',foreign,undefined,undefined,owner.org)).status,403);
+  const foreignSites=await call('GET','/booking-sites',foreign);
+  assert.equal(foreignSites.status,200);
+  assert.deepEqual(foreignSites.json.sites,[]);
+  const sites=await call('GET','/booking-sites',owner);
+  assert.equal(sites.status,200);
+  assert.deepEqual(sites.json.sites.map(site=>site.label),['Workshop','Mobile west']);
+  const book=await call('POST',`/quotes/${quote}/book`,owner,{
+    revision:1,start_at:'2090-08-01T23:30:00+08:00',operating_site:sites.json.sites[0].selection,
+  });
+  assert.equal(book.status,201,book.text);
+  const path=`/bookings/${book.json.id}/reschedule`;
+  const move={revision:1,start_at:'2090-08-05T01:00:00+08:00'};
+  assert.equal((await call('POST',path,undefined,move)).status,401);
+  assert.equal((await call('POST',path,manager,move,undefined,owner.org)).status,403);
+  assert.equal((await call('POST',path,foreign,move)).status,404);
+  const command=randomUUID();
+  const changed=await call('POST',path,owner,move,command);
+  assert.equal(changed.status,200,changed.text);
+  assert.equal(changed.json.start_at,'2090-08-04T17:00:00.000Z');
+  db.prepare("UPDATE memberships SET role='manager' WHERE organisation_id=? AND user_id=?").run(owner.org,owner.uid);
+  assert.equal((await call('POST',path,owner,move,command)).status,403);
 });
