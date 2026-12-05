@@ -126,6 +126,11 @@ function fixture(t, provider) {
     });
   }
   return { ...primary, db, connect, invoice, attempts, bind, effects,
+    reopen(read) {
+      const connection = new Database(filename, { readonly: true, fileMustExist: true });
+      try { return read(connection); }
+      finally { connection.close(); }
+    },
     failBefore(value) { failBeforeCommit = value; },
     failAfter(value) { failNotification = value; },
   };
@@ -218,6 +223,40 @@ for (const provider of ['stripe', 'square']) {
       await Promise.all([f.send('difference', { received: 999 }), f.send('difference', { received: 999 })]);
       const cases = f.db.prepare('SELECT expected_cents,received_cents,original_payment_ref FROM platform_payment_review_cases').all();
       assert.deepEqual(cases, [{ expected_cents: amount, received_cents: 999, original_payment_ref: paid.payment_ref }]);
+      const persisted = () => f.reopen(db => ({
+        invoices: db.prepare('SELECT * FROM platform_invoices ORDER BY id').all(),
+        attempts: db.prepare('SELECT * FROM platform_pay_attempts ORDER BY external_id').all(),
+        reviews: db.prepare('SELECT * FROM platform_payment_review_cases ORDER BY id').all(),
+      }));
+      const durable = persisted();
+      assert.deepEqual(durable.invoices, [paid]);
+      assert.equal(durable.invoices[0].status, 'paid');
+      assert.equal(durable.invoices[0].organisation_id, 'tenant');
+      const winningAttempt = durable.attempts.find(row => row.external_id === winner);
+      const losingAttempt = durable.attempts.find(row => row.external_id === loser);
+      const difference = durable.attempts.find(row => row.external_id === 'difference');
+      assert.equal(winningAttempt.status, 'paid');
+      assert.equal(losingAttempt.status, 'review');
+      assert.ok(durable.attempts.every(row => row.provider === provider && row.invoice_id === paid.id));
+      assert.equal(durable.reviews.length, 1);
+      const [review] = durable.reviews;
+      assert.ok(review.id);
+      const {id, created_at, ...evidence} = review;
+      assert.ok(created_at);
+      assert.deepEqual(evidence, {
+        attempt_id: difference.id, invoice_id: paid.id, organisation_id: 'tenant',
+        invoice_number: paid.number, original_payment_ref: paid.payment_ref, provider,
+        external_id: 'difference', payment_id: 'payment-difference', expected_cents: amount,
+        received_cents: 999, currency: 'AUD', reason: 'additional_payment_amount_mismatch',
+      });
+      const attention = f.pay.attentionItems();
+      assert.ok(attention.some(item => item.attempt_id === losingAttempt.id));
+      assert.ok(attention.every(item => item.org === 'tenant' && item.invoice_id === paid.id));
+      for (const [externalId, received] of [[winner, amount], [loser, amount], ['difference', 999]]) {
+        assert.equal((await f.send(externalId, { received })).status, 200);
+      }
+      assert.deepEqual(persisted(), durable);
+      assert.deepEqual(f.pay.attentionItems(), attention);
       assert.deepEqual(f.invoice(), paid);
       assert.equal(f.effects.callbacks.length, 2);
       assert.equal(f.effects.settlements.length, 1);

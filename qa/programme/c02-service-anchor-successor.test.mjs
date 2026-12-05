@@ -39,6 +39,11 @@ test('supported service anchor permits one service-first fulfilment while stock 
     authorizeC02Owner:(req,context)=>req.saas.role==='owner' && context.role==='owner' && req.saas.user_id===context.actorId});
   installFinanceRoutes(app,{db,finance,requireSaasUser,requireSaasRole,authorizeC02Finance:(req,context)=>
     req.saas.role==='owner' && context.role==='owner' && req.saas.user_id===context.actorId});
+  const fixtureErrors=[];
+  app.use((error,_req,res,_next)=>{
+    fixtureErrors.push(error);
+    res.status(500).json({code:'FIXTURE_SERVER_ERROR'});
+  });
   const server=app.listen(0,'127.0.0.1');
   await new Promise(resolve=>server.once('listening',resolve));
   t.after(()=>{server.closeAllConnections();server.close();db.close();});
@@ -145,6 +150,41 @@ test('supported service anchor permits one service-first fulfilment while stock 
   await check(404,commercial,action,'foreign');
 
   const key=randomUUID();
+  const stateTables=['c02_orders','c02_lines','c02_fulfilments','c02_reservations',
+    'stock_items','stock_moves','work_orders','audit_logs','c02_commands','tenant_documents',
+    'c02_invoice_links','user_notifications','security_notifications','verification_delivery_log'];
+  const snapshot=()=>Object.fromEntries(stateTables.map(table=>[
+    table,db.prepare('SELECT * FROM '+table+' ORDER BY rowid').all(),
+  ]));
+  const auditCount=()=>db.prepare("SELECT count(*) FROM audit_logs WHERE action='c02.fulfil_service'")
+    .pluck().get();
+  const revision=()=>db.prepare('SELECT revision FROM c02_orders WHERE id=?').pluck().get(order);
+  const before=snapshot();
+  const auditsBefore=auditCount();
+  const provisional=[];
+  db.function('observe_service_receipt_boundary',()=>{
+    provisional.push({fulfilments:fulfilments(),revision:revision(),audits:auditCount()});
+    return 1;
+  });
+  db.exec(`CREATE TEMP TRIGGER fail_service_receipt BEFORE INSERT ON c02_commands
+    WHEN NEW.organisation_id='owner' AND NEW.kind='fulfil_service' AND NEW.command_key='${key}'
+    BEGIN
+      SELECT observe_service_receipt_boundary();
+      SELECT RAISE(ABORT,'fixture service receipt write failure');
+    END`);
+  try {
+    assert.deepEqual(await check(500,commercial,action,'owner',key),{code:'FIXTURE_SERVER_ERROR'});
+    assert.equal(fixtureErrors.length,1);
+    assert.equal(fixtureErrors[0].code,'SQLITE_CONSTRAINT_TRIGGER');
+    assert.match(fixtureErrors[0].message,/fixture service receipt write failure/);
+    assert.deepEqual(provisional,[{
+      fulfilments:[{kind:'fulfil_service',work_order_id:job}],revision:linked.revision+1,audits:auditsBefore+1,
+    }]);
+    assert.deepEqual(snapshot(),before);
+  } finally {
+    db.exec('DROP TRIGGER temp.fail_service_receipt');
+  }
+
   const [first,replay]=await Promise.all([check(200,commercial,action,'owner',key),check(200,commercial,action,'owner',key)]);
   assert.deepEqual(first,replay);
   assert.equal(first.state,'partially_fulfilled');
@@ -158,6 +198,9 @@ test('supported service anchor permits one service-first fulfilment while stock 
   assert.deepEqual(JSON.parse(receipt[0]),responseBody);
   assert.equal((await check(409,commercial,{...action,expectedRevision:first.revision},'owner',key)).code,'COMMAND_KEY_CONFLICT');
   await check(404,commercial,action,'foreign',key);
+  const committed=snapshot();
+  assert.deepEqual(await check(200,commercial,action,'owner',key),first);
+  assert.deepEqual(snapshot(),committed);
   assert.deepEqual(anchor(),{organisation_id:'owner',customer_id:customer,quote_id:quote.id,
     booking_id:booking,billing_anchor_kind:'service',billing_job_id:job});
   await check(409,commercial,action);
