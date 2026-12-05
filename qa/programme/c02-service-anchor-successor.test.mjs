@@ -114,6 +114,9 @@ test('supported service anchor permits one service-first fulfilment while stock 
   await check(404,commercial,bind,'foreign');
   await check(409,commercial,{...bind,bookingId:randomUUID()});
 
+  const completedKey=randomUUID();
+  const completed=await check(200,complete,{},'owner',completedKey);
+  assert.deepEqual(await check(200,complete,{},'owner',completedKey),completed);
   const fulfil={action:'fulfil_service',lineId:service.id,expectedRevision:confirmed.revision};
   assert.equal((await check(409,commercial,fulfil)).code,'C02_SERVICE_EVIDENCE_REQUIRED');
   const bindKey=randomUUID();
@@ -133,9 +136,6 @@ test('supported service anchor permits one service-first fulfilment while stock 
   assert.equal(site.location_label,'Workshop');
   for(const key of ['approved_revision','activity_id','pack_id','location_ordinal']) assert.equal(site[key],frozen[key]);
 
-  const completedKey=randomUUID();
-  const completed=await check(200,complete,{},'owner',completedKey);
-  assert.deepEqual(await check(200,complete,{},'owner',completedKey),completed);
   const action={...fulfil,expectedRevision:linked.revision};
   const fulfilments=()=>db.prepare('SELECT kind,work_order_id FROM c02_fulfilments WHERE organisation_id=? AND line_id=?').all('owner',service.id);
   mutateSite(JSON.stringify({...site,location_ordinal:1}));
@@ -150,6 +150,14 @@ test('supported service anchor permits one service-first fulfilment while stock 
   assert.equal(first.state,'partially_fulfilled');
   assert.equal(db.prepare('SELECT state FROM c02_orders WHERE id=?').pluck().get(order),'partially_fulfilled');
   assert.deepEqual(fulfilments(),[{kind:'fulfil_service',work_order_id:job}]);
+  const receipt=db.prepare("SELECT result_json FROM c02_commands WHERE organisation_id=? AND kind='fulfil_service' AND command_key=?")
+    .pluck().all('owner',key);
+  assert.equal(receipt.length,1);
+  assert.deepEqual(JSON.parse(receipt[0]),first);
+  assert.equal((await check(409,commercial,{...action,expectedRevision:first.revision},'owner',key)).code,'COMMAND_KEY_CONFLICT');
+  await check(404,commercial,action,'foreign',key);
+  assert.deepEqual(anchor(),{organisation_id:'owner',customer_id:customer,quote_id:quote.id,
+    booking_id:booking,billing_anchor_kind:'service',billing_job_id:job});
   await check(409,commercial,action);
   assert.equal(db.prepare('SELECT held_atoms FROM c02_reservations WHERE line_id=?').pluck().get(product.id),2000000);
   assert.equal(db.prepare("SELECT count(*) FROM stock_moves WHERE kind='use'").pluck().get(),0);

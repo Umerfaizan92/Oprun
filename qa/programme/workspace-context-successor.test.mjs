@@ -47,6 +47,7 @@ test('real workspace reload isolates tenants and discards an invalidated respons
   const browser=await chromium.launch();
   t.after(()=>browser.close());
   assert.equal(browser.version(),'151.0.7922.34');
+  console.log('Pinned Chromium',browser.version(),process.version);
   const a=await seedOwner(server,{email:'context-a@example.test'});
   const b=await seedOwner(server,{email:'context-b@example.test'});
   const denied=await seedOwner(server,{email:'context-denied@example.test'});

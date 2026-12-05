@@ -11,6 +11,7 @@ test('adaptive dock qualifies current destinations, Phone controls and role boun
   const browser=await chromium.launch();
   t.after(()=>browser.close());
   assert.equal(browser.version(),'151.0.7922.34');
+  console.log('Pinned Chromium',browser.version(),process.version);
   const owner=await seedOwner(server,{business:'Harbour خدمات Maintenance'});
   const staff=await seedOwner(server,{email:'restricted-fixture@example.test'});
   const db=new Database(server.dbPath);
@@ -29,6 +30,19 @@ test('adaptive dock qualifies current destinations, Phone controls and role boun
   await destinations.nth(4).waitFor();
   assert.deepEqual(await destinations.allTextContents(),['Home','Work','Call','AI','More']);
   await page.waitForFunction(()=>!document.documentElement.classList.contains('sp-motion-enabled'));
+  await page.emulateMedia({colorScheme:'dark',reducedMotion:'no-preference'});
+  await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark' &&
+    document.documentElement.classList.contains('sp-motion-enabled'));
+  const tokens=()=>page.locator('html').evaluate(root=>{
+    const style=getComputedStyle(root);
+    return ['--sp-gold','--sp-accent'].map(name=>style.getPropertyValue(name).trim().toLowerCase());
+  });
+  assert.deepEqual(await tokens(),['#e6b455','#e6b455']);
+  await page.emulateMedia({colorScheme:'light',reducedMotion:'reduce'});
+  await page.waitForFunction(()=>document.documentElement.dataset.theme==='light' &&
+    !document.documentElement.classList.contains('sp-motion-enabled'));
+  assert.deepEqual(await tokens(),['#9a6b16','#9a6b16']);
+  assert.equal(await page.locator('.sp-motion-toggle').count(),0);
 
   const more=dock.getByRole('button',{name:'More',exact:true});
   await more.focus();
@@ -37,7 +51,19 @@ test('adaptive dock qualifies current destinations, Phone controls and role boun
   await page.waitForFunction(()=>document.querySelector('#business-navigation')?.dataset.drawer==='true');
   await rail.locator('[data-nav-page=jobs]').waitFor();
   assert.ok(await rail.locator('[data-nav-page=finance]').count());
-  assert.deepEqual(await page.evaluate(()=>['work/jobs','customers/jobs'].map(hash=>window.SuperProNav.resolve(hash,'owner'))),['jobs','jobs']);
+  const sidebar=await page.evaluate(()=>{
+    const nav=window.SuperProNav;
+    const items=nav.DOMAINS.flatMap(domain=>domain.items);
+    const mismatches=[];
+    for(const item of items){
+      const rendered=document.querySelector(`#business-navigation [data-nav-page="${item.view}"]`);
+      if(Boolean(rendered)===Boolean(item.merged))mismatches.push(item.view);
+      const paths=item.merged?[item.path]:[item.path,...(item.alias||[])];
+      if(paths.some(path=>nav.resolve(path,'owner')!==(item.merged||item.view)))mismatches.push(item.path);
+    }
+    return {count:items.length,mismatches};
+  });
+  assert.deepEqual(sidebar,{count:62,mismatches:[]});
   await page.keyboard.press('Escape');
   await page.waitForFunction(()=>document.querySelector('#business-navigation')?.dataset.drawer==='false');
   assert.equal(await more.evaluate(node=>{
