@@ -22,7 +22,13 @@ test('CSS uses only the agreed breakpoints or already-listed legacy ones', () =>
 test('the platform script and adaptive layout are on every app page, before the first paint', () => {
   for (const f of fs.readdirSync(root).filter((x) => x.endsWith('.html'))) {
     const s = fs.readFileSync(path.join(root, f), 'utf8');
-    assert.match(s, /<head><script src="ds\/platform\.js\?v=[\d.]+"><\/script>/, f + ' loads ds/platform.js first');
+    if (f === 'sign-in.html') {
+      // INT-03 resolves the public appearance before synchronous platform setup.
+      assert.match(s, /<head>\s*<script src="ds\/appearance\.js\?v=[\d.]+"><\/script>\s*<script src="ds\/platform\.js\?v=[\d.]+"><\/script>/,
+        'Business sign-in resolves appearance, then initializes the platform before styles');
+    } else {
+      assert.match(s, /<head><script src="ds\/platform\.js\?v=[\d.]+"><\/script>/, f + ' loads ds/platform.js first');
+    }
     assert.match(s, /<link rel="stylesheet" href="ds\/layout\.css\?v=[\d.]+"><\/head>/, f + ' loads ds/layout.css last');
   }
 });

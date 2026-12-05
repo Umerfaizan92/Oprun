@@ -18,6 +18,7 @@ const screenshot=async(page,name)=>{if(process.env.UI_SCREENSHOT_DIR){fs.mkdirSy
 try{
   assert.ok((await fetch(base+'/healthz')).ok,'local server starts');
   browser=await chromium.launch({headless:true,...(process.env.UI_CHROMIUM_PATH?{executablePath:process.env.UI_CHROMIUM_PATH,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']}:{} )});
+  console.log('Chromium',browser.version());
   const context=await browser.newContext({serviceWorkers:'block'});const page=await context.newPage();page.setDefaultTimeout(15000);// E-036: 8s missed slow re-renders under CI load at different steps (lines 173, 220, 235); other UI suites use 10-12spage.on('pageerror',e=>errors.push(e.message));
   await check('MB-10: the retired old landing page address opens the current home page',async()=>{
     await page.setViewportSize({width:390,height:900});await page.goto(base+'/saas/index.html');
@@ -26,6 +27,18 @@ try{
   for(const width of [390,768,1440]){
     await page.setViewportSize({width,height:900});await page.goto(base+'/saas/sign-in.html');
     await check(`sign-in at ${width}px: no horizontal overflow; shared font and separate business form`,async()=>{
+      const initial=await page.locator('html').evaluate(root=>({
+        device:root.dataset.device,shell:root.dataset.shell,pointer:root.dataset.pointer,
+        theme:root.dataset.theme,systemLight:matchMedia('(prefers-color-scheme: light)').matches,
+      }));
+      assert.equal(initial.device,width<700?'phone':width<1024?'tablet':'desktop');
+      assert.equal(initial.shell,'browser');
+      assert.equal(initial.pointer,'fine');
+      assert.equal(initial.theme,initial.systemLight?'light':'dark');
+      const email=page.locator('#login-form input[name=email]');
+      await email.focus();
+      await email.press('Tab');
+      assert.equal(await email.evaluate(element=>document.activeElement===element),false);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
       const fit=await page.evaluate(()=>({height:innerHeight,scroll:document.documentElement.scrollHeight,main:document.querySelector('main').getBoundingClientRect().height}));assert.ok(fit.scroll<=fit.height+1,JSON.stringify({width,...fit}));
       assert.match(await page.locator('body').evaluate(e=>getComputedStyle(e).fontFamily),/Manrope/);
@@ -206,12 +219,51 @@ try{
   await check('email centre separates folders and keeps drafts behind review',async()=>{
     await page.evaluate(()=>location.hash='b04/email');await page.locator('#mail-view').waitFor({state:'visible'});await page.mouse.move(1400,700);await page.locator('.portal-rail button:focus').evaluateAll(es=>es.forEach(e=>e.blur()));await page.waitForTimeout(220);await screenshot(page,'email-centre');await page.locator('#mail-view').getByRole('button',{name:'Compose',exact:true}).click();const dialog=page.locator('dialog.portal-modal');await dialog.locator('[name=recipient]').fill('ui-recipient@example.test');await dialog.locator('[name=subject]').fill('Review test');await dialog.locator('[name=body]').fill('An unsent draft for review.');await dialog.getByRole('button',{name:'Save draft for review'}).click();await dialog.waitFor({state:'hidden'});await page.locator('.portal-mail-row').filter({hasText:'Review test'}).click();await page.locator('dialog.portal-modal').getByRole('button',{name:'Approve reviewed version'}).waitFor();assert.equal(await page.locator('dialog.portal-modal').getByRole('button',{name:'Send approved email'}).count(),0);await page.locator('dialog.portal-modal').getByRole('button',{name:'Close',exact:true}).click();
   });
-  await check('live motion is automatic, bounded and uses existing colours',async()=>{
-    // Phase 03: the accent is the shared design-system gold (saas/ds/tokens.css), one source for every portal.
-    const accent=await page.locator('html').evaluate(e=>{const s=getComputedStyle(e);return {accent:s.getPropertyValue('--sp-accent').trim().toLowerCase(),gold:s.getPropertyValue('--sp-gold').trim().toLowerCase()}});assert.equal(accent.accent,accent.gold);assert.equal(accent.gold,'#e6b455');
-    assert.ok(await page.locator('.sp-motion-visible').count()<=12);
-    assert.equal(await page.locator('.sp-motion-toggle').count(),0);
-    assert.equal(await page.locator('html').evaluate(e=>e.classList.contains('sp-motion-enabled')),true);
+  await check('default workspace appearance follows System and persists manual themes',async()=>{
+    const storageState=await context.storageState();
+    const gold={light:'#9a6b16',dark:'#e6b455'};
+    for (const [colorScheme,width] of [['light',390],['dark',1440]]) {
+      const appearanceContext=await browser.newContext({
+        storageState,colorScheme,viewport:{width,height:900},serviceWorkers:'block',
+      });
+      try {
+        const themePage=await appearanceContext.newPage();
+        const html=themePage.locator('html');
+        const assertTheme=async theme=>{
+          await themePage.waitForFunction(expected=>document.documentElement.dataset.theme===expected,theme);
+          const tokens=await html.evaluate(root=>{
+            const style=getComputedStyle(root);
+            return ['--sp-accent','--sp-gold'].map(name=>style.getPropertyValue(name).trim().toLowerCase());
+          });
+          assert.deepEqual(tokens,[gold[theme],gold[theme]]);
+        };
+        await themePage.goto(base+'/saas/workspace.html');
+        await themePage.locator('#workspace').waitFor({state:'visible'});
+        await assertTheme(colorScheme);
+        assert.ok(await themePage.locator('.sp-motion-visible').count()<=12);
+        assert.equal(await themePage.locator('.sp-motion-toggle').count(),0);
+        await themePage.waitForFunction(()=>document.documentElement.classList.contains('sp-motion-enabled'));
+        await screenshot(themePage,`workspace-system-${colorScheme}-${width}`);
+        await themePage.emulateMedia({reducedMotion:'reduce'});
+        await themePage.waitForFunction(()=>!document.documentElement.classList.contains('sp-motion-enabled'));
+        const manual=colorScheme==='light'?'dark':'light';
+        await themePage.emulateMedia({colorScheme:manual});
+        await assertTheme(manual);
+        await themePage.emulateMedia({colorScheme});
+        await assertTheme(colorScheme);
+        const toggle=themePage.locator('.theme-toggle:visible').first();
+        await toggle.focus();
+        await toggle.press('Enter');
+        const dialog=themePage.locator('dialog.workspace-appearance');
+        await dialog.locator(`input[value="${manual}"]`).check();
+        await dialog.getByRole('button',{name:'Done',exact:true}).click();
+        await assertTheme(manual);
+        await themePage.reload();
+        await themePage.locator('#workspace').waitFor({state:'visible'});
+        await assertTheme(manual);
+        await screenshot(themePage,`workspace-manual-${manual}-${width}`);
+      } finally { await appearanceContext.close(); }
+    }
   });
   assert.equal(await page.locator('#workspace-operator-link').isVisible(),false,'subscriber owners do not receive the founder shortcut');
   let integrationReads=0;page.on('request',r=>{if(new URL(r.url()).pathname==='/api/saas/integrations/self-service')integrationReads++});

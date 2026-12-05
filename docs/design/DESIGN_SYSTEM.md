@@ -42,7 +42,7 @@ After editing website copy or templates run `npm run build:site`. Tests fail if 
 | `--sp-fg` | #EDF1F8 | #0C1424 | Main text |
 | `--sp-fg-2` | #C9D1DF | #26324A | Secondary text |
 | `--sp-fg-muted` | #95A1B6 | #4B566B | Hints, labels |
-| `--sp-gold` | #E6B455 | #8A6408 | Actions, approval gate, selection |
+| `--sp-gold` | #E6B455 | #9A6B16 | Actions, approval gate, selection |
 | `--sp-on-gold` | #17120A | #FFFFFF | Text on gold |
 | `--sp-cyan` | #43D3F0 | #0B6F8C | Live and AI working, only |
 | `--sp-violet` | #9C8CFF | #5B48D6 | Data series only |
