@@ -88,4 +88,49 @@ test('platform subscription invoice settles once through the bound Stripe webhoo
   assert.deepEqual(invoice(), paid);
   assert.equal(receiptCount(), 1);
   assert.equal((await server.call('POST', '/api/pay/' + token + '/start', { body: { method: 'auto' } })).status, 409);
+
+  const extraId = randomUUID();
+  const extraCheckout = 'cs_test_additional_fixture';
+  db.transaction(() => {
+    db.prepare(`INSERT INTO platform_pay_attempts(id,invoice_id,provider,external_id,status,created_at)
+      VALUES (?,?,'stripe',?,'created',?)`).run(extraId, id, extraCheckout, new Date().toISOString());
+    db.prepare('INSERT INTO platform_pay_attempt_bindings VALUES (?,?,?)').run(extraId, owner.org, version);
+  })();
+  const extra = payload(paid.total_cents - 1, extraCheckout);
+  extra.data.object.payment_intent = 'pi_additional_fixture';
+  assert.equal((await send(extra)).status, 200);
+  assert.equal((await send(extra)).status, 200);
+  const review = db.prepare('SELECT id,original_payment_ref FROM platform_payment_review_cases WHERE attempt_id=?').get(extraId);
+  assert.equal(review.original_payment_ref, paid.payment_ref);
+  assert.equal(db.prepare('SELECT count(*) FROM platform_payment_review_cases WHERE attempt_id=?').pluck().get(extraId), 1);
+
+  function reviewer(grants) {
+    const actor = randomUUID();
+    const session = randomUUID();
+    const now = new Date().toISOString();
+    db.prepare(`INSERT INTO platform_users(id,email,name,password_hash,salt,totp_secret,role,grants_json,status,created_at)
+      VALUES (?,?,'Synthetic reviewer','x','x','x','billing',?,'active',?)`)
+      .run(actor, actor + '@example.test', JSON.stringify(grants), now);
+    db.prepare('INSERT INTO platform_sessions VALUES (?,?,?,?)').run(
+      createHash('sha256').update(session).digest('hex'), actor, new Date(Date.now() + 60000).toISOString(), now);
+    return { 'x-platform-session': session };
+  }
+  const detail = '/api/operator/platform/payment-reviews/' + review.id;
+  for (const subscriber of [owner, foreign]) {
+    assert.ok([401, 403].includes((await server.call('GET', detail, { cookie: subscriber.cookie })).status));
+  }
+  const read = reviewer(['billing.read']);
+  const write = reviewer(['billing.read', 'billing.edit']);
+  const decision = { revision: 0, key: randomUUID(), decision: 'acknowledged', note: 'Synthetic verification' };
+  const decide = (headers, body) => server.call('POST', detail + '/decisions', { headers, body });
+  assert.equal((await server.call('GET', detail, { headers: read })).status, 200);
+  assert.equal((await decide(read, decision)).status, 403);
+  const accepted = await decide(write, decision);
+  assert.equal(accepted.status, 200);
+  assert.deepEqual((await decide(write, decision)).json, accepted.json);
+  assert.equal((await decide(write, { ...decision, note: 'Different decision' })).status, 409);
+  assert.throws(() => db.prepare('UPDATE platform_payment_review_events SET note=? WHERE case_id=?')
+    .run('modified', review.id), /immutable/);
+  assert.deepEqual(invoice(), paid);
+  assert.equal(receiptCount(), 1);
 });

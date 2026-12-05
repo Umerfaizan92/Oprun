@@ -24,9 +24,13 @@ function fixture(t, provider) {
   db.pragma('journal_mode = WAL');
   db.exec(`
     CREATE TABLE organisations(id TEXT PRIMARY KEY);
+    CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT);
+    CREATE TABLE memberships(organisation_id TEXT,user_id TEXT,role TEXT);
     CREATE TABLE organisation_subscriptions(organisation_id TEXT PRIMARY KEY,
       payment_status TEXT, status TEXT, trial_ends_at TEXT, updated_at TEXT);
     INSERT INTO organisations VALUES ('tenant');
+    INSERT INTO users VALUES ('owner','owner@example.test');
+    INSERT INTO memberships VALUES ('tenant','owner','owner');
     INSERT INTO organisation_subscriptions VALUES ('tenant','unpaid','trialing',NULL,NULL);
   `);
   const effects = { callbacks: [], settlements: [], receiptAttempts: [], receipts: [] };
@@ -113,7 +117,8 @@ function fixture(t, provider) {
   const attempts = () => db.prepare('SELECT external_id,status FROM platform_pay_attempts ORDER BY external_id').all();
   async function bind(id) {
     checkout = id;
-    assert.equal((await primary.pay.start(invoice(), 'synthetic', provider)).ok, true);
+    const result = await primary.pay.start(invoice(), 'synthetic', provider);
+    assert.equal(result.ok, true, 'synthetic checkout must commit its attempt and binding');
     assert.deepEqual(db.prepare(`SELECT b.organisation_id,b.credential_version
       FROM platform_pay_attempt_bindings b JOIN platform_pay_attempts a ON a.id=b.attempt_id
       WHERE a.provider=? AND a.external_id=?`).get(provider, id), {
