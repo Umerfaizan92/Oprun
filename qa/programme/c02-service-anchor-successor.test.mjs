@@ -153,7 +153,9 @@ test('supported service anchor permits one service-first fulfilment while stock 
   const receipt=db.prepare("SELECT result_json FROM c02_commands WHERE organisation_id=? AND kind='fulfil_service' AND command_key=?")
     .pluck().all('owner',key);
   assert.equal(receipt.length,1);
-  assert.deepEqual(JSON.parse(receipt[0]),first);
+  const {ok,...responseBody}=first;
+  assert.equal(ok,true);
+  assert.deepEqual(JSON.parse(receipt[0]),responseBody);
   assert.equal((await check(409,commercial,{...action,expectedRevision:first.revision},'owner',key)).code,'COMMAND_KEY_CONFLICT');
   await check(404,commercial,action,'foreign',key);
   assert.deepEqual(anchor(),{organisation_id:'owner',customer_id:customer,quote_id:quote.id,
