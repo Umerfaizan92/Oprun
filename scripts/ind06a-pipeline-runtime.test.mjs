@@ -48,10 +48,15 @@ test('site-bound booking and durable rescheduling use the existing pipeline rout
   t.after(()=>{server.closeAllConnections();server.close();db.close();});
   const base='http://127.0.0.1:'+server.address().port+'/api/saas/pipeline';
   async function call(path,body,actor='owner',key=randomUUID()) {
-    const response=await fetch(base+path,{method:body?'POST':'GET',headers:{'x-fixture-actor':actor,
+    const response=await fetch(base+path,{method:body?'POST':'GET',headers:{...(actor ? {'x-fixture-actor':actor} : {}),
       'content-type':'application/json','Idempotency-Key':key},body:body&&JSON.stringify(body)});
     return {status:response.status,body:await response.text()};
   }
+  assert.equal((await call('/booking-sites',undefined,null)).status,401);
+  assert.equal((await call('/booking-sites',undefined,'manager')).status,403);
+  const foreignSites=await call('/booking-sites',undefined,'foreign');
+  assert.equal(foreignSites.status,200);
+  assert.deepEqual(JSON.parse(foreignSites.body).sites,[]);
   const options=await call('/booking-sites');
   assert.equal(options.status,200);
   const {sites}=JSON.parse(options.body);
@@ -81,6 +86,7 @@ test('site-bound booking and durable rescheduling use the existing pipeline rout
   assert.equal(legacy.status,201,legacy.body);
   assert.equal(db.prepare('SELECT operating_site_json FROM tenant_documents WHERE id=?').pluck().get(JSON.parse(legacy.body).id),null);
   const move={revision:1,start_at:'2090-08-05T01:00:00+08:00'};
+  assert.equal((await call(path,move,null)).status,401);
   assert.equal((await call(path,move,'foreign')).status,404);
   assert.equal((await call(path,move,'manager')).status,403);
   assert.equal((await call(path,{...move,start_at:'2090-08-05T01:00:00'})).status,400);

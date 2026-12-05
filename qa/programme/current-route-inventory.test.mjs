@@ -14,7 +14,12 @@ test('ENG-01 preserves the complete CP109 literal route inventory and private mo
   const after=git('ls-files','src').trim().split('\n').filter(p=>/\.m?js$/.test(p));
   const expected=before.flatMap(file=>declarations(git('show',baseline+':'+file))).sort();
   const current=after.flatMap(file=>declarations(readFileSync(new URL(file,root),'utf8'))).sort();
-  assert.ok(expected.length>800);
-  assert.deepEqual(current,expected);
+  assert.equal(expected.length,816);
+  // IND-06A owner-only booking site discovery and unallocated rescheduling.
+  const approved = [
+    'get /api/saas/pipeline/booking-sites',
+    'post /api/saas/pipeline/bookings/:id/reschedule',
+  ];
+  assert.deepEqual(current,[...expected,...approved].sort());
   assert.doesNotMatch(readFileSync(new URL('src/server.js',root),'utf8'),/c03-requirement-registry|worker-identity/);
 });
