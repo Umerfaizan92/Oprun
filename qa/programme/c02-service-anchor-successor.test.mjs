@@ -158,27 +158,30 @@ test('supported service anchor permits one service-first fulfilment while stock 
   ]));
   const auditCount=()=>db.prepare("SELECT count(*) FROM audit_logs WHERE action='c02.fulfil_service'")
     .pluck().get();
-  const revision=()=>db.prepare('SELECT revision FROM c02_orders WHERE id=?').pluck().get(order);
   const before=snapshot();
   const auditsBefore=auditCount();
   const provisional=[];
-  db.function('observe_service_receipt_boundary',()=>{
-    provisional.push({fulfilments:fulfilments(),revision:revision(),audits:auditCount()});
+  db.function('observe_service_receipt_boundary',(workOrder,revision,audits)=>{
+    provisional.push({workOrder,revision,audits});
     return 1;
   });
   db.exec(`CREATE TEMP TRIGGER fail_service_receipt BEFORE INSERT ON c02_commands
     WHEN NEW.organisation_id='owner' AND NEW.kind='fulfil_service' AND NEW.command_key='${key}'
     BEGIN
-      SELECT observe_service_receipt_boundary();
+      SELECT observe_service_receipt_boundary(
+        (SELECT work_order_id FROM c02_fulfilments WHERE organisation_id=NEW.organisation_id
+          AND command_key=NEW.command_key AND kind=NEW.kind),
+        (SELECT revision FROM c02_orders WHERE organisation_id=NEW.organisation_id AND id='${order}'),
+        (SELECT count(*) FROM audit_logs WHERE action='c02.fulfil_service'));
       SELECT RAISE(ABORT,'fixture service receipt write failure');
     END`);
   try {
     assert.deepEqual(await check(500,commercial,action,'owner',key),{code:'FIXTURE_SERVER_ERROR'});
     assert.equal(fixtureErrors.length,1);
-    assert.equal(fixtureErrors[0].code,'SQLITE_CONSTRAINT_TRIGGER');
+    assert.equal(fixtureErrors[0].code,'SQLITE_CONSTRAINT_TRIGGER',fixtureErrors[0].message);
     assert.match(fixtureErrors[0].message,/fixture service receipt write failure/);
     assert.deepEqual(provisional,[{
-      fulfilments:[{kind:'fulfil_service',work_order_id:job}],revision:linked.revision+1,audits:auditsBefore+1,
+      workOrder:job,revision:linked.revision+1,audits:auditsBefore+1,
     }]);
     assert.deepEqual(snapshot(),before);
   } finally {
