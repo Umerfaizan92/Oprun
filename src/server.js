@@ -133,6 +133,9 @@ import { workforceSkillSuggestions, workStatusRequirements, industryComplianceSu
 import { installTeamAccounts } from './team-accounts.js';
 import { inspectUpload } from './file-safety.js';
 import { createJobQueue, installJobRoutes } from './job-queue.js';
+import { registerPlatformReceiptWorker } from './platform-receipt-queue.js';
+import { createManagedPlatformReceiptRuntime } from './platform-receipt-transport.js';
+import { installPlatformReceiptOperatorRoutes } from './platform-receipt-operator.js';
 import { requestContext, installObservabilityRoutes } from './observability.js';
 import { installPublicSite, publicSitemapEntries } from './public-site.js';
 import { publicProductAnswer } from './product-guide-knowledge.js';
@@ -6367,7 +6370,11 @@ let platformPay=null;
 // Phase 08: platform finance (plan price versions, plan changes, dunning, revenue). Its engine is attached below.
 const financeEngineRef={current:null};
 const platformFinance=createPlatformFinance({db,engineRef:financeEngineRef,notify:notifications,lifecycle});
-const billingOps=createBillingOps({db,env,lifecycle,entitlements,policy:subscriptionPolicy,extraAttention:()=>[...visibility.attentionItems(),...(platformPay?.attentionItems()??[])],payUrl:inv=>platformPay?platformPay.payUrl(inv):null,prorations:{lines:org=>platformFinance.prorationLines(org),invoiced:(ids,id)=>platformFinance.markProrationInvoiced(ids,id)}});
+const receiptCapture=env.PLATFORM_RECEIPT_CAPTURE==='1';
+const managedReceiptRuntime=receiptCapture?createManagedPlatformReceiptRuntime({db,env}):null;
+const billingOps=createBillingOps({db,env,lifecycle,entitlements,
+  receiptCapture,receiptDispatch:env.PLATFORM_RECEIPT_DISPATCH==='1',receiptTransport:managedReceiptRuntime?.capture,
+  policy:subscriptionPolicy,extraAttention:()=>[...visibility.attentionItems(),...(platformPay?.attentionItems()??[])],payUrl:inv=>platformPay?platformPay.payUrl(inv):null,prorations:{lines:org=>platformFinance.prorationLines(org),invoiced:(ids,id)=>platformFinance.markProrationInvoiced(ids,id)}});
 platformPay=createPlatformPay({db,env,runtime:integrationRuntime,policy:subscriptionPolicy,settle:billingOps.settle});
 platformPay.install(app,{requireAdmin,requireSaasUser,requireSaasRole});
 billingOps.install(app,{requireAdmin});
@@ -6411,6 +6418,12 @@ installPlatformTeam(app,{db,platform:platformIdentity});
 installPlatformAssignments(app,{db,platform:platformIdentity});
 // Phase 02: durable background jobs (retries, idempotency, dead letters) and founder-only operational views.
 const jobQueue=createJobQueue({db});
+if(managedReceiptRuntime){
+  const receiptQueue=registerPlatformReceiptWorker({db,jobQueue,transportFactory:managedReceiptRuntime.transportFactory,
+    processingEnabled:env.PLATFORM_RECEIPT_WORKER!=='0',dispatchEnabled:false});
+  installPlatformReceiptOperatorRoutes(app,{db,platform:platformIdentity,queue:receiptQueue,
+    inspectBinding:managedReceiptRuntime.inspectBinding});
+}
 jobQueue.register('audit.verify_chain',()=>{const r=verifyAuditChain(db);if(!r.ok)throw new Error('Audit chain did not verify ('+(r.reason||r.brokenAt||'unknown')+').');return {checked:r.checked}},{maxAttempts:3,baseDelayMs:600000,timeoutMs:120000});
 installJobRoutes(app,{platform:platformIdentity,queue:jobQueue,audit:(req,action,id)=>platformIdentity.log(req.platform?.id||'founder',action,'operations',id)});
 installObservabilityRoutes(app,{db,queue:jobQueue,platform:platformIdentity,storage:objectStorage,databasePath,env});

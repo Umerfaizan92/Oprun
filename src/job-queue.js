@@ -4,6 +4,7 @@
 import crypto from 'node:crypto';
 
 const iso = (ms = Date.now()) => new Date(ms).toISOString();
+const RECEIPT_JOB = 'platform.receipt_deliver';
 const STATUSES = ['queued', 'running', 'succeeded', 'failed', 'dead', 'cancelled'];
 
 export function createJobQueue({ db, log = console, workerId = 'w-' + crypto.randomBytes(4).toString('hex'), clock = () => Date.now() } = {}) {
@@ -30,9 +31,25 @@ export function createJobQueue({ db, log = console, workerId = 'w-' + crypto.ran
   CREATE INDEX IF NOT EXISTS background_jobs_type ON background_jobs(type, status);`);
 
   const handlers = new Map();
-  let timer = null, busy = false;
+  let timer = null, busy = false, receiptWorker;
+
+  function registerReceiptWorker(worker) {
+    if (timer || receiptWorker || typeof worker?.poll !== 'function' || typeof worker?.run !== 'function') {
+      throw new Error('Managed receipt worker must be registered once before queue startup.');
+    }
+    receiptWorker = worker;
+  }
+
+  const types = () => [...handlers.keys(), ...(receiptWorker ? [RECEIPT_JOB] : [])];
+  function ordinaryJob(row) {
+    if (!row) return row;
+    // Keep the generic queue contract unchanged after managed metadata is installed.
+    const { receipt_revision, ...job } = row;
+    return job;
+  }
 
   function register(type, handler, { maxAttempts = 5, timeoutMs = 60000, baseDelayMs = 30000 } = {}) {
+    if (type === RECEIPT_JOB) throw new Error('Use the managed receipt worker.');
     if (!/^[a-z][a-z0-9_.-]{2,80}$/.test(type)) throw new Error('Invalid job type: ' + type);
     handlers.set(type, { handler, maxAttempts, timeoutMs, baseDelayMs });
   }
@@ -42,15 +59,16 @@ export function createJobQueue({ db, log = console, workerId = 'w-' + crypto.ran
   // platform). A key held by another tenant, type or scope is refused with IDEMPOTENCY_KEY_CONFLICT and nothing about
   // the other job is returned, so a collision can never hand one tenant's job (payload, result, error) to another.
   function enqueue(type, payload = {}, { organisationId = null, idempotencyKey = null, runAt = null, maxAttempts = null } = {}) {
+    if (type === RECEIPT_JOB) throw new Error('Receipt jobs require the atomic settlement adapter.');
     const h = handlers.get(type);
     const now = iso(clock()), id = crypto.randomUUID(), org = organisationId ?? null;
     const row = { id, type, organisation_id: org, payload_json: JSON.stringify(payload ?? {}), idempotency_key: idempotencyKey, max_attempts: Math.min(25, Math.max(1, maxAttempts || h?.maxAttempts || 5)), run_at: runAt || now, created_at: now, updated_at: now };
     return db.transaction(() => {
       const inserted = db.prepare(`INSERT INTO background_jobs (id,type,organisation_id,payload_json,idempotency_key,max_attempts,run_at,created_at,updated_at)
         VALUES (@id,@type,@organisation_id,@payload_json,@idempotency_key,@max_attempts,@run_at,@created_at,@updated_at) ON CONFLICT(idempotency_key) DO NOTHING`).run(row);
-      if (inserted.changes) return { duplicate: false, job: db.prepare('SELECT * FROM background_jobs WHERE id=?').get(id) };
+      if (inserted.changes) return { duplicate: false, job: ordinaryJob(db.prepare('SELECT * FROM background_jobs WHERE id=?').get(id)) };
       const job = db.prepare('SELECT * FROM background_jobs WHERE idempotency_key=? AND type=? AND organisation_id IS ?').get(idempotencyKey, type, org);
-      if (job) return { duplicate: true, job };
+      if (job) return { duplicate: true, job: ordinaryJob(job) };
       log.warn?.(`[jobs] idempotency key conflict refused for ${type} (${org ? 'tenant' : 'platform'} scope)`);
       throw Object.assign(new Error('This idempotency key is already used by a different job.'), { code: 'IDEMPOTENCY_KEY_CONFLICT', status: 409 });
     })();
@@ -67,7 +85,7 @@ export function createJobQueue({ db, log = console, workerId = 'w-' + crypto.ran
       if (!next) return null;
       const lease = iso(clock() + (handlers.get(next.type).timeoutMs + 30000));
       db.prepare(`UPDATE background_jobs SET status='running',attempts=attempts+1,locked_by=?,locked_until=?,updated_at=? WHERE id=?`).run(workerId, lease, now, next.id);
-      return db.prepare('SELECT * FROM background_jobs WHERE id=?').get(next.id);
+      return ordinaryJob(db.prepare('SELECT * FROM background_jobs WHERE id=?').get(next.id));
     })();
   }
 
@@ -76,6 +94,14 @@ export function createJobQueue({ db, log = console, workerId = 'w-' + crypto.ran
   }
 
   async function runOnce() {
+    if (receiptWorker) {
+      try {
+        const receipt = await withTimeout(receiptWorker.run(), 60_000);
+        if (receipt) return receipt;
+      } catch {
+        log.error('[jobs] managed receipt execution failed');
+      }
+    }
     const job = claim();
     if (!job) return null;
     const h = handlers.get(job.type);
@@ -101,43 +127,57 @@ export function createJobQueue({ db, log = console, workerId = 'w-' + crypto.ran
 
   function start({ intervalMs = 5000 } = {}) {
     if (timer) return;
-    timer = setInterval(async () => { if (busy) return; busy = true; try { await drain(20); } catch (e) { log.error('[jobs] runner error:', e.message); } finally { busy = false; } }, intervalMs);
+    const tick = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        if (receiptWorker) {
+          try { await receiptWorker.poll(); }
+          catch { log.error('[jobs] managed receipt recovery failed'); }
+        }
+        await drain(20);
+      } catch (e) { log.error('[jobs] runner error:', e.message); }
+      finally { busy = false; }
+    };
+    timer = setInterval(tick, intervalMs);
     timer.unref?.();
+    if (receiptWorker) void tick();
   }
   function stop() { clearInterval(timer); timer = null; }
 
   function retry(id) {
-    const r = db.prepare(`UPDATE background_jobs SET status='queued',attempts=0,run_at=?,last_error=NULL,finished_at=NULL,updated_at=? WHERE id=? AND status IN ('dead','failed','cancelled')`).run(iso(clock()), iso(clock()), id);
+    const r = db.prepare(`UPDATE background_jobs SET status='queued',attempts=0,run_at=?,last_error=NULL,finished_at=NULL,updated_at=? WHERE id=? AND type!=? AND status IN ('dead','failed','cancelled')`).run(iso(clock()), iso(clock()), id, RECEIPT_JOB);
     return r.changes > 0;
   }
   function cancel(id) {
-    const r = db.prepare(`UPDATE background_jobs SET status='cancelled',finished_at=?,updated_at=? WHERE id=? AND status IN ('queued','failed')`).run(iso(clock()), iso(clock()), id);
+    const r = db.prepare(`UPDATE background_jobs SET status='cancelled',finished_at=?,updated_at=? WHERE id=? AND type!=? AND status IN ('queued','failed')`).run(iso(clock()), iso(clock()), id, RECEIPT_JOB);
     return r.changes > 0;
   }
-  function stats({ lease = false } = {}) {
+  function stats({ lease = false, publicView = false } = {}) {
+    const scope = publicView ? `type!='${RECEIPT_JOB}'` : '1=1';
     const counts = Object.fromEntries(STATUSES.map((s) => [s, 0]));
-    for (const r of db.prepare('SELECT status,COUNT(*) n FROM background_jobs GROUP BY status').all()) counts[r.status] = r.n;
+    for (const r of db.prepare(`SELECT status,COUNT(*) n FROM background_jobs WHERE ${scope} GROUP BY status`).all()) counts[r.status] = r.n;
     const observed = clock();
-    const oldest = db.prepare("SELECT MIN(run_at) at FROM background_jobs WHERE status IN ('queued','failed') AND run_at<=?").get(iso(observed)).at;
+    const oldest = db.prepare(`SELECT MIN(run_at) at FROM background_jobs WHERE ${scope} AND status IN ('queued','failed') AND run_at<=?`).get(iso(observed)).at;
     const leaseSignal = lease ? { expired_or_missing_lease: Boolean(db.prepare(
-      "SELECT 1 FROM background_jobs WHERE status='running' AND (locked_until<? OR locked_until IS NULL) LIMIT 1"
+      `SELECT 1 FROM background_jobs WHERE ${scope} AND status='running' AND (locked_until<? OR locked_until IS NULL) LIMIT 1`
     ).get(iso(observed))) } : {};
-    return { counts, oldest_due_at: oldest, oldest_due_seconds: oldest ? Math.max(0, Math.round((observed - Date.parse(oldest)) / 1000)) : 0, ...leaseSignal, registered: [...handlers.keys()].sort(), worker: workerId };
+    return { counts, oldest_due_at: oldest, oldest_due_seconds: oldest ? Math.max(0, Math.round((observed - Date.parse(oldest)) / 1000)) : 0, ...leaseSignal, registered: (publicView ? [...handlers.keys()] : types()).sort(), worker: workerId };
   }
   function list({ status = null, limit = 100 } = {}) {
     const rows = status && STATUSES.includes(status)
-      ? db.prepare('SELECT id,type,organisation_id,status,attempts,max_attempts,run_at,last_error,created_at,finished_at FROM background_jobs WHERE status=? ORDER BY updated_at DESC LIMIT ?').all(status, limit)
-      : db.prepare('SELECT id,type,organisation_id,status,attempts,max_attempts,run_at,last_error,created_at,finished_at FROM background_jobs ORDER BY updated_at DESC LIMIT ?').all(limit);
+      ? db.prepare('SELECT id,type,organisation_id,status,attempts,max_attempts,run_at,last_error,created_at,finished_at FROM background_jobs WHERE status=? AND type!=? ORDER BY updated_at DESC LIMIT ?').all(status, RECEIPT_JOB, limit)
+      : db.prepare('SELECT id,type,organisation_id,status,attempts,max_attempts,run_at,last_error,created_at,finished_at FROM background_jobs WHERE type!=? ORDER BY updated_at DESC LIMIT ?').all(RECEIPT_JOB, limit);
     return rows;
   }
-  return { register, enqueue, claim, runOnce, drain, start, stop, retry, cancel, stats, list, types: () => [...handlers.keys()] };
+  return { register, registerReceiptWorker, enqueue, claim, runOnce, drain, start, stop, retry, cancel, stats, list, types };
 }
 
 // Founder Console routes, behind the platform "operations" permission.
 export function installJobRoutes(app, { platform, queue, audit = () => {} }) {
   const guard = (action) => [platform.identity, platform.permit('operations', action)];
   app.get('/api/operator/jobs', ...guard('read'), (req, res) => {
-    res.json({ ok: true, stats: queue.stats(), jobs: queue.list({ status: String(req.query.status || '') || null, limit: 100 }) });
+    res.json({ ok: true, stats: queue.stats({ publicView: true }), jobs: queue.list({ status: String(req.query.status || '') || null, limit: 100 }) });
   });
   app.post('/api/operator/jobs/:id/retry', ...guard('edit'), (req, res) => {
     if (!queue.retry(req.params.id)) return res.status(409).json({ ok: false, error: 'Only failed, dead or cancelled jobs can be retried.' });

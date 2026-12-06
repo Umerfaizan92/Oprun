@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { appendAuditLog } from './db.js';
 import { ADDONS } from './addons.js';
 import { sendBrandedEmail } from './mailer.js';
+import { createPlatformReceiptCapture } from './platform-receipts.js';
 import { renderEmail, platformBrand, PLATFORM_NAME } from './email-templates.js';
 
 const DAY = 86400000, HOUR = 3600000;
@@ -15,7 +16,7 @@ const gstOf = (subtotal) => Math.round(subtotal * 0.1);
 const monthStart = (y, m) => new Date(Date.UTC(y, m, 1, 0, 0, 0)); // 1st of the month, UTC
 const TIMELINE = ['account.', 'subscription.', 'billing.', 'team.invitation_created', 'integration.connected', 'integration.disconnected'];
 
-export function createBillingOps({ db, env, lifecycle, entitlements, audit = (e) => appendAuditLog(db, e), timers = true, policy = null, extraAttention = () => [], payUrl = () => null, prorations = null }) {
+export function createBillingOps({ db, env, lifecycle, entitlements, audit = (e) => appendAuditLog(db, e), timers = true, policy = null, extraAttention = () => [], payUrl = () => null, prorations = null, receiptCapture = false, receiptDispatch = false, receiptTransport = null }) {
   db.exec(`CREATE TABLE IF NOT EXISTS platform_invoices (
       id TEXT PRIMARY KEY, organisation_id TEXT NOT NULL, number TEXT NOT NULL UNIQUE, period_start TEXT NOT NULL, period_end TEXT NOT NULL,
       lines_json TEXT NOT NULL, subtotal_cents INTEGER NOT NULL, gst_cents INTEGER NOT NULL, total_cents INTEGER NOT NULL, note TEXT,
@@ -61,17 +62,40 @@ export function createBillingOps({ db, env, lifecycle, entitlements, audit = (e)
   }
 
 
-  // Marks an invoice paid (once), reactivates the subscription and emails the receipt. Used by the operator and by verified provider messages.
-  async function settle(invoiceId, { reference, via = 'operator' }) {
-    const inv = db.prepare(`SELECT * FROM platform_invoices WHERE id=?`).get(invoiceId);
-    if (!inv || !['sent', 'approved'].includes(inv.status)) return null;
+  function writeSettlement({ organisationId, invoiceId, paymentReference }) {
     const now = iso();
-    const changed = db.transaction(() => {
-      const r = db.prepare(`UPDATE platform_invoices SET status='paid',paid_at=?,payment_ref=? WHERE id=? AND status IN ('sent','approved')`).run(now, String(reference).slice(0, 80), inv.id);
-      if (r.changes) db.prepare(`UPDATE organisation_subscriptions SET payment_status='paid',status='active',trial_ends_at=NULL,updated_at=? WHERE organisation_id=?`).run(now, inv.organisation_id);
-      return r.changes;
-    })();
-    if (!changed) return null;
+    const r = db.prepare(`UPDATE platform_invoices SET status='paid',paid_at=?,payment_ref=?
+      WHERE id=? AND organisation_id=? AND status IN ('sent','approved')`).run(now, paymentReference, invoiceId, organisationId);
+    if (r.changes) db.prepare(`UPDATE organisation_subscriptions SET payment_status='paid',status='active',trial_ends_at=NULL,updated_at=?
+      WHERE organisation_id=?`).run(now, organisationId);
+    return r.changes;
+  }
+  const capture = createPlatformReceiptCapture({
+    db, enabled: receiptCapture, dispatchEnabled: receiptDispatch, applySettlement: writeSettlement,
+    resolveTransport: receiptTransport?.resolve, sealInputs: receiptTransport?.seal,
+  });
+  const legacySettlement = db.transaction(writeSettlement);
+
+  // Used by the existing operator action and by admitted provider callbacks.
+  async function settle(invoiceId, { reference, via = 'operator', organisationId = null }) {
+    const inv = db.prepare('SELECT * FROM platform_invoices WHERE id=?').get(invoiceId);
+    if (!inv || (organisationId !== null && organisationId !== inv.organisation_id)) return null;
+    const input = { organisationId: inv.organisation_id, invoiceId: inv.id, paymentReference: String(reference).slice(0, 80) };
+    if (capture) {
+      const result = capture.settle(input);
+      if (result.outcome !== 'settled') {
+        if (result.outcome === 'refused' && ['sent', 'approved'].includes(inv.status)) {
+          // A concurrent winner may already have committed. Leave replay and
+          // discrepancy handling to the unchanged provider callback.
+          const current = db.prepare('SELECT status FROM platform_invoices WHERE id=?').get(inv.id);
+          if (['sent', 'approved'].includes(current?.status)) throw new Error('Platform receipt settlement was refused.');
+        }
+        return null;
+      }
+      auditFor(inv.organisation_id, 'billing.invoice_paid', { kind: inv.number, via });
+      return { sent: false, reason: result.state === 'queued' ? 'receipt_pending' : 'receipt_blocked' };
+    }
+    if (!['sent', 'approved'].includes(inv.status) || !legacySettlement(input)) return null;
     auditFor(inv.organisation_id, 'billing.invoice_paid', { kind: inv.number, via });
     return lifecycle.sendPaymentReceipt(inv.organisation_id, { amount_cents: inv.total_cents, reference: `${inv.number}:${reference}` });
   }
@@ -212,7 +236,8 @@ export function createBillingOps({ db, env, lifecycle, entitlements, audit = (e)
       if (req.params.action === 'paid') {
         const p = z.object({ reference: z.string().trim().min(3).max(60) }).safeParse(req.body);
         if (!p.success || !['sent', 'approved'].includes(inv.status)) return res.status(400).json({ ok: false, error: 'Enter the payment reference. Only a sent invoice can be marked paid.' });
-        const mail = await settle(inv.id, { reference: p.data.reference, via: 'operator' });
+        const mail = await settle(inv.id, { organisationId: inv.organisation_id, reference: p.data.reference, via: 'operator' });
+        if (capture && !mail) return res.status(409).json({ ok: false, error: 'Invoice settlement did not win.' });
         return res.json({ ok: true, email: mail?.sent ? 'sent' : mail?.reason });
       }
       res.status(404).json({ ok: false, error: 'Unknown action.' });

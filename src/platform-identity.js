@@ -110,6 +110,17 @@ export function createPlatformIdentity({
     req.platform = { ...u, grants };
     next();
   }
+  // Re-read an individual session at the receipt transaction boundary.
+  // Founder fallback and tenant or machine sessions cannot mint this proof.
+  function receiptPrincipal(req) {
+    if (req.get("x-admin-key") || !req.platform?.id || req.platform.id === "founder") return null;
+    const token = readToken(req);
+    const row = token && db.prepare(`SELECT u.id,u.role,s.expires_at FROM platform_sessions s
+      JOIN platform_users u ON u.id=s.user_id WHERE s.token_hash=? AND u.status='active'`)
+      .get(sha(token));
+    if (!row || row.id !== req.platform.id || (!Object.hasOwn(PLATFORM_ROLES, row.role) && row.role !== "custom")) return null;
+    return { id: row.id, kind: "platform-individual", shared: false, expiresAt: Date.parse(row.expires_at) };
+  }
   const can = (req, section, action = "read") =>
     req.platform?.role === "founder" ||
     (section !== "founder" &&
@@ -415,5 +426,5 @@ export function createPlatformIdentity({
       }),
     );
   }
-  return { identity, permit, can, log, install };
+  return { identity, receiptPrincipal, permit, can, log, install };
 }

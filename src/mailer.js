@@ -1,7 +1,7 @@
 import {trackCommunication} from './message-delivery.js';
 import fs from 'fs/promises';
 import { Resend } from 'resend';
-import { resendOutboundKey } from './resend-outbound.js';
+import { managedResendReceiptConfig, platformResendReceiptEndpoint, receiptLoopbackEndpoint, resendOutboundKey } from './resend-outbound.js';
 import { renderEmail, platformBrand } from './email-templates.js';
 
 function configured(env) {
@@ -312,4 +312,86 @@ export async function sendBrandedEmail(env, { to, subject, rendered, kind = 'pla
     const { data, error } = await new Resend(resendOutboundKey(env)).emails.send({ from, to: [to], subject: String(subject).slice(0, 200), text: rendered.text, html: rendered.html, ...(attachments.length ? { attachments } : {}), ...(replyTo ? { reply_to: replyTo } : {}) });
     return finish(error ? { sent: false, reason: String(error.message || 'provider_error').slice(0, 200) } : { sent: true, email_id: data?.id || null });
   } catch (err) { return finish({ sent: false, reason: String(err.message || err).slice(0, 200) }); }
+}
+
+// Receipt-only Resend transport. A networked invocation is currently
+// permitted only against an explicitly injected loopback test endpoint.
+export function createManagedPlatformReceiptMailer({ env, loopbackEndpoint, syntheticCapability,
+  clock = Date.now, timeoutMs = 15_000 }) {
+  const testEndpoint = env.NODE_ENV === 'test' && receiptLoopbackEndpoint(loopbackEndpoint);
+  if (loopbackEndpoint && !testEndpoint) throw new Error('Managed receipt test endpoint must be loopback.');
+  const endpoint = testEndpoint ? loopbackEndpoint : platformResendReceiptEndpoint;
+  const configuration = () => managedResendReceiptConfig(env, endpoint);
+  const resolve = () => {
+    const config = configuration();
+    return config ? { verified: true, endpoint, sender: config.sender } : null;
+  };
+  const preflight = request => {
+    const config = configuration();
+    return Boolean(testEndpoint && config && request.provider === 'resend' &&
+      request.endpoint === config.endpoint && request.accountId === config.sender.accountId &&
+      request.credentialVersion === config.sender.credentialVersion);
+  };
+
+  function retryDelay(value) {
+    if (!value) return undefined;
+    const seconds = /^\d+$/.test(value) ? Number(value) * 1000 : NaN;
+    const parsed = Number.isFinite(seconds) ? seconds : Date.parse(value) - clock();
+    return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : undefined;
+  }
+
+  return {
+    resolve,
+    adapter: {
+      mode: 'managed-resend', endpoint, preflight,
+      capability: testEndpoint ? syntheticCapability : undefined,
+      async submit(request) {
+        if (!preflight(request)) return null;
+        const config = configuration();
+        const scope = { provider: 'resend', accountId: request.accountId, credentialVersion: request.credentialVersion,
+          endpoint: request.endpoint, payloadDigest: request.payloadDigest, idempotencyKey: request.idempotencyKey };
+        const payload = JSON.parse(request.payload);
+        if (payload.from !== config.sender.address) return null;
+        try {
+          const response = await fetch(endpoint, {
+            method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
+            headers: { authorization: `Bearer ${config.key}`, 'content-type': 'application/json',
+              ...(request.idempotencyKey ? { 'idempotency-key': request.idempotencyKey } : {}) },
+            body: request.payload,
+          });
+          const { status } = response;
+          // Test evidence may attest an explicit conflicting binding. Neither
+          // provider messages nor raw response fields are returned to callers.
+          const data = await response.json().catch(() => null);
+          for (const key of Object.keys(scope)) {
+            if (data && Object.hasOwn(data, key) && data[key] !== scope[key]) {
+              return { ...scope, verified: true, [key]: null, status };
+            }
+          }
+          if (response.ok && typeof data?.id === 'string') {
+            return { ...scope, verified: true, type: 'accepted', status, reference: data.id };
+          }
+          if (status === 409) return { ...scope, verified: true, payloadDigest: null, status };
+          // Match documented explicit rejection classes conservatively.
+          if (status === 429 && data?.statusCode === status && data.name === 'rate_limit_exceeded') {
+            return { ...scope, verified: true, type: 'retryable-refusal', nonAcceptance: true, status,
+              retryAfterMs: retryDelay(response.headers.get('retry-after')) };
+          }
+          const definitive = {
+            400: ['validation_error', 'invalid_parameter', 'missing_required_field'],
+            401: ['missing_api_key'], 403: ['invalid_api_key', 'restricted_api_key', 'validation_error'],
+            422: ['validation_error', 'invalid_parameter'],
+          };
+          if (data?.statusCode === status && definitive[status]?.includes(data.name)) {
+            return { ...scope, verified: true, type: 'permanent-rejection', nonAcceptance: true, status };
+          }
+          return null;
+        } catch {
+          // A socket failure, timeout, redirect or invalid response may follow
+          // acceptance. The transport foundation treats it as uncertain.
+          return null;
+        }
+      },
+    },
+  };
 }
