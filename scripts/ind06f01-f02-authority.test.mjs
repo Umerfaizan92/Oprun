@@ -230,6 +230,22 @@ test('actual application grants exact scoped reads and permanently invalidates o
   assert.equal((await auth(manager,'/stock-pools/' + item)).status,404);
   assert.equal((await grant(owner,manager,poolGrant)).status,201);
 
+  // Use the assigned worker so the established manager grant remains available
+  // for the independent-connection revocation interleaving below.
+  const suspension = writer.transaction(() => {
+    writer.prepare("UPDATE users SET status='suspended' WHERE id=?").run(worker.uid);
+    assert.ok(writer.prepare(`SELECT 1 FROM ind06_authority_grants g JOIN ind06_authority_revocations r
+      ON r.grant_id=g.id WHERE g.org=? AND g.user_id=? AND r.reason='membership_changed'`).get(org, worker.uid));
+  });
+  suspension.immediate();
+  assert.equal((await detail(worker)).status,401);
+  writer.prepare("UPDATE users SET status='active' WHERE id=?").run(worker.uid);
+  assert.equal((await detail(worker)).status,404);
+  assert.deepEqual((await call(worker,'/business-hub/booking')).json.records,[]);
+  assert.deepEqual((await call(worker,calendar)).json.events.filter(row => row.type === 'booking'),[]);
+  assert.equal((await grant(owner,worker,siteGrant)).status,201);
+  assert.equal((await detail(worker)).status,200);
+
   // Commit revocation on a second connection after the reader pins its snapshot.
   const real = createStaffAccess({ db });
   let interleave = true;
@@ -261,6 +277,13 @@ test('actual application grants exact scoped reads and permanently invalidates o
   assert.equal((await grant(owner,manager,siteGrant)).status,201);
   db.prepare("UPDATE memberships SET status='suspended' WHERE organisation_id=? AND user_id=?").run(org,manager.uid);
   db.prepare("UPDATE memberships SET status='active' WHERE organisation_id=? AND user_id=?").run(org,manager.uid);
+  assert.equal((await detail(manager)).status,404);
+  assert.equal((await grant(owner,manager,siteGrant)).status,201);
+  assert.equal((await grant(owner,manager,poolGrant)).status,201);
+  assert.equal((await auth(manager,'/stock-pools/' + item)).status,200);
+  writer.prepare("UPDATE users SET status='suspended' WHERE id=?").run(manager.uid);
+  writer.prepare("UPDATE users SET status='active' WHERE id=?").run(manager.uid);
+  assert.equal((await auth(manager,'/stock-pools/' + item)).status,404);
   assert.equal((await detail(manager)).status,404);
   assert.equal((await grant(owner,manager,siteGrant)).status,201);
   const future = createOperationalAuthority({ db, can: real.can, clock: () => Date.now() + 2 * 86400000 });

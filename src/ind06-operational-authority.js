@@ -56,6 +56,14 @@ function installSchema(db) {
       grant_id TEXT PRIMARY KEY REFERENCES ind06_authority_grants(id), actor TEXT, recorded_at INTEGER NOT NULL,
       reason TEXT NOT NULL CHECK(reason IN ('owner','membership_changed','membership_removed'))
     ) STRICT;
+    CREATE TRIGGER IF NOT EXISTS ind06_grant_user_suspended BEFORE UPDATE OF status ON users
+    WHEN NEW.status='suspended' AND OLD.status IS NOT NEW.status
+    BEGIN
+      INSERT INTO ind06_authority_revocations
+      SELECT id,NULL,CAST(unixepoch('subsec')*1000 AS INTEGER),'membership_changed'
+      FROM ind06_authority_grants g WHERE user_id=OLD.id
+        AND NOT EXISTS(SELECT 1 FROM ind06_authority_revocations r WHERE r.grant_id=g.id);
+    END;
     CREATE TRIGGER IF NOT EXISTS ind06_grant_membership_remove BEFORE DELETE ON memberships
     BEGIN
       INSERT OR IGNORE INTO ind06_authority_revocations
