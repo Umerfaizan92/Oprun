@@ -6584,7 +6584,7 @@ app.post('/api/webhooks/communications/telnyx-voice/:organisationId',(req,res)=>
 const receptionistOwner=[requireSaasUser,requireSaasRole('owner')];
 const receptionistSend=(res,fn)=>Promise.resolve().then(fn).then(d=>res.json({ok:true,telnyx:d})).catch(e=>{if(!e.status)console.error('[RECEPTIONIST] request failed:',e.message);res.status(e.status&&e.status<600?e.status:500).json({ok:false,error:e.status?e.message:'Something went wrong. Please try again.'})});
 installMeetingExtras(app,{db,env,requireSaasUser,requireSaasRole,saasAudit,runtime:integrationRuntime,dispatch:saasPlatform.dispatch,voice:voiceFlow,webphone:receptionistTelnyx,uploadRoot});
-installAppointments(app,{db,env,requireSaasUser,requireSaasRole,saasAudit,dispatch:saasPlatform.dispatch,notifications});
+installAppointments(app,{db,env,requireSaasUser,requireSaasRole,saasAudit,dispatch:saasPlatform.dispatch,notifications,operationalAuthority});
 installAiVideo(app,{db,env,uploadRoot,requireSaasUser,requireSaasRole,saasAudit,runtime:integrationRuntime,generateAiText,notify:notifications});
 installStudioProjects(app,{db,requireSaasUser,requireSaasRole,saasAudit,generateAiText});
 installStudioLibrary(app,{db,env,uploadRoot,requireSaasUser,requireSaasRole,saasAudit});

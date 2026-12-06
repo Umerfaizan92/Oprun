@@ -129,6 +129,16 @@ test('actual application grants exact scoped reads and permanently invalidates o
   assert.doesNotMatch(list.text,/amount_cents|customer|acceptance_evidence|paid_cents/);
   assert.deepEqual((await call(manager,'/business-hub/booking')).json,list.json);
   assert.deepEqual((await call(worker,'/business-hub/booking')).json,list.json);
+  const from = new Date(Date.parse(now) - 86400000).toISOString(), to = new Date(Date.parse(now) + 86400000).toISOString();
+  const calendar = '/calendar?' + new URLSearchParams({ from, to });
+  assert.equal((await call(owner,calendar)).json.events.filter(row => row.type === 'booking').length,3);
+  const calendarEvents = (await call(manager,calendar)).json.events.filter(row => row.type === 'booking');
+  assert.deepEqual(calendarEvents.map(row => row.title),['Scoped repair']);
+  assert.equal(Object.hasOwn(calendarEvents[0],'location'),false);
+  const clash = await call(manager,'/appointments',{ title: 'Conflicting test appointment', starts_at: now });
+  assert.equal(clash.status,409,clash.text);
+  assert.doesNotMatch(clash.text,/Unapproved sibling|Historical booking/);
+  assert.ok(clash.json.conflicts.some(row => row.type === 'busy' && !Object.hasOwn(row,'start')));
   assert.equal((await call(manager,'/pipeline/bookings/' + target.id + '/reschedule',
     { revision: 1, start_at: '2099-01-01T00:00:00Z' }, { 'Idempotency-Key': randomUUID() })).status,403);
   const physical = await auth(manager,'/stock-pools/' + item);
@@ -186,6 +196,8 @@ test('actual application grants exact scoped reads and permanently invalidates o
       assert.equal(await page.locator('#bookings-view').getByRole('heading', { name: 'Historical booking', exact: true }).count(),
         label === 'owner' ? 1 : 0);
       if (label === 'manager') {
+        assert.equal(await page.getByText('Unapproved sibling', { exact: true }).count(),0);
+        assert.equal(await page.getByText('Historical booking', { exact: true }).count(),0);
         assert.equal(await card.locator('xpath=ancestor::article').getByRole('button', { name: /History|Reschedule|Offer/ }).count(),0);
       }
       if (process.env.OPRUN_IND06_SCREENSHOTS) {

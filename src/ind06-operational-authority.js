@@ -294,5 +294,29 @@ export function createOperationalAuthority({ db, can, clock = Date.now }) {
   }
   const withCurrentOwner = db.transaction((req, read) => read(principal(req,clock())?.role === 'owner'));
   const bookingList = (req, readOwner) => withCurrentOwner(req, owner => owner ? readOwner() : bookings(req) ?? []);
-  return { bookings, bookingList, withCurrentOwner, install };
+  const calendar = db.transaction((req, load, maskHidden = false) => {
+    const now = clock();
+    const who = principal(req,now);
+    const events = load();
+    if (who?.role === 'owner') return events;
+    const allowed = who && eligible(who.org,who.user,who.role,'booking.read');
+    const visible = [];
+    for (const event of events) {
+      if (event.type !== 'booking') { visible.push(event); continue; }
+      let booking;
+      if (allowed) {
+        const rows = db.prepare(`SELECT d.id,d.title,d.status,d.start_at,d.created_at,d.operating_site_json,
+          d.work_order_id,w.id AS job_exists FROM tenant_documents d
+          JOIN work_orders w ON w.id=d.work_order_id AND w.organisation_id=d.organisation_id
+          WHERE w.organisation_id=? AND w.id=? AND d.kind='booking' LIMIT 2`).all(who.org,event.id);
+        if (rows.length === 1) booking = bookingProjection(who,rows[0],now);
+      }
+      if (booking) visible.push({
+        id: event.id, type: 'booking', title: booking.title, start: event.start, end: event.end, status: event.status,
+      });
+      else if (maskHidden) visible.push({ type: 'busy', title: 'an existing booking' });
+    }
+    return visible;
+  });
+  return { bookings, bookingList, calendar, withCurrentOwner, install };
 }
