@@ -56,6 +56,7 @@ export function installPlatformReceiptQueueSchema(db) {
         OR (NEW.from_state='claimed' AND NEW.state IN ('claimed','submitting','retry_wait','blocked','terminal_failed','reconciliation_hold'))
         OR (NEW.from_state='submitting' AND NEW.state IN
           ('submitting','accepted','retry_wait','terminal_failed','reconciliation_hold'))
+        OR (NEW.from_state='terminal_failed' AND NEW.state='retry_wait' AND NEW.reason='definite_non_acceptance')
       )
     BEGIN SELECT RAISE(ABORT, 'Invalid or duplicate receipt queue event'); END;
     CREATE TRIGGER IF NOT EXISTS platform_receipt_queue_events_no_update
@@ -293,6 +294,28 @@ export function createPlatformReceiptQueue({ db, adapter, authorize, canSubmit, 
         }
         if (current.state === 'claimed' && now < current.leaseUntil) return null;
         return withinBudget(context);
+      });
+    },
+
+    // Called only inside the operator service transaction, after it has
+    // revalidated both people and appended the exact execution record.
+    retryAdjudicated(request, proposalId) {
+      if (!db.inTransaction || !db.pragma('foreign_keys', { simple: true })) {
+        throw new Error('Adjudicated retry requires the operator transaction.');
+      }
+      const approved = db.prepare(`SELECT 1 FROM platform_receipt_operator_executions x
+        JOIN platform_receipt_operator_proposals p ON p.id=x.proposal_id
+        JOIN platform_receipt_operator_approvals a ON a.proposal_id=p.id
+        WHERE p.id=? AND p.intent_id=? AND p.organisation_id=? AND p.receipt_revision=?
+          AND p.action='retry_definite' AND p.proposer_id<>a.approver_id
+          AND a.approver_id=x.executor_id AND x.executor_id=?`)
+        .get(proposalId, request.intentId, request.organisationId, request.expectedRevision, request.workerId);
+      if (!approved) return refused;
+      return execute.immediate('operatorRetry', request, context => {
+        if (context.current.state !== 'terminal_failed' || context.current.unresolved ||
+            context.current.submissions >= maxSubmissions ||
+            context.now + minimumRetryMs >= context.deadline) return null;
+        return { state: 'retry_wait', reason: 'definite_non_acceptance', dueAt: context.now + minimumRetryMs };
       });
     },
 
