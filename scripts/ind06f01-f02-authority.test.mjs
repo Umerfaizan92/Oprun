@@ -79,7 +79,8 @@ test('actual application grants exact scoped reads and permanently invalidates o
     }
     return item;
   }
-  const item = stock('warehouse'), sameSku = stock('other-warehouse'), unbound = stock(null);
+  const item = stock('warehouse'), sameSku = stock('other-warehouse'), unbound = stock(null), legacy = stock(null);
+  db.prepare("INSERT INTO c02_stock_profiles VALUES (?,?,'each',1000000,?,?)").run(org,unbound,owner.uid,now);
   const call = (who, path, body, headers) => server.call(body === undefined ? 'GET' : 'POST', '/api/saas' + path,
     { cookie: who?.cookie, body, headers });
   const auth = (who, path, body) => call(who, '/operational-authority' + path, body);
@@ -135,11 +136,21 @@ test('actual application grants exact scoped reads and permanently invalidates o
   assert.equal(physical.json.item.available_atoms,'0');
   assert.doesNotMatch(physical.text,/cost|supplier|value_cents/);
   assert.equal((await auth(manager,'/stock-pools/' + sameSku)).status,404);
+  assert.deepEqual((await auth(manager,'/stock-pools')).json.items,[physical.json.item]);
+  assert.equal((await auth(worker,'/stock-pools')).status,403);
+  assert.equal((await call(owner,'/stock')).json.items.some(row => row.id === unbound),true);
+  assert.deepEqual((await call(manager,'/stock')).json.items.map(row => row.id),[legacy]);
+  assert.deepEqual((await call(worker,'/stock/choices')).json.items.map(row => row.id),[legacy]);
+  assert.equal((await call(manager,'/stock/items/' + unbound + '/moves')).status,404);
   assert.equal((await auth(worker,'/stock-pools/' + item)).status,404);
   assert.equal((await call(manager,'/pipeline/invoice')).status,403);
   assert.equal((await call(manager,'/stock/locations',{ action: 'approve_site', type: 'warehouse', label: 'Unauthorised' })).status,403);
   assert.equal((await revoke(foreign,managerGrant.json.id)).status,404);
   assert.equal((await revoke(manager,managerGrant.json.id)).status,403);
+  db.prepare("INSERT INTO staff_access_policies VALUES (?,?,?,'custom','[]',1,?,?)").run(org,manager.uid,now,owner.uid,now);
+  assert.equal((await detail(manager)).status,404);
+  assert.equal((await auth(manager,'/stock-pools/' + item)).status,404);
+  db.prepare('DELETE FROM staff_access_policies WHERE organisation_id=? AND user_id=?').run(org,manager.uid);
 
   const browser = await chromium.launch({ args: ['--no-sandbox'] });
   t.after(() => browser.close());

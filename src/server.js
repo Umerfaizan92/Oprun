@@ -6359,7 +6359,8 @@ app.post('/api/admin/integrations/health-sweep',requireAdmin,async(req,res)=>{tr
 if(env.NODE_ENV!=='test'){const runHealthSweep=()=>integrationHealthSweep().catch(e=>console.warn('[INTEGRATION HEALTH] sweep failed:',e.message));setTimeout(runHealthSweep,5*60*1000).unref?.();setInterval(runHealthSweep,60*60*1000).unref?.()}
 
 const communicationTracking=installCommunicationTracking(app,{db,env,requireSaasUser,requireSaasRole,notify:notifications,verifyTelnyx:verifyTelnyxWebhook,tenantCredentials:org=>tenantTransports.credentials(org),receiveEmail:data=>recordInbound(db,data),onProviderEvent:(id,kind)=>commsService.providerEvent(id,kind),timers:process.env.NODE_ENV!=='test',sendFollowUp:(row,payload)=>sendBrandedEmail(tenantTransports.environment(row.organisation_id,env),{to:row.recipient,subject:payload.subject,rendered:renderEmail(payload.brand||platformBrand(env),payload.frame),replyTo:payload.replyTo,delivery:{organisationId:row.organisation_id,userId:row.user_id,category:'follow_up',subject:payload.subject}})});
-const saasPlatform=installSaasPlatform(app,{db,env,transportEnv:org=>tenantTransports.environment(org,env),whatsappConnection:async org=>{const c=integrationConnections.load(org,'whatsapp');if(c?.row.status!=='connected')return null;const phone=(c.settings.selected_resources||[]).find(r=>r.type==='whatsapp_phone'&&(c.settings.resources||[]).some(a=>a.id===r.id&&a.type===r.type));if(!phone)return null;const bundle=await integrationConnections.fresh(c,'whatsapp');return {token:bundle.access_token,phone_id:phone.id}},requireSaasUser,requireSaasRole,requireAdmin,saasAudit,createWorkspaceApproval,generateAiText,aiProviderStatus,recomputeWorkerEligibility,createWorkerWithCompliance,workforceSeniorRoles,financeRoles,uploadRoot,canAccess:staffAccess.can,c02WriteEntitled:org=>!entitlements.planOf(org).locked});
+const operationalAuthority=createOperationalAuthority({db,can:staffAccess.can});
+const saasPlatform=installSaasPlatform(app,{db,env,transportEnv:org=>tenantTransports.environment(org,env),whatsappConnection:async org=>{const c=integrationConnections.load(org,'whatsapp');if(c?.row.status!=='connected')return null;const phone=(c.settings.selected_resources||[]).find(r=>r.type==='whatsapp_phone'&&(c.settings.resources||[]).some(a=>a.id===r.id&&a.type===r.type));if(!phone)return null;const bundle=await integrationConnections.fresh(c,'whatsapp');return {token:bundle.access_token,phone_id:phone.id}},requireSaasUser,requireSaasRole,requireAdmin,saasAudit,createWorkspaceApproval,generateAiText,aiProviderStatus,recomputeWorkerEligibility,createWorkerWithCompliance,workforceSeniorRoles,financeRoles,uploadRoot,canAccess:staffAccess.can,operationalAuthority,c02WriteEntitled:org=>!entitlements.planOf(org).locked});
 
 const lifecycle=createLifecycle({db,env,notify:notifications,policy:subscriptionPolicy});
 installSubscribers(app,{db,requireAdmin,lifecycle});
@@ -6421,7 +6422,6 @@ if(!/^(1|true|yes)$/i.test(String(env.JOBS_DISABLED||''))){
   dailyAuditCheck();setInterval(dailyAuditCheck,3600000).unref();
 }
 const businessHubHooks={};
-const operationalAuthority=createOperationalAuthority({db,can:staffAccess.can});
 installBusinessHub(app,{db,requireSaasUser,requireSaasRole,saasAudit,staffAccess,operationalAuthority,hooks:businessHubHooks});
 // Phase 04: connects enquiries, quotes, bookings and invoices to jobs, allocation, completion and payments.
 const leadSourcesRef={current:null};

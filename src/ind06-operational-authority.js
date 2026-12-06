@@ -251,16 +251,41 @@ export function createOperationalAuthority({ db, can, clock = Date.now }) {
       const record = bookings(req, req.params.id);
       return record ? res.json({ record }) : missing(res);
     });
-    const readPool = db.transaction(req => {
-      const now = clock();
-      const who = principal(req, now);
-      if (!who || !eligible(who.org, who.user, who.role, 'stock_pool.read')) return null;
-      const p = pool(who.org, req.params.id);
+    function poolProjection(who, itemId, now) {
+      const p = pool(who.org, itemId);
       if (!p || !active.get(who.org, who.user, who.role, who.created_at, 'stock_pool.read', poolKey(p), now, now)) return null;
       try {
         const { available_atoms, reconciliation_required } = readC02Stock(db, who.org, p.id);
         return { id: p.id, site_id: p.site, site_label: p.label, name: p.name, unit: p.unit, available_atoms, reconciliation_required };
       } catch (error) { if (!(error instanceof C02BusinessConflict)) throw error; return null; }
+    }
+    const readPool = db.transaction(req => {
+      const now = clock();
+      const who = principal(req,now);
+      if (!who || !eligible(who.org,who.user,who.role,'stock_pool.read')) return null;
+      return poolProjection(who,req.params.id,now);
+    });
+    const readPools = db.transaction(req => {
+      const now = clock();
+      const who = principal(req,now);
+      if (!who || !eligible(who.org,who.user,who.role,'stock_pool.read')) return null;
+      const candidates = db.prepare(`SELECT DISTINCT json_extract(g.resource,'$[0]') item
+        FROM ind06_authority_grants g
+        WHERE g.org=? AND g.user_id=? AND g.role=? AND g.membership_created_at=? AND g.operation='stock_pool.read'
+          AND g.issued_at<=? AND g.expires_at>?
+          AND NOT EXISTS (SELECT 1 FROM ind06_authority_revocations r WHERE r.grant_id=g.id)
+        ORDER BY item`).all(who.org,who.user,who.role,who.created_at,now,now);
+      const items = [];
+      for (const candidate of candidates) {
+        const found = poolProjection(who,candidate.item,now);
+        if (found) items.push(found);
+        if (items.length === 200) break;
+      }
+      return items;
+    });
+    app.get(root + '/stock-pools',requireUser,(req,res) => {
+      const items = readPools(req);
+      return items ? res.json({ items }) : forbidden(res);
     });
     app.get(root + '/stock-pools/:id', requireUser, (req,res) => {
       const item = readPool(req);
