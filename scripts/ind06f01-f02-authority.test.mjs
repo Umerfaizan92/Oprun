@@ -158,6 +158,12 @@ test('actual application grants exact scoped reads and permanently invalidates o
 
   const browser = await chromium.launch({ args: ['--no-sandbox'] });
   t.after(() => browser.close());
+  async function acceptFixtureTerms(page) {
+    const dialog = page.locator('dialog.legal-modal');
+    await dialog.getByRole('checkbox').check();
+    await dialog.getByRole('button', { name: 'I agree and continue' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+  }
   for (const [who, width, label, path, status] of [
     [owner,1280,'owner','/pipeline/booking',200],
     [manager,1280,'manager','/operational-authority/bookings/' + target.id,200],
@@ -173,8 +179,10 @@ test('actual application grants exact scoped reads and permanently invalidates o
     }
     if (label === 'owner' || label === 'manager') {
       await page.goto(server.base + '/saas/workspace.html#work/bookings');
+      if (label === 'manager') await acceptFixtureTerms(page);
       const card = page.locator('#bookings-view').getByRole('heading', { name: 'Scoped repair', exact: true });
       await card.waitFor({ timeout: 14000 });
+      await card.scrollIntoViewIfNeeded();
       assert.equal(await page.locator('#bookings-view').getByRole('heading', { name: 'Historical booking', exact: true }).count(),
         label === 'owner' ? 1 : 0);
       if (label === 'manager') {
@@ -186,7 +194,10 @@ test('actual application grants exact scoped reads and permanently invalidates o
     }
     if (label === 'worker') {
       await page.goto(server.base + '/saas/workspace.html#customers/jobs');
-      await page.locator('#jobs-view').getByText('Scoped repair', { exact: true }).first().waitFor({ timeout: 14000 });
+      await acceptFixtureTerms(page);
+      const job = page.locator('#jobs-view').getByText('Scoped repair', { exact: true }).first();
+      await job.waitFor({ timeout: 14000 });
+      await job.scrollIntoViewIfNeeded();
       assert.equal(await page.locator('#jobs-view').getByText('Unapproved sibling', { exact: true }).count(),0);
       if (process.env.OPRUN_IND06_SCREENSHOTS) {
         await page.screenshot({ path: join(process.env.OPRUN_IND06_SCREENSHOTS,process.version + '-worker-workspace.png') });
