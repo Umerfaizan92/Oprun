@@ -344,7 +344,8 @@ export function createPlatformReceiptOperator({ db, queue, authenticate, resolve
           canApprove: Boolean(approve && p.proposer_id !== actor.id && !p.approver_id),
           canExecute: Boolean(approve && execute && p.approver_id === actor.id),
         }));
-        return { case: show(item), options, proposals, canAcknowledge: Boolean(approve && !show(item).escalation.respondedAt) };
+        const record = show(item);
+        return { case: record, options, proposals, canAcknowledge: Boolean(approve && record.escalation.respondedAt === null) };
       });
     },
 

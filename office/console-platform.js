@@ -59,20 +59,25 @@
       const org = encodeURIComponent(picker.value);
       status.textContent = 'Loading receipts…';
       cards.replaceChildren();
-      try { await page(org, attempt); }
-      catch { if (generation === attempt) status.textContent = 'Could not load receipts for this business.'; }
+      try { return await page(org, attempt); }
+      catch {
+        if (generation === attempt) status.textContent = 'Could not load receipts for this business.';
+        return false;
+      }
     }
     async function page(org, attempt, cursor) {
       const query = cursor ? '?cursor=' + encodeURIComponent(cursor) : '';
       const data = await api('/api/operator/billing/receipt-attention/' + org + query);
-      if (generation !== attempt) return;
-      status.textContent = data.cases.length ? '' : 'No receipts need attention.';
+      if (generation !== attempt) return false;
+      status.textContent = data.cases.length || cursor ? '' : 'No receipts need attention.';
       for (const item of data.cases) cards.append(card(item, org, attempt));
-      if (data.nextCursor) cards.append(button('Load more receipts', async () => {
-        await page(org, attempt, data.nextCursor);
-        more.remove();
-      }));
-      const more = data.nextCursor ? cards.lastElementChild : null;
+      if (data.nextCursor) {
+        const more = button('Load more receipts', async () => {
+          if (await page(org, attempt, data.nextCursor)) more.remove();
+        });
+        cards.append(more);
+      }
+      return true;
     }
     function card(item, org, attempt) {
       const path = '/api/operator/billing/receipts/' + org + '/' + encodeURIComponent(item.intentId);
@@ -94,8 +99,7 @@
         const key = JSON.stringify([suffix, body]);
         if (!pendingKeys.has(key)) pendingKeys.set(key, crypto.randomUUID());
         await api(path + suffix, { method: 'POST', body: JSON.stringify({ ...body, commandKey: pendingKeys.get(key) }) });
-        await load();
-        status.textContent = 'Receipt action recorded.';
+        if (generation === attempt && await load()) status.textContent = 'Receipt action recorded.';
       };
       box.insertBefore(button('View receipt actions', async () => {
         const data = await api(path);
