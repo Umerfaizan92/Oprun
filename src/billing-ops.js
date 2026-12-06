@@ -79,13 +79,17 @@ export function createBillingOps({ db, env, lifecycle, entitlements, audit = (e)
   const legacySettlement = db.transaction(writeSettlement);
 
   // Used by the existing operator action and by admitted provider callbacks.
-  async function settle(invoiceId, { reference, via = 'operator', organisationId = null }) {
+  async function settle(invoiceId, { reference, via = 'operator', organisationId = null, authorizeSettlement = null }) {
     if (applicationIsolation()) throw isolationBlocked();
     const inv = db.prepare('SELECT * FROM platform_invoices WHERE id=?').get(invoiceId);
     if (!inv || (organisationId !== null && organisationId !== inv.organisation_id)) return null;
     const input = { organisationId: inv.organisation_id, invoiceId: inv.id, paymentReference: String(reference).slice(0, 80) };
+    const guarded = apply => authorizeSettlement ? db.transaction(() => {
+      if (authorizeSettlement() !== true) throw Object.assign(new Error('Payment authority changed.'), { code: 'PAYMENT_AUTHORITY_CHANGED' });
+      return apply();
+    }).immediate() : apply();
     if (capture) {
-      const result = capture.settle(input);
+      const result = guarded(() => capture.settle(input));
       if (result.outcome !== 'settled') {
         if (result.outcome === 'refused' && ['sent', 'approved'].includes(inv.status)) {
           // A concurrent winner may already have committed. Leave replay and
@@ -98,7 +102,7 @@ export function createBillingOps({ db, env, lifecycle, entitlements, audit = (e)
       auditFor(inv.organisation_id, 'billing.invoice_paid', { kind: inv.number, via });
       return { sent: false, reason: result.state === 'queued' ? 'receipt_pending' : 'receipt_blocked' };
     }
-    if (!['sent', 'approved'].includes(inv.status) || !legacySettlement(input)) return null;
+    if (!['sent', 'approved'].includes(inv.status) || !guarded(() => legacySettlement(input))) return null;
     auditFor(inv.organisation_id, 'billing.invoice_paid', { kind: inv.number, via });
     return lifecycle.sendPaymentReceipt(inv.organisation_id, { amount_cents: inv.total_cents, reference: `${inv.number}:${reference}` });
   }

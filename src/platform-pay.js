@@ -1,3 +1,4 @@
+import { createPlatformPaymentIntake } from './platform-payment-intake.js';
 import { applicationIsolation, isolationBlocked } from './application-isolation.js';
 // How subscribers pay Oprun. The invoice email carries a private "Pay this invoice" link. That page offers every payment
 // method the operator has switched on, in the operator's priority order. If one provider is down or refuses to start a
@@ -34,10 +35,20 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
     organisation_id TEXT NOT NULL, credential_version TEXT NOT NULL
   )`);
   const reviews = createPlatformPaymentReview(db);
+  const intake = createPlatformPaymentIntake(db);
   db.exec(`CREATE TABLE IF NOT EXISTS platform_checkout_holds (
     invoice_id TEXT PRIMARY KEY, organisation_id TEXT NOT NULL, provider TEXT NOT NULL,
     credential_version TEXT NOT NULL, created_at TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS platform_pay_stable_bindings (
+    attempt_id TEXT PRIMARY KEY REFERENCES platform_pay_attempts(id) ON DELETE CASCADE,
+    organisation_id TEXT NOT NULL, provider TEXT NOT NULL,
+    original_version TEXT NOT NULL, credential_identity TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS platform_pay_credential_aliases (
+    provider TEXT NOT NULL, original_version TEXT NOT NULL, credential_identity TEXT NOT NULL,
+    PRIMARY KEY(provider,original_version)
+  ) STRICT;
   CREATE TABLE IF NOT EXISTS platform_custody_notes (
     subject TEXT NOT NULL, command_key TEXT NOT NULL, actor TEXT NOT NULL,
     evidence_ref TEXT NOT NULL, disposition TEXT NOT NULL, created_at TEXT NOT NULL,
@@ -50,6 +61,20 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
   CREATE TRIGGER IF NOT EXISTS platform_custody_notes_replace BEFORE INSERT ON platform_custody_notes
     WHEN EXISTS (SELECT 1 FROM platform_custody_notes WHERE subject=NEW.subject AND command_key=NEW.command_key)
     BEGIN SELECT RAISE(ABORT,'Custody history is immutable'); END;`);
+  for (const [table,duplicate] of [
+    ['platform_pay_stable_bindings','attempt_id=NEW.attempt_id'],
+    ['platform_pay_credential_aliases','provider=NEW.provider AND original_version=NEW.original_version'],
+  ]) {
+    for (const operation of ['UPDATE','DELETE']) db.exec(`CREATE TRIGGER IF NOT EXISTS ${table}_no_${operation}
+      BEFORE ${operation} ON ${table} BEGIN SELECT RAISE(ABORT,'Payment credential evidence is immutable'); END`);
+    db.exec(`CREATE TRIGGER IF NOT EXISTS ${table}_no_replace BEFORE INSERT ON ${table}
+      WHEN EXISTS(SELECT 1 FROM ${table} WHERE ${duplicate})
+      BEGIN SELECT RAISE(ABORT,'Payment credential evidence is immutable'); END`);
+  }
+  const stable = db.prepare('SELECT * FROM platform_pay_stable_bindings WHERE attempt_id=?');
+  const remember = db.prepare('INSERT INTO platform_pay_stable_bindings VALUES (?,?,?,?,?)');
+  const alias = db.prepare('SELECT credential_identity FROM platform_pay_credential_aliases WHERE provider=? AND original_version=?').pluck();
+  const rememberAlias = db.prepare('INSERT INTO platform_pay_credential_aliases VALUES (?,?,?)');
   const held = db.prepare('SELECT 1 FROM platform_checkout_holds WHERE invoice_id=?');
   const acquire = db.prepare('INSERT INTO platform_checkout_holds VALUES (?,?,?,?,?) ON CONFLICT(invoice_id) DO NOTHING');
   const release = db.prepare('DELETE FROM platform_checkout_holds WHERE invoice_id=?');
@@ -60,7 +85,16 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
   const seal = (o) => JSON.stringify(runtime.encryptBundle({ v: o }));
   const unseal = (blob) => { try { return blob ? runtime.decryptBundle(blob).v || {} : {}; } catch { return {}; } };
   const row = (p) => db.prepare(`SELECT * FROM platform_pay_providers WHERE provider=?`).get(p);
-  const config = (p) => unseal(row(p)?.config_enc);
+  const guardedProvider = p => p === 'stripe' || p === 'square';
+  const authenticated = (p,blob) => guardedProvider(p) && runtime.platformCredential
+    ? runtime.platformCredential(blob,p,PROVIDERS[p].fields) : null;
+  const credentialConfig = (p,blob) => guardedProvider(p) && runtime.platformCredential
+    ? authenticated(p,blob)?.config ?? {} : unseal(blob);
+  const config = p => credentialConfig(p,row(p)?.config_enc);
+  const sameCredential = (p,a,b) => {
+    const identity = authenticated(p,a)?.identity;
+    return identity ? identity === authenticated(p,b)?.identity : a === b;
+  };
   const complete = (p) => { const c = config(p); const need = { stripe: ['secret_key', 'webhook_secret'], paypal: ['client_id', 'client_secret'], square: ['access_token', 'location_id', 'signature_key'], zeller: ['payment_link_url'], bank: ['account_name', 'bsb', 'account_number'] }[p]; return need.every((k) => String(c[k] || '').trim()); };
   const order = () => { const rows = db.prepare(`SELECT provider FROM platform_pay_providers ORDER BY position, provider`).all().map((r) => r.provider); return [...rows, ...DEFAULT_ORDER.filter((p) => !rows.includes(p))]; };
   const usable = (p) => { const r = row(p); return Boolean(r?.enabled) && complete(p); };
@@ -114,6 +148,8 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
   const existingCheckout = db.prepare(`SELECT 1 FROM platform_pay_attempts
     WHERE invoice_id=? AND provider IN ('stripe','square') AND status='created' LIMIT 1`);
   const reserve = db.transaction((inv, provider, encrypted, single) => {
+    const current = row(provider);
+    if (!current?.enabled || !sameCredential(provider,encrypted,current.config_enc)) return false;
     if (single && existingCheckout.get(inv.id)) return false;
     return Boolean(acquire.run(inv.id, inv.organisation_id, provider, version(encrypted), iso()).changes);
   });
@@ -124,22 +160,27 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
     const list = (wanted && wanted !== 'auto' ? [wanted] : order()).filter((p) => creators[p] && usable(p));
     for (const p of list) {
       const encrypted = row(p)?.config_enc;
-      const guarded = p === 'stripe' || p === 'square';
+      const guarded = guardedProvider(p);
       if (guarded && !reserve.immediate(inv, p, encrypted, single)) return uncertain();
       let result;
-      try { result = await creators[p](inv, token, unseal(encrypted)); }
+      try { result = await creators[p](inv, token, credentialConfig(p,encrypted)); }
       catch (e) {
         if (guarded) return uncertain();
         attempt(inv.id, p, 'failed', null, e.message);
         tried.push({ provider: p, error: e.message });
         continue;
       }
-      if (guarded && (!knownPayment(result.external_id) || row(p)?.config_enc !== encrypted || !row(p)?.enabled)) return uncertain();
+      if (guarded && !knownPayment(result.external_id)) return uncertain();
       try {
         db.transaction(() => {
+          if (guarded && (!row(p)?.enabled || !sameCredential(p,encrypted,row(p)?.config_enc))) {
+            throw new Error('Payment credential changed during checkout.');
+          }
           const id = attempt(inv.id, p, 'created', result.external_id);
           if (guarded) {
-            db.prepare('INSERT INTO platform_pay_attempt_bindings VALUES (?,?,?)').run(id, inv.organisation_id, version(encrypted));
+            const original = version(encrypted), identity = authenticated(p,encrypted)?.identity;
+            db.prepare('INSERT INTO platform_pay_attempt_bindings VALUES (?,?,?)').run(id,inv.organisation_id,original);
+            if (identity) remember.run(id,inv.organisation_id,p,original,identity);
             release.run(inv.id);
           }
         }).immediate();
@@ -152,18 +193,22 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
     return { ok: false, tried, bank: bankDetails(inv) };
   }
 
-  const settleOnce = (inv, reference, via) => { if (!['sent', 'approved'].includes(inv.status)) return false; return settle(inv.id, { reference, via }); };
+  const settleOnce = (inv,reference,via,authorizeSettlement = null) => {
+    if (!['sent','approved'].includes(inv.status)) return false;
+    return settle(inv.id,{ reference,via,organisationId:inv.organisation_id,authorizeSettlement });
+  };
 
   function providerAttempt(provider,externalId) {
+    if (!knownPayment(externalId)) return null;
     const matches=db.prepare('SELECT * FROM platform_pay_attempts WHERE provider=? AND external_id=? LIMIT 2').all(provider,externalId);
     return matches.length===1?matches[0]:null;
   }
 
-  async function settleAttempt(invoice,attempt,reference,provider) {
+  async function settleAttempt(invoice,attempt,reference,provider,authorizeSettlement) {
     if(attempt.status==='paid'||attempt.status==='review')return;
     // A receipt-notification failure can occur after the billing transaction commits.
     // Reconcile only the exact recorded reference, without replaying settlement.
-    if(['sent','approved'].includes(invoice.status))await settleOnce(invoice,reference,provider);
+    if(['sent','approved'].includes(invoice.status))await settleOnce(invoice,reference,provider,authorizeSettlement);
     const current=db.prepare('SELECT status,payment_ref FROM platform_invoices WHERE id=?').get(invoice.id);
     if(current?.status!=='paid')return;
     const samePayment=current.payment_ref===reference;
@@ -175,14 +220,57 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
 
   function accountBinding(invoice, attempt, encrypted) {
     const binding = db.prepare('SELECT organisation_id,credential_version FROM platform_pay_attempt_bindings WHERE attempt_id=?').get(attempt.id);
-    return binding ? binding.organisation_id === invoice.organisation_id && binding.credential_version === version(encrypted) : null;
+    if (!binding || binding.organisation_id !== invoice.organisation_id) return false;
+    const proof = stable.get(attempt.id);
+    const identity = authenticated(attempt.provider,encrypted)?.identity;
+    if (proof) return Boolean(identity && proof.organisation_id === invoice.organisation_id &&
+      proof.provider === attempt.provider && proof.original_version === binding.credential_version &&
+      proof.credential_identity === identity);
+    if (runtime.platformCredential && !identity) return false;
+    return binding.credential_version === version(encrypted) ||
+      Boolean(identity && alias.get(attempt.provider,binding.credential_version) === identity);
   }
 
-  function reviewDifference(invoice, attempt, provider, paymentId, received, reference, encrypted) {
-    if (invoice.status !== 'paid' || !['created', 'failed'].includes(attempt.status) ||
-        !knownPayment(paymentId) || !Number.isSafeInteger(received) || received <= 0) return;
-    if (accountBinding(invoice, attempt, encrypted) !== true) return;
-    reviews.record({ invoice, attempt, provider, paymentId, received, reference });
+  const paymentReference = (provider,id) => {
+    const label = provider === 'stripe' ? 'Stripe' : 'Square';
+    return label + ' ' + (id.length <= 40 ? id :
+      id.slice(0,24) + ':' + crypto.createHash('sha256').update(id).digest('hex').slice(0,40));
+  };
+  const paidInvoice = id => db.prepare('SELECT * FROM platform_invoices WHERE id=?').get(id);
+  function persist(event,reason,invoice = null) {
+    intake.record({ ...event,reason,invoice });
+  }
+
+  async function observeCompleted(event,{ invoice,binding,paymentId,encrypted,refused }) {
+    if (refused) return persist(event,refused);
+    const { provider,received } = event;
+    const reference = paymentReference(provider,paymentId);
+    const authorize = () => {
+      const current = row(provider);
+      const attempt = providerAttempt(provider,event.checkoutId);
+      const invoiceRow = paidInvoice(invoice.id);
+      return Boolean(current?.enabled && sameCredential(provider,encrypted,current.config_enc) &&
+        attempt?.id === binding.id && invoiceRow?.organisation_id === invoice.organisation_id &&
+        invoiceRow.total_cents === invoice.total_cents && accountBinding(invoiceRow,attempt,current.config_enc));
+    };
+    const applyAfterSettlement = db.transaction(() => {
+      if (!authorize()) return persist(event,'binding_changed');
+      const current = paidInvoice(invoice.id);
+      if (current?.status === 'paid' && current.payment_ref !== reference) {
+        persist(event,'additional_payment',current);
+        if (received !== current.total_cents) reviews.record({ invoice:current,attempt:binding,provider,paymentId,received,reference });
+      }
+    });
+    if (received !== invoice.total_cents && invoice.status !== 'paid') return persist(event,'amount_mismatch');
+    persist(event,'admitted',invoice);
+    if (received === invoice.total_cents) {
+      try { await settleAttempt(invoice,binding,reference,provider,authorize); }
+      catch (error) {
+        if (error.code === 'PAYMENT_AUTHORITY_CHANGED') return persist(event,'binding_changed');
+        throw error;
+      }
+    }
+    applyAfterSettlement.immediate();
   }
 
   function attentionItems() {
@@ -225,23 +313,31 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
     // ----- signed messages from providers -----
     app.post('/api/webhooks/payments/platform-stripe', async (req, res) => {
       try {
-        const encrypted=row('stripe')?.config_enc, c=unseal(encrypted);
-        if (!row('stripe')?.enabled || !c.webhook_secret || !verifyStripeSignature(req.rawBody, req.get('stripe-signature'), c.webhook_secret)) return res.status(400).json({ok:false});
-        const ev=req.body||{}, s=ev.data?.object||{};
-        const mode=/^(?:sk|rk)_(live|test)_/.exec(c.secret_key||'')?.[1];
-        if(!mode||ev.livemode!==(mode==='live')||ev.account)return res.json({ok:true});
-        const invoiceId=s.client_reference_id||s.metadata?.invoice_id;
-        if(!invoiceId||!s.id||(s.metadata?.invoice_id&&s.metadata.invoice_id!==invoiceId))return res.json({ok:true});
-        const binding=providerAttempt('stripe',s.id);
-        if(binding?.invoice_id!==invoiceId)return res.json({ok:true});
-        const inv=db.prepare('SELECT * FROM platform_invoices WHERE id=?').get(invoiceId);
-        if (!inv||s.currency!=='aud'||accountBinding(inv,binding,encrypted)!==true)return res.json({ok:true});
-        if (['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(ev.type)&&s.payment_status==='paid') {
-          const reference = `Stripe ${String(s.payment_intent||s.id).slice(0,40)}`;
-          if (s.amount_total === inv.total_cents) await settleAttempt(inv,binding,reference,'stripe');
-          else reviewDifference(inv,binding,'stripe',s.payment_intent,s.amount_total,reference,encrypted);
-        } else if(ev.type==='checkout.session.async_payment_failed'&&s.amount_total===inv.total_cents&&['sent','approved'].includes(inv.status)) {
-          db.prepare("UPDATE platform_pay_attempts SET status='failed',error='Direct debit was refused' WHERE id=? AND status='created'").run(binding.id);
+        const configured = row('stripe'), encrypted = configured?.config_enc;
+        const c = credentialConfig('stripe',encrypted);
+        if (!c.webhook_secret || !verifyStripeSignature(req.rawBody,req.get('stripe-signature'),c.webhook_secret)) return res.status(400).json({ok:false});
+        const ev = req.body || {}, session = ev.data?.object || {};
+        const mode = /^(?:sk|rk)_(live|test)_/.exec(c.secret_key || '')?.[1];
+        const invoiceId = session.client_reference_id || session.metadata?.invoice_id;
+        const attempt = providerAttempt('stripe',session.id ?? null);
+        const invoice = invoiceId && attempt?.invoice_id === invoiceId ? paidInvoice(invoiceId) : null;
+        const scopeOK = Boolean(mode && ev.livemode === (mode === 'live') && !ev.account);
+        const associationOK = Boolean(invoiceId && knownPayment(session.id) &&
+          (!session.metadata?.invoice_id || session.metadata.invoice_id === invoiceId));
+        const bound = Boolean(invoice && accountBinding(invoice,attempt,encrypted));
+        if (['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(ev.type) && session.payment_status === 'paid') {
+          const paymentId = session.payment_intent || session.id;
+          const event = { provider:'stripe', scope:authenticated('stripe',encrypted)?.identity ?? version(encrypted),
+            raw:req.rawBody,eventId:ev.id,checkoutId:session.id,paymentId,received:session.amount_total,currency:session.currency };
+          const refused = !configured?.enabled ? 'provider_disabled' : !scopeOK ? 'provider_scope' :
+            !associationOK ? 'invoice_association' : !bound ? 'unadmitted_binding' :
+            !knownPayment(paymentId) || session.currency !== 'aud' ||
+              !Number.isSafeInteger(event.received) || event.received <= 0 ? 'invalid_payment_evidence' : null;
+          await observeCompleted(event,{ invoice,binding:attempt,paymentId,encrypted,refused });
+        } else if (configured?.enabled && scopeOK && associationOK && bound && session.currency === 'aud' &&
+            ev.type === 'checkout.session.async_payment_failed' && session.amount_total === invoice.total_cents &&
+            ['sent','approved'].includes(invoice.status)) {
+          db.prepare("UPDATE platform_pay_attempts SET status='failed',error='Direct debit was refused' WHERE id=? AND status='created'").run(attempt.id);
         }
         return res.json({ok:true});
       } catch {
@@ -251,19 +347,24 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
     });
     app.post('/api/webhooks/payments/platform-square', async (req, res) => {
       try {
-        const encrypted=row('square')?.config_enc, c=unseal(encrypted), sig=req.get('x-square-hmacsha256-signature');
-        const url=`${base()}/api/webhooks/payments/platform-square`;
-        const expected=c.signature_key?crypto.createHmac('sha256',c.signature_key).update(url+(req.rawBody||'')).digest('base64'):'';
-        if(!row('square')?.enabled||!sig||!expected||!safeEqual(sig,expected))return res.status(400).json({ok:false});
-        const pay=req.body?.data?.object?.payment;
-        if(pay?.status==='COMPLETED'&&typeof pay.id==='string'&&pay.id.trim()&&pay.order_id&&pay.location_id===c.location_id&&c.location_id){
-          const binding=providerAttempt('square',pay.order_id);
-          const inv=binding&&db.prepare('SELECT * FROM platform_invoices WHERE id=?').get(binding.invoice_id);
-          if(inv&&pay.amount_money?.currency==='AUD'&&accountBinding(inv,binding,encrypted)===true){
-            const reference = `Square ${String(pay.id).slice(0,40)}`;
-            if (pay.amount_money.amount === inv.total_cents) await settleAttempt(inv,binding,reference,'square');
-            else reviewDifference(inv,binding,'square',pay.id,pay.amount_money.amount,reference,encrypted);
-          }
+        const configured = row('square'), encrypted = configured?.config_enc;
+        const c = credentialConfig('square',encrypted), signature = req.get('x-square-hmacsha256-signature');
+        const url = `${base()}/api/webhooks/payments/platform-square`;
+        const expected = c.signature_key ? crypto.createHmac('sha256',c.signature_key).update(url+(req.rawBody||'')).digest('base64') : '';
+        if (!signature || !expected || !safeEqual(signature,expected)) return res.status(400).json({ok:false});
+        const pay = req.body?.data?.object?.payment;
+        if (pay?.status === 'COMPLETED') {
+          const attempt = providerAttempt('square',pay.order_id ?? null);
+          const invoice = attempt && paidInvoice(attempt.invoice_id);
+          const event = { provider:'square',scope:authenticated('square',encrypted)?.identity ?? version(encrypted),
+            raw:req.rawBody,eventId:req.body?.event_id,checkoutId:pay.order_id,paymentId:pay.id,
+            received:pay.amount_money?.amount,currency:pay.amount_money?.currency };
+          const refused = !configured?.enabled ? 'provider_disabled' :
+            !c.location_id || pay.location_id !== c.location_id ? 'provider_scope' :
+            !invoice || !knownPayment(pay.order_id) || !accountBinding(invoice,attempt,encrypted) ? 'unadmitted_binding' :
+            !knownPayment(pay.id) || event.currency !== 'AUD' ||
+              !Number.isSafeInteger(event.received) || event.received <= 0 ? 'invalid_payment_evidence' : null;
+          await observeCompleted(event,{ invoice,binding:attempt,paymentId:pay.id,encrypted,refused });
         }
         return res.json({ok:true});
       } catch {
@@ -293,8 +394,23 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
       for (const [k, v] of Object.entries(body.data.values || {})) { if (!PROVIDERS[p].fields.includes(k)) continue; if (typeof v === 'string') { if (v.trim() === '' && PROVIDERS[p].secret.includes(k)) continue; next[k] = v.trim(); } else next[k] = v; }
       const checks = { stripe: [['secret_key', /^(sk|rk)_(test|live)_[A-Za-z0-9]{16,}$/, 'A Stripe secret key starts with sk_ or rk_.'], ['webhook_secret', /^whsec_[A-Za-z0-9]{16,}$/, 'A Stripe signing secret starts with whsec_.']], zeller: [['payment_link_url', /^https:\/\/[^\s]+$/i, 'The Zeller link must start with https://.']], bank: [['bsb', /^\d{3}-?\d{3}$/, 'A BSB has 6 digits.'], ['account_number', /^\d{5,10}$/, 'An account number has 5 to 10 digits.']] }[p] || [];
       for (const [k, re, msg] of checks) if (next[k] && !re.test(next[k])) return res.status(400).json({ ok: false, error: msg });
-      const wantsOn = body.data.enabled ?? Boolean(row(p)?.enabled);
-      db.prepare(`INSERT INTO platform_pay_providers (provider,enabled,config_enc,hint,position,updated_at) VALUES (?,?,?,?,COALESCE((SELECT position FROM platform_pay_providers WHERE provider=?),?),?) ON CONFLICT(provider) DO UPDATE SET enabled=excluded.enabled,config_enc=excluded.config_enc,hint=excluded.hint,updated_at=excluded.updated_at`).run(p, wantsOn ? 1 : 0, seal(next), null, p, Math.max(0, DEFAULT_ORDER.indexOf(p)), iso());
+      const previous = row(p);
+      const wantsOn = body.data.enabled ?? Boolean(previous?.enabled);
+      const sealed = seal(next);
+      const identity = authenticated(p,sealed)?.identity;
+      if (guardedProvider(p) && runtime.platformCredential && !identity) {
+        return res.status(503).json({ok:false,error:'Payment credential custody is unavailable.'});
+      }
+      const save = db.transaction(() => {
+        if ((row(p)?.config_enc ?? null) !== (previous?.config_enc ?? null)) return false;
+        if (identity && previous?.enabled && wantsOn && authenticated(p,previous.config_enc)?.identity === identity) {
+          const original = version(previous.config_enc);
+          if (!alias.get(p,original)) rememberAlias.run(p,original,identity);
+        }
+        db.prepare(`INSERT INTO platform_pay_providers (provider,enabled,config_enc,hint,position,updated_at) VALUES (?,?,?,?,COALESCE((SELECT position FROM platform_pay_providers WHERE provider=?),?),?) ON CONFLICT(provider) DO UPDATE SET enabled=excluded.enabled,config_enc=excluded.config_enc,hint=excluded.hint,updated_at=excluded.updated_at`).run(p,wantsOn ? 1 : 0,sealed,null,p,Math.max(0,DEFAULT_ORDER.indexOf(p)),iso());
+        return true;
+      });
+      if (!save.immediate()) return res.status(409).json({ok:false,error:'Payment configuration changed. Refresh and retry.'});
       const ok = complete(p);
       if (wantsOn && !ok) db.prepare(`UPDATE platform_pay_providers SET enabled=0 WHERE provider=?`).run(p);
       res.json({ ok: true, enabled: wantsOn && ok, complete: ok, message: wantsOn && !ok ? 'Saved, but it stays off until every field is filled in.' : 'Saved.' });
@@ -335,19 +451,19 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
     };
     const notes = db.prepare('SELECT actor,evidence_ref,disposition,created_at FROM platform_custody_notes WHERE subject=? ORDER BY rowid DESC LIMIT 50');
     app.get(url, ...guard('read'), (req, res) => {
-      const attempts = db.prepare(`SELECT a.id,a.invoice_id,a.provider,a.external_id,a.status,i.number,b.credential_version,p.enabled,p.config_enc
+      const attempts = db.prepare(`SELECT a.id,a.invoice_id,a.provider,a.external_id,a.status,i.number,i.organisation_id,b.credential_version,p.enabled,p.config_enc
         FROM platform_pay_attempts a JOIN platform_invoices i ON i.id=a.invoice_id
         LEFT JOIN platform_pay_attempt_bindings b ON b.attempt_id=a.id
         LEFT JOIN platform_pay_providers p ON p.provider=a.provider
         WHERE a.provider IN ('stripe','square') ORDER BY a.created_at DESC LIMIT 50`).all()
-        .map(({credential_version,enabled,config_enc,...item}) => {
+        .map(({credential_version,enabled,config_enc,organisation_id,...item}) => {
           const state = !credential_version ? 'missing_evidence'
-            : !enabled || credential_version !== version(config_enc) ? 'credential_conflict'
+            : !enabled || !accountBinding({organisation_id},item,config_enc) ? 'credential_conflict'
             : item.status === 'paid' ? 'recorded_settlement' : 'bound_attempt';
           return { ...item, state };
         });
       const holds = db.prepare('SELECT invoice_id,provider,created_at FROM platform_checkout_holds ORDER BY created_at DESC LIMIT 50').all();
-      res.set('Cache-Control','no-store').json({ ok: true, attempts, holds });
+      res.set('Cache-Control','no-store').json({ ok: true, attempts, holds, intake: intake.review() });
     });
     app.get(url + '/:subject', ...guard('read'), (req, res) => {
       const subject = req.params.subject;

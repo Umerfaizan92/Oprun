@@ -44,6 +44,20 @@ export function createIntegrationRuntime({env,fetchImpl=globalThis.fetch,legacyS
     }
     throw new Error('Stored integration credentials cannot be decrypted with the current integration key.'+(last?.message?' '+last.message:''));
   }
+  function platformCredential(blob,provider,fields){
+    const secret=env?.INTEGRATION_ENCRYPTION_KEY;
+    if(!useful(secret))return null;
+    const envelope=typeof blob==='string'?safeJson(blob,null):blob;
+    if(!envelope||envelope.alg!=='aes-256-gcm'||!envelope.iv||!envelope.tag||!envelope.data)return null;
+    try{
+      const config=decryptWithSecret(envelope,secret)?.v;
+      if(!config||typeof config!=='object'||Array.isArray(config))return null;
+      const values=[...fields].sort().map(name=>[name,name==='live'?Boolean(config.live):config[name]??null]);
+      const identity=crypto.createHmac('sha256',secretKey(secret))
+        .update(JSON.stringify(['platform-payment-credential-v1',provider,values])).digest('hex');
+      return {config,identity};
+    }catch{return null;}
+  }
   function normalizeToken(incoming,previous={}){
     const issued=Date.now(),merged={...previous,...incoming};
     if(!incoming?.refresh_token&&previous?.refresh_token)merged.refresh_token=previous.refresh_token;
@@ -264,5 +278,5 @@ export function createIntegrationRuntime({env,fetchImpl=globalThis.fetch,legacyS
     }
   }
 
-  return {encryptBundle,decryptBundle,normalizeToken,ensureFreshToken,refreshToken,extendMetaToken,testConnection,revokeConnection,requestJson,postForm};
+  return {encryptBundle,decryptBundle,platformCredential,normalizeToken,ensureFreshToken,refreshToken,extendMetaToken,testConnection,revokeConnection,requestJson,postForm};
 }
