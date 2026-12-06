@@ -5,7 +5,7 @@ import { z } from "zod";
 const at = () => new Date().toISOString();
 export function installBusinessHub(
   app,
-  { db, requireSaasUser, requireSaasRole, saasAudit, staffAccess, hooks = {} },
+  { db, requireSaasUser, requireSaasRole, saasAudit, staffAccess, operationalAuthority, hooks = {} },
 ) {
   db.exec(`CREATE TABLE IF NOT EXISTS tenant_documents(id TEXT PRIMARY KEY,organisation_id TEXT NOT NULL REFERENCES organisations(id),kind TEXT NOT NULL,customer_id TEXT,title TEXT NOT NULL,body TEXT NOT NULL DEFAULT '',amount_cents INTEGER NOT NULL DEFAULT 0,status TEXT NOT NULL DEFAULT 'draft',revision INTEGER NOT NULL DEFAULT 1,approved_revision INTEGER,approved_by TEXT,start_at TEXT,acceptance_evidence TEXT,created_by TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS tenant_documents_org ON tenant_documents(organisation_id,kind,created_at);
@@ -49,16 +49,13 @@ export function installBusinessHub(
         "SELECT * FROM tenant_documents WHERE id=? AND organisation_id=? AND kind=?",
       )
       .get(req.params.id, req.saas.organisation_id, req.params.kind);
-  app.get("/api/saas/business-hub/:kind", ...guard("read"), (req, res) =>
-    res.json({
-      ok: true,
-      records: db
-        .prepare(
-          "SELECT * FROM tenant_documents WHERE organisation_id=? AND kind=? ORDER BY created_at DESC LIMIT 100",
-        )
-        .all(req.saas.organisation_id, req.params.kind),
-    }),
-  );
+  app.get("/api/saas/business-hub/:kind", ...guard("read"), (req, res) => {
+    const read = () => db.prepare(
+      "SELECT * FROM tenant_documents WHERE organisation_id=? AND kind=? ORDER BY created_at DESC LIMIT 100",
+    ).all(req.saas.organisation_id,req.params.kind);
+    const records = operationalAuthority && req.params.kind === "booking" ? operationalAuthority.bookingList(req,read) : read();
+    return res.json({ ok: true, records });
+  });
   app.post("/api/saas/business-hub/:kind", ...guard("create"), (req, res) => {
     const p = z
       .object({
@@ -250,15 +247,13 @@ export function installBusinessHub(
     "/api/saas/business-archive",
     requireSaasUser,
     requireSaasRole("owner", "admin", "manager", "director", "super_admin"),
-    (req, res) =>
-      res.json({
-        ok: true,
-        records: db
-          .prepare(
-            "SELECT id,kind,title,status,created_at FROM tenant_documents WHERE organisation_id=? ORDER BY created_at DESC LIMIT 200",
-          )
-          .all(req.saas.organisation_id),
-      }),
+    (req, res) => {
+      const read = (owner) => db.prepare(
+        "SELECT id,kind,title,status,created_at FROM tenant_documents WHERE organisation_id=? AND (? OR kind<>'booking') ORDER BY created_at DESC LIMIT 200",
+      ).all(req.saas.organisation_id,Number(owner));
+      const records = operationalAuthority ? operationalAuthority.withCurrentOwner(req,read) : read(true);
+      return res.json({ ok: true, records });
+    },
   );
   const services = [
     "phone",

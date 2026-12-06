@@ -6421,11 +6421,11 @@ if(!/^(1|true|yes)$/i.test(String(env.JOBS_DISABLED||''))){
   dailyAuditCheck();setInterval(dailyAuditCheck,3600000).unref();
 }
 const businessHubHooks={};
-installBusinessHub(app,{db,requireSaasUser,requireSaasRole,saasAudit,staffAccess,hooks:businessHubHooks});
+const operationalAuthority=createOperationalAuthority({db,can:staffAccess.can});
+installBusinessHub(app,{db,requireSaasUser,requireSaasRole,saasAudit,staffAccess,operationalAuthority,hooks:businessHubHooks});
 // Phase 04: connects enquiries, quotes, bookings and invoices to jobs, allocation, completion and payments.
 const leadSourcesRef={current:null};
 const pipelineQuoteHooks={}; // MB-22: finance fills this in once it exists
-const operationalAuthority=createOperationalAuthority({db,can:staffAccess.can});
 operationalAuthority.install(app,requireSaasUser);
 Object.assign(businessHubHooks,installPipeline(app,{db,requireSaasUser,saasAudit,staffAccess,operationalAuthority,syncJobFinance:saasPlatform.syncJobFinance,events:automationEvents,leadSources:leadSourcesRef,quoteHooks:pipelineQuoteHooks}));
 leadSourcesRef.current=installLeadSources(app,{db,env,requireSaasUser,saasAudit,staffAccess});

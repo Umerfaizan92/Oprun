@@ -25,7 +25,12 @@ const grantInput = z.object({ userId: identity, scope: scopeInput, expiresAt: z.
 export function resolveOperationalBookingSite(db, org, choice) {
   const attribution = resolveC02Attribution(db, org, { ...choice, lineKind: 'service' });
   const head = createWorkspaceRevisionHistory(db).latest.get(org);
-  const context = JSON.parse(head.configuration_json).activities.find(row => row.key === choice.activityId).operating_context;
+  const { activities, packs } = JSON.parse(head.configuration_json);
+  const matches = activities.filter(row => row.key === choice.activityId);
+  if (matches.length !== 1 || packs.filter(row => row.key === choice.packId).length !== 1) {
+    throw new C02BusinessConflict('C02_ACTIVITY_UNAVAILABLE');
+  }
+  const context = matches[0].operating_context;
   const site = context?.declaration?.locations[choice.locationOrdinal];
   if (context?.review !== 'owner_reviewed' || site?.state !== 'reported' || !['mobile', 'premises'].includes(site.mode)) {
     throw new C02BusinessConflict('C02_ACTIVITY_UNAVAILABLE');
@@ -94,7 +99,7 @@ export function createOperationalAuthority({ db, can, clock = Date.now }) {
     SELECT g.id,?,?,'owner' FROM ind06_authority_grants g LEFT JOIN ind06_authority_revocations r ON r.grant_id=g.id
     WHERE g.org=? AND g.id=? AND r.grant_id IS NULL`);
   const grants = db.prepare(`SELECT g.id,g.org,g.user_id,g.role,g.operation,g.resource,g.issuer,g.issued_at,g.expires_at,
-    r.recorded_at AS revoked_at,r.reason AS revocation_reason
+    r.recorded_at AS revoked_at,r.actor AS revoked_by,r.reason AS revocation_reason
     FROM ind06_authority_grants g LEFT JOIN ind06_authority_revocations r ON r.grant_id=g.id
     WHERE g.org=? ORDER BY g.issued_at DESC,g.id LIMIT 200`);
   const active = db.prepare(`SELECT 1 FROM ind06_authority_grants g
@@ -262,5 +267,7 @@ export function createOperationalAuthority({ db, can, clock = Date.now }) {
       return item ? res.json({ item }) : missing(res);
     });
   }
-  return { bookings, install };
+  const withCurrentOwner = db.transaction((req, read) => read(principal(req,clock())?.role === 'owner'));
+  const bookingList = (req, readOwner) => withCurrentOwner(req, owner => owner ? readOwner() : bookings(req) ?? []);
+  return { bookings, bookingList, withCurrentOwner, install };
 }

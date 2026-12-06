@@ -93,6 +93,8 @@ test('actual application grants exact scoped reads and permanently invalidates o
   assert.equal((await detail(manager)).status,404);
   assert.equal((await call(owner,'/pipeline/booking')).json.records.length,3);
   assert.deepEqual((await call(manager,'/pipeline/booking')).json.records,[]);
+  assert.deepEqual((await call(worker,'/business-hub/booking')).json.records,[]);
+  assert.doesNotMatch((await call(manager,'/business-archive')).text,/Historical booking|Scoped repair/);
   assert.equal((await grant(manager,worker,siteGrant)).status,403);
   assert.equal((await grant(foreign,manager,siteGrant)).status,422);
   assert.equal((await grant(owner,unassigned,siteGrant)).status,422);
@@ -124,6 +126,8 @@ test('actual application grants exact scoped reads and permanently invalidates o
   const list = await call(manager,'/pipeline/booking');
   assert.deepEqual(list.json.records.map(row => row.id),[target.id]);
   assert.doesNotMatch(list.text,/amount_cents|customer|acceptance_evidence|paid_cents/);
+  assert.deepEqual((await call(manager,'/business-hub/booking')).json,list.json);
+  assert.deepEqual((await call(worker,'/business-hub/booking')).json,list.json);
   assert.equal((await call(manager,'/pipeline/bookings/' + target.id + '/reschedule',
     { revision: 1, start_at: '2099-01-01T00:00:00Z' }, { 'Idempotency-Key': randomUUID() })).status,403);
   const physical = await auth(manager,'/stock-pools/' + item);
@@ -229,9 +233,14 @@ test('actual application grants exact scoped reads and permanently invalidates o
   publish(2);
   assert.equal((await detail(worker)).status,404);
   assert.equal((await grant(owner,unassigned,siteGrant)).status,422);
-  settings.activities[0].operating_context.declaration.scope = 'regulated';
+  assert.equal((await grant(owner,manager,{ ...siteGrant, site: { ...site, revision: 2 } })).status,201);
+  settings.activities.push(structuredClone(settings.activities[0]));
   publish(3);
   assert.equal((await grant(owner,manager,{ ...siteGrant, site: { ...site, revision: 3 } })).status,422);
+  settings.activities.pop();
+  settings.activities[0].operating_context.declaration.scope = 'regulated';
+  publish(4);
+  assert.equal((await grant(owner,manager,{ ...siteGrant, site: { ...site, revision: 4 } })).status,422);
   assert.throws(() => db.prepare('DELETE FROM ind06_authority_grants WHERE id=?').run(managerGrant.json.id), /immutable/);
   assert.throws(() => db.prepare('UPDATE ind06_authority_revocations SET recorded_at=0 WHERE grant_id=?').run(managerGrant.json.id), /immutable/);
   assert.equal((await auth(owner,'/grants')).json.grants.length >= 5,true);

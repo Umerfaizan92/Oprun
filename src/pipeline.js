@@ -99,47 +99,52 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
   // ---------- read ----------
   app.get('/api/saas/pipeline/:kind(enquiry|quote|booking|invoice)', requireSaasUser, (req, res, next) => can({ enquiry: 'customers', quote: 'customers', booking: 'jobs', invoice: 'finance' }[req.params.kind], 'read')(req, res, next), (req, res) => {
     const org = req.saas.organisation_id;
-    if (operationalAuthority && req.params.kind === 'booking' && req.saas.role !== 'owner') {
-      return res.json({ ok: true, records: operationalAuthority.bookings(req) ?? [] });
-    }
-    const rows = db.prepare('SELECT * FROM tenant_documents WHERE organisation_id=? AND kind=? ORDER BY created_at DESC LIMIT 200').all(org, req.params.kind);
-    res.json({ ok: true, records: rows.map((r) => view(org, refreshInvoice(org, r))) });
+    const read = () => db.prepare('SELECT * FROM tenant_documents WHERE organisation_id=? AND kind=? ORDER BY created_at DESC LIMIT 200')
+      .all(org,req.params.kind).map(r => view(org,refreshInvoice(org,r)));
+    const records = operationalAuthority && req.params.kind === 'booking' ? operationalAuthority.bookingList(req,read) : read();
+    res.json({ ok: true, records });
   });
 
   // The whole chain a record belongs to, from enquiry to payments, in order. Also the record's activity history.
   app.get('/api/saas/pipeline/trail/:id', requireSaasUser, can('customers', 'read'), (req, res) => {
     const org = req.saas.organisation_id;
-    let d = doc(org, req.params.id);
-    const ownerReview = !operationalAuthority || req.saas.role === 'owner';
-    if (!d || (!ownerReview && d.kind === 'booking')) return fail(res, 404, 'Record not found.');
-    while (d.source_id) { const up = doc(org, d.source_id); if (!up) break; d = up; }
-    const chain = [];
-    const walk = (x) => { if (!ownerReview && x.kind === 'booking') return; chain.push(view(org, refreshInvoice(org, x))); for (const c of db.prepare('SELECT * FROM tenant_documents WHERE organisation_id=? AND source_id=? ORDER BY created_at').all(org, x.id)) walk(c); };
-    walk(d);
-    if (!chain.length) return fail(res, 404, 'Record not found.');
-    const ids = chain.map((c) => c.id), jobs = [...new Set(chain.map((c) => c.work_order_id).filter(Boolean))];
-    const payments = jobs.length ? db.prepare(`SELECT id,work_order_id,provider,method,status,amount_cents,receipt_no,paid_at,created_at FROM job_payments WHERE organisation_id=? AND work_order_id IN (${jobs.map(() => '?').join(',')}) ORDER BY created_at`).all(org, ...jobs) : [];
-    const events = db.prepare(`SELECT action,entity_type,entity_id,user_name,created_at FROM audit_logs WHERE organisation_id=? AND entity_id IN (${[...ids, ...jobs].map(() => '?').join(',')}) ORDER BY created_at LIMIT 200`).all(org, ...ids, ...jobs);
-    res.json({ ok: true, chain, payments, events });
+    const read = ownerReview => {
+      let d = doc(org, req.params.id);
+      if (!d || (!ownerReview && d.kind === 'booking')) return null;
+      while (d.source_id) { const up = doc(org, d.source_id); if (!up) break; d = up; }
+      const chain = [];
+      const walk = (x) => { if (!ownerReview && x.kind === 'booking') return; chain.push(view(org, refreshInvoice(org, x))); for (const c of db.prepare('SELECT * FROM tenant_documents WHERE organisation_id=? AND source_id=? ORDER BY created_at').all(org, x.id)) walk(c); };
+      walk(d);
+      if (!chain.length) return null;
+      const ids = chain.map((c) => c.id), jobs = [...new Set(chain.map((c) => c.work_order_id).filter(Boolean))];
+      const payments = jobs.length ? db.prepare(`SELECT id,work_order_id,provider,method,status,amount_cents,receipt_no,paid_at,created_at FROM job_payments WHERE organisation_id=? AND work_order_id IN (${jobs.map(() => '?').join(',')}) ORDER BY created_at`).all(org, ...jobs) : [];
+      const events = db.prepare(`SELECT action,entity_type,entity_id,user_name,created_at FROM audit_logs WHERE organisation_id=? AND entity_id IN (${[...ids, ...jobs].map(() => '?').join(',')}) ORDER BY created_at LIMIT 200`).all(org, ...ids, ...jobs);
+      return { ok: true, chain, payments, events };
+    };
+    const response = operationalAuthority ? operationalAuthority.withCurrentOwner(req,read) : read(true);
+    return response ? res.json(response) : fail(res,404,'Record not found.');
   });
 
   // Where every piece of work stands: one row per stage with counts and the oldest items.
   app.get('/api/saas/pipeline/overview', requireSaasUser, can('customers', 'read'), (req, res) => {
     const org = req.saas.organisation_id;
-    const all = db.prepare('SELECT * FROM tenant_documents WHERE organisation_id=? AND kind IN (\'enquiry\',\'quote\',\'booking\',\'invoice\') ORDER BY created_at').all(org).map((r) => refreshInvoice(org, r));
-    const pick = (f) => all.filter(f).map((r) => ({ id: r.id, kind: r.kind, title: r.title, status: r.status, total_cents: total(r) }));
-    const bookingJobs = all.filter((r) => (!operationalAuthority || req.saas.role === 'owner') && r.kind === 'booking' && r.work_order_id).map((r) => ({ r, j: job(org, r.work_order_id) })).filter((x) => x.j);
-    const invoicedJobs = new Set(all.filter((r) => r.kind === 'invoice' && r.status !== 'cancelled').map((r) => r.work_order_id));
-    const stages = [
-      ['enquiries', 'New enquiries', pick((r) => r.kind === 'enquiry' && ['open', 'draft'].includes(r.status))],
-      ['quotes', 'Quotes waiting', pick((r) => r.kind === 'quote' && ['draft', 'approved'].includes(r.status))],
-      ['bookings', 'Booked, awaiting workers', bookingJobs.filter((x) => ['awaiting_allocation', 'offered'].includes(x.j.status) && !x.j.completed_at).map((x) => ({ id: x.r.id, kind: 'booking', title: x.r.title, status: x.j.status, total_cents: total(x.r) }))],
-      ['allocated', 'Allocated, in progress', bookingJobs.filter((x) => x.j.status === 'allocated' && !x.j.completed_at).map((x) => ({ id: x.r.id, kind: 'booking', title: x.r.title, status: 'allocated', total_cents: total(x.r) }))],
-      ['to_invoice', 'Completed, not invoiced', bookingJobs.filter((x) => x.j.completed_at && !invoicedJobs.has(x.j.id)).map((x) => ({ id: x.r.id, kind: 'booking', title: x.r.title, status: 'completed', total_cents: total(x.r) }))],
-      ['unpaid', 'Invoices waiting for payment', pick((r) => r.kind === 'invoice' && ['draft', 'approved', 'issued', 'part_paid'].includes(r.status))],
-      ['paid', 'Paid', pick((r) => r.kind === 'invoice' && r.status === 'paid')]
-    ].map(([key, label, items]) => ({ key, label, count: items.length, total_cents: items.reduce((s, i) => s + i.total_cents, 0), items: items.slice(0, 5) }));
-    res.json({ ok: true, stages });
+    const read = ownerReview => {
+      const all = db.prepare('SELECT * FROM tenant_documents WHERE organisation_id=? AND kind IN (\'enquiry\',\'quote\',\'booking\',\'invoice\') ORDER BY created_at').all(org).map((r) => refreshInvoice(org, r));
+      const pick = (f) => all.filter(f).map((r) => ({ id: r.id, kind: r.kind, title: r.title, status: r.status, total_cents: total(r) }));
+      const bookingJobs = all.filter((r) => ownerReview && r.kind === 'booking' && r.work_order_id).map((r) => ({ r, j: job(org, r.work_order_id) })).filter((x) => x.j);
+      const invoicedJobs = new Set(all.filter((r) => r.kind === 'invoice' && r.status !== 'cancelled').map((r) => r.work_order_id));
+      const stages = [
+        ['enquiries', 'New enquiries', pick((r) => r.kind === 'enquiry' && ['open', 'draft'].includes(r.status))],
+        ['quotes', 'Quotes waiting', pick((r) => r.kind === 'quote' && ['draft', 'approved'].includes(r.status))],
+        ['bookings', 'Booked, awaiting workers', bookingJobs.filter((x) => ['awaiting_allocation', 'offered'].includes(x.j.status) && !x.j.completed_at).map((x) => ({ id: x.r.id, kind: 'booking', title: x.r.title, status: x.j.status, total_cents: total(x.r) }))],
+        ['allocated', 'Allocated, in progress', bookingJobs.filter((x) => x.j.status === 'allocated' && !x.j.completed_at).map((x) => ({ id: x.r.id, kind: 'booking', title: x.r.title, status: 'allocated', total_cents: total(x.r) }))],
+        ['to_invoice', 'Completed, not invoiced', bookingJobs.filter((x) => x.j.completed_at && !invoicedJobs.has(x.j.id)).map((x) => ({ id: x.r.id, kind: 'booking', title: x.r.title, status: 'completed', total_cents: total(x.r) }))],
+        ['unpaid', 'Invoices waiting for payment', pick((r) => r.kind === 'invoice' && ['draft', 'approved', 'issued', 'part_paid'].includes(r.status))],
+        ['paid', 'Paid', pick((r) => r.kind === 'invoice' && r.status === 'paid')]
+      ].map(([key, label, items]) => ({ key, label, count: items.length, total_cents: items.reduce((s, i) => s + i.total_cents, 0), items: items.slice(0, 5) }));
+      return { ok: true, stages };
+    };
+    res.json(operationalAuthority ? operationalAuthority.withCurrentOwner(req,read) : read(true));
   });
 
   // ---------- 1. enquiry (with a new or existing customer) ----------
