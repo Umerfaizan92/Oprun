@@ -22,6 +22,105 @@
   const dur = (s) => { const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`; };
   const label = (k) => String(k || '').replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 
+  async function renderReceipts(host, api) {
+    const register = section('Receipt recovery');
+    const status = el('p', { class: 'portal-note', role: 'status', 'aria-live': 'polite', text: 'Loading receipt access…' });
+    register.append(status);
+    host.append(register);
+    let organisations;
+    try { ({ organisations } = await api('/api/operator/billing/receipt-scopes')); }
+    catch (error) {
+      status.textContent = error.message === 'Receipt action unavailable.'
+        ? 'Receipt recovery is unavailable for this account.' : 'Could not load receipt recovery.';
+      return;
+    }
+    if (!organisations?.length) { status.textContent = 'No receipt recovery access.'; return; }
+    const picker = el('select', { id: 'receipt-organisation' },
+      organisations.map(org => el('option', { value: org.id, text: org.label, dir: 'auto' })));
+    const cards = el('div');
+    const actionNames = { close_without_send: 'Close without sending', retry_definite: 'Schedule a safe retry',
+      reconcile_accepted: 'Record provider acceptance' };
+    const states = { reconciliation_hold: 'Reconciliation hold', terminal_failed: 'Retry exhausted or failed',
+      retry_wait: 'Awaiting retry', submitting: 'Submission pending', claimed: 'Worker claimed',
+      blocked: 'Blocked', closed_without_send: 'Closed without sending', provider_accepted: 'Provider accepted' };
+    const button = (name, fn) => {
+      const control = el('button', { type: 'button', class: 'portal-button', text: name });
+      control.addEventListener('click', async () => {
+        control.disabled = true;
+        try { await fn(); }
+        catch { status.textContent = 'Receipt action unavailable. Refresh and check your access.'; }
+        finally { control.disabled = false; }
+      });
+      return control;
+    };
+    let generation = 0;
+    async function load() {
+      const attempt = ++generation;
+      const org = encodeURIComponent(picker.value);
+      status.textContent = 'Loading receipts…';
+      cards.replaceChildren();
+      try { await page(org, attempt); }
+      catch { if (generation === attempt) status.textContent = 'Could not load receipts for this business.'; }
+    }
+    async function page(org, attempt, cursor) {
+      const query = cursor ? '?cursor=' + encodeURIComponent(cursor) : '';
+      const data = await api('/api/operator/billing/receipt-attention/' + org + query);
+      if (generation !== attempt) return;
+      status.textContent = data.cases.length ? '' : 'No receipts need attention.';
+      for (const item of data.cases) cards.append(card(item, org, attempt));
+      if (data.nextCursor) cards.append(button('Load more receipts', async () => {
+        await page(org, attempt, data.nextCursor);
+        more.remove();
+      }));
+      const more = data.nextCursor ? cards.lastElementChild : null;
+    }
+    function card(item, org, attempt) {
+      const path = '/api/operator/billing/receipts/' + org + '/' + encodeURIComponent(item.intentId);
+      const details = el('div');
+      const time = value => value === null ? 'Not recorded' : new Date(value).toLocaleString(document.documentElement.lang || undefined);
+      const box = el('article', { class: 'portal-panel cp-section' },
+        el('h3', {}, el('bdi', { text: item.invoiceNumber })),
+        el('p', { class: 'portal-status', text: states[item.state] || 'Receipt attention' }),
+        item.uncertain ? note('Provider acceptance is uncertain.') : null,
+        note('Recipient: ' + item.recipient),
+        note('Response target: one business day.'),
+        note('Opened: ' + time(item.escalation.openedAt)),
+        note('Acknowledged: ' + time(item.escalation.respondedAt)),
+        note('Provider acceptance does not confirm recipient delivery.'),
+        details);
+      const pendingKeys = new Map();
+      const change = async (suffix, body) => {
+        if (generation !== attempt) return;
+        const key = JSON.stringify([suffix, body]);
+        if (!pendingKeys.has(key)) pendingKeys.set(key, crypto.randomUUID());
+        await api(path + suffix, { method: 'POST', body: JSON.stringify({ ...body, commandKey: pendingKeys.get(key) }) });
+        await load();
+        status.textContent = 'Receipt action recorded.';
+      };
+      box.insertBefore(button('View receipt actions', async () => {
+        const data = await api(path);
+        if (generation !== attempt) return;
+        const entries = [];
+        if (data.canAcknowledge) entries.push(button('Acknowledge', () => change('/acknowledge', { expectedRevision: data.case.revision })));
+        for (const option of data.options) entries.push(button('Propose: ' + actionNames[option.action], () =>
+          change('/proposals', { ...option, expectedRevision: data.case.revision })));
+        for (const proposal of data.proposals) {
+          const action = actionNames[proposal.action];
+          entries.push(note(action + (proposal.approved ? ' · Approved' : ' · Awaiting independent approval')));
+          if (proposal.canApprove) entries.push(button('Approve: ' + action, () =>
+            change('/proposals/' + encodeURIComponent(proposal.id) + '/approve', {})));
+          if (proposal.canExecute) entries.push(button('Execute: ' + action, () =>
+            change('/proposals/' + encodeURIComponent(proposal.id) + '/execute', {})));
+        }
+        details.replaceChildren(...(entries.length ? entries : [note('No actions available for this case.')]));
+      }), details);
+      return box;
+    }
+    picker.addEventListener('change', load);
+    register.append(el('label', { for: picker.id, text: 'Receipt business' }), picker, cards);
+    await load();
+  }
+
   const renderers = {
     async 'platform/localization'(host, api) {
       const d = await api('/api/operator/localization');
@@ -173,8 +272,11 @@
     },
     // Phase 08: plan price versions (approval needed), renewals and trials, payment problems, and revenue.
     async 'platform/finance'(host, api) {
+      await renderReceipts(host, api);
+      const billing = el('div');
+      host.append(billing);
       if (!window.SuperProFinance) { host.append(note('The billing module did not load. Reload the page.')); return; }
-      await window.SuperProFinance.mountFounder(host, api).render('founder');
+      await window.SuperProFinance.mountFounder(billing, api).render('founder');
     },
     // Phase 07: Oprun newsletter campaigns (platform subscribers only) and a counts-only communications overview.
     async 'platform/campaigns'(host, api) {

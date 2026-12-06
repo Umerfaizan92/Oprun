@@ -172,6 +172,10 @@ export function createPlatformReceiptOperator({ db, queue, authenticate, resolve
         WHERE intent_id=e.intent_id AND disposition='retry_scheduled'),1)
     ORDER BY revision LIMIT 1`);
   const proposal = db.prepare('SELECT * FROM platform_receipt_operator_proposals WHERE id=?');
+  const caseProposals = db.prepare(`SELECT p.id,p.action,p.proposer_id,a.approver_id
+    FROM platform_receipt_operator_proposals p LEFT JOIN platform_receipt_operator_approvals a ON a.proposal_id=p.id
+    WHERE p.organisation_id=? AND p.intent_id=? AND p.receipt_revision=?
+    ORDER BY p.created_at,p.id LIMIT 100`);
   const proposalByKey = db.prepare('SELECT * FROM platform_receipt_operator_proposals WHERE proposer_id=? AND command_key=?');
   const approval = db.prepare('SELECT * FROM platform_receipt_operator_approvals WHERE proposal_id=?');
   const approvalByKey = db.prepare('SELECT proposal_id FROM platform_receipt_operator_approvals WHERE approver_id=? AND command_key=?');
@@ -316,6 +320,31 @@ export function createPlatformReceiptOperator({ db, queue, authenticate, resolve
         const page = listIntents.all(org, cursor?.paid_at ?? null, cursor?.paid_at ?? null, cursor?.id ?? null);
         const cases = page.slice(0, 100).map(row => getCase(org, row.id)).filter(Boolean).map(show);
         return { cases, ...(page.length > 100 ? { nextCursor: page[99].id } : {}) };
+      });
+    },
+
+    detail(session, input) {
+      return run('investigate', session, input, (actor, now, org) => {
+        if (!exactFields(input, ['organisationId','intentId']) || !id(input.intentId)) return refused;
+        const item = getCase(org, input.intentId);
+        if (!item) return refused;
+        const { revision } = item.current;
+        const approve = authority(actor.id, org, 'approve', now);
+        const execute = authority(actor.id, org, executionPermission, now);
+        const available = [
+          ['close_without_send', `receipt:${revision}`],
+          ['retry_definite', `provider:${revision}`],
+          ['reconcile_accepted', `provider:${revision}`],
+        ];
+        const options = authority(actor.id, org, 'propose', now) ? available
+          .filter(([action, evidence]) => eligibility(item, action, evidence, now))
+          .map(([action,evidenceId]) => ({ action, evidenceId })) : [];
+        const proposals = item.adjudicated ? [] : caseProposals.all(org, input.intentId, revision).map(p => ({
+          id: p.id, action: p.action, approved: Boolean(p.approver_id),
+          canApprove: Boolean(approve && p.proposer_id !== actor.id && !p.approver_id),
+          canExecute: Boolean(approve && execute && p.approver_id === actor.id),
+        }));
+        return { case: show(item), options, proposals, canAcknowledge: Boolean(approve && !show(item).escalation.respondedAt) };
       });
     },
 
@@ -481,6 +510,25 @@ export function installPlatformReceiptOperatorRoutes(app, { db, platform, queue,
     ? Object.fromEntries(fields.map(key => [key, body[key]])) : { invalid: true };
   const caseInput = (req, fields) => ({ ...scoped(req), intentId: req.params.intentId, ...bodyKeys(req.body, fields) });
   const decision = req => ({ ...caseInput(req, ['commandKey']), proposalId: req.params.proposalId });
+  const scopes = db.prepare(`SELECT e.organisation_id AS id,COALESCE(o.display_name,o.name) AS label
+    FROM platform_receipt_operator_entitlements e JOIN organisations o ON o.id=e.organisation_id
+    WHERE e.actor_id=? ORDER BY label,e.organisation_id`);
+  const readScopes = db.transaction(req => {
+    const now = Date.now();
+    const actor = platform.receiptPrincipal(req);
+    if (!actor || !Number.isSafeInteger(actor.expiresAt) || actor.expiresAt <= now) return [];
+    return scopes.all(actor.id).filter(({ id }) => {
+      const grant = attestation(() => resolveAuthority(actor.id, id));
+      return grant?.active && grant.expiresAt > now && grant.billingRead && grant.receiptPermissions.includes('investigate');
+    });
+  });
+  app.get(billing + '/receipt-scopes', platform.identity, (req,res) => {
+    const organisations = readScopes(req);
+    if (!organisations.length) return res.status(403).json({ ok: false, error: 'Receipt action unavailable.' });
+    return res.json({ ok: true, organisations });
+  });
+  app.get(base + '/:intentId', platform.identity,
+    handle('detail', req => ({ ...scoped(req), intentId: req.params.intentId })));
   app.get(base, platform.identity, handle('list', listing));
   app.get(billing + '/receipt-attention/:organisationId', platform.identity, handle('list', listing));
   app.post(base + '/:intentId/acknowledge', platform.identity,

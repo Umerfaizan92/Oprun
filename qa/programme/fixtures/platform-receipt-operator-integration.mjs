@@ -156,6 +156,6 @@ export async function operatorFixture(t, { syntheticTransport = false } = {}) {
   const attention = (actor, org = 'tenant-a') => call('GET', '/api/operator/billing/receipt-attention/' + org, actor);
   const mutate = (actor, org, intent, suffix, body) =>
     call('POST', `${base}${org}/${intent}/${suffix}`, { ...actor, body });
-  return { db, dbPath: filename, env, rows, finances, settle, recipient, receipt, receiptBase: base, call, admin, list, attention, mutate,
+  return { get base() { return server.base; }, db, dbPath: filename, env, rows, finances, settle, recipient, receipt, receiptBase: base, call, admin, list, attention, mutate,
     login, seedIdentity, entitlement, seedOutcome, oldSettlement, async restart() { await server.stop(); server = await launch(); } };
 }
