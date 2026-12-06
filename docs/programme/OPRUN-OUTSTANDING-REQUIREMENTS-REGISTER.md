@@ -212,3 +212,9 @@ The fresh durable-storage check failed before materialisation. F01 and F02 remai
 ### OD-CONSENT-01 — Strict recording consent
 
 Central approved STRICT in CENTRAL-086. Recording requires reviewed consent wording in the selected language. Recording must remain disabled when reviewed wording for that language is unavailable. English wording may be used for recording consent only when English is the selected language. This entry records the owner decision. Implementation and qualification require separate allocation.
+
+### CENTRAL-116 corrective allocation and owner decisions
+
+- **OD-PAY-01** authorises a durable refund review for every distinct authenticated additional payment, including the same amount. Review is restricted to authorised operators. Preserve the winning settlement and both authenticated records. Approval is required before a refund. The review never submits a refund or creates a second settlement or receipt. This implements the policy disposition for C114-F02 while preserving R-1 and R-3.
+- **OD-OA-13** requires suspension to revoke scoped grants immediately and atomically. Reactivation never restores them. Fresh owner authorisation is required. The paired scope, 30-day limit and OA01–OA12 remain in force.
+- EXEC-06A–D uses a separate corrective branch. Claude retains independent acceptance. Hosted staging, F03–F10, IND-06D and release activation remain separate.

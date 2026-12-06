@@ -263,19 +263,21 @@ await stage('suites', 'Contract tests, final validation, quality gate', async ()
     try { source = { commit: git('rev-parse', 'HEAD'), tree: git('rev-parse', 'HEAD^{tree}') }; }
     catch { source = { commit: null, tree: null }; }
     const required = fs.readFileSync('scripts/qualification/mandatory-contract-files.txt', 'utf8').trim().split('\n');
+    const currentRequired = fs.readFileSync('scripts/qualification/current-mandatory-contract-files.txt', 'utf8').trim().split('\n');
     try {
-      checkSelection(tests, required, ROOT);
+      checkSelection(currentRequired, required, ROOT);
+      checkSelection(tests, currentRequired, ROOT);
       checkWebAuthnFixture(ROOT);
     } catch (error) {
       const outcome = error.message.startsWith('Mandatory contract files omitted') ? 'omitted-tests' : 'missing-prerequisite';
       fs.writeFileSync(path.join(evidence, 'result.json'), JSON.stringify({
-        ...source, outcome, node: process.version, selected: tests, required, error: error.message,
+        ...source, outcome, node: process.version, selected: tests, required: currentRequired, historicalRequired: required, error: error.message,
       }, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
       throw new Error(`Contract qualification ${outcome}: ${error.message}\nEvidence: ${evidence}`);
     }
     const result = await runQualification({
       args: ['--test', '--test-concurrency=1', ...tests], cwd: ROOT, env: testEnv,
-      evidence, timeoutMs: 1800000, selected: tests, metadata: source,
+      evidence, timeoutMs: 1800000, selected: tests, metadata: { ...source, required: currentRequired, historicalRequired: required },
     });
     console.log(`  Contract evidence: ${evidence}`);
     if (result.outcome !== 'passed') {
