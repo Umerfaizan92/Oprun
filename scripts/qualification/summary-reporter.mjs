@@ -12,12 +12,20 @@ const legacy = new Set([
 
 export default async function* report(source) {
   const completion = new Set();
+  const partial = new Map();
+  const marker = "OPRUN_QUALIFICATION_SCRIPT_COMPLETE";
   const wrappers = new Map();
   const summaries = new Set();
   let aggregate;
   for await (const { type, data } of source) {
     const file = typeof data.file === 'string' ? resolve(data.file) : null;
-    if (type === 'test:stdout' && legacy.has(file) && data.message.trim() === 'OPRUN_QUALIFICATION_SCRIPT_COMPLETE') completion.add(file);
+    if (type === 'test:stdout' && legacy.has(file) && typeof data.message === 'string') {
+      const lines = ((partial.get(file) ?? '') + data.message).split('\n');
+      const tail = lines.pop();
+      // A line longer than the marker cannot qualify, even if its tail matches.
+      partial.set(file, tail.length > marker.length + 1 ? '!' : tail);
+      if (lines.some(line => line.replace(/\r$/, '') === marker)) completion.add(file);
+    }
     if (type === 'test:pass' && legacy.has(file) && data.nesting === 0 &&
         typeof data.name === 'string' && resolve(data.name) === file && !data.skip && !data.todo) wrappers.set(file,data);
     if (type !== 'test:summary') continue;

@@ -161,3 +161,18 @@ test('a legacy wrapper without the exact terminal marker remains omitted', async
   for await (const line of report([other,wrapper,aggregate])) records.push(JSON.parse(line));
   assert.deepEqual(records,[aggregate.data]);
 });
+
+test('legacy marker must survive coalesced and split stdout events', async () => {
+  const { default: report } = await import('../../scripts/qualification/summary-reporter.mjs');
+  const file = new URL('../../scripts/suggestions.test.mjs',import.meta.url).pathname;
+  const events = [
+    { type:'test:stdout',data:{file,message:'Subclass assertions passed\nOPRUN_QUALIFICATION_'} },
+    { type:'test:stdout',data:{file,message:'SCRIPT_COMPLETE\nAnother stdout line\n'} },
+    { type:'test:pass',data:{file,name:file,nesting:0,details:{duration_ms:1}} },
+    { type:'test:summary',data:{success:true,counts:{tests:1}} },
+  ];
+  const records = [];
+  for await (const line of report(events)) records.push(JSON.parse(line));
+  assert.equal(records[0].file,file);
+  assert.equal(records[0].attribution,'legacy-script-terminal-marker-and-file-pass');
+});
