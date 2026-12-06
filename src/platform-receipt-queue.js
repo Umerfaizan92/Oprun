@@ -1,0 +1,246 @@
+// Receipt-only state and fencing for a transaction-aware queue adapter.
+// The accepted intent and initial receipt event remain immutable.
+const type = 'platform.receipt_deliver';
+const recoveryMs = 24 * 60 * 60 * 1000;
+const minimumRetryMs = 30_000;
+const maximumRetryMs = 3_600_000;
+const maxSubmissions = 5;
+const terminal = new Set(['accepted', 'blocked', 'terminal_failed', 'reconciliation_hold']);
+const refused = Object.freeze({ outcome: 'refused' });
+
+export function installPlatformReceiptQueueSchema(db) {
+  if (db.inTransaction || !db.pragma('foreign_keys', { simple: true })) {
+    throw new Error('Receipt queue schema requires an idle foreign-key-enabled connection.');
+  }
+  db.prepare('SELECT id FROM platform_receipt_intents LIMIT 0').all();
+  db.transaction(() => db.exec(`
+    CREATE TABLE IF NOT EXISTS platform_receipt_queue_events (
+      intent_id TEXT NOT NULL REFERENCES platform_receipt_intents(id),
+      revision INTEGER NOT NULL CHECK (revision >= 2),
+      from_state TEXT NOT NULL,
+      state TEXT NOT NULL CHECK (state IN
+        ('claimed','submitting','retry_wait','blocked','accepted','terminal_failed','reconciliation_hold')),
+      epoch INTEGER NOT NULL CHECK (epoch >= 0),
+      worker_id TEXT,
+      lease_until INTEGER,
+      due_at INTEGER,
+      submissions INTEGER NOT NULL CHECK (submissions BETWEEN 0 AND 5),
+      recorded_at INTEGER NOT NULL,
+      reason TEXT NOT NULL CHECK (reason IN ('claimed','renewed','submitting','binding_unavailable',
+        'pre_submission_failure','definite_non_acceptance','permanent_non_acceptance','uncertain',
+        'submission_lease_expired','window_expired','submission_budget_exhausted','accepted')),
+      PRIMARY KEY (intent_id, revision),
+      CHECK (
+        (state IN ('claimed','submitting') AND worker_id IS NOT NULL AND lease_until > recorded_at
+          AND lease_until IS NOT NULL AND due_at IS NULL)
+        OR
+        (state = 'retry_wait' AND worker_id IS NULL AND lease_until IS NULL AND due_at > recorded_at
+          AND due_at IS NOT NULL)
+        OR
+        (state IN ('blocked','accepted','terminal_failed','reconciliation_hold')
+          AND worker_id IS NULL AND lease_until IS NULL AND due_at IS NULL)
+      )
+    ) STRICT;
+    CREATE TRIGGER IF NOT EXISTS platform_receipt_queue_events_validate
+    BEFORE INSERT ON platform_receipt_queue_events
+    WHEN EXISTS (SELECT 1 FROM platform_receipt_queue_events WHERE intent_id=NEW.intent_id AND revision=NEW.revision)
+      OR NOT EXISTS (SELECT 1 FROM platform_receipt_intents r JOIN platform_receipt_events e
+        ON e.intent_id=r.id AND e.revision=r.revision WHERE r.id=NEW.intent_id AND r.state='queued')
+      OR NEW.revision != COALESCE((SELECT max(revision) FROM platform_receipt_queue_events WHERE intent_id=NEW.intent_id), 1)+1
+      OR NEW.from_state != COALESCE((SELECT state FROM platform_receipt_queue_events
+        WHERE intent_id=NEW.intent_id ORDER BY revision DESC LIMIT 1), 'queued')
+      OR NOT (
+        (NEW.from_state IN ('queued','retry_wait') AND NEW.state IN ('claimed','terminal_failed'))
+        OR (NEW.from_state='claimed' AND NEW.state IN ('claimed','submitting','retry_wait','blocked','terminal_failed'))
+        OR (NEW.from_state='submitting' AND NEW.state IN
+          ('submitting','accepted','retry_wait','terminal_failed','reconciliation_hold'))
+      )
+    BEGIN SELECT RAISE(ABORT, 'Invalid or duplicate receipt queue event'); END;
+    CREATE TRIGGER IF NOT EXISTS platform_receipt_queue_events_no_update
+    BEFORE UPDATE ON platform_receipt_queue_events
+    BEGIN SELECT RAISE(ABORT, 'Receipt queue history is immutable'); END;
+    CREATE TRIGGER IF NOT EXISTS platform_receipt_queue_events_no_delete
+    BEFORE DELETE ON platform_receipt_queue_events
+    BEGIN SELECT RAISE(ABORT, 'Receipt queue history is immutable'); END;
+  `)).immediate();
+}
+
+function sync(value) {
+  if (typeof value?.then === 'function') throw new TypeError('Receipt queue dependencies must be synchronous.');
+  return value;
+}
+
+const identityOf = ({ intentId, organisationId, jobId, generation }) => ({ intentId, organisationId, jobId, generation });
+const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
+
+/**
+ * Internal adapter contract: readJob and persistTransition are local and
+ * synchronous. The adapter must use the same SQLite connection and CAS on the
+ * previous receipt revision. The worker entitlement is checked on every call.
+ * canSubmit revalidates the immutable sealed binding before a marker is written.
+ * External I/O may begin only after a successful beginSubmission has returned.
+ */
+export function createPlatformReceiptQueue({ db, adapter, authorize, canSubmit, clock = Date.now, leaseMs = 60_000 }) {
+  if (typeof authorize !== 'function' || typeof canSubmit !== 'function' ||
+      typeof adapter?.readJob !== 'function' || typeof adapter?.persistTransition !== 'function' ||
+      !Number.isSafeInteger(leaseMs) || leaseMs < 1) {
+    throw new TypeError('Invalid platform receipt queue dependencies.');
+  }
+  const match = db.prepare(`SELECT r.sealed_inputs, r.paid_at FROM platform_receipt_intents r
+    JOIN platform_receipt_events e ON e.intent_id=r.id AND e.revision=r.revision AND e.to_state=r.state
+    JOIN platform_invoices i ON i.id=r.invoice_id AND i.organisation_id=r.organisation_id
+    WHERE r.id=? AND r.organisation_id=? AND r.queue_job_id=? AND r.generation=? AND r.state='queued'
+      AND i.status='paid' AND i.payment_ref=r.payment_ref AND i.paid_at=r.paid_at
+      AND i.number=r.invoice_number AND i.total_cents=r.amount_cents`);
+  const latest = db.prepare(`SELECT revision, state, epoch, worker_id AS workerId, lease_until AS leaseUntil,
+    due_at AS dueAt, submissions, recorded_at AS recordedAt FROM platform_receipt_queue_events
+    WHERE intent_id=? ORDER BY revision DESC LIMIT 1`);
+  const insert = db.prepare(`INSERT INTO platform_receipt_queue_events
+    (intent_id, revision, from_state, state, epoch, worker_id, lease_until, due_at, submissions, recorded_at, reason)
+    VALUES (@intentId, @revision, @fromState, @state, @epoch, @workerId, @leaseUntil, @dueAt, @submissions, @recordedAt, @reason)`);
+
+  const execute = db.transaction((operation, request, decide) => {
+    if (!request || !identifier(request.intentId) || !identifier(request.organisationId) ||
+        !identifier(request.jobId) || !identifier(request.workerId) ||
+        !Number.isSafeInteger(request.generation) || request.generation < 1 ||
+        !Number.isSafeInteger(request.expectedRevision) || request.expectedRevision < 1) return refused;
+    const identity = Object.freeze(identityOf(request));
+    const intent = match.get(identity.intentId, identity.organisationId, identity.jobId, identity.generation);
+    if (!intent) return refused;
+    const paidAt = Date.parse(intent.paid_at);
+    const now = clock();
+    if (!Number.isSafeInteger(now) || !Number.isSafeInteger(now + leaseMs) ||
+        !Number.isFinite(paidAt)) throw new Error('Invalid platform receipt clock.');
+    const current = latest.get(identity.intentId) ?? {
+      revision: 1, state: 'queued', epoch: 0, workerId: null, leaseUntil: null,
+      dueAt: null, submissions: 0, recordedAt: paidAt,
+    };
+    if (now < current.recordedAt || current.revision !== request.expectedRevision ||
+        sync(authorize({ operation, identity, workerId: request.workerId, state: current.state })) !== true) return refused;
+    const job = sync(adapter.readJob(identity));
+    if (job?.id !== identity.jobId || job.type !== type || job.organisationId !== identity.organisationId ||
+        job.revision !== current.revision || job.payload?.intentId !== identity.intentId ||
+        job.payload.generation !== identity.generation || Object.keys(job.payload).length !== 2) return refused;
+    const transition = decide({
+      current, now, deadline: paidAt + recoveryMs, identity, intent, request,
+    });
+    if (!transition) return refused;
+
+    const event = {
+      intentId: identity.intentId, revision: current.revision + 1, fromState: current.state,
+      epoch: current.epoch, submissions: current.submissions, recordedAt: now,
+      workerId: null, leaseUntil: null, dueAt: null, ...transition,
+    };
+    insert.run(event);
+    if (sync(adapter.persistTransition(identity, current.revision, Object.freeze({ ...event }))) !== true) {
+      throw new Error('Receipt queue revision was not persisted.');
+    }
+    const result = { outcome: 'transitioned', state: event.state, revision: event.revision,
+      reason: event.reason, submissions: event.submissions, dueAt: event.dueAt };
+    if (event.workerId) result.claim = {
+      ...identity, workerId: event.workerId, epoch: event.epoch, expectedRevision: event.revision, leaseUntil: event.leaseUntil,
+    };
+    return result;
+  });
+
+  function transition(operation, request, decide) {
+    if (db.inTransaction || !db.pragma('foreign_keys', { simple: true })) {
+      throw new Error('Receipt transitions require their own foreign-key-enabled transaction.');
+    }
+    return execute.immediate(operation, request, decide);
+  }
+
+  function validClaim({ current, request, now }) {
+    return ['claimed', 'submitting'].includes(current.state) &&
+      current.workerId === request.workerId && current.epoch === request.epoch &&
+      current.leaseUntil === request.leaseUntil && now < current.leaseUntil;
+  }
+
+  function withinBudget({ current, now, deadline }) {
+    if (now >= deadline) return { state: 'terminal_failed', reason: 'window_expired' };
+    if (current.submissions >= maxSubmissions) {
+      return { state: 'terminal_failed', reason: 'submission_budget_exhausted' };
+    }
+    return null;
+  }
+
+  function retry(context, reason, retryAfterMs) {
+    const exhausted = withinBudget(context);
+    if (exhausted) return exhausted;
+    const { current, now, deadline } = context;
+    const backoff = minimumRetryMs * 2 ** Math.min(Math.max(current.epoch - 1, 0), 7);
+    const requested = Number.isSafeInteger(retryAfterMs) && retryAfterMs >= 0 ? retryAfterMs : 0;
+    const dueAt = now + Math.min(maximumRetryMs, Math.max(backoff, requested));
+    return dueAt < deadline
+      ? { state: 'retry_wait', reason, dueAt }
+      : { state: 'terminal_failed', reason: 'window_expired' };
+  }
+
+  return {
+    claim(request) {
+      return transition('claim', request, context => {
+        const { current, now, deadline } = context;
+        if (terminal.has(current.state) || current.state === 'submitting' ||
+            (current.state === 'claimed' && now < current.leaseUntil)) return null;
+        const exhausted = withinBudget(context);
+        if (exhausted) return exhausted;
+        if (current.state === 'retry_wait' && now < current.dueAt) return null;
+        return { state: 'claimed', reason: 'claimed', workerId: request.workerId,
+          epoch: current.epoch + 1, leaseUntil: Math.min(now + leaseMs, deadline) };
+      });
+    },
+
+    renew(request) {
+      return transition('renew', request, context => {
+        const { current, now, deadline } = context;
+        if (!validClaim(context) || now >= deadline) return null;
+        return { state: current.state, reason: 'renewed', workerId: current.workerId,
+          leaseUntil: Math.min(now + leaseMs, deadline) };
+      });
+    },
+
+    beginSubmission(request) {
+      return transition('beginSubmission', request, context => {
+        const { current, identity, intent } = context;
+        if (!validClaim(context) || current.state !== 'claimed') return null;
+        const exhausted = withinBudget(context);
+        if (exhausted) return exhausted;
+        if (sync(canSubmit({ identity, sealedInputs: intent.sealed_inputs, workerId: current.workerId })) !== true) {
+          return { state: 'blocked', reason: 'binding_unavailable' };
+        }
+        return { state: 'submitting', reason: 'submitting', workerId: current.workerId,
+          leaseUntil: current.leaseUntil, submissions: current.submissions + 1 };
+      });
+    },
+
+    finish(request, outcome, retryAfterMs) {
+      return transition('finish', request, context => {
+        if (!validClaim(context)) return null;
+        if (context.current.state === 'claimed') {
+          return outcome === 'pre-submission-failure' ? retry(context, 'pre_submission_failure', retryAfterMs) : null;
+        }
+        switch (outcome) {
+          case 'accepted': return { state: 'accepted', reason: 'accepted' };
+          case 'uncertain': return { state: 'reconciliation_hold', reason: 'uncertain' };
+          case 'definite-retry': return retry(context, 'definite_non_acceptance', retryAfterMs);
+          case 'definite-terminal': return { state: 'terminal_failed', reason: 'permanent_non_acceptance' };
+          default: return null;
+        }
+      });
+    },
+
+    recover(request) {
+      return transition('recover', request, context => {
+        const { current, now } = context;
+        if (terminal.has(current.state)) return null;
+        if (current.state === 'submitting') return now >= current.leaseUntil
+          ? { state: 'reconciliation_hold', reason: 'submission_lease_expired' } : null;
+        if (current.state === 'claimed' && now < current.leaseUntil) return null;
+        return withinBudget(context);
+      });
+    },
+
+    adminRetry() { return refused; },
+    adminCancel() { return refused; },
+  };
+}
