@@ -59,7 +59,7 @@ async function start(env, entry, t) {
 }
 
 async function directProbe() {
-  await import('../src/preview-preflight.js');
+  await import('../src/application-isolation.js');
   const { createDb } = await import('../src/db.js');
   const { createJobQueue } = await import('../src/job-queue.js');
   const { createLifecycle } = await import('../src/lifecycle.js');
@@ -87,6 +87,7 @@ async function directProbe() {
   assert.equal((await sendBrandedEmail(fakeCredentials,{ to:'no-send@example.test' })).reason,'application_isolation');
   assert.equal((await sendTextMessage(fakeCredentials,{ to:'+61400000000',text:'synthetic' },fakeTransport)).reason,'application_isolation');
   await assert.rejects(generateAiText({}),blocked);
+  assert.throws(() => createDb('/tmp/unapproved-synthetic-path.sqlite'),blocked);
   const env = process.env, db = createDb(env.DATABASE_PATH);
   const scope = createTenantTransports({ db, runtime:{ decryptBundle:fakeTransport } });
   assert.deepEqual(scope.environment('platform',fakeCredentials),{});

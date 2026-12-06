@@ -80,6 +80,8 @@ function fenceExternalEffects() {
     [workers, ['Worker']],
   ]) for (const method of methods) module[method] = refuseEffect;
   net.Socket.prototype.connect = refuseEffect;
+  child.ChildProcess.prototype.spawn = refuseEffect;
+  const lookupLiteral = dns.lookup;
   // DNS can initiate UDP independently of HTTP and TCP.
   for (const module of [dns, dns.promises, dns.Resolver.prototype, dns.promises.Resolver.prototype]) {
     for (const method of Object.getOwnPropertyNames(module).concat(['resolve','reverse'])) {
@@ -88,6 +90,12 @@ function fenceExternalEffects() {
         ? globalThis.fetch : refuseEffect;
     }
   }
+  // Node uses the lookup API for a listener host even when it is numeric.
+  // The literal path does not consult a resolver.
+  dns.lookup = (host,...args) => {
+    if (host !== '127.0.0.1') throw isolationBlocked();
+    return lookupLiteral(host,...args);
+  };
   const listen = net.Server.prototype.listen;
   net.Server.prototype.listen = function listenLoopback(port, host, ...rest) {
     if (!Number.isInteger(port) || port < 0 || port > 65535 || host !== '127.0.0.1') throw isolationBlocked();
@@ -134,8 +142,29 @@ export function startApplicationIsolation() {
   fenceExternalEffects();
   Object.assign(env, fixedSettings, { HOME: root + '/home', TMPDIR: root + '/tmp' });
   for (const key of sessionSettings) env[key] = randomBytes(32).toString('hex');
-  isolation = Object.freeze({ mode, signup: env.PREVIEW_ALLOW_SIGNUP === '1' });
+  isolation = Object.freeze({ mode, signup: env.PREVIEW_ALLOW_SIGNUP === '1',
+    databasePath: root + '/synthetic.sqlite', uploadRoot: root + '/uploads' });
   return isolation;
+}
+
+
+export function assertApplicationStorage(databasePath, uploadRoot) {
+  const policy = applicationIsolation();
+  if (!policy) return;
+  if (databasePath !== policy.databasePath || uploadRoot !== undefined && uploadRoot !== policy.uploadRoot) {
+    throw isolationBlocked();
+  }
+  for (const file of [databasePath, databasePath + '-wal', databasePath + '-shm', databasePath + '-journal']) {
+    let info;
+    try { info = fs.lstatSync(file); } catch (error) {
+      if (error.code === 'ENOENT') continue;
+      throw isolationBlocked();
+    }
+    if (!info.isFile() || info.uid !== process.getuid() || info.nlink !== 1) throw isolationBlocked();
+  }
+  for (const dir of [path.dirname(databasePath), policy.uploadRoot]) {
+    if (fs.realpathSync(dir) !== dir || !fs.statSync(dir).isDirectory()) throw isolationBlocked();
+  }
 }
 
 function assetExists(root, pathname) {
@@ -179,3 +208,7 @@ export function installIsolationRoutes(app, { root, port, policy }) {
     host_preflight: 'loopback_only_private_scratch', hosted_isolation: 'unverified',
   }));
 }
+
+// This module is the server's first dependency. Finish the fence synchronously
+// so sibling ESM dependencies cannot load dotenv or capture unfenced transports.
+startApplicationIsolation();

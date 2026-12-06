@@ -1,7 +1,6 @@
 // No application imports: this must run before storage/provider modules are loaded.
 import fs from 'node:fs';
 import path from 'node:path';
-import { startApplicationIsolation } from './application-isolation.js';
 
 export function assertIsolatedPreview(env = process.env) {
   if (env.SUPERPRO_ISOLATED_PREVIEW !== '1') return;
@@ -37,5 +36,4 @@ export function assertIsolatedPreview(env = process.env) {
 
 // ESM evaluates this first import before server dependencies (some load dotenv).
 // Keep direct `node src/server.js` startup protected as well as npm start.
-startApplicationIsolation();
-assertIsolatedPreview();
+if (process.env.OPRUN_ISOLATION_MODE === undefined) assertIsolatedPreview();

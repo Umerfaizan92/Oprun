@@ -6,15 +6,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { applicationIsolation } from '../src/application-isolation.js';
 import { assertIsolatedPreview } from '../src/preview-preflight.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 process.chdir(root);
 const env = process.env;
+if (env.OPRUN_ISOLATION_MODE !== undefined) await import('../src/application-isolation.js');
 assertIsolatedPreview(env);
 // Isolated execution never loads backup clients or replica orchestration.
-if (applicationIsolation()) await import('../src/server.js');
+if (env.OPRUN_ISOLATION_MODE !== undefined) await import('../src/server.js');
 else await startWithConfiguredBackups();
 
 async function startWithConfiguredBackups() {
