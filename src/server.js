@@ -6367,7 +6367,11 @@ let platformPay=null;
 // Phase 08: platform finance (plan price versions, plan changes, dunning, revenue). Its engine is attached below.
 const financeEngineRef={current:null};
 const platformFinance=createPlatformFinance({db,engineRef:financeEngineRef,notify:notifications,lifecycle});
-const billingOps=createBillingOps({db,env,lifecycle,entitlements,policy:subscriptionPolicy,extraAttention:()=>[...visibility.attentionItems(),...(platformPay?.attentionItems()??[])],payUrl:inv=>platformPay?platformPay.payUrl(inv):null,prorations:{lines:org=>platformFinance.prorationLines(org),invoiced:(ids,id)=>platformFinance.markProrationInvoiced(ids,id)}});
+// RR-INT-01 only captures receipts. Authoritative transport and shared queue
+// registration are intentionally absent in this executable.
+const billingOps=createBillingOps({db,env,lifecycle,entitlements,
+  receiptCapture:env.PLATFORM_RECEIPT_CAPTURE==='1',receiptDispatch:env.PLATFORM_RECEIPT_DISPATCH==='1',
+  policy:subscriptionPolicy,extraAttention:()=>[...visibility.attentionItems(),...(platformPay?.attentionItems()??[])],payUrl:inv=>platformPay?platformPay.payUrl(inv):null,prorations:{lines:org=>platformFinance.prorationLines(org),invoiced:(ids,id)=>platformFinance.markProrationInvoiced(ids,id)}});
 platformPay=createPlatformPay({db,env,runtime:integrationRuntime,policy:subscriptionPolicy,settle:billingOps.settle});
 platformPay.install(app,{requireAdmin,requireSaasUser,requireSaasRole});
 billingOps.install(app,{requireAdmin});

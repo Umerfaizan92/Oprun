@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { installPlatformReceiptCaptureSchema } from './platform-receipts-schema.js';
 
 const kind = 'subscription_settlement';
 const queueType = 'platform.receipt_deliver';
@@ -88,7 +89,8 @@ export function createPlatformReceiptIntents({ db, applySettlement, resolveBindi
         : { outcome: 'refused' };
     }
 
-    synchronous(applySettlement({ organisationId, invoiceId, paymentReference }));
+    const id = randomUUID();
+    synchronous(applySettlement({ organisationId, invoiceId, paymentReference, intentId: id }));
     const paid = invoiceByScope.get(organisationId, invoiceId);
     if (paid?.status !== 'paid' || paid.payment_ref !== paymentReference ||
         paid.number !== before.number || paid.total_cents !== before.total_cents ||
@@ -96,7 +98,6 @@ export function createPlatformReceiptIntents({ db, applySettlement, resolveBindi
       throw new Error('Platform settlement did not persist the exact financial and subscription state.');
     }
 
-    const id = randomUUID();
     const { inputs, blockedReason } = pin(paid);
     let sealed = null;
     let jobId = null;
@@ -135,4 +136,67 @@ export function createPlatformReceiptIntents({ db, applySettlement, resolveBindi
       return settle.immediate(input);
     },
   };
+}
+
+
+// Server composition for RR-INT-01. The existing billing owner is eligible
+// only when the tenant has exactly one active owner with a verified address.
+// A transport resolver must attest an authorised endpoint and platform
+// credential; server.js deliberately supplies neither authority nor sealing.
+export function createPlatformReceiptCapture({ db, enabled = false, dispatchEnabled = false,
+  applySettlement, resolveTransport, sealInputs }) {
+  if (dispatchEnabled) throw new Error('Platform receipt dispatch is not available in this executable.');
+  if (db.inTransaction) throw new Error('Platform receipt capture requires an idle connection.');
+  const activated = db.prepare(`SELECT 1 FROM sqlite_schema WHERE type='table'
+    AND name='platform_receipt_capture_version'`).get();
+  if (!enabled) {
+    if (activated) throw new Error('Platform receipt capture is required for this database.');
+    return null;
+  }
+  if (typeof applySettlement !== 'function') throw new TypeError('Missing platform settlement writer.');
+  installPlatformReceiptCaptureSchema(db);
+
+  const owners = db.prepare(`SELECT u.id,u.email,u.status AS user_status,u.email_verified,m.created_at
+    FROM memberships m JOIN users u ON u.id=m.user_id
+    WHERE m.organisation_id=? AND m.role='owner' AND m.status='active' LIMIT 2`);
+  const renderInputs = db.prepare(`SELECT COALESCE(o.display_name,o.name) AS organisationName,p.name AS planName
+    FROM organisations o JOIN organisation_subscriptions s ON s.organisation_id=o.id
+    JOIN subscription_plans p ON p.id=s.plan_id WHERE o.id=?`);
+  const protect = db.prepare(`INSERT INTO platform_receipt_settlement_writers
+    (organisation_id,invoice_id,payment_ref,intent_id,initial_revision) VALUES (?,?,?,?,1)`);
+  const pendingWork = db.prepare(`INSERT INTO platform_receipt_pending_work
+    (id,organisation_id,intent_id,generation,job_type,idempotency_key,payload_json)
+    VALUES (?,?,?,?,?,?,?)`);
+
+  return createPlatformReceiptIntents({
+    db,
+    applySettlement({ organisationId, invoiceId, paymentReference, intentId }) {
+      protect.run(organisationId, invoiceId, paymentReference, intentId);
+      return applySettlement({ organisationId, invoiceId, paymentReference });
+    },
+    resolveBindings(invoice) {
+      const matches = owners.all(invoice.organisation_id);
+      const owner = matches.length === 1 ? matches[0] : null;
+      if (owner?.user_status !== 'active' || owner.email_verified !== 1 ||
+          !address(owner.email) || !nonempty(owner.created_at)) return {};
+      const recipient = {
+        organisationId: invoice.organisation_id, userId: owner.id, membershipCreatedAt: owner.created_at,
+        billingAuthorized: true, address: owner.email,
+        addressVersion: createHash('sha256').update(JSON.stringify([owner.id, owner.created_at, owner.email])).digest('hex'),
+      };
+      const transport = resolveTransport && sealInputs ? synchronous(resolveTransport(invoice)) : null;
+      const sender = transport?.verified === true && transport.endpoint === 'https://api.resend.com/emails'
+        ? transport.sender : null;
+      const render = renderInputs.get(invoice.organisation_id);
+      return { recipient, sender, render: render && { ...render, templateVersion: 'subscription-receipt-v1',
+        brandVersion: transport?.brandVersion } };
+    },
+    sealInputs: sealInputs ?? (() => { throw new Error('Platform receipt sealing is unavailable.'); }),
+    enqueue({ type, organisationId, idempotencyKey, payload }) {
+      const jobId = randomUUID();
+      pendingWork.run(jobId, organisationId, payload.intentId, payload.generation, type, idempotencyKey,
+        JSON.stringify(payload));
+      return jobId;
+    },
+  });
 }
