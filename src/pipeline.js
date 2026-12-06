@@ -3,7 +3,7 @@ import { createLegacyCommandRunner, validLegacyCommandKey } from './legacy-comma
 // It connects the tenant business documents (tenant_documents: enquiry, quote, booking, invoice) to the existing jobs
 // (work_orders: worker offers and allocation, completion, job price, invoice dates, payments). Every query is scoped to
 // the signed-in organisation; nothing here trusts an organisation id from the client.
-import { resolveC02Attribution } from './c02-attribution.js';
+import { operationalSiteSelection as siteChoice, resolveOperationalBookingSite } from './ind06-operational-authority.js';
 import { C02BusinessConflict } from './c02-commands.js';
 import { createWorkspaceRevisionHistory } from './workspace-identity-history.js';
 import { isC02ManagedDocument, requiresC02JobBilling, resolveC02BillingAnchor } from './c02-billing-anchor.js';
@@ -16,7 +16,7 @@ const GST_RATE = 0.1;
 
 export function gstFor(exCents, applies) { return applies ? Math.round(exCents * GST_RATE) : 0; }
 
-export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAccess, syncJobFinance, events = { emit() {} }, leadSources = { current: null }, quoteHooks = {} }) {
+export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAccess, operationalAuthority, syncJobFinance, events = { emit() {} }, leadSources = { current: null }, quoteHooks = {} }) {
   const cols = new Set(db.prepare('PRAGMA table_info(tenant_documents)').all().map((c) => c.name));
   for (const [name, type] of [['source_id', 'TEXT'], ['work_order_id', 'TEXT'], ['gst_applies', 'INTEGER NOT NULL DEFAULT 1'], ['gst_cents', 'INTEGER NOT NULL DEFAULT 0'], ['issued_at', 'TEXT'], ['due_at', 'TEXT'], ['paid_at', 'TEXT'], ['channel', 'TEXT'], ['reference', 'TEXT'], ['estimated_hours', 'REAL'], ['operating_site_json', 'TEXT']]) {
     if (!cols.has(name)) db.exec(`ALTER TABLE tenant_documents ADD COLUMN ${name} ${type}`);
@@ -99,6 +99,9 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
   // ---------- read ----------
   app.get('/api/saas/pipeline/:kind(enquiry|quote|booking|invoice)', requireSaasUser, (req, res, next) => can({ enquiry: 'customers', quote: 'customers', booking: 'jobs', invoice: 'finance' }[req.params.kind], 'read')(req, res, next), (req, res) => {
     const org = req.saas.organisation_id;
+    if (operationalAuthority && req.params.kind === 'booking' && req.saas.role !== 'owner') {
+      return res.json({ ok: true, records: operationalAuthority.bookings(req) ?? [] });
+    }
     const rows = db.prepare('SELECT * FROM tenant_documents WHERE organisation_id=? AND kind=? ORDER BY created_at DESC LIMIT 200').all(org, req.params.kind);
     res.json({ ok: true, records: rows.map((r) => view(org, refreshInvoice(org, r))) });
   });
@@ -107,11 +110,13 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
   app.get('/api/saas/pipeline/trail/:id', requireSaasUser, can('customers', 'read'), (req, res) => {
     const org = req.saas.organisation_id;
     let d = doc(org, req.params.id);
-    if (!d) return fail(res, 404, 'Record not found.');
+    const ownerReview = !operationalAuthority || req.saas.role === 'owner';
+    if (!d || (!ownerReview && d.kind === 'booking')) return fail(res, 404, 'Record not found.');
     while (d.source_id) { const up = doc(org, d.source_id); if (!up) break; d = up; }
     const chain = [];
-    const walk = (x) => { chain.push(view(org, refreshInvoice(org, x))); for (const c of db.prepare('SELECT * FROM tenant_documents WHERE organisation_id=? AND source_id=? ORDER BY created_at').all(org, x.id)) walk(c); };
+    const walk = (x) => { if (!ownerReview && x.kind === 'booking') return; chain.push(view(org, refreshInvoice(org, x))); for (const c of db.prepare('SELECT * FROM tenant_documents WHERE organisation_id=? AND source_id=? ORDER BY created_at').all(org, x.id)) walk(c); };
     walk(d);
+    if (!chain.length) return fail(res, 404, 'Record not found.');
     const ids = chain.map((c) => c.id), jobs = [...new Set(chain.map((c) => c.work_order_id).filter(Boolean))];
     const payments = jobs.length ? db.prepare(`SELECT id,work_order_id,provider,method,status,amount_cents,receipt_no,paid_at,created_at FROM job_payments WHERE organisation_id=? AND work_order_id IN (${jobs.map(() => '?').join(',')}) ORDER BY created_at`).all(org, ...jobs) : [];
     const events = db.prepare(`SELECT action,entity_type,entity_id,user_name,created_at FROM audit_logs WHERE organisation_id=? AND entity_id IN (${[...ids, ...jobs].map(() => '?').join(',')}) ORDER BY created_at LIMIT 200`).all(org, ...ids, ...jobs);
@@ -123,7 +128,7 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
     const org = req.saas.organisation_id;
     const all = db.prepare('SELECT * FROM tenant_documents WHERE organisation_id=? AND kind IN (\'enquiry\',\'quote\',\'booking\',\'invoice\') ORDER BY created_at').all(org).map((r) => refreshInvoice(org, r));
     const pick = (f) => all.filter(f).map((r) => ({ id: r.id, kind: r.kind, title: r.title, status: r.status, total_cents: total(r) }));
-    const bookingJobs = all.filter((r) => r.kind === 'booking' && r.work_order_id).map((r) => ({ r, j: job(org, r.work_order_id) })).filter((x) => x.j);
+    const bookingJobs = all.filter((r) => (!operationalAuthority || req.saas.role === 'owner') && r.kind === 'booking' && r.work_order_id).map((r) => ({ r, j: job(org, r.work_order_id) })).filter((x) => x.j);
     const invoicedJobs = new Set(all.filter((r) => r.kind === 'invoice' && r.status !== 'cancelled').map((r) => r.work_order_id));
     const stages = [
       ['enquiries', 'New enquiries', pick((r) => r.kind === 'enquiry' && ['open', 'draft'].includes(r.status))],
@@ -223,10 +228,6 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
   // ---------- 3. booking from an accepted quote → job ready for allocation ----------
   const explicitStart = z.iso.datetime({ offset: true });
   const revision = z.number().int().positive().max(Number.MAX_SAFE_INTEGER - 1);
-  const siteChoice = z.object({
-    revision, activityId: z.string().max(64), packId: z.string().max(64),
-    locationOrdinal: z.number().int().min(0).max(7),
-  }).strict();
   const bookSchema = z.object({ start_at: explicitStart, revision, address: z.string().trim().max(300).optional(), estimated_hours: z.number().positive().max(1000).optional(), required_workers: z.number().int().min(1).max(50).optional(), operating_site: siteChoice.optional() }).strict();
   const isOwner = req => Boolean(db.prepare(`SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id
     WHERE m.organisation_id=? AND m.user_id=? AND m.role='owner' AND m.status='active' AND u.status='active'`)
@@ -237,17 +238,7 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
   const schedulingError = (status,error) => ({ok:false,status,error});
   const history = () => createWorkspaceRevisionHistory(db);
 
-  function bookingSite(org, choice) {
-    const attribution = resolveC02Attribution(db,org,{...choice,lineKind:'service'});
-    const head = history().latest.get(org);
-    const activity = JSON.parse(head.configuration_json).activities.find(row=>row.key===choice.activityId);
-    const context = activity.operating_context;
-    const site = context.declaration.locations[choice.locationOrdinal];
-    if (context.review!=='owner_reviewed' || site.state!=='reported' || !['mobile','premises'].includes(site.mode)) {
-      throw new C02BusinessConflict('C02_ACTIVITY_UNAVAILABLE');
-    }
-    return {...attribution,mode:site.mode};
-  }
+  const bookingSite = (org, choice) => resolveOperationalBookingSite(db, org, choice);
 
   app.get('/api/saas/pipeline/booking-sites', requireSaasUser, can('jobs','create'), (req,res) => {
     if (!isOwner(req)) return fail(res,403,'Only the owner can select an operating site.');

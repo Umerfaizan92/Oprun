@@ -6,6 +6,7 @@ import {seedIsolatedPreview} from './preview-seed.js';
 import {installBusinessHub} from './business-hub.js';
 import {installModuleRules} from './module-rules.js';
 import { installPipeline } from './pipeline.js';
+import { createOperationalAuthority } from './ind06-operational-authority.js';
 import { installDocumentAttachments } from './document-attachments.js';
 import { createPipelineNotices } from './pipeline-notices.js';
 import { migrateReceptionist } from './comms/receptionist-store.js';
@@ -6424,7 +6425,9 @@ installBusinessHub(app,{db,requireSaasUser,requireSaasRole,saasAudit,staffAccess
 // Phase 04: connects enquiries, quotes, bookings and invoices to jobs, allocation, completion and payments.
 const leadSourcesRef={current:null};
 const pipelineQuoteHooks={}; // MB-22: finance fills this in once it exists
-Object.assign(businessHubHooks,installPipeline(app,{db,requireSaasUser,saasAudit,staffAccess,syncJobFinance:saasPlatform.syncJobFinance,events:automationEvents,leadSources:leadSourcesRef,quoteHooks:pipelineQuoteHooks}));
+const operationalAuthority=createOperationalAuthority({db,can:staffAccess.can});
+operationalAuthority.install(app,requireSaasUser);
+Object.assign(businessHubHooks,installPipeline(app,{db,requireSaasUser,saasAudit,staffAccess,operationalAuthority,syncJobFinance:saasPlatform.syncJobFinance,events:automationEvents,leadSources:leadSourcesRef,quoteHooks:pipelineQuoteHooks}));
 leadSourcesRef.current=installLeadSources(app,{db,env,requireSaasUser,saasAudit,staffAccess});
 businessHubHooks.emit=(...a)=>automationEvents.emit(...a);
 // Phase 04: offshore staff and the automation overview.
