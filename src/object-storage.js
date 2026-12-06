@@ -1,3 +1,4 @@
+import { applicationIsolation, isolationBlocked } from './application-isolation.js';
 // Primary private object storage for business files (separate from backups).
 //
 // Configuration (names only):
@@ -19,6 +20,7 @@ const SAFE_SEGMENT = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const ORG_ID = /^[a-zA-Z0-9-]{8,64}$/;
 
 export function storageConfig(env = process.env) {
+  if (applicationIsolation()) env = {};
   const mode = String(env.OBJECT_STORAGE_MODE || 'disk').trim().toLowerCase();
   const bucket = String(env.OBJECT_STORAGE_BUCKET || '').trim();
   const accessKeyId = String(env.OBJECT_STORAGE_ACCESS_KEY_ID || '').trim();
@@ -73,6 +75,7 @@ export function createObjectStorage({ env = process.env, client = null, presign 
   const encryption = () => (cfg.kmsKeyId ? { ServerSideEncryption: 'aws:kms', SSEKMSKeyId: cfg.kmsKeyId } : { ServerSideEncryption: 'AES256' });
 
   async function put({ organisationId, category, body, contentType, actorId = null, scan = null }) {
+    if (applicationIsolation()) throw isolationBlocked();
     const key = tenantKey(cfg, organisationId, category);
     const sha256 = crypto.createHash('sha256').update(body).digest('hex');
     const { PutObjectCommand } = await sdk();
@@ -86,6 +89,7 @@ export function createObjectStorage({ env = process.env, client = null, presign 
   }
 
   async function signedUrl({ organisationId, key, filename = 'file', contentType, actorId = null }) {
+    if (applicationIsolation()) throw isolationBlocked();
     if (!keyBelongsTo(cfg, key, organisationId)) { audit({ action: 'storage.access_denied', organisationId, actorId, key }); throw Object.assign(new Error('Not found.'), { status: 404 }); }
     const { GetObjectCommand } = await sdk();
     const signer = presign || (await import('@aws-sdk/s3-request-presigner')).getSignedUrl;

@@ -1,3 +1,4 @@
+import { applicationIsolation, isolationBlocked } from './application-isolation.js';
 import crypto from 'node:crypto';
 import { resolveTxt } from 'node:dns/promises';
 import { isIP } from 'node:net';
@@ -8,11 +9,13 @@ export function createTenantTransports({db,runtime,lookupTxt=resolveTxt}) {
   const row = org => db.prepare("SELECT * FROM organisation_integrations WHERE organisation_id=? AND provider='email_sms'").get(org);
   const reconnect=()=>Object.assign(new Error('Reconnect this workspace email/SMS provider.'),{status:409});
   function credentials(org) {
+    if (applicationIsolation()) return null;
     const record=row(org), settings=parse(record?.settings_json);
     if(record?.status!=='connected' || !settings.tenant_transport || !settings.token_bundle) return null;
     try { return runtime.decryptBundle(settings.token_bundle); } catch { return null; }
   }
   function environment(org,base={}) {
+    if (applicationIsolation()) return {};
     if(!org || org==='platform' || org==='superpro') return base;
     const record=row(org);
     let settings;
@@ -82,6 +85,7 @@ export function createTenantTransports({db,runtime,lookupTxt=resolveTxt}) {
     throw invalid('Choose email or SMS.');
   }
   async function save(org,kind,value) {
+    if (applicationIsolation()) throw isolationBlocked();
     const current=row(org); if(!current)throw invalid('Open Connections before saving a provider.');
     if(typeof value.api_key!=='string' || value.api_key.length<10 || value.api_key.length>1000 || /[\r\n]/.test(value.api_key))throw invalid('Enter a valid provider API key.');
     if(value.public_key && Buffer.from(value.public_key,'base64').length!==32)throw invalid('Telnyx public key must be a Base64 Ed25519 public key.');
@@ -101,11 +105,13 @@ export function createTenantTransports({db,runtime,lookupTxt=resolveTxt}) {
     return transport;
   }
   async function test(org) {
+    if (applicationIsolation()) throw isolationBlocked();
     const own=credentials(org); if(!own)throw Object.assign(new Error('Add your workspace email or SMS provider in the setup form. Platform transport is a separate service.'),{status:409});
     const checks=[]; for(const kind of ['email','sms']) if(own[kind]) checks.push({service:kind,...await verify(kind,own[kind])});
     return checks;
   }
   function saveWebsite(org,url) {
+    if (applicationIsolation()) throw isolationBlocked();
     let u;try{u=new URL(url)}catch{throw invalid('Enter an HTTPS website address.')}
     if(u.protocol!=='https:' || u.username || u.password || u.port || isIP(u.hostname) || !/^(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/i.test(u.hostname) || /\.(localhost|local|internal|test|invalid|example)$/i.test(u.hostname))throw invalid('Use a public HTTPS website domain without a port or credentials.');
     const record=db.prepare("SELECT * FROM organisation_integrations WHERE organisation_id=? AND provider='website'").get(org);
@@ -118,6 +124,7 @@ export function createTenantTransports({db,runtime,lookupTxt=resolveTxt}) {
     return website;
   }
   async function verifyWebsite(org) {
+    if (applicationIsolation()) throw isolationBlocked();
     const record=db.prepare("SELECT * FROM organisation_integrations WHERE organisation_id=? AND provider='website'").get(org),settings=parse(record?.settings_json),site=settings.website;
     if(!site)throw invalid('Save your website address first.');
     let entries=[];

@@ -1,3 +1,4 @@
+import { applicationIsolation, isolationBlocked } from './application-isolation.js';
 import { createHash } from 'node:crypto';
 
 import { createIntegrationRuntime } from './integration-runtime.js';
@@ -92,6 +93,7 @@ function synchronous(value) {
  * it must exist before any keyed dispatch and be verified again on recovery.
  */
 export function createPlatformReceiptTransport({ db, queue, adapter, resolveBindings, unseal, seal, render }) {
+  if (applicationIsolation()) throw isolationBlocked();
   if (!['synthetic','managed-resend'].includes(adapter?.mode) || typeof adapter.submit !== 'function' ||
       [resolveBindings, unseal, seal, render, queue?.inspectSubmission].some(fn => typeof fn !== 'function')) {
     throw new TypeError('Receipt transport requires a supported adapter and local binding dependencies.');

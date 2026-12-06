@@ -253,7 +253,7 @@ await stage('suites', 'Contract tests, final validation, quality gate', async ()
   // Render exposes runtime configuration at build time. Pass only host tooling
   // and the optional local restore-test binary to the verification subprocesses.
   const testEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
-    /^(PATH|PATHEXT|SYSTEMROOT|WINDIR|TEMP|TMP|TMPDIR|LITESTREAM_BIN|OPRUN_TEST_STRIPE_COMPAT)$/i.test(key)));
+    /^(PATH|PATHEXT|SYSTEMROOT|WINDIR|TEMP|TMP|TMPDIR|LITESTREAM_BIN|PLAYWRIGHT_BROWSERS_PATH|OPRUN_TEST_STRIPE_COMPAT)$/i.test(key)));
   Object.assign(testEnv, { HOME: tempRoot, USERPROFILE: tempRoot, NODE_ENV: 'test', SUPERPRO_SKIP_DOTENV: '1' });
   await check(`${tests.length} contract test files pass`, async () => {
     const evidence = createEvidence(process.env.OPRUN_QUALIFICATION_DIR || os.tmpdir());

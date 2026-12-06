@@ -1,3 +1,4 @@
+import { applicationIsolation, isolationBlocked } from '../application-isolation.js';
 // Phase 07: Telnyx voice. Replaces the single, platform-wide call flow with a per-number call state machine.
 //
 // What changed from the audit of the previous flow (see docs/phase-07/REPORT.md):
@@ -59,6 +60,7 @@ export function createVoice({ db, env, fetchImpl = globalThis.fetch, recordInbou
   }
   const cmdId = (callId, action) => crypto.createHash('sha256').update(`${callId}:${action}`).digest('hex').slice(0, 32);
   async function telnyx(path, body, { retries = 1 } = {}) {
+    if (applicationIsolation()) throw isolationBlocked();
     const apiKey = apiKeyFor(path);
     if (!apiKey) throw Object.assign(new Error('TELNYX_API_KEY is not configured.'), { permanent: true });
     for (let attempt = 0; ; attempt++) {
@@ -120,6 +122,7 @@ export function createVoice({ db, env, fetchImpl = globalThis.fetch, recordInbou
     catch (e) { fail(id, 'apology', e); try { await telnyx(`/calls/${encodeURIComponent(id)}/actions/hangup`, { command_id: cmdId(id, 'hangup-after-failure') }); } catch (e2) { fail(id, 'hangup', e2); } }
   }
   async function transfer(id, by = 'fallback') {
+    if (applicationIsolation()) throw isolationBlocked();
     const c = call(id), p = profileFor(c?.organisation_id);
     const to = (c && settings(ownerKey(c)).transfer_number) || p?.transfer_destination;
     if (!c || !to) return false;
@@ -163,6 +166,7 @@ export function createVoice({ db, env, fetchImpl = globalThis.fetch, recordInbou
   }
   // Starts the transfer and returns at once; the worker asks for the status while it keeps the caller company.
   function warmTransfer(parentId, { targets = [], whisper = '' } = {}) {
+    if (applicationIsolation()) throw isolationBlocked();
     const c = call(parentId);
     if (!c || c.ended_at) return { ok: false, reason: 'call ended' };
     if (c.account === 'tenant' || !env.TELNYX_CONNECTION_ID || !env.TELNYX_API_KEY) return { ok: false, reason: 'transfer not available on this line' };
@@ -240,6 +244,7 @@ export function createVoice({ db, env, fetchImpl = globalThis.fetch, recordInbou
   // One Telnyx webhook event. Returns what was done (used by tests and logs).
   // tenantOrg is set only by the business's own signed webhook address; its events can touch only that business's calls.
   async function handle(event, { tenantOrg = null } = {}) {
+    if (applicationIsolation()) throw isolationBlocked();
     const type = event?.event_type, p = event?.payload || {}, id = p.call_control_id;
     if (!type || !id) return { ignored: 'not a call event' };
     if (tenantOrg && type !== 'call.initiated') { const own = call(id); if (own && (own.account !== 'tenant' || own.organisation_id !== tenantOrg)) return { ignored: 'call belongs to another account' }; }
@@ -310,6 +315,7 @@ export function createVoice({ db, env, fetchImpl = globalThis.fetch, recordInbou
   // T-180: ring the member's own mobile from the business number; when answered, connect to the number dialled.
   function businessNumber(org) { return credentialsFor(org)?.number || null; }
   async function clickToCall(org, { staff, customer }) {
+    if (applicationIsolation()) throw isolationBlocked();
     const cr = credentialsFor(org);
     if (!cr?.api_key || !cr.application_id || !cr.number) throw Object.assign(new Error('Connect your business number in AI Receptionist first, or use "Call from this phone".'), { status: 409 });
     const dial = async () => { const r = await fetchImpl(base() + '/calls', { method: 'POST', headers: { authorization: `Bearer ${cr.api_key}`, 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ connection_id: cr.application_id, to: staff, from: cr.number, timeout_secs: 30, client_state: state({ stage: 'c2c', to: customer }) }) }); return { r, j: await r.json().catch(() => ({})) }; };

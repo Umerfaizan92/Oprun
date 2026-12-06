@@ -1,3 +1,4 @@
+import { applicationIsolation, isolationBlocked } from '../application-isolation.js';
 // Phase 09: scheduled database snapshots, restore verification, configuration backup and backup-bucket checks.
 //
 // Layers of database protection:
@@ -45,12 +46,13 @@ export function createBackups({ db, env = process.env, databasePath, clientFacto
     CREATE TABLE IF NOT EXISTS reliability_monthly_copies (month TEXT PRIMARY KEY, key TEXT NOT NULL, source_key TEXT NOT NULL, bytes INTEGER, sha256 TEXT, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS reliability_restore_tests (id TEXT PRIMARY KEY, started_at TEXT NOT NULL, finished_at TEXT, status TEXT NOT NULL, backup_key TEXT, seconds REAL, checksum_ok INTEGER, integrity TEXT, audit_ok INTEGER, tables INTEGER, gaps_json TEXT, error TEXT, trigger TEXT NOT NULL DEFAULT 'schedule');`);
   const now = () => iso(clock());
-  const bucket = () => backupBucket(env);
+  const isolated = Boolean(applicationIsolation());
+  const bucket = () => isolated ? null : backupBucket(env);
   // Backups live next to the Litestream copy: with BACKUP_S3_DB_PREFIX=super-pro-v2/db, snapshots default to
   // super-pro-v2/snapshots, so one IAM grant on the root covers everything. Explicit prefixes still win.
   const root = () => backupRoot(env);
   const prefix = (k) => String(env[`BACKUP_S3_${k.toUpperCase()}_PREFIX`] || `${root()}/${k}`).replace(/^\/+|\/+$/g, '');
-  const localDir = () => String(env.BACKUP_SNAPSHOT_DIR || '').trim();
+  const localDir = () => isolated ? '' : String(env.BACKUP_SNAPSHOT_DIR || '').trim();
   const target = () => (bucket() ? `s3://${bucket()}` : localDir() ? `file://${localDir()}` : null);
 
   let client = null;
@@ -73,6 +75,7 @@ export function createBackups({ db, env = process.env, databasePath, clientFacto
     const file = path.join(localDir(), key); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, body); return `file://${file}`;
   }
   async function get(key) {
+    if (isolated) throw isolationBlocked();
     if (bucket()) {
       const { GetObjectCommand } = await import('@aws-sdk/client-s3');
       try { const r = await (await s3()).send(new GetObjectCommand({ Bucket: bucket(), Key: key })); return Buffer.from(await r.Body.transformToByteArray()); }
@@ -95,6 +98,7 @@ export function createBackups({ db, env = process.env, databasePath, clientFacto
   // ---------------- snapshot ----------------
   let running = false;
   async function snapshot({ trigger = 'schedule' } = {}) {
+    if (isolated) return { ok: false, status: 'application_isolation' };
     if (!target()) return { ok: false, status: 'not_configured', error: 'No backup bucket (BACKUP_S3_BUCKET) or snapshot folder (BACKUP_SNAPSHOT_DIR) is set.' };
     if (running) return { ok: false, status: 'busy', error: 'A backup is already running.' };
     running = true;
@@ -147,6 +151,7 @@ export function createBackups({ db, env = process.env, databasePath, clientFacto
     return all.at(-1)?.key || null;
   }
   async function verify({ key = null, trigger = 'schedule' } = {}) {
+    if (isolated) return { ok: false, status: 'application_isolation' };
     if (!target()) return { ok: false, status: 'not_configured', error: 'No backup target is configured.' };
     const id = crypto.randomUUID(), t0 = clock();
     db.prepare("INSERT INTO reliability_restore_tests (id,started_at,status,trigger) VALUES (?,?,'running',?)").run(id, now(), trigger);
@@ -212,6 +217,7 @@ export function createBackups({ db, env = process.env, databasePath, clientFacto
     };
   }
   async function configBackup({ trigger = 'schedule' } = {}) {
+    if (isolated) return { ok: false, status: 'application_isolation' };
     if (!target()) return { ok: false, status: 'not_configured', error: 'No backup target is configured.' };
     const id = crypto.randomUUID(), started = now();
     db.prepare("INSERT INTO reliability_backups (id,kind,started_at,status,target,trigger) VALUES (?,'config',?,'running',?,?)").run(id, started, target(), trigger);

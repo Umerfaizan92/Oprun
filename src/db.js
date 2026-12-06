@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import Database from 'better-sqlite3';
+import { assertApplicationStorage } from './application-isolation.js';
 
 // Single place that decides where the database lives.
 // DATABASE_PATH wins. Otherwise /var/data/app.sqlite (the Render persistent disk) when that disk is mounted,
@@ -16,7 +17,10 @@ export const AUDIT_RETENTION_YEARS = 7; // Fair Work Act 2009 (Cth) s 535 and Fa
 export function createDb(databasePath = resolveDatabasePath()) {
   const inMemory = databasePath === ':memory:';
   const absolute = inMemory ? databasePath : path.resolve(databasePath);
-  if (!inMemory) fs.mkdirSync(path.dirname(absolute), { recursive: true });
+  if (!inMemory) {
+    assertApplicationStorage(absolute);
+    fs.mkdirSync(path.dirname(absolute), { recursive: true });
+  }
   const db = new Database(absolute);
   if (!inMemory) db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');

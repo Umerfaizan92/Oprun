@@ -12,7 +12,7 @@ import { createOperationalAuthority, resolveOperationalBookingSite } from '../sr
 import { createStaffAccess } from '../src/staff-access.js';
 
 test('actual application grants exact scoped reads and permanently invalidates obsolete authority', async t => {
-  const server = await startServer({ JOBS_DISABLED: '1', MARKETING_SEND_WINDOW: 'off' });
+  const server = await startServer({ JOBS_DISABLED: '1', MARKETING_SEND_WINDOW: 'off', PLATFORM_RECEIPT_CAPTURE: '1' });
   t.after(() => server.stop());
   const owner = await seedOwner(server);
   const foreign = await seedOwner(server, { email: 'foreign@example.test' });
@@ -117,6 +117,12 @@ test('actual application grants exact scoped reads and permanently invalidates o
   const inventoryGrant = await grant(owner,manager,poolGrant);
   assert.equal(inventoryGrant.status,201,inventoryGrant.text);
   assert.equal((await detail(worker)).status,200);
+  for (const who of [owner,manager,worker]) {
+    const forbidden = await server.call('GET','/api/operator/billing/receipt-scopes',{ cookie:who.cookie });
+    assert.equal(forbidden.status,401,forbidden.text);
+    assert.doesNotMatch(forbidden.text,/organisations|receipt_intents/);
+  }
+
   db.prepare("UPDATE work_orders SET status='allocated' WHERE id=?").run(target.job);
   assert.equal((await detail(worker,sibling.id)).status,404);
   assert.equal((await detail(manager,historical.id)).status,404);

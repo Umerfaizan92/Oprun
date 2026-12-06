@@ -1,3 +1,4 @@
+import { applicationIsolation } from './application-isolation.js';
 import {trackCommunication} from './message-delivery.js';
 import fs from 'fs/promises';
 import { Resend } from 'resend';
@@ -12,6 +13,7 @@ function configured(env) {
 }
 
 export async function sendEnquiryNotification(env, enquiry, files = []) {
+  if (applicationIsolation()) return { sent: false, reason: 'application_isolation' };
   if (!configured(env)) {
     return {
       sent: false,
@@ -141,6 +143,7 @@ function normaliseSender(value, defaultName = 'Oprun Security') {
 }
 
 export async function sendSaasVerificationEmail(env, { to, code, businessName, registration = false, recovery = false }) {
+  if (applicationIsolation()) return { sent: false, reason: 'application_isolation' };
   if (!usableEnvValue(resendOutboundKey(env))) {
     return { sent: false, reason: 'resend_not_configured' };
   }
@@ -180,6 +183,7 @@ export async function sendSaasVerificationEmail(env, { to, code, businessName, r
 
 
 export async function sendWorkerOnboardingInviteEmail(env,{to,workerName,businessName,inviteUrl,expiresAt}){
+  if (applicationIsolation()) return { sent: false, reason: 'application_isolation' };
   if(!usableEnvValue(resendOutboundKey(env))||!to)return {sent:false,reason:'resend_not_configured'};
   const resend=new Resend(resendOutboundKey(env));
   const from=
@@ -205,6 +209,7 @@ export async function sendWorkerOnboardingInviteEmail(env,{to,workerName,busines
 }
 
 export async function sendSupportEscalationEmail(env, { to, supportCase }) {
+  if (applicationIsolation()) return { sent: false, reason: 'application_isolation' };
   if (!resendOutboundKey(env) || !(env.NOTIFY_FROM||env.SAAS_VERIFY_FROM||env.SUPPORT_FROM) || !to) return { sent: false, reason: 'support_email_not_configured' };
   const resend = new Resend(resendOutboundKey(env));
   const from = env.SUPPORT_FROM || env.NOTIFY_FROM || env.SAAS_VERIFY_FROM;
@@ -240,6 +245,7 @@ export async function sendSupportEscalationEmail(env, { to, supportCase }) {
 
 
 export async function sendVoiceEnquiryNotification(env, { to, enquiry }) {
+  if (applicationIsolation()) return { sent: false, reason: 'application_isolation' };
   const target = to || env.VOICE_ENQUIRY_NOTIFY_TO || env.NOTIFY_TO || env.SUPPORT_ESCALATION_EMAIL;
   if (!resendOutboundKey(env) || !target) return { sent: false, reason: 'voice_email_not_configured' };
   const resend = new Resend(resendOutboundKey(env));
@@ -274,6 +280,7 @@ export async function sendVoiceEnquiryNotification(env, { to, enquiry }) {
 
 
 export async function sendPlatformAnnouncementEmail(env, { to, announcement, account = null }) {
+  if (applicationIsolation()) return { sent: false, reason: 'application_isolation' };
   if (!usableEnvValue(resendOutboundKey(env)) || !to) return { sent:false, reason:'announcement_email_not_configured' };
   const base = String(env.PUBLIC_BASE_URL || '').replace(/\/$/, '');
   const when = (v) => (v ? new Date(v).toLocaleString('en-AU', { timeZone: 'Australia/Perth', dateStyle: 'medium', timeStyle: 'short' }) : '');
@@ -300,6 +307,7 @@ export function enquirySender(env) {
 // Sends one branded email (see email-templates.js). `kind` picks the sender: platform emails use the platform sender, emails
 // sent for a business use that business's display name on the shared sender address. Never throws; reports why it did not send.
 export async function sendBrandedEmail(env, { to, subject, rendered, kind = 'platform', fromName = 'Oprun', replyTo = null, attachments = [], delivery = null }) {
+  if (applicationIsolation()) return { sent: false, reason: 'application_isolation' };
   const finish=result=>{trackCommunication(delivery?{...delivery,channel:'email',recipient:to}:null,result);return result};
   if (!usableEnvValue(resendOutboundKey(env))) return finish({ sent: false, reason: 'email_not_configured' });
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(to || ''))) return finish({ sent: false, reason: 'no_valid_email_address' });

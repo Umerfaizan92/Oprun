@@ -1,3 +1,4 @@
+import { applicationIsolation, isolationBlocked } from './application-isolation.js';
 // How subscribers pay Oprun. The invoice email carries a private "Pay this invoice" link. That page offers every payment
 // method the operator has switched on, in the operator's priority order. If one provider is down or refuses to start a
 // payment, the next one is tried automatically, and bank transfer is always shown as the last resort.
@@ -65,6 +66,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
   const usable = (p) => { const r = row(p); return Boolean(r?.enabled) && complete(p); };
 
   async function call(url, init, label) {
+    if (applicationIsolation()) throw isolationBlocked();
     let r; try { r = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(15000) }); } catch { throw new Error(`${label} could not be reached.`); }
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(`${label}: ${String(d?.error?.message || d?.message || d?.error_description || d?.errors?.[0]?.detail || `HTTP ${r.status}`).slice(0, 200)}`), { status: r.status });
@@ -116,6 +118,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
     return Boolean(acquire.run(inv.id, inv.organisation_id, provider, version(encrypted), iso()).changes);
   });
   async function start(inv, token, wanted, { single = false } = {}) {
+    if (applicationIsolation()) throw isolationBlocked();
     const tried = [];
     if (held.get(inv.id) || (single && existingCheckout.get(inv.id))) return uncertain();
     const list = (wanted && wanted !== 'auto' ? [wanted] : order()).filter((p) => creators[p] && usable(p));

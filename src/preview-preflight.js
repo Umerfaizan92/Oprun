@@ -36,4 +36,4 @@ export function assertIsolatedPreview(env = process.env) {
 
 // ESM evaluates this first import before server dependencies (some load dotenv).
 // Keep direct `node src/server.js` startup protected as well as npm start.
-assertIsolatedPreview();
+if (process.env.OPRUN_ISOLATION_MODE === undefined) assertIsolatedPreview();

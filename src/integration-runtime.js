@@ -1,3 +1,4 @@
+import { applicationIsolation, isolationBlocked } from './application-isolation.js';
 import crypto from 'node:crypto';
 import { createGoogleClient } from './seo/google.js';
 import { redactIntegrationError } from './integration-security.js';
@@ -67,6 +68,7 @@ export function createIntegrationRuntime({env,fetchImpl=globalThis.fetch,legacyS
     try{return JSON.parse(text)}catch{return {message:text.slice(0,1000)}}
   }
   async function requestJson(url,{method='GET',headers={},body}={}){
+    if (applicationIsolation()) throw isolationBlocked();
     const response=await fetchImpl(url,{method,headers,body,signal:AbortSignal.timeout(20000)});
     const data=await readJson(response);
     const providerError=data?.error && (typeof data.error==='string' || (data.error.code!=='ok' && (data.error.code || data.error.message)));
@@ -183,6 +185,7 @@ export function createIntegrationRuntime({env,fetchImpl=globalThis.fetch,legacyS
     return {identity:{id:resources[0]?.id||'',label:resources[0]?.label||'Google Business Profile'},resources,service_checks};
   }
   async function testGoogleSeo(bundle){
+    if (applicationIsolation()) throw isolationBlocked();
     const google=createGoogleClient({env,fetchImpl}),resources=[],service_checks=[];
     for(const [service,read,map] of [
       ['search_console',()=>google.gscSites(bundle.access_token),x=>({id:x.site_url,type:'search_console_property',label:x.site_url+' ('+x.permission+')',permission:x.permission,usable:x.verified})],

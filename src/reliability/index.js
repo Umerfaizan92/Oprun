@@ -1,3 +1,4 @@
+import { applicationIsolation } from '../application-isolation.js';
 // Phase 09: wires backups, monitoring, alerting, self-healing and the daily summary together, schedules them, and
 // exposes the Founder Console routes (/api/operator/reliability/...). Every schedule is stored in reliability_state,
 // so a restart neither repeats nor skips work.
@@ -20,6 +21,7 @@ export function createReliability({ db, env = process.env, queue, storage, datab
 
   let ticking = false;
   async function tick() {
+    if (applicationIsolation()) return { skipped: true, reason: 'application_isolation' };
     if (ticking) return { skipped: true }; ticking = true;
     const done = [];
     try {
@@ -35,7 +37,7 @@ export function createReliability({ db, env = process.env, queue, storage, datab
     return { done };
   }
   let timer = null;
-  function start({ intervalMs = 5 * 60000 } = {}) { if (timer) return; timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref?.(); setTimeout(() => tick().catch(() => {}), 90000).unref?.(); }
+  function start({ intervalMs = 5 * 60000 } = {}) { if (applicationIsolation() || timer) return; timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref?.(); setTimeout(() => tick().catch(() => {}), 90000).unref?.(); }
 
   // ---------------- approval-only actions ----------------
   function requestApproval(action, details, actor) {

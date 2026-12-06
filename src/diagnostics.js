@@ -3,6 +3,7 @@
 import { securityPosture } from './security-policy.js';
 import fs from 'node:fs';
 import { backupBucket } from './backup-env.js';
+import { assertApplicationStorage } from './application-isolation.js';
 import { assertIsolatedPreview } from './preview-preflight.js';
 import os from 'node:os';
 import path from 'node:path';
@@ -51,6 +52,7 @@ export function prepareStorage({ env = process.env, backendRoot = process.cwd(),
     databasePath: resolveFrom(env.DATABASE_PATH, path.join(persistentRoot, 'super-pro.sqlite'), './data/fleet-parlour.sqlite'),
     uploadRoot: resolveFrom(env.UPLOAD_DIR, path.join(persistentRoot, 'uploads'), './data/uploads')
   };
+  assertApplicationStorage(requested.databasePath,requested.uploadRoot);
   const requirePersistent = truthy(env.REQUIRE_PERSISTENT_DISK);
   const onRender = truthy(env.RENDER);
 

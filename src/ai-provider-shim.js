@@ -1,3 +1,4 @@
+import { applicationIsolation, isolationBlocked } from './application-isolation.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
@@ -37,6 +38,7 @@ function geminiProviderConfig() {
   };
 }
 export function resolveAiProviderConfig() {
+  if (applicationIsolation()) return null;
   const gemini = geminiProviderConfig();
   // Strict free mode never falls through to a paid provider. This prevents an
   // exhausted OpenAI key from generating repeated 429 errors or unexpected cost.
@@ -295,6 +297,7 @@ function answerLooksComplete(text){
 // Phase 09: the reliability monitor counts AI successes and failures through this hook (no prompt or answer text).
 export const aiOutcomeHooks = new Set();
 export async function generateAiText(args = {}) {
+  if (applicationIsolation()) throw isolationBlocked();
   const t0 = Date.now();
   try { const r = await generateAiTextInner(args); for (const h of aiOutcomeHooks) { try { h({ ok: true, ms: Date.now() - t0, provider: r?.provider }); } catch { /* ignore */ } } return r; }
   catch (e) { for (const h of aiOutcomeHooks) { try { h({ ok: false, ms: Date.now() - t0, error: String(e?.message || e).slice(0, 120) }); } catch { /* ignore */ } } throw e; }

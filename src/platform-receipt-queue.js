@@ -1,3 +1,4 @@
+import { applicationIsolation, isolationBlocked } from './application-isolation.js';
 // Receipt-only state and fencing for a transaction-aware queue adapter.
 // The accepted intent and initial receipt event remain immutable.
 const type = 'platform.receipt_deliver';
@@ -398,6 +399,7 @@ const iso = ms => new Date(ms).toISOString();
 
 export function registerPlatformReceiptWorker({ db, jobQueue, clock = Date.now, transportFactory,
   dispatchEnabled = Boolean(transportFactory), processingEnabled = true }) {
+  if (applicationIsolation()) throw isolationBlocked();
   installSharedReceiptJobs(db);
   const workerId = jobQueue.stats().worker;
   const pending = db.prepare(`SELECT p.*,r.paid_at,

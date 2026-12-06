@@ -1,3 +1,4 @@
+import { applicationIsolation, isolationBlocked } from './application-isolation.js';
 // Durable background jobs in the existing database: retries with back-off, idempotency keys, leases so a crashed
 // run is picked up again, a dead-letter state after the last attempt, and counts the Founder Console can show.
 // Payloads must never contain secrets or message bodies with personal data beyond what the handler needs.
@@ -30,10 +31,12 @@ export function createJobQueue({ db, log = console, workerId = 'w-' + crypto.ran
   CREATE INDEX IF NOT EXISTS background_jobs_org ON background_jobs(organisation_id, created_at);
   CREATE INDEX IF NOT EXISTS background_jobs_type ON background_jobs(type, status);`);
 
+  const isolated = Boolean(applicationIsolation());
   const handlers = new Map();
   let timer = null, busy = false, receiptWorker;
 
   function registerReceiptWorker(worker) {
+    if (isolated) throw isolationBlocked();
     if (timer || receiptWorker || typeof worker?.poll !== 'function' || typeof worker?.run !== 'function') {
       throw new Error('Managed receipt worker must be registered once before queue startup.');
     }
@@ -59,6 +62,7 @@ export function createJobQueue({ db, log = console, workerId = 'w-' + crypto.ran
   // platform). A key held by another tenant, type or scope is refused with IDEMPOTENCY_KEY_CONFLICT and nothing about
   // the other job is returned, so a collision can never hand one tenant's job (payload, result, error) to another.
   function enqueue(type, payload = {}, { organisationId = null, idempotencyKey = null, runAt = null, maxAttempts = null } = {}) {
+    if (isolated) throw isolationBlocked();
     if (type === RECEIPT_JOB) throw new Error('Receipt jobs require the atomic settlement adapter.');
     const h = handlers.get(type);
     const now = iso(clock()), id = crypto.randomUUID(), org = organisationId ?? null;
@@ -76,6 +80,7 @@ export function createJobQueue({ db, log = console, workerId = 'w-' + crypto.ran
 
   // One job is claimed atomically; a "running" job whose lease ran out (the process died) becomes claimable again.
   function claim() {
+    if (isolated) return null;
     const now = iso(clock());
     const types = [...handlers.keys()];
     if (!types.length) return null;
@@ -94,6 +99,7 @@ export function createJobQueue({ db, log = console, workerId = 'w-' + crypto.ran
   }
 
   async function runOnce() {
+    if (isolated) return null;
     if (receiptWorker) {
       try {
         const receipt = await withTimeout(receiptWorker.run(), 60_000);
@@ -126,7 +132,7 @@ export function createJobQueue({ db, log = console, workerId = 'w-' + crypto.ran
   async function drain(limit = 50) { const out = []; for (let i = 0; i < limit; i++) { const r = await runOnce(); if (!r) break; out.push(r); } return out; }
 
   function start({ intervalMs = 5000 } = {}) {
-    if (timer) return;
+    if (isolated || timer) return;
     const tick = async () => {
       if (busy) return;
       busy = true;
@@ -146,10 +152,12 @@ export function createJobQueue({ db, log = console, workerId = 'w-' + crypto.ran
   function stop() { clearInterval(timer); timer = null; }
 
   function retry(id) {
+    if (isolated) return false;
     const r = db.prepare(`UPDATE background_jobs SET status='queued',attempts=0,run_at=?,last_error=NULL,finished_at=NULL,updated_at=? WHERE id=? AND type!=? AND status IN ('dead','failed','cancelled')`).run(iso(clock()), iso(clock()), id, RECEIPT_JOB);
     return r.changes > 0;
   }
   function cancel(id) {
+    if (isolated) return false;
     const r = db.prepare(`UPDATE background_jobs SET status='cancelled',finished_at=?,updated_at=? WHERE id=? AND type!=? AND status IN ('queued','failed')`).run(iso(clock()), iso(clock()), id, RECEIPT_JOB);
     return r.changes > 0;
   }

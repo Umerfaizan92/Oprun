@@ -1,7 +1,8 @@
+import { applicationIsolation, installIsolationRoutes } from './application-isolation.js';
+import { assertIsolatedPreview } from './preview-preflight.js';
 import { createServer } from 'node:http';
 import { ffmpegPath } from './media-tools.js';
 import { BRAND } from './brand.js';
-import { assertIsolatedPreview } from './preview-preflight.js';
 import {seedIsolatedPreview} from './preview-seed.js';
 import {installBusinessHub} from './business-hub.js';
 import {installModuleRules} from './module-rules.js';
@@ -159,6 +160,7 @@ assertIsolatedPreview(process.env);
 if (process.env.SUPERPRO_SKIP_DOTENV !== '1') dotenv.config({ path: path.join(backendRoot, '.env') });
 
 const env = process.env;
+const isolation = applicationIsolation();
 assertIsolatedPreview(env);
 const testReadiness = env.PORT === '0' && process.connected &&
   typeof process.send === 'function' && /^[a-f0-9]{64}$/.test(env.OPRUN_TEST_READINESS || '');
@@ -174,6 +176,7 @@ if (testListener) {
   env.ALLOWED_ORIGINS ??= loopbackBase;
 }
 const port = Number(env.PORT || 3000);
+if (isolation) env.PUBLIC_BASE_URL = env.ALLOWED_ORIGINS = 'http://127.0.0.1:' + port;
 const integrationRuntime=createIntegrationRuntime({
   env,
   legacySecrets:[env.SAAS_SESSION_SECRET,env.SESSION_SECRET,env.ADMIN_SESSION_SECRET].filter(Boolean)
@@ -937,6 +940,7 @@ async function ensureTikTokAccessToken() {
 */
 
 const app = express();
+installIsolationRoutes(app,{ root: siteRoot, port, policy: isolation });
 // Batch 5 (performance): gzip/brotli text responses (HTML, CSS, JS, JSON). Files already encoded, such as the
 // pre-compressed design-system assets, keep their encoding; media and other binary types are left untouched.
 app.use(compression({ threshold: 1024, filter: (req, res) => !res.getHeader('content-encoding') && compression.filter(req, res) }));
@@ -2842,8 +2846,8 @@ function processEligibleAccountDeletions(){
     }
   }
 }
-setTimeout(processEligibleAccountDeletions,30*1000).unref?.();
-setInterval(processEligibleAccountDeletions,60*60*1000).unref?.();
+if (!isolation) setTimeout(processEligibleAccountDeletions,30*1000).unref?.();
+if (!isolation) setInterval(processEligibleAccountDeletions,60*60*1000).unref?.();
 const productGuideLimiter=rateLimit({windowMs:60*1000,limit:180,standardHeaders:true,legacyHeaders:false,message:{ok:false,error:'AI guide is receiving unusually high traffic. Please retry shortly.'}});
 function detectGuideLanguage(text){
   const t=String(text||''),normalized=t.toLowerCase().replace(/[^a-zà-ÿ]+/g,' ').trim(),words=normalized.split(/\s+/).filter(Boolean),set=new Set(words);
@@ -3590,8 +3594,8 @@ async function processPlatformAnnouncementEmails(){
     }
   }
 }
-setTimeout(processPlatformAnnouncementEmails,20*1000).unref?.();
-setInterval(processPlatformAnnouncementEmails,60*1000).unref?.();
+if (!isolation) setTimeout(processPlatformAnnouncementEmails,20*1000).unref?.();
+if (!isolation) setInterval(processPlatformAnnouncementEmails,60*1000).unref?.();
 
 
 app.put('/api/saas/onboarding',requireSaasUser,requireSaasRole('owner','admin','manager','super_admin','director'),(req,res)=>{const parsed=z.object({business_type:z.string().trim().min(2).max(150),industry_code:z.string().trim().max(80).default('custom'),business_structure:z.enum(['sole_trader','company','partnership','trust','not_for_profit','other']).default('sole_trader'),team_mode:z.enum(['solo','team']).default('solo'),phone:z.string().max(50).optional(),website:z.string().trim().max(500).refine(v=>{if(!v)return true;if(!/^https?:\/\/[^\s\\]+$/i.test(v))return false;try{const u=new URL(v);return u.protocol==='https:'||u.protocol==='http:'}catch{return false}},'Website must be a valid http(s) address.').optional(),service_area:z.string().max(1000).optional(),address_unit:z.string().max(40).optional(),address_street_number:z.string().max(30).optional(),address_street_name:z.string().max(180).optional(),address_suburb:z.string().max(120).optional(),address_state:z.string().max(80).optional(),address_postcode:z.string().max(12).optional(),address_formatted:z.string().max(500).optional(),address_source:z.string().max(80).optional(),services:z.array(z.string().max(200)).max(100),custom_sections:z.array(z.string().trim().min(1).max(100)).max(30).default([]),ai_setup_mode:z.enum(['assist','manual','ai_first']).default('assist'),brand_voice:z.string().max(2000).optional(),approval_mode:z.enum(['everything','external_actions','custom']),approval_rules:z.object({external_messages:z.boolean(),social_publishing:z.boolean(),payments:z.boolean(),quotes_and_invoices:z.boolean(),compliance_changes:z.boolean(),job_changes:z.boolean(),customer_record_changes:z.boolean()}).optional(),ai_instructions:z.string().max(10000).optional(),complete:z.boolean().default(false)}).safeParse(req.body);if(!parsed.success)return res.status(400).json({ok:false,error:'Check the onboarding information.'});const now=new Date().toISOString();const selectedIndustry=industryByCode(parsed.data.industry_code);db.prepare(`UPDATE onboarding_profiles SET business_type=?,industry_code=?,workspace_modules_json=?,business_structure=?,team_mode=?,phone=?,website=?,service_area=?,services=?,custom_sections_json=?,ai_setup_mode=?,brand_voice=?,approval_mode=?,approval_rules_json=COALESCE(?,approval_rules_json),ai_instructions=?,completed_at=?,updated_at=? WHERE organisation_id=?`).run(parsed.data.business_type,selectedIndustry.code,JSON.stringify(selectedIndustry.modules||[]),parsed.data.business_structure,parsed.data.team_mode,parsed.data.phone||null,parsed.data.website||null,parsed.data.service_area||null,JSON.stringify(parsed.data.services),JSON.stringify(parsed.data.custom_sections),parsed.data.ai_setup_mode,parsed.data.brand_voice||null,parsed.data.approval_mode,parsed.data.approval_rules?JSON.stringify(parsed.data.approval_rules):null,parsed.data.ai_instructions||null,parsed.data.complete?now:null,now,req.saas.organisation_id);db.prepare(`UPDATE organisations SET address_unit=?,address_street_number=?,address_street_name=?,address_suburb=?,address_state=?,address_postcode=?,address_formatted=?,address_source=?,updated_at=? WHERE id=?`).run(parsed.data.address_unit||null,parsed.data.address_street_number||null,parsed.data.address_street_name||null,parsed.data.address_suburb||null,parsed.data.address_state||null,parsed.data.address_postcode||null,parsed.data.address_formatted||null,parsed.data.address_source||'manual',now,req.saas.organisation_id);saasAudit(req,'onboarding.updated','organisation',req.saas.organisation_id,{industry_code:selectedIndustry.code,business_structure:parsed.data.business_structure,team_mode:parsed.data.team_mode,ai_setup_mode:parsed.data.ai_setup_mode});res.json({ok:true,industry:selectedIndustry})});
@@ -6367,12 +6371,12 @@ const saasPlatform=installSaasPlatform(app,{db,env,transportEnv:org=>tenantTrans
 
 const lifecycle=createLifecycle({db,env,notify:notifications,policy:subscriptionPolicy});
 installSubscribers(app,{db,requireAdmin,lifecycle});
-const visibility=installVisibility(app,{db,env,requireAdmin,siteRoot,generateAiText});
+const visibility=installVisibility(app,{db,env,requireAdmin,siteRoot,generateAiText,...(isolation && { timers:false })});
 let platformPay=null;
 // Phase 08: platform finance (plan price versions, plan changes, dunning, revenue). Its engine is attached below.
 const financeEngineRef={current:null};
 const platformFinance=createPlatformFinance({db,engineRef:financeEngineRef,notify:notifications,lifecycle});
-const receiptCapture=env.PLATFORM_RECEIPT_CAPTURE==='1';
+const receiptCapture=!isolation&&env.PLATFORM_RECEIPT_CAPTURE==='1';
 const managedReceiptRuntime=receiptCapture?createManagedPlatformReceiptRuntime({db,env}):null;
 const billingOps=createBillingOps({db,env,lifecycle,entitlements,
   receiptCapture,receiptDispatch:env.PLATFORM_RECEIPT_DISPATCH==='1',receiptTransport:managedReceiptRuntime?.capture,
@@ -6662,5 +6666,6 @@ if (testListener) {
   testListener.on('request', app);
   reportListening();
 } else {
-  app.listen(port, reportListening);
+  if (isolation) app.listen(port,'127.0.0.1',reportListening);
+  else app.listen(port,reportListening);
 }

@@ -1,3 +1,4 @@
+import { applicationIsolation, isolationBlocked } from './application-isolation.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { platformResendReceiptEndpoint, receiptLoopbackEndpoint } from './resend-outbound.js';
 import { installPlatformReceiptCaptureSchema } from './platform-receipts-schema.js';
@@ -165,6 +166,7 @@ export function createPlatformReceiptRecipient(db) {
 // credential; server.js deliberately supplies neither authority nor sealing.
 export function createPlatformReceiptCapture({ db, enabled = false, dispatchEnabled = false,
   applySettlement, resolveTransport, sealInputs }) {
+  if ((enabled || dispatchEnabled) && applicationIsolation()) throw isolationBlocked();
   if (dispatchEnabled) throw new Error('Platform receipt dispatch is not available in this executable.');
   if (db.inTransaction) throw new Error('Platform receipt capture requires an idle connection.');
   const activated = db.prepare(`SELECT 1 FROM sqlite_schema WHERE type='table'
