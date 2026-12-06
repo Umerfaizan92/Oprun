@@ -19,7 +19,7 @@ export function zonedToUtc(date, hh, mm, tz) {
   return new Date(guess.getTime() - (asUtc - guess.getTime()));
 }
 
-export function installAppointments(app, { db, env = {}, requireSaasUser, requireSaasRole, saasAudit, dispatch, notifications, now = () => Date.now() }) {
+export function installAppointments(app, { db, env = {}, requireSaasUser, requireSaasRole, saasAudit, dispatch, notifications, operationalAuthority, now = () => Date.now() }) {
   db.exec(`CREATE TABLE IF NOT EXISTS appointments (
     id TEXT PRIMARY KEY, organisation_id TEXT NOT NULL, customer_id TEXT, contact_name TEXT, contact_email TEXT, contact_phone TEXT,
     title TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'in_person', starts_at TEXT NOT NULL, duration_min INTEGER NOT NULL DEFAULT 30,
@@ -58,11 +58,14 @@ export function installAppointments(app, { db, env = {}, requireSaasUser, requir
     return out.sort((a, b) => a.start.localeCompare(b.start));
   }
   const overlaps = (o, start, end, exceptId = null) => events(o, new Date(Date.parse(start) - 12 * 36e5).toISOString(), end).filter((e) => e.id !== exceptId && Date.parse(e.start) < Date.parse(end) && Date.parse(e.end) > Date.parse(start));
+  const visibleBookings = (req,load,maskHidden) => operationalAuthority ? operationalAuthority.calendar(req,load,maskHidden) : load();
 
   app.get('/api/saas/calendar', ...host, (req, res) => {
     const from = Date.parse(req.query.from), to = Date.parse(req.query.to);
     if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from || to - from > 62 * 864e5) return fail(res, 400, 'Choose a date range of up to two months.');
-    res.json({ ok: true, timezone: tzOf(org(req)), events: events(org(req), new Date(from).toISOString(), new Date(to).toISOString()) });
+    const load = () => events(org(req),new Date(from).toISOString(),new Date(to).toISOString());
+    const visible = visibleBookings(req,load);
+    res.json({ ok: true, timezone: tzOf(org(req)), events: visible });
   });
 
   // Suggested free times: weekdays 8:00-17:00 in the business's time zone (Saturday 9:00-13:00), on the half hour,
@@ -107,8 +110,9 @@ export function installAppointments(app, { db, env = {}, requireSaasUser, requir
       if (d.remind_channel === 'sms' && !phone) return fail(res, 400, 'Add the customer\'s mobile number to send an SMS reminder.');
     }
     const end = new Date(Date.parse(d.starts_at) + d.duration_min * 6e4).toISOString();
-    const clash = overlaps(o, d.starts_at, end);
-    if (clash.length && !d.allow_overlap) return fail(res, 409, `This time overlaps ${clash.map((c) => `"${c.title}"`).slice(0, 3).join(', ')}.`, { conflicts: clash.map((c) => ({ title: c.title, start: c.start, type: c.type })) });
+    const clash = visibleBookings(req,() => overlaps(o,d.starts_at,end),true);
+    if (clash.length && !d.allow_overlap) return fail(res,409,`This time overlaps ${clash.map(c => `"${c.title}"`).slice(0,3).join(', ')}.`,
+      { conflicts: clash.map(c => ({ title: c.title, start: c.start, type: c.type })) });
     const id = crypto.randomUUID(), at = iso();
     let meetingId = null, meeting = null;
     db.transaction(() => {
@@ -137,7 +141,10 @@ export function installAppointments(app, { db, env = {}, requireSaasUser, requir
     const p = z.object({ status: z.enum(['scheduled', 'done', 'cancelled']).optional(), starts_at: z.iso.datetime().optional(), duration_min: z.number().int().min(15).max(480).optional(), notes: z.string().max(2000).optional(), allow_overlap: z.boolean().default(false) }).strict().safeParse(req.body || {});
     if (!p.success) return fail(res, 400, 'Check the changes.');
     const d = p.data, starts = d.starts_at || a.starts_at, dur = d.duration_min || a.duration_min, end = new Date(Date.parse(starts) + dur * 6e4).toISOString();
-    if ((d.starts_at || d.duration_min) && !d.allow_overlap) { const clash = overlaps(org(req), starts, end, a.id).filter((c) => c.id !== a.meeting_id); if (clash.length) return fail(res, 409, `This time overlaps ${clash.map((c) => `"${c.title}"`).slice(0, 3).join(', ')}.`); }
+    if ((d.starts_at || d.duration_min) && !d.allow_overlap) {
+      const clash = visibleBookings(req,() => overlaps(org(req),starts,end,a.id).filter(c => c.id !== a.meeting_id),true);
+      if (clash.length) return fail(res,409,`This time overlaps ${clash.map(c => `"${c.title}"`).slice(0,3).join(', ')}.`);
+    }
     const moved = d.starts_at && d.starts_at !== a.starts_at;
     const text = moved && a.remind_customer ? reminderText({ ...a, starts_at: starts }, tzOf(org(req)), orgRow(org(req)).name || 'us', a.meeting_id ? guestLink(db.prepare('SELECT * FROM meetings WHERE id=?').get(a.meeting_id)) : null) : a.reminder_text;
     db.prepare('UPDATE appointments SET status=?,starts_at=?,duration_min=?,notes=?,reminder_text=?,reminded_at=CASE WHEN ? THEN NULL ELSE reminded_at END,reminder_error=CASE WHEN ? THEN NULL ELSE reminder_error END,staff_alerted_at=CASE WHEN ? THEN NULL ELSE staff_alerted_at END,updated_at=? WHERE id=?')

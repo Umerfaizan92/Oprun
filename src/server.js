@@ -6,6 +6,7 @@ import {seedIsolatedPreview} from './preview-seed.js';
 import {installBusinessHub} from './business-hub.js';
 import {installModuleRules} from './module-rules.js';
 import { installPipeline } from './pipeline.js';
+import { createOperationalAuthority } from './ind06-operational-authority.js';
 import { installDocumentAttachments } from './document-attachments.js';
 import { createPipelineNotices } from './pipeline-notices.js';
 import { migrateReceptionist } from './comms/receptionist-store.js';
@@ -6361,7 +6362,8 @@ app.post('/api/admin/integrations/health-sweep',requireAdmin,async(req,res)=>{tr
 if(env.NODE_ENV!=='test'){const runHealthSweep=()=>integrationHealthSweep().catch(e=>console.warn('[INTEGRATION HEALTH] sweep failed:',e.message));setTimeout(runHealthSweep,5*60*1000).unref?.();setInterval(runHealthSweep,60*60*1000).unref?.()}
 
 const communicationTracking=installCommunicationTracking(app,{db,env,requireSaasUser,requireSaasRole,notify:notifications,verifyTelnyx:verifyTelnyxWebhook,tenantCredentials:org=>tenantTransports.credentials(org),receiveEmail:data=>recordInbound(db,data),onProviderEvent:(id,kind)=>commsService.providerEvent(id,kind),timers:process.env.NODE_ENV!=='test',sendFollowUp:(row,payload)=>sendBrandedEmail(tenantTransports.environment(row.organisation_id,env),{to:row.recipient,subject:payload.subject,rendered:renderEmail(payload.brand||platformBrand(env),payload.frame),replyTo:payload.replyTo,delivery:{organisationId:row.organisation_id,userId:row.user_id,category:'follow_up',subject:payload.subject}})});
-const saasPlatform=installSaasPlatform(app,{db,env,transportEnv:org=>tenantTransports.environment(org,env),whatsappConnection:async org=>{const c=integrationConnections.load(org,'whatsapp');if(c?.row.status!=='connected')return null;const phone=(c.settings.selected_resources||[]).find(r=>r.type==='whatsapp_phone'&&(c.settings.resources||[]).some(a=>a.id===r.id&&a.type===r.type));if(!phone)return null;const bundle=await integrationConnections.fresh(c,'whatsapp');return {token:bundle.access_token,phone_id:phone.id}},requireSaasUser,requireSaasRole,requireAdmin,saasAudit,createWorkspaceApproval,generateAiText,aiProviderStatus,recomputeWorkerEligibility,createWorkerWithCompliance,workforceSeniorRoles,financeRoles,uploadRoot,canAccess:staffAccess.can,c02WriteEntitled:org=>!entitlements.planOf(org).locked});
+const operationalAuthority=createOperationalAuthority({db,can:staffAccess.can});
+const saasPlatform=installSaasPlatform(app,{db,env,transportEnv:org=>tenantTransports.environment(org,env),whatsappConnection:async org=>{const c=integrationConnections.load(org,'whatsapp');if(c?.row.status!=='connected')return null;const phone=(c.settings.selected_resources||[]).find(r=>r.type==='whatsapp_phone'&&(c.settings.resources||[]).some(a=>a.id===r.id&&a.type===r.type));if(!phone)return null;const bundle=await integrationConnections.fresh(c,'whatsapp');return {token:bundle.access_token,phone_id:phone.id}},requireSaasUser,requireSaasRole,requireAdmin,saasAudit,createWorkspaceApproval,generateAiText,aiProviderStatus,recomputeWorkerEligibility,createWorkerWithCompliance,workforceSeniorRoles,financeRoles,uploadRoot,canAccess:staffAccess.can,operationalAuthority,c02WriteEntitled:org=>!entitlements.planOf(org).locked});
 
 const lifecycle=createLifecycle({db,env,notify:notifications,policy:subscriptionPolicy});
 installSubscribers(app,{db,requireAdmin,lifecycle});
@@ -6433,11 +6435,12 @@ if(!/^(1|true|yes)$/i.test(String(env.JOBS_DISABLED||''))){
   dailyAuditCheck();setInterval(dailyAuditCheck,3600000).unref();
 }
 const businessHubHooks={};
-installBusinessHub(app,{db,requireSaasUser,requireSaasRole,saasAudit,staffAccess,hooks:businessHubHooks});
+installBusinessHub(app,{db,requireSaasUser,requireSaasRole,saasAudit,staffAccess,operationalAuthority,hooks:businessHubHooks});
 // Phase 04: connects enquiries, quotes, bookings and invoices to jobs, allocation, completion and payments.
 const leadSourcesRef={current:null};
 const pipelineQuoteHooks={}; // MB-22: finance fills this in once it exists
-Object.assign(businessHubHooks,installPipeline(app,{db,requireSaasUser,saasAudit,staffAccess,syncJobFinance:saasPlatform.syncJobFinance,events:automationEvents,leadSources:leadSourcesRef,quoteHooks:pipelineQuoteHooks}));
+operationalAuthority.install(app,requireSaasUser);
+Object.assign(businessHubHooks,installPipeline(app,{db,requireSaasUser,saasAudit,staffAccess,operationalAuthority,syncJobFinance:saasPlatform.syncJobFinance,events:automationEvents,leadSources:leadSourcesRef,quoteHooks:pipelineQuoteHooks}));
 leadSourcesRef.current=installLeadSources(app,{db,env,requireSaasUser,saasAudit,staffAccess});
 businessHubHooks.emit=(...a)=>automationEvents.emit(...a);
 // Phase 04: offshore staff and the automation overview.
@@ -6594,7 +6597,7 @@ app.post('/api/webhooks/communications/telnyx-voice/:organisationId',(req,res)=>
 const receptionistOwner=[requireSaasUser,requireSaasRole('owner')];
 const receptionistSend=(res,fn)=>Promise.resolve().then(fn).then(d=>res.json({ok:true,telnyx:d})).catch(e=>{if(!e.status)console.error('[RECEPTIONIST] request failed:',e.message);res.status(e.status&&e.status<600?e.status:500).json({ok:false,error:e.status?e.message:'Something went wrong. Please try again.'})});
 installMeetingExtras(app,{db,env,requireSaasUser,requireSaasRole,saasAudit,runtime:integrationRuntime,dispatch:saasPlatform.dispatch,voice:voiceFlow,webphone:receptionistTelnyx,uploadRoot});
-installAppointments(app,{db,env,requireSaasUser,requireSaasRole,saasAudit,dispatch:saasPlatform.dispatch,notifications});
+installAppointments(app,{db,env,requireSaasUser,requireSaasRole,saasAudit,dispatch:saasPlatform.dispatch,notifications,operationalAuthority});
 installAiVideo(app,{db,env,uploadRoot,requireSaasUser,requireSaasRole,saasAudit,runtime:integrationRuntime,generateAiText,notify:notifications});
 installStudioProjects(app,{db,requireSaasUser,requireSaasRole,saasAudit,generateAiText});
 installStudioLibrary(app,{db,env,uploadRoot,requireSaasUser,requireSaasRole,saasAudit});

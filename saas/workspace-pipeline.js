@@ -238,11 +238,9 @@
   function card(section, r) {
     const c = el('article', { class: 'portal-card pl-card', 'data-id': r.id, 'data-status': r.status });
     const who = r.customer ? [r.customer.name, r.customer.phone, r.customer.email].filter(Boolean).join(' · ') : 'No customer linked';
-    c.append(
-      el('div', { class: 'pl-card-head' }, el('h2', { text: r.reference && !String(r.title).includes(r.reference) ? `${r.reference} · ${r.title}` : r.title }), el('span', { class: 'portal-status pl-' + r.status, text: STATUS[r.status] || r.status })),
-      el('p', { class: 'pl-who', text: who }),
-      r.body ? el('p', { class: 'pl-body', text: r.body }) : null
-    );
+    c.append(el('div', { class: 'pl-card-head' }, el('h2', { text: r.reference && !String(r.title).includes(r.reference) ? `${r.reference} · ${r.title}` : r.title }), el('span', { class: 'portal-status pl-' + r.status, text: STATUS[r.status] || r.status })));
+    if (!r.scoped_read) c.append(el('p', { class: 'pl-who', text: who }));
+    if (r.body) c.append(el('p', { class: 'pl-body', text: r.body }));
     if (r.kind !== 'enquiry' && (r.amount_cents || r.total_cents)) {
       c.append(el('dl', { class: 'pl-money' },
         el('dt', { text: 'Price' }), el('dd', { text: money(r.amount_cents) }),
@@ -271,7 +269,7 @@
       r.kind==='booking' && r.job && recordLink('jobs',{job:r.job.id},'Open linked job')
     ].filter(Boolean);
     if(related.length)c.append(el('nav',{class:'pl-actions signature-record-links','aria-label':'Related records'},related));
-    if (r.kind !== 'enquiry' || r.status !== 'open') actions.append(act(section, 'History', async () => { await showTrail(section, r.id); return false; }));
+    if (!r.scoped_read && (r.kind !== 'enquiry' || r.status !== 'open')) actions.append(act(section, 'History', async () => { await showTrail(section, r.id); return false; }));
     c.append(actions);
     return c;
   }

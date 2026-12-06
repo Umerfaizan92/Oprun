@@ -144,7 +144,7 @@ export function recordTelnyxComms(db, eventType, payload) {
 
 // ---------------------------------------------------------------------------------------------
 export function installSaasPlatform(app, deps) {
-  const { db, env, requireSaasUser, requireSaasRole, requireAdmin, saasAudit, createWorkspaceApproval, generateAiText, aiProviderStatus, recomputeWorkerEligibility, createWorkerWithCompliance, workforceSeniorRoles, financeRoles, uploadRoot, canAccess, c02WriteEntitled, transportEnv = () => env, whatsappConnection } = deps;
+  const { db, env, requireSaasUser, requireSaasRole, requireAdmin, saasAudit, createWorkspaceApproval, generateAiText, aiProviderStatus, recomputeWorkerEligibility, createWorkerWithCompliance, workforceSeniorRoles, financeRoles, uploadRoot, canAccess, operationalAuthority, c02WriteEntitled, transportEnv = () => env, whatsappConnection } = deps;
   const ok = (res, data = {}, status = 200) => res.status(status).json({ ok: true, ...data });
   const fail = (res, status, error) => res.status(status).json({ ok: false, error });
   const exportLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 10, keyGenerator: (req) => `export:${req.saas?.user_id || 'anon'}`, standardHeaders: true, legacyHeaders: false, message: { ok: false, error: 'Export limit reached. Try again later.' } });
@@ -557,12 +557,16 @@ export function installSaasPlatform(app, deps) {
     const access = { saas: { ...req.saas, role } };
     return Boolean(session && c02WriteEntitled?.(org) && canAccess?.(access, 'stock', 'read') && canAccess?.(access, 'stock', 'edit'));
   }
+  const c02ReviewFence = () => operationalAuthority &&
+    db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_stock_profiles'").get()
+    ? 'AND NOT EXISTS(SELECT 1 FROM c02_stock_profiles p WHERE p.organisation_id=i.organisation_id AND p.item_id=i.id)' : '';
   function stockOverview(org, includePools) {
     const pools=hasStockSites(db);
     const items = db.prepare(`SELECT i.*,COALESCE((SELECT SUM(qty) FROM stock_moves m WHERE m.item_id=i.id AND m.organisation_id=i.organisation_id),0) on_hand,
         COALESCE((SELECT SUM(-qty) FROM stock_moves m WHERE m.item_id=i.id AND m.organisation_id=i.organisation_id AND m.kind='use' AND substr(m.created_at,1,10)>=date('now','-30 day')),0) used_30d,
         (SELECT MAX(created_at) FROM stock_moves m WHERE m.item_id=i.id AND m.organisation_id=i.organisation_id AND m.kind='use') last_used_at
       FROM stock_items i WHERE i.organisation_id=? AND i.active=1
+        ${includePools ? '' : c02ReviewFence()}
         ${pools && !includePools ? 'AND NOT EXISTS(SELECT 1 FROM ind03_pools p WHERE p.org=i.organisation_id AND p.item=i.id)' : ''}
       ORDER BY i.name COLLATE NOCASE`).all(org);
     return items.map((i) => {
@@ -589,16 +593,22 @@ export function installSaasPlatform(app, deps) {
     });
   }
   app.get('/api/saas/stock', requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
-    const items = stockOverview(req.saas.organisation_id,req.saas.role==='owner');
-    const ownerOperations = req.saas.role==='owner' && Boolean(db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_schema'").get());
+    const read = owner => ({
+      items: stockOverview(req.saas.organisation_id,owner),
+      ownerOperations: owner && Boolean(db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_schema'").get()),
+    });
+    const { items, ownerOperations } = operationalAuthority ? operationalAuthority.withCurrentOwner(req,read) : read(req.saas.role==='owner');
     ok(res, { ...(ownerOperations && { owner_operations:true }), items, summary: { count: items.length, value_cents: items.reduce((a, i) => a + i.value_cents, 0), low: items.filter((i) => i.status === 'low').length, out: items.filter((i) => i.status === 'out').length, excess: items.filter((i) => i.status === 'excess').length },
       most_used: [...items].sort((a, b) => b.used_30d - a.used_30d).filter((i) => i.used_30d > 0).slice(0, 5), reorder: items.filter((i) => i.suggested_order > 0) });
   });
   // Field staff only need names to record what they used; no costs or quantities.
   app.get('/api/saas/stock/choices', requireSaasUser, (req, res) => {
-    ok(res, { items: db.prepare(`SELECT i.id,i.name,i.unit FROM stock_items i WHERE i.organisation_id=? AND i.active=1
+    const read = owner => db.prepare(`SELECT i.id,i.name,i.unit FROM stock_items i WHERE i.organisation_id=? AND i.active=1
+      ${owner ? '' : c02ReviewFence()}
       ${hasStockSites(db) ? 'AND NOT EXISTS(SELECT 1 FROM ind03_pools p WHERE p.org=i.organisation_id AND p.item=i.id)' : ''}
-      ORDER BY i.name COLLATE NOCASE`).all(req.saas.organisation_id) });
+      ORDER BY i.name COLLATE NOCASE`).all(req.saas.organisation_id);
+    const items = operationalAuthority ? operationalAuthority.withCurrentOwner(req,read) : read(req.saas.role==='owner');
+    return ok(res,{ items });
   });
   app.post('/api/saas/stock/items', commsLimiter, requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
     const p = itemBody.safeParse(req.body);
@@ -718,8 +728,16 @@ export function installSaasPlatform(app, deps) {
     return ok(res, { on_hand: result.on_hand }, 201);
   });
   app.get('/api/saas/stock/items/:id/moves', requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
-    if (req.saas.role!=='owner' && stockSiteFor(db,req.saas.organisation_id,req.params.id)) return fail(res,404,'Item not found.');
-    ok(res, { moves: db.prepare(`SELECT m.id,m.kind,m.qty,m.unit_cost_cents,m.note,m.created_at,w.title job_title FROM stock_moves m LEFT JOIN work_orders w ON w.id=m.work_order_id AND w.organisation_id=m.organisation_id WHERE m.item_id=? AND m.organisation_id=? ORDER BY m.created_at DESC LIMIT 100`).all(req.params.id, req.saas.organisation_id) });
+    const { organisation_id: org } = req.saas;
+    const { id } = req.params;
+    const read = owner => {
+      if (!owner && (stockSiteFor(db,org,id) || (operationalAuthority && isC02StockEnrolled(db,org,id)))) return null;
+      return db.prepare(`SELECT m.id,m.kind,m.qty,m.unit_cost_cents,m.note,m.created_at,w.title job_title
+        FROM stock_moves m LEFT JOIN work_orders w ON w.id=m.work_order_id AND w.organisation_id=m.organisation_id
+        WHERE m.item_id=? AND m.organisation_id=? ORDER BY m.created_at DESC LIMIT 100`).all(id,org);
+    };
+    const moves = operationalAuthority ? operationalAuthority.withCurrentOwner(req,read) : read(req.saas.role==='owner');
+    return moves ? ok(res,{ moves }) : fail(res,404,'Item not found.');
   });
 
   // Command Centre: one read that feeds every live gadget. Senior roles only; money figures only for finance roles.

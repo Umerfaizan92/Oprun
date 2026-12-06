@@ -124,3 +124,11 @@ Owner-only stock locations and transfers use existing C02 stock items and quanti
 ### IND-06C hybrid runtime attribution
 
 The existing commercial order joins the reserved pool to its verified service booking and job. Both completion orders reached one exact unissued draft in focused route verification. Broader operational and production qualification remain outstanding. [IND-06C evidence](OPRUN-IND-06C-HYBRID-RUNTIME-INTEGRATION-COMPLETION.md)
+
+### IND-06R environment status
+
+IND-06R verified the clean accepted checkpoint, lockfile identity, reusable Node/SQLite/Playwright components and the durable storage blocker. Application and browser qualification remain outstanding. [Recovery evidence](OPRUN-IND-06R-QUALIFICATION-RECOVERY-COMPLETION.md)
+
+### IND-06F01 scoped operational authority
+
+Grant management and scoped reads remain outstanding pending a qualifying durable environment. [Transfer preflight](OPRUN-IND-06F01-SCOPED-OPERATIONAL-AUTHORITY-COMPLETION.md)
