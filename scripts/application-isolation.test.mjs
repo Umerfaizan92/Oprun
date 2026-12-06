@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { get as httpGet } from 'node:http';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, symlinkSync } from 'node:fs';
 import test from 'node:test';
@@ -146,6 +147,8 @@ if (process.argv[2] === 'direct-probe') {
       [{ PREVIEW_ALLOW_SIGNUP:'yes' },/invalid synthetic signup/],
       [{ STRIPE_SECRET_KEY:'never-print-secret', RENDER_SERVICE_ID:'never-print-service' },/unapproved or conflicting/],
       [{ BACKUP_DISABLED:'0', OBJECT_STORAGE_MODE:'s3' },/unapproved or conflicting/],
+      [{ SMS_VERIFICATION_ENABLED:'1', SAAS_VERIFICATION_TEST_MODE:'1' },/unapproved or conflicting/],
+      [{ HTTP_PROXY:'http://unused.example.test', PUBLIC_BASE_URL:'https://unused.example.test' },/unapproved or conflicting/],
       [{ DATABASE_PATH:'/var/data/real.sqlite' },/fresh synthetic storage identity/],
       [{ UPLOAD_DIR:'/tmp/unrelated-uploads' },/fresh synthetic storage identity/],
     ]) {
@@ -201,7 +204,14 @@ if (process.argv[2] === 'direct-probe') {
       assert.equal(result.headers.get('location'),null);
     }
     assert.equal((await app.call('GET','/api/health',undefined,{ origin:'https://other.example.test' })).status,403);
-    assert.equal((await app.call('GET','/api/health',undefined,{ host:'other.example.test' })).status,403);
+    const badHostStatus = await new Promise((resolve,reject) => {
+      const request = httpGet(app.origin + '/api/health',{ headers:{ host:'other.example.test' } },response => {
+        response.resume();
+        resolve(response.statusCode);
+      });
+      request.on('error',reject);
+    });
+    assert.equal(badHostStatus,403);
     const db = new Database(env.DATABASE_PATH,{ readonly:true });
     assert.equal(db.prepare('SELECT count(*) FROM background_jobs').pluck().get(),0);
     assert.equal(db.prepare('SELECT count(*) FROM platform_pay_attempts').pluck().get(),0);
@@ -233,7 +243,9 @@ if (process.argv[2] === 'direct-probe') {
         pending_id:initial.json.pending_id,email_code:email,sms_code:sms,
       });
       assert.equal(verified.status,201,verified.text);
-      const cookie = verified.headers.get('set-cookie')?.split(';')[0];
+      const login = await app.call('POST','/api/saas/login',{ email:label + '@example.test', password:'Only-a-synthetic-pass-26!' });
+      assert.equal(login.status,200,login.text);
+      const cookie = login.headers.get('set-cookie')?.split(';')[0];
       assert.ok(cookie);
       const workspaces = await app.call('GET','/api/saas/my-organisations',undefined,{ cookie });
       assert.equal(workspaces.status,200,workspaces.text);

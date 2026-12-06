@@ -182,6 +182,7 @@ export function installIsolationRoutes(app, { root, port, policy }) {
   app.use((req,res,next) => {
     res.setHeader('Content-Security-Policy',csp);
     res.setHeader('Cache-Control','no-store');
+    res.setHeader('Referrer-Policy','no-referrer');
     const pathname = req.originalUrl.split('?')[0];
     const method = req.method;
     const read = method === 'GET' || method === 'HEAD';
@@ -192,12 +193,14 @@ export function installIsolationRoutes(app, { root, port, policy }) {
     }
     const setHeader = res.setHeader;
     res.setHeader = function isolatedHeader(name,value) {
-      if (String(name).toLowerCase() === 'location') {
+      const header = String(name).toLowerCase();
+      if (header === 'location') {
         let parsed;
         try { parsed = new URL(value,origin); } catch { throw isolationBlocked(); }
         if (parsed.origin !== origin || parsed.username || parsed.password) throw isolationBlocked();
       }
-      if (String(name).toLowerCase() === 'content-security-policy') value = csp;
+      if (header === 'content-security-policy') value = csp;
+      if (header === 'cache-control') value = 'no-store';
       return setHeader.call(this,name,value);
     };
     next();
