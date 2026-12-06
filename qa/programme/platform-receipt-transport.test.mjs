@@ -127,6 +127,21 @@ test('late binding drift or lease expiry after committing the marker prevents ad
   assert.equal((await expired.setup().submit(reassigned)).state, 'accepted');
 });
 
+test('the last clock check rejects a lease that expires during binding inspection', async t => {
+  const f = await fixture(t);
+  const claim = f.queue.claim(f.request()).claim;
+  let checked = 0;
+  const result = await f.setup({}, { resolveBindings() {
+    if (++checked > 1) f.set(claim.leaseUntil);
+    return currentBinding();
+  } }).submit(claim);
+  assert.deepEqual(result, refused);
+  assert.equal(f.calls.length, 0);
+  const marker = f.row('platform_receipt_queue_events').at(-1);
+  assert.equal(marker.state, 'submitting');
+  assert.equal(f.setup().recover(f.request(marker.revision, 'worker-b')).state, 'reconciliation_hold');
+});
+
 test('local preflight failure retries without a submission, then permanent refusal stops', async t => {
   const f = await fixture(t);
   let ready = false;
@@ -193,6 +208,7 @@ test('rate limiting cannot schedule beyond the 24-hour recovery window or shorte
 
 for (const [label, respond] of [
   ['generic HTTP 500', request => verified(request, { type: 'retryable-refusal', nonAcceptance: true, status: 500, reference: null })],
+  ['generic HTTP 408', request => verified(request, { type: 'permanent-rejection', nonAcceptance: true, status: 408, reference: null })],
   ['timeout before acceptance', () => { throw Error('private provider timeout owner-a@example.test'); }],
   ['timeout after acceptance', (_request, effect) => { effect(); throw Error('private socket closure'); }],
 ]) {
@@ -227,6 +243,17 @@ test('verified synthetic recovery retries the identical keyed request after lost
   assert.deepEqual(f.calls[0], f.calls[1]);
   assert.equal(seen.size, 1);
   assert.deepEqual(f.row('platform_receipt_transport_outcomes').map(row => row.outcome), ['uncertain', 'accepted']);
+});
+
+test('capability evidence for a different request does not authorize keyed delivery or recovery', async t => {
+  const f = await fixture(t);
+  const adapter = f.setup({
+    capability: request => ({ ...proof(request), credentialVersion: 'different' }),
+    submit() { throw Error('synthetic timeout'); },
+  });
+  assert.equal((await adapter.submit(f.queue.claim(f.request()).claim)).state, 'reconciliation_hold');
+  assert.equal(f.calls[0].idempotencyKey, undefined);
+  assert.equal(f.row('platform_receipt_dispatches')[0].capability_id, null);
 });
 
 test('provider acceptance followed by transaction failure leaves marker for verified restart recovery', async t => {
@@ -305,7 +332,8 @@ test('actual killed submitting process is held on restart without prior verified
     { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
   const exited = once(child, 'exit');
   try {
-    assert.deepEqual(await once(child, 'message'), ['at-submitting-boundary']);
+    const [checkpoint] = await once(child, 'message');
+    assert.equal(checkpoint, 'at-submitting-boundary');
     const marker = f.row('platform_receipt_queue_events').at(-1);
     assert.equal(marker.state, 'submitting');
     assert.equal(child.kill('SIGKILL'), true);

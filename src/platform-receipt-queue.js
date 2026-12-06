@@ -236,7 +236,13 @@ export function createPlatformReceiptQueue({ db, adapter, authorize, canSubmit, 
       transition('inspectSubmission', request, context => {
         if (validClaim(context) && context.current.state === 'submitting' &&
             sync(canSubmit({ identity: context.identity, sealedInputs: context.intent.sealed_inputs,
-              workerId: context.current.workerId })) === true) inspected = sync(inspect(context)) === true;
+              workerId: context.current.workerId })) === true) {
+          const validUntil = sync(inspect(context));
+          const observed = clock();
+          inspected = Number.isSafeInteger(observed) && observed >= context.now &&
+            observed < context.current.leaseUntil && observed < context.deadline &&
+            (validUntil === true || (Number.isSafeInteger(validUntil) && observed < validUntil));
+        }
         return null;
       });
       return inspected;

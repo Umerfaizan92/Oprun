@@ -218,7 +218,7 @@ export function createPlatformReceiptTransport({ db, queue, adapter, resolveBind
     // No provider key is passed when no verified capability was present before dispatch.
     const { idempotencyKey, preparedAt, ...scope } = request;
     ready(Object.freeze({ ...scope, ...(proof ? { idempotencyKey } : {}), payload }), proof?.id);
-    return true;
+    return proof?.safeUntil ?? true;
   }
 
   function classify(response, request, references) {
@@ -234,8 +234,8 @@ export function createPlatformReceiptTransport({ db, queue, adapter, resolveBind
       return { outcome: 'accepted', queueOutcome: 'accepted', reference };
     }
     if (response.nonAcceptance === true && Number.isInteger(status) && status >= 400 && status < 500) {
-      if (type === 'retryable-refusal') return { outcome: 'retryable_refusal', queueOutcome: 'definite-retry' };
-      if (type === 'permanent-rejection' && status !== 429) return { outcome: 'permanent_rejection', queueOutcome: 'definite-terminal' };
+      if (type === 'retryable-refusal' && status === 429) return { outcome: 'retryable_refusal', queueOutcome: 'definite-retry' };
+      if (type === 'permanent-rejection' && [400, 401, 403, 404, 422].includes(status)) return { outcome: 'permanent_rejection', queueOutcome: 'definite-terminal' };
     }
     return { outcome: 'uncertain', queueOutcome: 'uncertain', reference };
   }
