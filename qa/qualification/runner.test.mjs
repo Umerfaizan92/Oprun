@@ -139,3 +139,14 @@ test('verify-all rejects an unknown stage before executing any checks', () => {
   assert.match(result.stderr, /Unknown verification stage: typo/);
   assert.doesNotMatch(result.stdout, /CHECKS PASSED/);
 });
+
+test('legacy top-level assertions require both a completion marker and the exact file event', async t => {
+  const cwd = new URL('../../',import.meta.url).pathname;
+  const dir = workspace(t);
+  const file = 'scripts/suggestions.test.mjs';
+  const result = await runQualification({ args:['--test',file], cwd, env:{}, evidence:createEvidence(dir),
+    timeoutMs:10000, selected:[file] });
+  assert.equal(result.outcome,'passed');
+  assert.equal(result.coverage.files[0].attribution,'legacy-script-terminal-marker-and-file-pass');
+  assert.deepEqual(result.coverage.omitted,[]);
+});

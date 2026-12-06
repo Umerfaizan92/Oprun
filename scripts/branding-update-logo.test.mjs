@@ -137,3 +137,6 @@ try{
   if(child.exitCode===null)child.kill('SIGKILL');
   try{fs.rmSync(root,{recursive:true,force:true,maxRetries:10,retryDelay:200})}catch{/* Windows may still hold a file for a moment; leftover temp files are harmless */};
 }
+
+// This script performs its assertions at module scope. Report terminal completion to qualification.
+if (!process.exitCode) console.log('OPRUN_QUALIFICATION_SCRIPT_COMPLETE');

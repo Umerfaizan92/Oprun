@@ -212,3 +212,6 @@ try{
   await Promise.race([new Promise(r=>child.exitCode!==null?r():child.once('exit',r)),delay(2000)]);
   try{fs.rmSync(tempRoot,{recursive:true,force:true,maxRetries:10,retryDelay:200})}catch{/* Windows may still hold a file for a moment; leftover temp files are harmless */};
 }
+
+// This script performs its assertions at module scope. Report terminal completion to qualification.
+if (!process.exitCode) console.log('OPRUN_QUALIFICATION_SCRIPT_COMPLETE');

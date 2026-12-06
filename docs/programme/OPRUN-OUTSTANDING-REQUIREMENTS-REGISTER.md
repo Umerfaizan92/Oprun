@@ -218,3 +218,8 @@ Central approved STRICT in CENTRAL-086. Recording requires reviewed consent word
 - **OD-PAY-01** authorises a durable refund review for every distinct authenticated additional payment, including the same amount. Review is restricted to authorised operators. Preserve the winning settlement and both authenticated records. Approval is required before a refund. The review never submits a refund or creates a second settlement or receipt. This implements the policy disposition for C114-F02 while preserving R-1 and R-3.
 - **OD-OA-13** requires suspension to revoke scoped grants immediately and atomically. Reactivation never restores them. Fresh owner authorisation is required. The paired scope, 30-day limit and OA01–OA12 remain in force.
 - EXEC-06A–D uses a separate corrective branch. Claude retains independent acceptance. Hosted staging, F03–F10, IND-06D and release activation remain separate.
+
+### CENTRAL-122 owner decisions
+
+- **OD-VOICE-02** preserves the AI Receptionist feature requirements. Keep recording, transcription and provider processing disabled unless the applicable consent conditions are established. OD-CONSENT-01 STRICT remains governing. Ordinary account-scoped routing and non-recording transfer remain in scope.
+- **OD-RR-07** requires independent authority in an owner-recipient approval. A different active owner may propose the exact verified recipient, who must confirm from their own session. Existing app-issued self-authorisations are retired with immutable evidence. A sole owner cannot self-approve. Any independent platform verification alternative remains unapproved.

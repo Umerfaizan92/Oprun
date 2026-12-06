@@ -8,7 +8,7 @@ import { seedOwner } from './visual/session.mjs';
 test('platform subscription invoice settles once through the bound Stripe webhook', async t => {
   const server = await startServer();
   t.after(() => server.stop());
-  const owner = await seedOwner(server);
+  const owner = await seedOwner(server, { name:'Private Synthetic Subscriber', email:'private-subscriber@example.test' });
   const foreign = await seedOwner(server, { email: 'other@example.test' });
   const db = new Database(server.dbPath);
   t.after(() => db.close());
@@ -20,6 +20,7 @@ test('platform subscription invoice settles once through the bound Stripe webhoo
   assert.equal((await admin('PUT', '/platform-pay/bank', { enabled: true, values: {
     account_name: 'Synthetic Oprun', bsb: '066-123', account_number: '12345678',
   } })).status, 200);
+  assert.equal((await admin('PUT', '/platform-pay/bank', { values:{ bsb:'12' } })).status,400);
   assert.equal((await admin('PUT', '/platform-pay/stripe', { enabled: true, values: {
     secret_key: key, webhook_secret: signing,
   } })).status, 200);
@@ -31,15 +32,17 @@ test('platform subscription invoice settles once through the bound Stripe webhoo
   assert.equal(link.status, 200);
   const token = link.json.url.split('/pay/').at(-1);
   assert.ok(token.length >= 40);
-  const page = await server.call('GET', '/pay/' + token);
-  assert.equal(page.status, 200);
+  const paymentPage = await fetch(server.base + '/pay/' + token);
+  assert.equal(paymentPage.status, 200);
+  assert.match(paymentPage.headers.get('x-robots-tag') ?? '',/noindex/);
+  const page = { text: await paymentPage.text() };
   const info = await server.call('GET', '/api/pay/' + token);
   assert.equal(info.status, 200);
   assert.ok(info.json.methods.some(method => method.id === 'stripe'));
   assert.equal(info.json.bank.reference, info.json.invoice.number);
   assert.equal((await server.call('GET', '/api/pay/' + 'x'.repeat(43))).status, 404);
   for (const response of [await admin('GET', '/platform-pay'), page, info]) {
-    for (const secret of [key, signing, owner.org, owner.uid]) assert.ok(!response.text.includes(secret));
+    for (const secret of [key, signing, owner.org, owner.uid, 'Private Synthetic Subscriber', 'private-subscriber@example.test']) assert.ok(!response.text.includes(secret));
   }
   for (const subscriber of [owner, foreign]) {
     const reviews = await server.call('GET', '/api/operator/platform/payment-reviews', { cookie: subscriber.cookie });

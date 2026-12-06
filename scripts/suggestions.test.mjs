@@ -74,3 +74,6 @@ assert.match(html, /data-tip="cc-setup-checklist@1"/);
 assert.match(html, /src="suggestions\.js\?v=/);
 
 console.log('suggestions: dismissal memory and critical-warning rule pass');
+
+// This script performs its assertions at module scope. Report terminal completion to qualification.
+if (!process.exitCode) console.log('OPRUN_QUALIFICATION_SCRIPT_COMPLETE');
