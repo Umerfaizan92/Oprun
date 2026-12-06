@@ -136,6 +136,7 @@ import { installTeamAccounts } from './team-accounts.js';
 import { inspectUpload } from './file-safety.js';
 import { createJobQueue, installJobRoutes } from './job-queue.js';
 import { registerPlatformReceiptWorker } from './platform-receipt-queue.js';
+import { createReceiptRecipientProvisioning } from './platform-receipt-recipient-provisioning.js';
 import { createManagedPlatformReceiptRuntime } from './platform-receipt-transport.js';
 import { installPlatformReceiptOperatorRoutes } from './platform-receipt-operator.js';
 import { requestContext, installObservabilityRoutes } from './observability.js';
@@ -6415,6 +6416,25 @@ installTeamAccounts(app,{db,requireSaasUser,requireSaasRole,authLimiter,password
 
 const platformIdentity=createPlatformIdentity({db,env,validTotp,founderAuthenticate:requireAdmin,onFounderLogout:req=>{const token=String(req.get('x-admin-key')||'');if(token.startsWith('sps.'))db.prepare('INSERT OR IGNORE INTO revoked_operator_sessions VALUES (?,?)').run(crypto.createHash('sha256').update(token).digest('hex'),new Date(Number(token.split('.')[1])).toISOString())}});
 platformPay.installReviews(app,platformIdentity);
+if (!isolation) {
+  const recipients = createReceiptRecipientProvisioning(db);
+  const recipientCommand = z.discriminatedUnion('action', [
+    z.object({ action:z.literal('propose'), recipient_id:z.string().uuid().optional() }).strict(),
+    z.object({ action:z.literal('confirm'), id:z.string().uuid(), confirm:z.literal(true) }).strict(),
+    z.object({ action:z.literal('revoke'), id:z.string().uuid().optional() }).strict(),
+  ]);
+  app.get('/api/saas/billing/receipt-recipient', requireSaasUser, (req,res) => {
+    const status = recipients.read(req.saas);
+    return res.set('Cache-Control','no-store').status(status ? 200 : 403).json(status ?? { ok:false });
+  });
+  app.post('/api/saas/billing/receipt-recipient', requireSaasUser, (req,res) => {
+    const input = recipientCommand.safeParse(req.body);
+    if (!input.success) return res.status(400).json({ok:false});
+    const status = recipients.write(req.saas,input.data);
+    return res.set('Cache-Control','no-store').status(status).json({ok:status<300});
+  });
+}
+
 platformIdentity.install(app,{limiter:operatorLoginLimiter});
 installOperatorConsole(app,{db,env,platform:platformIdentity,policy:subscriptionPolicy,requireSaasUser,requireSaasRole,saasAudit,entitlements});
 // Phase 04: founder revenue, storage and backups, AI usage, compliance and configuration (read-only).

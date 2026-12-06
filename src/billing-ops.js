@@ -161,7 +161,7 @@ export function createBillingOps({ db, env, lifecycle, entitlements, audit = (e)
     if (!to) return { sent: false, reason: 'no_operator_email' };
     const hourPerth = (now.getUTCHours() + 8) % 24, day = new Date(now.getTime() + 8 * HOUR).toISOString().slice(0, 10);
     if (hourPerth < 8 || db.prepare(`SELECT 1 FROM operator_digest_log WHERE day=?`).get(day)) return { sent: false, reason: 'not_due' };
-    const items = attention(now).filter((i) => i.level === 'action');
+    const items = attention(now).filter((i) => i.level === 'action' && i.kind !== 'platform_payment_refund_review');
     if (!items.length) { db.prepare(`INSERT OR IGNORE INTO operator_digest_log (day,sent_at) VALUES (?,?)`).run(day, iso()); return { sent: false, reason: 'nothing_to_report' }; }
     const base = String(env.PUBLIC_BASE_URL || '').replace(/\/$/, '');
     const r = await sendBrandedEmail(env, { to, subject: `${items.length} thing${items.length === 1 ? '' : 's'} need your attention`, rendered: renderEmail(platformBrand(env), { heading: 'Your daily summary', paragraphs: ['These need you today:', items.slice(0, 15).map((i) => '• ' + i.text).join('\n')], button: { label: 'Open the operator app', url: `${base}/office/` }, notes: [] }), kind: 'platform', fromName: PLATFORM_NAME });

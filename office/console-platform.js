@@ -191,9 +191,17 @@
       host.append(section('Payment discrepancies', note('Review decisions record findings without moving funds.'), reviewHost));
       await refreshReviews();
       const custody = await api('/api/operator/platform/payment-custody').catch(() => null);
-      if (custody) host.append(section('Payment credential custody',
-        table([['invoice_id','Invoice identifier'],['provider','Provider',label],['created_at','Held since']],custody.holds,'No uncertain checkout holds.'),
-        table([['number','Invoice'],['provider','Provider',label],['state','Custody state',label]],custody.attempts,'No recorded platform attempts.')));
+      if (custody) host.append(
+        section('Refund review required',
+          note('An authorised operator must review each additional payment before any refund. This dashboard does not send refunds.'),
+          table([['invoice_id','Invoice identifier'],['provider','Provider',label],['payment_id','Additional payment'],
+            ['amount_cents','Amount (AUD cents)'],['original_payment_ref','Winning payment']],
+            custody.refund_reviews || [],'No additional payments require refund review.')),
+        section('Payment credential custody',
+          table([['provider','Provider',label],['status','Deployment readiness',label]],custody.credential_readiness || []),
+          table([['invoice_id','Invoice identifier'],['provider','Provider',label],['created_at','Held since']],custody.holds,'No uncertain checkout holds.'),
+          table([['number','Invoice'],['provider','Provider',label],['state','Custody state',label]],custody.attempts,'No recorded platform attempts.')));
+
     },
     async system(host, api) {
       const [d, j] = await Promise.all([api('/api/operator/system'), api('/api/operator/jobs')]);

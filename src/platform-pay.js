@@ -238,7 +238,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
   };
   const paidInvoice = id => db.prepare('SELECT * FROM platform_invoices WHERE id=?').get(id);
   function persist(event,reason,invoice = null) {
-    intake.record({ ...event,reason,invoice });
+    return intake.record({ ...event,reason,invoice });
   }
 
   async function observeCompleted(event,{ invoice,binding,paymentId,encrypted,refused }) {
@@ -257,8 +257,9 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
       if (!authorize()) return persist(event,'binding_changed');
       const current = paidInvoice(invoice.id);
       if (current?.status === 'paid' && current.payment_ref !== reference) {
-        persist(event,'additional_payment',current);
+        const intakeId = persist(event,'additional_payment',current);
         if (received !== current.total_cents) reviews.record({ invoice:current,attempt:binding,provider,paymentId,received,reference });
+        if (!existingPaymentReview.get(provider,paymentId)) intake.openRefundReview(intakeId,current.payment_ref);
       }
     });
     if (received !== invoice.total_cents && invoice.status !== 'paid') return persist(event,'amount_mismatch');
@@ -273,12 +274,23 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
     applyAfterSettlement.immediate();
   }
 
+  const existingPaymentReview = db.prepare('SELECT 1 FROM platform_payment_review_cases WHERE provider=? AND payment_id=?');
+
   function attentionItems() {
-    return db.prepare(`SELECT i.organisation_id AS org,i.id AS invoice_id,i.number,a.id AS attempt_id,a.created_at AS "when"
+    const refundAttention = intake.refundReviews().map(item => ({
+      org: item.organisation_id, invoice_id: item.invoice_id, review_id: item.id,
+      kind: 'platform_payment_refund_review', level: 'action', when: item.created_at,
+      text: 'An additional platform payment requires authorised refund review.',
+    }));
+    const existingAttention = db.prepare(`SELECT i.organisation_id AS org,i.id AS invoice_id,i.number,a.id AS attempt_id,a.created_at AS "when"
       FROM platform_pay_attempts a JOIN platform_invoices i ON i.id=a.invoice_id
-      WHERE a.status='review' AND NOT EXISTS (SELECT 1 FROM platform_payment_review_cases c JOIN platform_payment_review_events e ON e.case_id=c.id WHERE c.attempt_id=a.id AND e.decision='resolved_no_action')`).all().map(({number,...item})=>({
+      WHERE a.status='review' AND NOT EXISTS (
+        SELECT 1 FROM platform_payment_refund_reviews r JOIN platform_payment_intake t ON t.id=r.intake_id
+        WHERE t.invoice_id=i.id AND t.organisation_id=i.organisation_id AND t.provider=a.provider AND t.checkout_id=a.external_id
+      ) AND NOT EXISTS (SELECT 1 FROM platform_payment_review_cases c JOIN platform_payment_review_events e ON e.case_id=c.id WHERE c.attempt_id=a.id AND e.decision='resolved_no_action')`).all().map(({number,...item})=>({
       ...item,kind:'platform_payment_review',level:'action',text:`Invoice ${number}: additional verified payment requires reconciliation`
     }));
+    return [...refundAttention, ...existingAttention];
   }
 
   function install(app, { requireAdmin, requireSaasUser, requireSaasRole }) {
@@ -439,6 +451,18 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
       inv ? res.json({ ok: true, url: payUrl(inv) }) : res.status(409).json({ ok: false, error: 'Only an approved or sent invoice has a payment link.' });
     });
   }
+  function credentialReadiness() {
+    return ['stripe','square'].map(provider => {
+      const configured = row(provider);
+      let status = 'disabled';
+      if (configured?.enabled) {
+        status = !authenticated(provider,configured.config_enc) ? 'authorised_resave_required'
+          : complete(provider) ? 'ready' : 'configuration_incomplete';
+      }
+      return { provider, status };
+    });
+  }
+
   function installReviews(app, platform) {
     reviews.install(app, platform);
     const url = '/api/operator/platform/payment-custody';
@@ -463,7 +487,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
           return { ...item, state };
         });
       const holds = db.prepare('SELECT invoice_id,provider,created_at FROM platform_checkout_holds ORDER BY created_at DESC LIMIT 50').all();
-      res.set('Cache-Control','no-store').json({ ok: true, attempts, holds, intake: intake.review() });
+      res.set('Cache-Control','no-store').json({ ok: true, attempts, holds, intake: intake.review(), refund_reviews: intake.refundReviews().slice(0,50), credential_readiness: credentialReadiness() });
     });
     app.get(url + '/:subject', ...guard('read'), (req, res) => {
       const subject = req.params.subject;
@@ -490,5 +514,5 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
     });
   }
 
-  return { install, payUrl, start, methodsFor, order, usable, attentionItems, installReviews };
+  return { install, payUrl, start, methodsFor, order, usable, attentionItems, credentialReadiness, installReviews };
 }
