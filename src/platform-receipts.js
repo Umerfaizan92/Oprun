@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { platformResendReceiptEndpoint, receiptLoopbackEndpoint } from './resend-outbound.js';
 import { installPlatformReceiptCaptureSchema } from './platform-receipts-schema.js';
 
 const kind = 'subscription_settlement';
@@ -71,9 +72,10 @@ export function createPlatformReceiptIntents({ db, applySettlement, resolveBindi
       recipient: { userId: recipient.userId, membershipCreatedAt: recipient.membershipCreatedAt,
         address: recipient.address, addressVersion: recipient.addressVersion },
       sender: { provider: sender.provider, accountId: sender.accountId, credentialVersion: sender.credentialVersion,
-        address: sender.address, senderVersion: sender.senderVersion, replyTo: sender.replyTo ?? null },
+        address: sender.address, senderVersion: sender.senderVersion, replyTo: sender.replyTo ?? null,
+        ...(sender.endpoint ? { endpoint: sender.endpoint } : {}) },
       render: { templateVersion: render.templateVersion, brandVersion: render.brandVersion,
-        organisationName: render.organisationName, planName: render.planName },
+        organisationName: render.organisationName, planName: render.planName, ...(render.brand ? { brand: render.brand } : {}) },
     } };
   }
 
@@ -139,6 +141,23 @@ export function createPlatformReceiptIntents({ db, applySettlement, resolveBindi
 }
 
 
+export function createPlatformReceiptRecipient(db) {
+  const owners = db.prepare(`SELECT u.id,u.email,u.status AS user_status,u.email_verified,m.created_at
+    FROM memberships m JOIN users u ON u.id=m.user_id
+    WHERE m.organisation_id=? AND m.role='owner' AND m.status='active' LIMIT 2`);
+  return organisationId => {
+    const matches = owners.all(organisationId);
+    const owner = matches.length === 1 ? matches[0] : null;
+    if (owner?.user_status !== 'active' || owner.email_verified !== 1 ||
+        !address(owner.email) || !nonempty(owner.created_at)) return null;
+    return {
+      organisationId, userId: owner.id, membershipCreatedAt: owner.created_at,
+      billingAuthorized: true, address: owner.email,
+      addressVersion: createHash('sha256').update(JSON.stringify([owner.id, owner.created_at, owner.email])).digest('hex'),
+    };
+  };
+}
+
 // Server composition for RR-INT-01. The existing billing owner is eligible
 // only when the tenant has exactly one active owner with a verified address.
 // A transport resolver must attest an authorised endpoint and platform
@@ -156,9 +175,7 @@ export function createPlatformReceiptCapture({ db, enabled = false, dispatchEnab
   if (typeof applySettlement !== 'function') throw new TypeError('Missing platform settlement writer.');
   installPlatformReceiptCaptureSchema(db);
 
-  const owners = db.prepare(`SELECT u.id,u.email,u.status AS user_status,u.email_verified,m.created_at
-    FROM memberships m JOIN users u ON u.id=m.user_id
-    WHERE m.organisation_id=? AND m.role='owner' AND m.status='active' LIMIT 2`);
+  const resolveRecipient = createPlatformReceiptRecipient(db);
   const renderInputs = db.prepare(`SELECT COALESCE(o.display_name,o.name) AS organisationName,p.name AS planName
     FROM organisations o JOIN organisation_subscriptions s ON s.organisation_id=o.id
     JOIN subscription_plans p ON p.id=s.plan_id WHERE o.id=?`);
@@ -175,21 +192,17 @@ export function createPlatformReceiptCapture({ db, enabled = false, dispatchEnab
       return applySettlement({ organisationId, invoiceId, paymentReference });
     },
     resolveBindings(invoice) {
-      const matches = owners.all(invoice.organisation_id);
-      const owner = matches.length === 1 ? matches[0] : null;
-      if (owner?.user_status !== 'active' || owner.email_verified !== 1 ||
-          !address(owner.email) || !nonempty(owner.created_at)) return {};
-      const recipient = {
-        organisationId: invoice.organisation_id, userId: owner.id, membershipCreatedAt: owner.created_at,
-        billingAuthorized: true, address: owner.email,
-        addressVersion: createHash('sha256').update(JSON.stringify([owner.id, owner.created_at, owner.email])).digest('hex'),
-      };
+      const recipient = resolveRecipient(invoice.organisation_id);
+      if (!recipient) return {};
       const transport = resolveTransport && sealInputs ? synchronous(resolveTransport(invoice)) : null;
-      const sender = transport?.verified === true && transport.endpoint === 'https://api.resend.com/emails'
-        ? transport.sender : null;
+      const managed = transport?.managed === true;
+      const exactEndpoint = transport?.endpoint === platformResendReceiptEndpoint ||
+        (managed && transport.testEndpoint === true && receiptLoopbackEndpoint(transport.endpoint));
+      const sender = transport?.verified === true && exactEndpoint && transport.sender
+        ? { ...transport.sender, ...(managed ? { endpoint: transport.endpoint } : {}) } : null;
       const render = renderInputs.get(invoice.organisation_id);
       return { recipient, sender, render: render && { ...render, templateVersion: 'subscription-receipt-v1',
-        brandVersion: transport?.brandVersion } };
+        brandVersion: transport?.brandVersion, ...(managed ? { brand: transport.brand } : {}) } };
     },
     sealInputs: sealInputs ?? (() => { throw new Error('Platform receipt sealing is unavailable.'); }),
     enqueue({ type, organisationId, idempotencyKey, payload }) {

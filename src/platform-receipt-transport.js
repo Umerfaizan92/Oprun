@@ -1,6 +1,11 @@
 import { createHash } from 'node:crypto';
 
-const endpoint = 'https://api.resend.com/emails';
+import { createIntegrationRuntime } from './integration-runtime.js';
+import { createPlatformReceiptRecipient } from './platform-receipts.js';
+import { createManagedPlatformReceiptMailer } from './mailer.js';
+import { renderManagedPlatformReceipt } from './lifecycle.js';
+import { platformBrand } from './email-templates.js';
+import { platformResendReceiptEndpoint, receiptLoopbackEndpoint } from './resend-outbound.js';
 const refused = Object.freeze({ outcome: 'refused' });
 const referencePattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const idPattern = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -87,9 +92,14 @@ function synchronous(value) {
  * it must exist before any keyed dispatch and be verified again on recovery.
  */
 export function createPlatformReceiptTransport({ db, queue, adapter, resolveBindings, unseal, seal, render }) {
-  if (adapter?.mode !== 'synthetic' || typeof adapter.submit !== 'function' ||
+  if (!['synthetic','managed-resend'].includes(adapter?.mode) || typeof adapter.submit !== 'function' ||
       [resolveBindings, unseal, seal, render, queue?.inspectSubmission].some(fn => typeof fn !== 'function')) {
-    throw new TypeError('Receipt transport requires a synthetic adapter and local binding dependencies.');
+    throw new TypeError('Receipt transport requires a supported adapter and local binding dependencies.');
+  }
+  const managed = adapter.mode === 'managed-resend';
+  const endpoint = managed ? adapter.endpoint : platformResendReceiptEndpoint;
+  if (endpoint !== platformResendReceiptEndpoint && !receiptLoopbackEndpoint(endpoint)) {
+    throw new Error('Managed receipt endpoint is not authorised.');
   }
   const readFreeze = db.prepare('SELECT * FROM platform_receipt_dispatches WHERE intent_id=? AND generation=?');
   const freeze = db.prepare(`INSERT INTO platform_receipt_dispatches
@@ -114,7 +124,7 @@ export function createPlatformReceiptTransport({ db, queue, adapter, resolveBind
         current?.ambiguous !== false || current?.recipient?.billingAuthorized !== true ||
         current.recipient.organisationId !== context.identity.organisationId ||
         current?.sender?.scope !== 'platform' || current.sender.active !== true ||
-        current.endpoint !== endpoint || !same(current.recipient, recipient, recipientKeys) ||
+        current.endpoint !== endpoint || (managed && sender.endpoint !== endpoint) || !same(current.recipient, recipient, recipientKeys) ||
         !same(current.sender, sender, senderKeys)) return null;
     return pinned;
   }
@@ -162,7 +172,11 @@ export function createPlatformReceiptTransport({ db, queue, adapter, resolveBind
         paymentReference: context.intent.payment_ref,
       })); } catch { return false; }
       if (!string(body?.subject, 200) || !string(body.text, 100_000) || !string(body.html, 200_000)) return false;
-      const payload = JSON.stringify({ to: pinned.recipient.address, from: pinned.sender.address,
+      const payload = JSON.stringify(managed ? {
+        to: [pinned.recipient.address], from: pinned.sender.address,
+        ...(pinned.sender.replyTo ? { reply_to: pinned.sender.replyTo } : {}),
+        subject: body.subject, text: body.text, html: body.html,
+      } : { to: pinned.recipient.address, from: pinned.sender.address,
         replyTo: pinned.sender.replyTo, subject: body.subject, text: body.text, html: body.html });
       row = {
         endpoint, idempotency_key: `oprun-receipt:${identity.intentId}:${identity.generation}`,
@@ -287,4 +301,64 @@ export function createPlatformReceiptTransport({ db, queue, adapter, resolveBind
 
     adminRetry() { return refused; },
   };
+}
+
+
+// Reuse the existing integration AES-GCM envelope with one explicitly
+// configured key. Authenticate the complete receipt context inside the
+// envelope and compare it on opening; never try session or legacy keys.
+export function createManagedReceiptSealer(env) {
+  const key = () => {
+    const value = env.INTEGRATION_ENCRYPTION_KEY;
+    return typeof value === 'string' && value.length >= 32 && value.trim() === value ? value : null;
+  };
+  function custody() {
+    const configured = key();
+    if (!configured) throw new Error('Platform receipt sealing is unavailable.');
+    return createIntegrationRuntime({ env: { INTEGRATION_ENCRYPTION_KEY: configured } });
+  }
+  return {
+    available: () => Boolean(key()),
+    seal(plaintext, context) {
+      return Buffer.from(JSON.stringify(custody().encryptBundle({ purpose: 'platform-receipt-v1', context, plaintext })));
+    },
+    unseal(blob, context) {
+      try {
+        const value = custody().decryptBundle(blob.toString('utf8'));
+        if (value.purpose === 'platform-receipt-v1' && value.context === context &&
+            typeof value.plaintext === 'string') return value.plaintext;
+      } catch { /* Authentication errors must not include envelope or key details. */ }
+      throw new Error('Platform receipt envelope could not be authenticated.');
+    },
+  };
+}
+
+// Composes the same authoritative recipient resolver at capture and again
+// for every transport binding check. The application supplies no loopback
+// endpoint or capability, and registers this transport with dispatch off.
+export function createManagedPlatformReceiptRuntime({ db, env, loopbackEndpoint, syntheticCapability, clock, timeoutMs }) {
+  const mailer = createManagedPlatformReceiptMailer({ env, loopbackEndpoint, syntheticCapability, clock, timeoutMs });
+  const sealer = createManagedReceiptSealer(env);
+  const recipient = createPlatformReceiptRecipient(db);
+  const capture = {
+    resolve() {
+      const resolved = sealer.available() ? mailer.resolve() : null;
+      if (!resolved) return null;
+      const brand = platformBrand(env);
+      return { ...resolved, managed: true, testEndpoint: Boolean(loopbackEndpoint),
+        brand, brandVersion: digest(JSON.stringify(brand)) };
+    },
+    seal: sealer.seal,
+  };
+  function transportFactory(queue) {
+    installPlatformReceiptTransportSchema(db);
+    return createPlatformReceiptTransport({
+      db, queue, adapter: mailer.adapter, seal: sealer.seal, unseal: sealer.unseal, render: renderManagedPlatformReceipt,
+      resolveBindings({ organisationId }) {
+        const resolved = mailer.resolve();
+        return resolved && { ...resolved, ambiguous: false, recipient: recipient(organisationId) };
+      },
+    });
+  }
+  return { capture, transportFactory };
 }

@@ -396,7 +396,8 @@ function installSharedReceiptJobs(db) {
 const sharedStatus = { claimed: 'running', submitting: 'running', retry_wait: 'queued', accepted: 'succeeded' };
 const iso = ms => new Date(ms).toISOString();
 
-export function registerPlatformReceiptWorker({ db, jobQueue, clock = Date.now, transportFactory }) {
+export function registerPlatformReceiptWorker({ db, jobQueue, clock = Date.now, transportFactory,
+  dispatchEnabled = Boolean(transportFactory), processingEnabled = true }) {
   installSharedReceiptJobs(db);
   const workerId = jobQueue.stats().worker;
   const pending = db.prepare(`SELECT p.*,r.paid_at,
@@ -432,7 +433,7 @@ export function registerPlatformReceiptWorker({ db, jobQueue, clock = Date.now, 
   const queue = createPlatformReceiptQueue({
     db, clock,
     authorize: ({ workerId: actor, operation }) => actor === workerId || operation === 'operatorRetry',
-    canSubmit: () => Boolean(transportFactory),
+    canSubmit: () => dispatchEnabled && Boolean(transportFactory),
     adapter: {
       readJob(identity) {
         const row = read.get(identity.jobId, identity.organisationId, identity.intentId, identity.generation);
@@ -451,7 +452,7 @@ export function registerPlatformReceiptWorker({ db, jobQueue, clock = Date.now, 
       },
     },
   });
-  // No adapter is constructed or invoked by server.js in this allocation.
+  // Constructing the transport does not grant dispatch authority.
   const transport = transportFactory ? transportFactory(queue) : null;
   const candidates = db.prepare(`SELECT p.intent_id AS intentId,p.organisation_id AS organisationId,p.id AS jobId,
     p.generation,b.receipt_revision AS expectedRevision,COALESCE(e.state,'queued') AS state,
@@ -474,18 +475,19 @@ export function registerPlatformReceiptWorker({ db, jobQueue, clock = Date.now, 
     return candidates.all(at, mode, at, mode, at, mode, iso(now - recoveryMs), mode, at);
   }
   async function poll() {
+    if (!processingEnabled) return { adopted: 0, recovered: 0 };
     const adopted = adopt.immediate();
     let recovered = 0;
     for (const candidate of select('recovery')) {
       const request = { ...candidate, workerId };
-      const result = transport ? transport.recover(request) : queue.recover(request);
+      const result = dispatchEnabled && transport ? transport.recover(request) : queue.recover(request);
       if (result.outcome === 'transitioned') recovered++;
     }
     return { adopted, recovered };
   }
 
   async function run() {
-    if (!transport) return null;
+    if (!processingEnabled || !dispatchEnabled || !transport) return null;
     for (const candidate of select('dispatch')) {
       const result = queue.claim({ ...candidate, workerId });
       if (result.outcome !== 'transitioned') continue;

@@ -11,6 +11,19 @@ const dateLong = (iso) => new Date(iso).toLocaleDateString('en-AU', { day: 'nume
 const AI = { core: 'AI assistant for everyday office work', operations: 'AI tools for running operations', higher_limits: 'Higher AI usage limits', metered: 'Metered AI usage' };
 const LEVEL = { basic: 'Basic', full: 'Full', standard: 'Standard storage', expanded: 'Expanded storage', high: 'High-capacity storage' };
 
+// The managed path receives immutable billing inputs and a brand snapshot.
+export function renderManagedPlatformReceipt(inputs, invoice) {
+  if (inputs.templateVersion !== 'subscription-receipt-v1' || !inputs.brand) return null;
+  const rendered = renderEmail(inputs.brand, {
+    heading: 'Payment received. Thank you.',
+    paragraphs: [`We have received your subscription payment for ${inputs.organisationName}. Keep this email as your receipt.`],
+    facts: [['Amount', money(invoice.amountCents)], ['Plan', inputs.planName],
+      ['Paid on', dateLong(invoice.paidAt)], ['Reference', `${invoice.invoiceNumber}:${invoice.paymentReference}`]],
+    notes: ['Need a hand? Open Support inside the app, and we will help you.'],
+  });
+  return { subject: `Receipt for your ${PLATFORM_NAME} subscription`, text: rendered.text, html: rendered.html };
+}
+
 export function createLifecycle({ db, env, notify, policy = null }) {
   const base = () => String(env.PUBLIC_BASE_URL || '').replace(/\/$/, '');
   const plans = () => db.prepare(`SELECT * FROM subscription_plans WHERE active=1 AND monthly_fee_cents>0 ORDER BY monthly_fee_cents`).all();
