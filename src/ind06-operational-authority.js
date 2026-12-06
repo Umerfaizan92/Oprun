@@ -43,6 +43,9 @@ function installSchema(db) {
       CHECK(expires_at > issued_at AND expires_at-issued_at <= 2592000000),
       UNIQUE(org,issuer,command_key)
     ) STRICT;
+    CREATE TRIGGER IF NOT EXISTS ind06_grant_no_command_replacement BEFORE INSERT ON ind06_authority_grants
+      WHEN EXISTS(SELECT 1 FROM ind06_authority_grants WHERE org=NEW.org AND issuer=NEW.issuer AND command_key=NEW.command_key)
+      BEGIN SELECT RAISE(ABORT,'Operational authority history is immutable'); END;
     CREATE INDEX IF NOT EXISTS ind06_grant_scope ON ind06_authority_grants(org,user_id,operation,resource);
     CREATE TABLE IF NOT EXISTS ind06_authority_revocations (
       grant_id TEXT PRIMARY KEY REFERENCES ind06_authority_grants(id), actor TEXT, recorded_at INTEGER NOT NULL,
@@ -146,7 +149,7 @@ export function createOperationalAuthority({ db, can, clock = Date.now }) {
     const exact = exactBooking(who.org, row);
     if (!exact || !active.get(who.org, who.user, who.role, who.created_at, 'booking.read', exact.key, now, now)) return null;
     return { id: row.id, kind: 'booking', title: row.title, status: row.status, start_at: row.start_at, created_at: row.created_at,
-      operating_site: exact.site, work_order_id: row.work_order_id, can_reschedule: false };
+      operating_site: exact.site, work_order_id: row.work_order_id, scoped_read: true, can_reschedule: false };
   }
 
   const bookings = db.transaction((req, id) => {

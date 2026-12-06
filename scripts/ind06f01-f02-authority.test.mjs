@@ -114,6 +114,7 @@ test('actual application grants exact scoped reads and permanently invalidates o
   const inventoryGrant = await grant(owner,manager,poolGrant);
   assert.equal(inventoryGrant.status,201,inventoryGrant.text);
   assert.equal((await detail(worker)).status,200);
+  db.prepare("UPDATE work_orders SET status='allocated' WHERE id=?").run(target.job);
   assert.equal((await detail(worker,sibling.id)).status,404);
   assert.equal((await detail(manager,historical.id)).status,404);
   assert.equal((await detail(foreign)).status,404);
@@ -131,6 +132,8 @@ test('actual application grants exact scoped reads and permanently invalidates o
   assert.doesNotMatch(physical.text,/cost|supplier|value_cents/);
   assert.equal((await auth(manager,'/stock-pools/' + sameSku)).status,404);
   assert.equal((await auth(worker,'/stock-pools/' + item)).status,404);
+  assert.equal((await call(manager,'/pipeline/invoice')).status,403);
+  assert.equal((await call(manager,'/stock/locations',{ action: 'approve_site', type: 'warehouse', label: 'Unauthorised' })).status,403);
   assert.equal((await revoke(foreign,managerGrant.json.id)).status,404);
   assert.equal((await revoke(manager,managerGrant.json.id)).status,403);
 
@@ -155,12 +158,27 @@ test('actual application grants exact scoped reads and permanently invalidates o
       await card.waitFor({ timeout: 14000 });
       assert.equal(await page.locator('#bookings-view').getByRole('heading', { name: 'Historical booking', exact: true }).count(),
         label === 'owner' ? 1 : 0);
+      if (label === 'manager') {
+        assert.equal(await card.locator('xpath=ancestor::article').getByRole('button', { name: /History|Reschedule|Offer/ }).count(),0);
+      }
       if (process.env.OPRUN_IND06_SCREENSHOTS) {
         await page.screenshot({ path: join(process.env.OPRUN_IND06_SCREENSHOTS,process.version + '-' + label + '-workspace.png') });
       }
     }
+    if (label === 'worker') {
+      await page.goto(server.base + '/saas/workspace.html#customers/jobs');
+      await page.locator('#jobs-view').getByText('Scoped repair', { exact: true }).first().waitFor({ timeout: 14000 });
+      assert.equal(await page.locator('#jobs-view').getByText('Unapproved sibling', { exact: true }).count(),0);
+      if (process.env.OPRUN_IND06_SCREENSHOTS) {
+        await page.screenshot({ path: join(process.env.OPRUN_IND06_SCREENSHOTS,process.version + '-worker-workspace.png') });
+      }
+    }
     await ctx.close();
   }
+
+  assert.equal((await revoke(owner,inventoryGrant.json.id)).status,200);
+  assert.equal((await auth(manager,'/stock-pools/' + item)).status,404);
+  assert.equal((await grant(owner,manager,poolGrant)).status,201);
 
   // Commit revocation on a second connection after the reader pins its snapshot.
   const real = createStaffAccess({ db });
@@ -191,7 +209,7 @@ test('actual application grants exact scoped reads and permanently invalidates o
   db.prepare("INSERT INTO memberships(organisation_id,user_id,role,created_at) VALUES (?,?,'manager',?)").run(org,manager.uid,now);
   assert.equal((await detail(manager)).status,404);
   assert.equal((await grant(owner,manager,siteGrant)).status,201);
-  db.prepare("UPDATE memberships SET status='inactive' WHERE organisation_id=? AND user_id=?").run(org,manager.uid);
+  db.prepare("UPDATE memberships SET status='suspended' WHERE organisation_id=? AND user_id=?").run(org,manager.uid);
   db.prepare("UPDATE memberships SET status='active' WHERE organisation_id=? AND user_id=?").run(org,manager.uid);
   assert.equal((await detail(manager)).status,404);
   assert.equal((await grant(owner,manager,siteGrant)).status,201);
@@ -211,6 +229,9 @@ test('actual application grants exact scoped reads and permanently invalidates o
   publish(2);
   assert.equal((await detail(worker)).status,404);
   assert.equal((await grant(owner,unassigned,siteGrant)).status,422);
+  settings.activities[0].operating_context.declaration.scope = 'regulated';
+  publish(3);
+  assert.equal((await grant(owner,manager,{ ...siteGrant, site: { ...site, revision: 3 } })).status,422);
   assert.throws(() => db.prepare('DELETE FROM ind06_authority_grants WHERE id=?').run(managerGrant.json.id), /immutable/);
   assert.throws(() => db.prepare('UPDATE ind06_authority_revocations SET recorded_at=0 WHERE grant_id=?').run(managerGrant.json.id), /immutable/);
   assert.equal((await auth(owner,'/grants')).json.grants.length >= 5,true);
