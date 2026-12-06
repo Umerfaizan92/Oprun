@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { checkSelection, checkWebAuthnFixture, createEvidence, runQualification } from '../../scripts/qualification/runner.mjs';
 
@@ -100,9 +102,40 @@ test('historical tenant-sweep report and existing output cannot be overwritten',
   assert.equal(readFileSync(successful.generatedReport, 'utf8'), 'generated');
   assert.equal(readFileSync(baseline, 'utf8'), 'historical');
   const second = createEvidence(cwd);
-  writeFileSync(join(second, resolve(baseline).split('/').at(-1)), 'preserved');
+  writeFileSync(join(second, 'tenant-sweep.json'), 'preserved');
   const failure = await invoke(second);
   assert.equal(failure.outcome, 'failed');
   assert.equal(readFileSync(failure.generatedReport, 'utf8'), 'preserved');
   assert.equal(readFileSync(baseline, 'utf8'), 'historical');
+});
+
+
+test('engineering entrypoint records a missing prerequisite and refuses receipt overwrite', t => {
+  const root = workspace(t);
+  const cwd = fileURLToPath(new URL('../..', import.meta.url));
+  const receipt = join(root, 'receipt.json');
+  const env = { PATH: process.env.PATH, OPRUN_RECEIPT: receipt,
+    OPRUN_QUALIFICATION_DIR: join(root, 'missing-parent') };
+  const invoke = () => spawnSync(process.execPath, ['scripts/engineering-check.mjs', 'security'],
+    { cwd, env, encoding: 'utf8', timeout: 5000 });
+  const missing = invoke();
+  assert.equal(missing.status, 2, missing.stderr);
+  const first = readFileSync(receipt, 'utf8');
+  const recorded = JSON.parse(first);
+  assert.equal(recorded.outcome, 'missing-prerequisite');
+  assert.match(recorded.error, /missing-parent/);
+  assert.ok(recorded.args.includes('scripts/eng05-corrections.test.mjs'));
+  const collision = invoke();
+  assert.notEqual(collision.status, 0);
+  assert.match(collision.stderr, /EEXIST/);
+  assert.equal(readFileSync(receipt, 'utf8'), first);
+});
+
+test('verify-all rejects an unknown stage before executing any checks', () => {
+  const cwd = fileURLToPath(new URL('../..', import.meta.url));
+  const result = spawnSync(process.execPath, ['scripts/verify-all.mjs', '--only=typo'],
+    { cwd, env: { PATH: process.env.PATH }, encoding: 'utf8', timeout: 5000 });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Unknown verification stage: typo/);
+  assert.doesNotMatch(result.stdout, /CHECKS PASSED/);
 });
