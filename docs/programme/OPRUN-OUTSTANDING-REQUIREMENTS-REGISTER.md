@@ -208,3 +208,7 @@ The unchanged full preflight refused execution. Durable storage, complete checko
 ### IND-06F01 transfer preflight
 
 The fresh durable-storage check failed before materialisation. F01 and F02 remain authorised subject to baseline qualification. F03 through F10 remain open. [IND-06F01 continuation checkpoint](OPRUN-IND-06F01-SCOPED-OPERATIONAL-AUTHORITY-COMPLETION.md)
+
+### OD-CONSENT-01 — Strict recording consent
+
+Central approved STRICT in CENTRAL-086. Recording requires reviewed consent wording in the selected language. Recording must remain disabled when reviewed wording for that language is unavailable. English wording may be used for recording consent only when English is the selected language. This entry records the owner decision. Implementation and qualification require separate allocation.
