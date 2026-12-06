@@ -198,7 +198,9 @@ test('actual application grants exact scoped reads and permanently invalidates o
       if (label === 'manager') {
         assert.equal(await page.getByText('Unapproved sibling', { exact: true }).count(),0);
         assert.equal(await page.getByText('Historical booking', { exact: true }).count(),0);
-        assert.equal(await card.locator('xpath=ancestor::article').getByRole('button', { name: /History|Reschedule|Offer/ }).count(),0);
+        const bookingCard = card.locator('xpath=ancestor::article');
+        assert.equal(await bookingCard.getByRole('button', { name: /History|Reschedule|Offer/ }).count(),0);
+        assert.doesNotMatch(await bookingCard.innerText(),/null|nullnull|No customer linked/);
       }
       if (process.env.OPRUN_IND06_SCREENSHOTS) {
         await page.screenshot({ path: join(process.env.OPRUN_IND06_SCREENSHOTS,process.version + '-' + label + '-workspace.png') });
