@@ -41,6 +41,19 @@ export function createReceiptRecipientProvisioning(db) {
         WHERE status='active' AND ${scope};
       END;`);
   }
+  // Retire only historical application grants that prove self-authorisation.
+  // Preserve unaffected grants and keep the original actions auditable.
+  db.transaction(() => {
+    const selfAuthorised = db.prepare(`SELECT a.id,a.organisation_id FROM platform_receipt_recipient_authorisations a
+      JOIN platform_receipt_recipient_proposals p ON p.id=a.id AND p.org=a.organisation_id
+      WHERE a.status='active' AND p.owner_id=a.user_id`).all();
+    const revoke = db.prepare("UPDATE platform_receipt_recipient_authorisations SET status='revoked',revision=revision+1 WHERE id=?");
+    const audit = db.prepare(`INSERT INTO platform_receipt_recipient_actions VALUES (?,?,?,'system:independent-confirmation','revoked',?)`);
+    for (const item of selfAuthorised) {
+      revoke.run(item.id);
+      audit.run(randomUUID(),item.organisation_id,item.id,new Date().toISOString());
+    }
+  }).immediate();
   const member = db.prepare(`SELECT m.role,m.created_at,u.email,u.email_verified FROM memberships m
     JOIN users u ON u.id=m.user_id WHERE m.organisation_id=? AND m.user_id=? AND m.status='active' AND u.status='active'`);
   const eligible = (org, id) => {
@@ -70,9 +83,9 @@ export function createReceiptRecipientProvisioning(db) {
     const recipient = resolve(org);
     return { can_manage: current.role === 'owner', authorised: Boolean(recipient),
       has_active_record: current.role === 'owner' && Boolean(active.get(org)),
-      candidates: current.role === 'owner' ? candidates.all(org).filter(row => eligible(org,row.user_id)) : [],
+      candidates: current.role === 'owner' ? candidates.all(org).filter(row => row.user_id !== who.user_id && eligible(org,row.user_id)) : [],
       owner_pending: current.role === 'owner' ? ownerPending.all(org) : [],
-      pending: proposals.all(org,who.user_id).map(({id,address}) => ({id,address})) };
+      pending: proposals.all(org,who.user_id).filter(row => row.owner_id !== who.user_id).map(({id,address}) => ({id,address})) };
   });
 
   const write = db.transaction((who, input) => {
@@ -82,7 +95,8 @@ export function createReceiptRecipientProvisioning(db) {
     const org = who.organisation_id, user = who.user_id;
     if (input.action === 'propose') {
       if (actor.role !== 'owner') return 403;
-      const target = input.recipient_id || user;
+      const target = input.recipient_id;
+      if (!target || target === user) return 409;
       const recipient = eligible(org,target);
       if (!recipient || active.get(org) || ownerPending.all(org).length) return 409;
       const id = randomUUID();
@@ -97,7 +111,7 @@ export function createReceiptRecipientProvisioning(db) {
       if (!proposal) return 404;
       const owner = member.get(org,proposal.owner_id);
       const recipient = eligible(org,user);
-      if (owner?.role !== 'owner' || owner.created_at !== proposal.owner_membership ||
+      if (proposal.owner_id === user || owner?.role !== 'owner' || owner.created_at !== proposal.owner_membership ||
           !recipient || recipient.created_at !== proposal.recipient_membership ||
           recipient.email !== proposal.address || active.get(org)) return 409;
       const evidence = randomUUID();

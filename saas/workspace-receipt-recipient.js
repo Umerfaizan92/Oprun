@@ -52,6 +52,9 @@
       panel.hidden = !data.can_manage && !data.pending.length;
       status.textContent = data.authorised ? 'An authorised billing recipient is active.' : 'No billing receipt recipient is authorised.';
       if (data.can_manage && data.has_active_record) button('revoke', 'Revoke billing recipient', {action:'revoke'});
+      if (data.can_manage && !data.has_active_record && !data.owner_pending.length && !data.candidates.length) {
+        status.textContent = 'An independent person is required. Another active owner can propose your verified address.';
+      }
       if (data.can_manage && !data.has_active_record && !data.owner_pending.length && data.candidates.length) {
         const label = document.createElement('label');
         label.textContent = 'Verified recipient';
