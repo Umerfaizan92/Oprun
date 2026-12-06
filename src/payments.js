@@ -1,3 +1,4 @@
+import { applicationIsolation, isolationBlocked } from './application-isolation.js';
 // Customer payments. Each business connects its own Stripe / PayPal account (keys encrypted at rest), so money lands in that
 // business's account and payouts to its bank follow that provider's payout schedule. Payment status is only ever changed by a
 // signed provider webhook, a server-side capture, or a logged action by an owner/admin. Everything is audited per organisation.
@@ -68,6 +69,7 @@ export function installPayments(app, { db, env, runtime, requireSaasUser, requir
 
   // ---------- provider calls ----------
   async function providerJson(url, init, label) {
+    if (applicationIsolation()) throw isolationBlocked();
     let r; try { r = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(15000) }); } catch (err) { throw Object.assign(new Error(`${label} could not be reached. Try again shortly.`), { status: 502 }); }
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(`${label}: ${String(data?.error?.message || data?.message || data?.error_description || `HTTP ${r.status}`).slice(0, 200)}`), { status: 502, providerStatus: r.status, providerCode: data?.error?.code, providerType: data?.error?.type });
@@ -284,6 +286,7 @@ export function installPayments(app, { db, env, runtime, requireSaasUser, requir
 
   // ---------- reminders, late fee, expiry ----------
   async function runCycle(onlyOrg = null, nowDate = new Date()) {
+    if (applicationIsolation()) return { disabled: true };
     const summary = { checked: 0, fees_applied: 0, notices: 0, expired: 0 };
     const at = iso(nowDate);
     summary.expired = db.prepare(`UPDATE job_payments SET status='expired',updated_at=? WHERE status='pending' AND provider IN ('stripe','paypal') AND created_at<?${onlyOrg ? ' AND organisation_id=?' : ''}`).run(...[at, iso(new Date(nowDate - DAY)), ...(onlyOrg ? [onlyOrg] : [])]).changes;

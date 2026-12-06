@@ -1,3 +1,4 @@
+import { applicationIsolation } from './application-isolation.js';
 // The operator's side of subscriptions: monthly invoice drafts you approve one by one and schedule, reminders set in
 // advance, a "needs your attention" list, and a profile page for each subscriber. Everything here is account-level.
 // Platform invoices belong to Oprun and its subscribers only. They share nothing with a business's own customer invoices.
@@ -53,6 +54,7 @@ export function createBillingOps({ db, env, lifecycle, entitlements, audit = (e)
   }
   // Drafts for the next month are prepared `leadDays` before it starts, for paying subscribers only.
   function prepareDrafts(now = new Date()) {
+    if (applicationIsolation()) return [];
     const next = monthStart(now.getUTCFullYear(), now.getUTCMonth() + 1);
     if (next.getTime() - now.getTime() > leadDays() * DAY) return 0;
     let n = 0;
@@ -86,6 +88,7 @@ export function createBillingOps({ db, env, lifecycle, entitlements, audit = (e)
     return r;
   }
   async function sendDue(now = new Date()) {
+    if (applicationIsolation()) return 0;
     let n = 0;
     for (const inv of db.prepare(`SELECT * FROM platform_invoices WHERE status='approved' AND send_at<=? ORDER BY send_at LIMIT 50`).all(iso(now))) {
       if(policy?.active(inv.organisation_id))continue;
@@ -97,6 +100,7 @@ export function createBillingOps({ db, env, lifecycle, entitlements, audit = (e)
   }
   // Gentle reminders after the due date. They never restrict an account.
   async function remindOverdue(now = new Date()) {
+    if (applicationIsolation()) return 0;
     let n = 0;
     for (const inv of db.prepare(`SELECT * FROM platform_invoices WHERE status='sent' AND due_at<?`).all(iso(now))) {
       if(policy?.active(inv.organisation_id))continue;
@@ -123,6 +127,7 @@ export function createBillingOps({ db, env, lifecycle, entitlements, audit = (e)
   }
 
   async function sendDigest(now = new Date()) {
+    if (applicationIsolation()) return { sent: false, reason: 'application_isolation' };
     const to = String(env.OPERATOR_EMAIL || '').trim();
     if (!to) return { sent: false, reason: 'no_operator_email' };
     const hourPerth = (now.getUTCHours() + 8) % 24, day = new Date(now.getTime() + 8 * HOUR).toISOString().slice(0, 10);
@@ -136,7 +141,7 @@ export function createBillingOps({ db, env, lifecycle, entitlements, audit = (e)
   }
 
   async function tick() { const now = new Date(); prepareDrafts(now); await sendDue(now); await remindOverdue(now); await sendDigest(now); }
-  if (timers) {
+  if (timers && !applicationIsolation()) {
     setTimeout(() => tick().catch(() => {}), 45 * 1000).unref?.();
     setInterval(() => tick().catch((e) => console.warn('[billing-ops]', e.message)), HOUR).unref?.();
   }

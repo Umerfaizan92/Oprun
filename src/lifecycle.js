@@ -1,3 +1,4 @@
+import { applicationIsolation } from './application-isolation.js';
 // Emails from Oprun to its own subscribers: welcome, trial reminders, plan changes, subscription receipts and refusals.
 // These are platform emails only. They never touch a business's own customer invoices or receipts (see payments.js).
 import { RULES } from './entitlements.js';
@@ -27,6 +28,7 @@ export function createLifecycle({ db, env, notify, policy = null }) {
 
   // Sends once per (business, dedupe key). A failed send is recorded, not retried silently forever.
   async function send(org, kind, dedupe, compose) {
+    if (applicationIsolation()) return { sent: false, reason: 'application_isolation' };
     if(policy?.active(org)&&['trial_ending','trial_ended','invoice','subscription_payment_failed'].includes(kind))return {sent:false,reason:'complimentary_waiver'};
     let id = crypto.randomUUID();
     const o = owner(org), row = orgRow(org);
@@ -88,6 +90,7 @@ export function createLifecycle({ db, env, notify, policy = null }) {
   })).then(async (r) => { if(r.reason==='complimentary_waiver')return r; await notify?.notifyRoles(org, ['owner'], { kind: 'billing', title: 'Your subscription payment was refused', body: 'Update your payment method to keep your plan.', link: '#billing', urgent: true, dedupe: `failed:${reference}` }); return r; });
 
   async function runDaily(now = Date.now()) {
+    if (applicationIsolation()) return 0;
     let n = 0;
     for (const s of db.prepare(`SELECT organisation_id,trial_ends_at FROM organisation_subscriptions WHERE status='trialing' AND trial_ends_at IS NOT NULL`).all()) {
       const days = Math.ceil((new Date(s.trial_ends_at).getTime() - now) / DAY);
@@ -95,7 +98,9 @@ export function createLifecycle({ db, env, notify, policy = null }) {
     }
     return n;
   }
-  setTimeout(() => runDaily().catch(() => {}), 30 * 1000).unref?.();
-  setInterval(() => runDaily().catch((e) => console.error('[lifecycle] daily check failed:', e.message)), 60 * 60 * 1000).unref?.();
+  if (!applicationIsolation()) {
+    setTimeout(() => runDaily().catch(() => {}), 30 * 1000).unref?.();
+    setInterval(() => runDaily().catch((e) => console.error('[lifecycle] daily check failed:', e.message)), 60 * 60 * 1000).unref?.();
+  }
   return { sendWelcome, sendTrialNotice, sendAddonActive, sendInvoice, sendPlanChanged, sendPaymentReceipt, sendPaymentFailed, runDaily };
 }
