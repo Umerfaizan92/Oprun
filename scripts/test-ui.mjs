@@ -12,9 +12,10 @@ const secret=()=>randomBytes(32).toString('hex');
 const adminKey=randomBytes(32).toString('hex');
 const server=await startServer({SAAS_VERIFICATION_TEST_MODE:'1',ADMIN_API_KEY:adminKey});
 const {base,dbPath}=server;
-let browser;const errors=[],results=[],failedFounderRequests=[];
+let browser;const errors=[],results=[],failedFounderRequests=[],failedOperatorRequests=[];
 const check=async(name,fn)=>{await fn();results.push(name);console.log('PASS',name)};
-const screenshot=async(page,name)=>{if(process.env.UI_SCREENSHOT_DIR){fs.mkdirSync(process.env.UI_SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.UI_SCREENSHOT_DIR,name+'.png'),fullPage:true})}};
+const screenshot=async(page,name)=>{if(process.env.UI_SCREENSHOT_DIR){fs.mkdirSync(process.env.UI_SCREENSHOT_DIR,{recursive:true});try { await page.screenshot({path:path.join(process.env.UI_SCREENSHOT_DIR,name+'.png'),fullPage:true}); }
+  catch(error) { console.error('Screenshot failure',JSON.stringify({name,checksCompleted:results.length,viewport:page.viewportSize()})); throw error; }}};
 try{
   assert.ok((await fetch(base+'/healthz')).ok,'local server starts');
   browser=await chromium.launch({headless:true,...(process.env.UI_CHROMIUM_PATH?{executablePath:process.env.UI_CHROMIUM_PATH,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']}:{} )});
@@ -449,11 +450,14 @@ try{
   await screenshot(page,'business-mobile');
   await page.emulateMedia({reducedMotion:'reduce'});await check('reduced motion disables decorative animation',async()=>assert.equal(await page.locator('.sp-logo').first().evaluate(e=>getComputedStyle(e).animationName),'none'));
   await page.setViewportSize({width:390,height:900});
-  page.on('response',r=>{if(r.url().startsWith(base+'/api/admin/')&&r.status()>=400)failedFounderRequests.push(r.status()+' '+new URL(r.url()).pathname)});
+  page.on('response',r=>{if(r.status()<400)return;const u=new URL(r.url());if(u.origin!==base)return;
+    if(u.pathname.startsWith('/api/admin/'))failedFounderRequests.push(r.status()+' '+u.pathname);
+    if(u.pathname.startsWith('/api/operator/'))failedOperatorRequests.push(r.status()+' '+u.pathname);
+  });
   await page.goto(base+'/saas/sign-in.html#operator');await page.locator('#operator-form input[name=key]').fill(adminKey);await page.locator('#operator-link-label').waitFor({state:'visible'});await page.locator('input[name=link_workspace]').check();await page.locator('#operator-form button[type=submit]').click();await page.waitForURL(base+'/office/');await page.locator('#console-nav [data-section]').first().waitFor({state:'attached'});
   await check('founder uses ten isolated groups (nine areas plus My work) and nested pages',async()=>{
     assert.equal(await page.locator('#console-nav [data-section]').count(),10);
-    for(const section of ['f01','f10','f02','f03','f04','f05','f06','f07','f08','f09']){await page.evaluate(h=>location.hash=h,section);await page.waitForTimeout(120);assert.ok(await page.locator('#console-nav .navigation-page').count()>0);assert.equal(await page.locator('#console-content').getByText('Action unavailable',{exact:true}).count(),0,section)}
+    for(const section of ['f01','f10','f02','f03','f04','f05','f06','f07','f08','f09']){await page.evaluate(h=>location.hash=h,section);await page.waitForTimeout(120);assert.ok(await page.locator('#console-nav .navigation-page').count()>0);const unavailable=await page.locator('#console-content').getByText('Action unavailable',{exact:true}).count();if(unavailable)console.error('Founder section failure',JSON.stringify({section,adminRequests:failedFounderRequests,operatorRequests:failedOperatorRequests}));assert.equal(unavailable,0,section)}
     await page.evaluate(()=>location.hash='f01');await screenshot(page,'founder-mobile');await page.setViewportSize({width:1440,height:1000});await screenshot(page,'founder-desktop');
   });
   await check('founder API requests succeed across all sections',async()=>assert.deepEqual(failedFounderRequests,[]));
