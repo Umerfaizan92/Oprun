@@ -152,10 +152,10 @@ test('signed Stripe and Square callbacks create one receipt each and explicit au
     const signature = stripe
       ? { 'stripe-signature': `t=${ts},v1=${createHmac('sha256', config.v.webhook_secret).update(ts + '.' + raw).digest('hex')}` }
       : { 'x-square-hmacsha256-signature': createHmac('sha256', config.v.signature_key)
-        .update(route + raw).digest('base64') };
+        .update(f.base + route + raw).digest('base64') };
     for (let i = 0; i < 2; i++) {
       const response = await f.call('POST', route, { body, headers: signature });
-      assert.equal(response.status, 200, response.text);
+      assert.equal(response.status, 200, provider + ": " + response.text);
     }
     const intent = f.receipt(invoiceId);
     assert.equal(intent.state, 'queued');
