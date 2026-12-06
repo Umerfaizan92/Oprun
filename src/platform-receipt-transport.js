@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { createIntegrationRuntime } from './integration-runtime.js';
-import { createPlatformReceiptRecipient } from './platform-receipts.js';
+import { createExplicitPlatformReceiptRecipient, createPlatformReceiptRecipient, installExplicitPlatformReceiptGuard } from './platform-receipts.js';
 import { createManagedPlatformReceiptMailer } from './mailer.js';
 import { renderManagedPlatformReceipt } from './lifecycle.js';
 import { platformBrand } from './email-templates.js';
@@ -339,19 +339,41 @@ export function createManagedReceiptSealer(env) {
 export function createManagedPlatformReceiptRuntime({ db, env, loopbackEndpoint, syntheticCapability, clock, timeoutMs }) {
   const mailer = createManagedPlatformReceiptMailer({ env, loopbackEndpoint, syntheticCapability, clock, timeoutMs });
   const sealer = createManagedReceiptSealer(env);
-  const recipient = createPlatformReceiptRecipient(db);
+  // The legacy owner fixture is reachable only through the explicitly
+  // constructed loopback harness. The application always needs a grant.
+  const recipient = loopbackEndpoint ? createPlatformReceiptRecipient(db) : createExplicitPlatformReceiptRecipient(db);
   const capture = {
-    resolve() {
+    resolve(invoice) {
       const resolved = sealer.available() ? mailer.resolve() : null;
-      if (!resolved) return null;
       const brand = platformBrand(env);
       return { ...resolved, managed: true, testEndpoint: Boolean(loopbackEndpoint),
-        brand, brandVersion: digest(JSON.stringify(brand)) };
+        recipient: recipient(invoice.organisation_id), brand, brandVersion: digest(JSON.stringify(brand)) };
     },
     seal: sealer.seal,
   };
+
+  function inspectBinding({ scope, sealedInputs }) {
+    if (!sealedInputs) return null;
+    const currentRecipient = recipient(scope.organisationId);
+    const config = mailer.resolve();
+    const version = digest(JSON.stringify([currentRecipient, config, sealer.available()]));
+    const intent = db.prepare(`SELECT invoice_id,invoice_number,amount_cents,currency,paid_at,payment_ref
+      FROM platform_receipt_intents WHERE id=? AND organisation_id=? AND generation=?`)
+      .get(scope.intentId, scope.organisationId, scope.generation);
+    if (!intent || intent.invoice_id !== scope.invoiceId || intent.payment_ref !== scope.paymentReference) return null;
+    let pinned;
+    try { pinned = JSON.parse(sealer.unseal(sealedInputs, envelopeAad({ identity: scope, intent }))); }
+    catch { return { verified: true, matchesPinned: false, version: digest(version + ':unreadable') }; }
+    const matchesPinned = Boolean(currentRecipient && config && pinned?.channel === 'email' &&
+      pinned.recipient && pinned.sender && config.endpoint === pinned.sender.endpoint &&
+      (!scope.endpoint || scope.endpoint === pinned.sender.endpoint) &&
+      same(currentRecipient, pinned.recipient, recipientKeys) && same(config.sender, pinned.sender, senderKeys));
+    return { verified: true, matchesPinned, version };
+  }
+
   function transportFactory(queue) {
     installPlatformReceiptTransportSchema(db);
+    if (!loopbackEndpoint) installExplicitPlatformReceiptGuard(db);
     return createPlatformReceiptTransport({
       db, queue, adapter: mailer.adapter, seal: sealer.seal, unseal: sealer.unseal, render: renderManagedPlatformReceipt,
       resolveBindings({ organisationId }) {
@@ -360,5 +382,5 @@ export function createManagedPlatformReceiptRuntime({ db, env, loopbackEndpoint,
       },
     });
   }
-  return { capture, transportFactory };
+  return { capture, transportFactory, inspectBinding };
 }

@@ -498,5 +498,5 @@ export function registerPlatformReceiptWorker({ db, jobQueue, clock = Date.now, 
     return null;
   }
   jobQueue.registerReceiptWorker({ poll, run });
-  return { poll, run };
+  return { poll, run, retryAdjudicated: queue.retryAdjudicated };
 }

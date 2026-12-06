@@ -137,7 +137,7 @@ function attestation(callback, input) {
  * Neither callback may perform external I/O or write during adjudication.
  */
 export function createPlatformReceiptOperator({ db, queue, authenticate, resolveAuthority,
-  inspectBinding, verifyEvidence, clock = Date.now }) {
+  inspectBinding, verifyEvidence, clock = Date.now, executionPermission = 'approve' }) {
   if ([authenticate, resolveAuthority, inspectBinding, verifyEvidence, queue?.retryAdjudicated]
       .some(fn => typeof fn !== 'function')) {
     throw new TypeError('Missing receipt operator dependency.');
@@ -188,7 +188,7 @@ export function createPlatformReceiptOperator({ db, queue, authenticate, resolve
 
   function authority(actorId, org, permission, now) {
     if (!id(actorId) || !id(org)) return null;
-    const a = attestation(resolveAuthority, actorId);
+    const a = attestation(id => resolveAuthority(id, org), actorId);
     if (a?.id !== actorId || a.kind !== 'platform-individual' || a.shared !== false || a.active !== true ||
         !Number.isSafeInteger(a.expiresAt) || now >= a.expiresAt || !id(a.version) ||
         a.billingRead !== true || (permission !== 'investigate' && a.billingEdit !== true) ||
@@ -289,10 +289,12 @@ export function createPlatformReceiptOperator({ db, queue, authenticate, resolve
   }
 
   function loadProposal(input, org) {
-    if (!exactFields(input, ['organisationId','proposalId','commandKey']) ||
-        !id(input.proposalId) || !id(input.commandKey)) return null;
+    const receiptScoped = Object.hasOwn(input, 'intentId');
+    if (!exactFields(input, receiptScoped ? ['organisationId','intentId','proposalId','commandKey']
+      : ['organisationId','proposalId','commandKey']) || !id(input.proposalId) || !id(input.commandKey) ||
+      (receiptScoped && !id(input.intentId))) return null;
     const p = proposal.get(input.proposalId);
-    return p?.organisation_id === org ? p : null;
+    return p?.organisation_id === org && (!receiptScoped || p.intent_id === input.intentId) ? p : null;
   }
 
   function revalidate(p, org, now, expectedAction) {
@@ -355,12 +357,14 @@ export function createPlatformReceiptOperator({ db, queue, authenticate, resolve
     },
 
     execute(session, input) {
-      return run('approve', session, input, (actor, now, org) => {
+      return run(executionPermission, session, input, (actor, now, org) => {
         const p = loadProposal(input, org);
         if (!p || p.proposer_id === actor.id) return refused;
         const accepted = approval.get(p.id);
         const proposer = authority(p.proposer_id, org, 'propose', now);
-        if (accepted?.approver_id !== actor.id || accepted.authority_version !== actor.version ||
+        const approver = authority(actor.id, org, 'approve', now);
+        if (accepted?.approver_id !== actor.id || accepted.authority_version !== approver?.version ||
+            approver.version !== actor.version ||
             proposer?.version !== p.authority_version) return refused;
         const prior = execution.get(p.intent_id, p.receipt_revision);
         if (prior) return prior.proposal_id === p.id && prior.executor_id === actor.id && prior.command_key === input.commandKey
@@ -396,4 +400,93 @@ export function createPlatformReceiptOperator({ db, queue, authenticate, resolve
       });
     },
   };
+}
+
+// This receipt-specific grant store does not alter Founder or general
+// billing permissions. Provisioning individual grants remains out of band.
+export function installPlatformReceiptOperatorRoutes(app, { db, platform, queue, inspectBinding }) {
+  installPlatformReceiptOperatorSchema(db);
+  db.exec(`CREATE TABLE IF NOT EXISTS platform_receipt_operator_entitlements (
+    actor_id TEXT NOT NULL REFERENCES platform_users(id),
+    organisation_id TEXT NOT NULL REFERENCES organisations(id),
+    individual INTEGER NOT NULL CHECK(individual IN (0,1)),
+    status TEXT NOT NULL CHECK(status IN ('active','revoked')),
+    revision INTEGER NOT NULL CHECK(revision >= 1),
+    expires_at INTEGER NOT NULL,
+    permissions_json TEXT NOT NULL CHECK(json_valid(permissions_json)),
+    PRIMARY KEY(actor_id,organisation_id)
+  ) STRICT;`);
+  const grant = db.prepare(`SELECT u.id,u.role,u.status AS user_status,u.revision AS user_revision,u.grants_json,
+    e.individual,e.status,e.revision,e.expires_at,e.permissions_json
+    FROM platform_users u JOIN platform_receipt_operator_entitlements e ON e.actor_id=u.id
+    WHERE u.id=? AND e.organisation_id=?`);
+  const outcome = db.prepare(`SELECT outcome,provider_reference FROM platform_receipt_transport_outcomes
+    WHERE intent_id=? AND queue_revision=?`);
+  const permissions = new Set(['investigate','propose','approve','execute']);
+  function resolveAuthority(actorId, organisationId) {
+    const row = grant.get(actorId, organisationId);
+    if (!row || !['billing','admin','custom'].includes(row.role) || row.individual !== 1) return null;
+    const billing = JSON.parse(row.grants_json);
+    const receiptPermissions = JSON.parse(row.permissions_json);
+    if (!Array.isArray(billing) || !Array.isArray(receiptPermissions) ||
+        !receiptPermissions.every(permission => permissions.has(permission))) return null;
+    return {
+      id: row.id, kind: 'platform-individual', shared: false,
+      active: row.user_status === 'active' && row.status === 'active', expiresAt: row.expires_at,
+      version: hash(row), billingRead: billing.includes('billing.read'), billingEdit: billing.includes('billing.edit'),
+      receiptPermissions, organisations: [organisationId],
+    };
+  }
+
+  function verifyEvidence({ evidenceId, action, scope, caseDigest }) {
+    const base = { id: evidenceId, caseDigest, verified: true, conflicting: false, version: 'receipt-ledger-v1' };
+    if (action === 'close_without_send' && evidenceId === `receipt:${scope.receiptRevision}`) {
+      return { ...base, kind: 'close_without_send' };
+    }
+    // HTTP callers can reference only existing append-only, exact-revision
+    // evidence. There is no route to assert arbitrary provider evidence.
+    if (evidenceId !== `provider:${scope.receiptRevision}`) return null;
+    const observed = outcome.get(scope.intentId, scope.receiptRevision);
+    if (action === 'retry_definite' && observed?.outcome === 'permanent_rejection') {
+      return { ...base, kind: 'definite_non_acceptance' };
+    }
+    if (action === 'reconcile_accepted' && observed?.outcome === 'accepted') {
+      return { ...base, kind: 'confirmed_provider_acceptance', providerReference: observed.provider_reference };
+    }
+    return null;
+  }
+
+  const operator = createPlatformReceiptOperator({
+    db, queue, authenticate: platform.receiptPrincipal, resolveAuthority, inspectBinding, verifyEvidence,
+    executionPermission: 'execute',
+  });
+  const billing = '/api/operator/billing';
+  const base = billing + '/receipts/:organisationId';
+  const scoped = req => ({ organisationId: req.params.organisationId });
+  const handle = (method, shape) => (req, res) => {
+    try {
+      const result = operator[method](req, shape(req));
+      if (result.outcome === 'refused') return res.status(403).json({ ok: false, error: 'Receipt action unavailable.' });
+      return res.status(result.outcome === 'proposed' ? 201 : 200).json({ ok: true, ...result });
+    } catch {
+      return res.status(503).json({ ok: false, error: 'Receipt processing unavailable.' });
+    }
+  };
+  function listing(req) {
+    const query = req.query;
+    if (!Object.keys(query).length) return scoped(req);
+    return { ...scoped(req), cursor: exactFields(query, ['cursor']) ? query.cursor : null };
+  }
+  const bodyKeys = (body, fields) => body && typeof body === 'object' && !Array.isArray(body) && exactFields(body, fields)
+    ? Object.fromEntries(fields.map(key => [key, body[key]])) : { invalid: true };
+  const caseInput = (req, fields) => ({ ...scoped(req), intentId: req.params.intentId, ...bodyKeys(req.body, fields) });
+  const decision = req => ({ ...caseInput(req, ['commandKey']), proposalId: req.params.proposalId });
+  app.get(base, platform.identity, handle('list', listing));
+  app.get(billing + '/receipt-attention/:organisationId', platform.identity, handle('list', listing));
+  app.post(base + '/:intentId/acknowledge', platform.identity,
+    handle('acknowledge', req => caseInput(req, ['expectedRevision','commandKey'])));
+  app.post(base + '/:intentId/proposals', platform.identity,
+    handle('propose', req => caseInput(req, ['action','evidenceId','expectedRevision','commandKey'])));
+  app.post(base + '/:intentId/proposals/:proposalId/approve', platform.identity, handle('approve', decision));
+  app.post(base + '/:intentId/proposals/:proposalId/execute', platform.identity, handle('execute', decision));
 }

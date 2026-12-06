@@ -27,7 +27,7 @@ function synchronous(result) {
  * address, sender and credential versions. No credential material is accepted
  * into the persisted input envelope. No transport is exposed by this service.
  */
-export function createPlatformReceiptIntents({ db, applySettlement, resolveBindings, sealInputs, enqueue }) {
+export function createPlatformReceiptIntents({ db, applySettlement, resolveBindings, sealInputs, enqueue, recordRecipientAuthority }) {
   for (const dependency of [applySettlement, resolveBindings, sealInputs, enqueue]) {
     if (typeof dependency !== 'function') throw new TypeError('Missing platform receipt transaction dependency.');
   }
@@ -67,7 +67,7 @@ export function createPlatformReceiptIntents({ db, applySettlement, resolveBindi
         !nonempty(render.organisationName) || !nonempty(render.planName)) {
       return { blockedReason: 'render_unavailable' };
     }
-    return { inputs: {
+    return { receiptAuthorisation: recipient.receiptAuthorisation, inputs: {
       channel: 'email',
       recipient: { userId: recipient.userId, membershipCreatedAt: recipient.membershipCreatedAt,
         address: recipient.address, addressVersion: recipient.addressVersion },
@@ -100,11 +100,12 @@ export function createPlatformReceiptIntents({ db, applySettlement, resolveBindi
       throw new Error('Platform settlement did not persist the exact financial and subscription state.');
     }
 
-    const { inputs, blockedReason } = pin(paid);
+    const { inputs, blockedReason, receiptAuthorisation } = pin(paid);
     let sealed = null;
     let jobId = null;
     const state = inputs ? 'queued' : 'blocked';
     if (inputs) {
+      synchronous(recordRecipientAuthority?.({ id, organisationId, receiptAuthorisation }));
       // Bind the envelope to the exact immutable financial snapshot and generation.
       const binding = Object.freeze({
         id, organisationId, invoiceId, kind, generation: 1, invoiceNumber: paid.number,
@@ -192,10 +193,10 @@ export function createPlatformReceiptCapture({ db, enabled = false, dispatchEnab
       return applySettlement({ organisationId, invoiceId, paymentReference });
     },
     resolveBindings(invoice) {
-      const recipient = resolveRecipient(invoice.organisation_id);
-      if (!recipient) return {};
       const transport = resolveTransport && sealInputs ? synchronous(resolveTransport(invoice)) : null;
       const managed = transport?.managed === true;
+      const recipient = managed ? transport.recipient : resolveRecipient(invoice.organisation_id);
+      if (!recipient) return {};
       const exactEndpoint = transport?.endpoint === platformResendReceiptEndpoint ||
         (managed && transport.testEndpoint === true && receiptLoopbackEndpoint(transport.endpoint));
       const sender = transport?.verified === true && exactEndpoint && transport.sender
@@ -203,6 +204,11 @@ export function createPlatformReceiptCapture({ db, enabled = false, dispatchEnab
       const render = renderInputs.get(invoice.organisation_id);
       return { recipient, sender, render: render && { ...render, templateVersion: 'subscription-receipt-v1',
         brandVersion: transport?.brandVersion, ...(managed ? { brand: transport.brand } : {}) } };
+    },
+    recordRecipientAuthority({ id, organisationId, receiptAuthorisation }) {
+      if (receiptAuthorisation) db.prepare(`INSERT INTO platform_receipt_recipient_proofs
+        (intent_id,organisation_id,authorisation_id,authorisation_revision) VALUES (?,?,?,?)`)
+        .run(id, organisationId, receiptAuthorisation.id, receiptAuthorisation.revision);
     },
     sealInputs: sealInputs ?? (() => { throw new Error('Platform receipt sealing is unavailable.'); }),
     enqueue({ type, organisationId, idempotencyKey, payload }) {
@@ -212,4 +218,74 @@ export function createPlatformReceiptCapture({ db, enabled = false, dispatchEnab
       return jobId;
     },
   });
+}
+
+// Only an independently provisioned, exact authorisation is sufficient.
+// This slice deliberately has no route or automatic writer for this table.
+export function createExplicitPlatformReceiptRecipient(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS platform_receipt_recipient_authorisations (
+    id TEXT PRIMARY KEY NOT NULL,
+    organisation_id TEXT NOT NULL REFERENCES organisations(id),
+    user_id TEXT NOT NULL REFERENCES users(id),
+    membership_created_at TEXT NOT NULL,
+    address TEXT NOT NULL,
+    evidence_ref TEXT NOT NULL CHECK(length(trim(evidence_ref)) > 0),
+    status TEXT NOT NULL CHECK(status IN ('active','revoked')),
+    revision INTEGER NOT NULL CHECK(revision >= 1)
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS platform_receipt_recipient_active
+    ON platform_receipt_recipient_authorisations(organisation_id,status);`);
+  const exact = db.prepare(`SELECT a.*,m.status AS member_status,u.status AS user_status,u.email,u.email_verified
+    FROM platform_receipt_recipient_authorisations a
+    LEFT JOIN memberships m ON m.organisation_id=a.organisation_id AND m.user_id=a.user_id
+      AND m.created_at=a.membership_created_at
+    LEFT JOIN users u ON u.id=a.user_id
+    WHERE a.organisation_id=? AND a.status='active' LIMIT 2`);
+  return organisationId => {
+    const records = exact.all(organisationId);
+    const a = records.length === 1 ? records[0] : null;
+    if (a?.member_status !== 'active' || a.user_status !== 'active' || a.email_verified !== 1 ||
+        a.email !== a.address || !address(a.address) || !nonempty(a.evidence_ref)) return null;
+    return { organisationId, userId: a.user_id, membershipCreatedAt: a.membership_created_at,
+      billingAuthorized: true, address: a.address,
+      receiptAuthorisation: { id: a.id, revision: a.revision },
+      addressVersion: createHash('sha256').update(JSON.stringify([
+        a.id, a.revision, a.user_id, a.membership_created_at, a.address, a.evidence_ref,
+      ])).digest('hex') };
+  };
+}
+
+
+// A same-database rollback must not silently restore owner-only capture.
+// Existing queued rows are preserved and still need exact binding revalidation.
+export function installExplicitPlatformReceiptGuard(db) {
+  db.transaction(() => db.exec(`
+    CREATE TABLE IF NOT EXISTS platform_receipt_recipient_proofs (
+      intent_id TEXT PRIMARY KEY NOT NULL REFERENCES platform_receipt_intents(id) DEFERRABLE INITIALLY DEFERRED,
+      organisation_id TEXT NOT NULL,
+      authorisation_id TEXT NOT NULL,
+      authorisation_revision INTEGER NOT NULL
+    ) STRICT;
+    CREATE TRIGGER IF NOT EXISTS platform_receipt_explicit_recipient_required
+    BEFORE INSERT ON platform_receipt_intents WHEN NEW.state='queued' AND NOT EXISTS (
+      SELECT 1 FROM platform_receipt_recipient_proofs p JOIN platform_receipt_recipient_authorisations a
+        ON a.id=p.authorisation_id AND a.revision=p.authorisation_revision AND a.organisation_id=p.organisation_id
+      JOIN memberships m ON m.organisation_id=a.organisation_id AND m.user_id=a.user_id AND m.created_at=a.membership_created_at
+      JOIN users u ON u.id=a.user_id AND u.email=a.address
+      WHERE p.intent_id=NEW.id AND p.organisation_id=NEW.organisation_id AND a.status='active'
+        AND m.status='active' AND u.status='active' AND u.email_verified=1
+        AND 1=(SELECT count(*) FROM platform_receipt_recipient_authorisations other
+          WHERE other.organisation_id=a.organisation_id AND other.status='active'))
+    BEGIN SELECT RAISE(ABORT,'Explicit platform billing-recipient authorisation required'); END;
+    CREATE TRIGGER IF NOT EXISTS platform_receipt_recipient_proofs_no_replace
+    BEFORE INSERT ON platform_receipt_recipient_proofs WHEN EXISTS (
+      SELECT 1 FROM platform_receipt_recipient_proofs WHERE intent_id=NEW.intent_id)
+    BEGIN SELECT RAISE(ABORT,'Receipt recipient provenance is immutable'); END;
+    CREATE TRIGGER IF NOT EXISTS platform_receipt_recipient_proofs_no_update
+    BEFORE UPDATE ON platform_receipt_recipient_proofs
+    BEGIN SELECT RAISE(ABORT,'Receipt recipient provenance is immutable'); END;
+    CREATE TRIGGER IF NOT EXISTS platform_receipt_recipient_proofs_no_delete
+    BEFORE DELETE ON platform_receipt_recipient_proofs
+    BEGIN SELECT RAISE(ABORT,'Receipt recipient provenance is immutable'); END;
+  `)).immediate();
 }
