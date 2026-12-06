@@ -150,3 +150,14 @@ test('legacy top-level assertions require both a completion marker and the exact
   assert.equal(result.coverage.files[0].attribution,'legacy-script-terminal-marker-and-file-pass');
   assert.deepEqual(result.coverage.omitted,[]);
 });
+
+test('a legacy wrapper without the exact terminal marker remains omitted', async () => {
+  const { default: report } = await import('../../scripts/qualification/summary-reporter.mjs');
+  const file = new URL('../../scripts/suggestions.test.mjs',import.meta.url).pathname;
+  const aggregate = { type:'test:summary',data:{success:true,counts:{tests:1}} };
+  const wrapper = { type:'test:pass',data:{file,name:file,nesting:0,details:{duration_ms:1}} };
+  const other = { type:'test:stdout',data:{file:file+'.other',message:'OPRUN_QUALIFICATION_SCRIPT_COMPLETE\n'} };
+  const records = [];
+  for await (const line of report([other,wrapper,aggregate])) records.push(JSON.parse(line));
+  assert.deepEqual(records,[aggregate.data]);
+});

@@ -1,4 +1,4 @@
-import { basename, dirname, isAbsolute, normalize, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const scripts = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -16,10 +16,10 @@ export default async function* report(source) {
   const summaries = new Set();
   let aggregate;
   for await (const { type, data } of source) {
-    const file = typeof data.file === 'string' && isAbsolute(data.file) ? normalize(data.file) : null;
+    const file = typeof data.file === 'string' ? resolve(data.file) : null;
     if (type === 'test:stdout' && legacy.has(file) && data.message.trim() === 'OPRUN_QUALIFICATION_SCRIPT_COMPLETE') completion.add(file);
     if (type === 'test:pass' && legacy.has(file) && data.nesting === 0 &&
-        (data.name === file || data.name === basename(file)) && !data.skip && !data.todo) wrappers.set(file,data);
+        typeof data.name === 'string' && resolve(data.name) === file && !data.skip && !data.todo) wrappers.set(file,data);
     if (type !== 'test:summary') continue;
     if (!data.file) aggregate = data;
     else {
