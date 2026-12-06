@@ -323,3 +323,168 @@ export function createPlatformReceiptQueue({ db, adapter, authorize, canSubmit, 
     adminCancel() { return refused; },
   };
 }
+
+// RR-INT-02 uses the existing shared table. Retain the RR-INT-01 pending
+// row as stable identity/provenance. Its trigger writes the shared row inside
+// the same financial transaction, even for an already open capture writer.
+function installSharedReceiptJobs(db) {
+  installPlatformReceiptQueueSchema(db);
+  db.prepare('SELECT id FROM platform_receipt_pending_work LIMIT 0').all();
+  db.transaction(() => {
+    if (!db.pragma('table_info(background_jobs)').some(column => column.name === 'receipt_revision')) {
+      db.exec('ALTER TABLE background_jobs ADD COLUMN receipt_revision INTEGER');
+    }
+    db.exec(`
+      CREATE TRIGGER IF NOT EXISTS receipt_shared_job_adopt_new
+      AFTER INSERT ON platform_receipt_pending_work
+      BEGIN
+        INSERT INTO background_jobs
+          (id,type,organisation_id,payload_json,idempotency_key,max_attempts,run_at,created_at,updated_at,receipt_revision)
+        SELECT NEW.id,NEW.job_type,NEW.organisation_id,NEW.payload_json,NEW.idempotency_key,5,
+          i.paid_at,i.paid_at,i.paid_at,1
+        FROM platform_receipt_settlement_writers w JOIN platform_invoices i ON i.id=w.invoice_id
+        WHERE w.intent_id=NEW.intent_id AND w.organisation_id=NEW.organisation_id AND i.status='paid';
+        SELECT CASE WHEN changes()!=1 THEN RAISE(ABORT,'Receipt shared job was not written') END;
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS receipt_shared_job_insert
+      BEFORE INSERT ON background_jobs
+      WHEN NEW.type='platform.receipt_deliver' AND (
+        NEW.receipt_revision IS NOT 1 OR NEW.status!='queued' OR NEW.attempts!=0 OR NEW.max_attempts!=5
+        OR NEW.locked_by IS NOT NULL OR NEW.locked_until IS NOT NULL
+        OR EXISTS (SELECT 1 FROM background_jobs b WHERE b.id=NEW.id OR b.idempotency_key=NEW.idempotency_key)
+        OR NOT EXISTS (SELECT 1 FROM platform_receipt_pending_work p WHERE p.id=NEW.id
+          AND p.job_type=NEW.type AND p.organisation_id=NEW.organisation_id
+          AND p.payload_json=NEW.payload_json AND p.idempotency_key=NEW.idempotency_key)
+      )
+      BEGIN SELECT RAISE(ABORT,'Invalid or duplicate managed receipt job'); END;
+
+      CREATE TRIGGER IF NOT EXISTS receipt_shared_job_update
+      BEFORE UPDATE ON background_jobs
+      WHEN (OLD.type='platform.receipt_deliver' OR NEW.type='platform.receipt_deliver') AND (
+        NEW.id IS NOT OLD.id OR NEW.type IS NOT OLD.type OR NEW.organisation_id IS NOT OLD.organisation_id
+        OR NEW.payload_json IS NOT OLD.payload_json OR NEW.idempotency_key IS NOT OLD.idempotency_key
+        OR NEW.max_attempts IS NOT OLD.max_attempts OR NEW.created_at IS NOT OLD.created_at
+        OR NEW.last_error IS NOT NULL OR NEW.result_json IS NOT NULL
+        OR NEW.receipt_revision IS NOT OLD.receipt_revision+1
+        OR NOT EXISTS (SELECT 1 FROM platform_receipt_pending_work p
+          JOIN platform_receipt_queue_events e ON e.intent_id=p.intent_id
+          WHERE p.id=OLD.id AND e.revision=NEW.receipt_revision AND e.submissions=NEW.attempts
+            AND NEW.status=CASE e.state WHEN 'claimed' THEN 'running' WHEN 'submitting' THEN 'running'
+              WHEN 'retry_wait' THEN 'queued' WHEN 'accepted' THEN 'succeeded' ELSE 'dead' END
+            AND NEW.locked_by IS e.worker_id
+            AND NEW.locked_until IS strftime('%Y-%m-%dT%H:%M:%fZ',e.lease_until/1000.0,'unixepoch')
+            AND NEW.run_at IS strftime('%Y-%m-%dT%H:%M:%fZ',COALESCE(e.due_at,e.recorded_at)/1000.0,'unixepoch')
+            AND NEW.updated_at IS strftime('%Y-%m-%dT%H:%M:%fZ',e.recorded_at/1000.0,'unixepoch')
+            AND NEW.finished_at IS CASE WHEN NEW.status IN ('succeeded','dead') THEN NEW.updated_at ELSE NULL END)
+      )
+      BEGIN SELECT RAISE(ABORT,'Managed receipt transition required'); END;
+
+      CREATE TRIGGER IF NOT EXISTS receipt_shared_job_delete
+      BEFORE DELETE ON background_jobs WHEN OLD.type='platform.receipt_deliver'
+      BEGIN SELECT RAISE(ABORT,'Managed receipt job is durable'); END;
+    `);
+  }).immediate();
+}
+
+const sharedStatus = { claimed: 'running', submitting: 'running', retry_wait: 'queued', accepted: 'succeeded' };
+const iso = ms => new Date(ms).toISOString();
+
+export function registerPlatformReceiptWorker({ db, jobQueue, clock = Date.now, transportFactory }) {
+  installSharedReceiptJobs(db);
+  const workerId = jobQueue.stats().worker;
+  const pending = db.prepare(`SELECT p.*,r.paid_at,
+    EXISTS(SELECT 1 FROM platform_receipt_queue_events e WHERE e.intent_id=p.intent_id) AS has_history
+    FROM platform_receipt_pending_work p JOIN platform_receipt_intents r ON r.id=p.intent_id
+    LEFT JOIN background_jobs b ON b.id=p.id AND b.type=p.job_type AND b.organisation_id=p.organisation_id
+      AND b.payload_json=p.payload_json AND b.idempotency_key=p.idempotency_key AND b.receipt_revision IS NOT NULL
+    WHERE b.id IS NULL ORDER BY p.rowid LIMIT 25`);
+  const exists = db.prepare('SELECT 1 FROM background_jobs WHERE id=? OR idempotency_key=? LIMIT 1');
+  const insert = db.prepare(`INSERT INTO background_jobs
+    (id,type,organisation_id,payload_json,idempotency_key,max_attempts,run_at,created_at,updated_at,receipt_revision)
+    VALUES (@id,@job_type,@organisation_id,@payload_json,@idempotency_key,5,@paid_at,@paid_at,@paid_at,1)`);
+  const adopt = db.transaction(() => {
+    let count = 0;
+    for (const row of pending.all()) {
+      if (row.has_history || exists.get(row.id, row.idempotency_key)) {
+        throw new Error('Receipt pending work could not be adopted.');
+      }
+      count += insert.run(row).changes;
+    }
+    return count;
+  });
+  const read = db.prepare(`SELECT b.id,b.type,b.organisation_id AS organisationId,b.payload_json,b.receipt_revision AS revision
+    FROM background_jobs b JOIN platform_receipt_pending_work p ON p.id=b.id AND p.job_type=b.type
+      AND p.organisation_id=b.organisation_id AND p.payload_json=b.payload_json AND p.idempotency_key=b.idempotency_key
+    WHERE p.id=? AND p.organisation_id=? AND p.intent_id=? AND p.generation=?`);
+  const update = db.prepare(`UPDATE background_jobs
+    SET status=@status,attempts=@attempts,receipt_revision=@revision,run_at=@runAt,locked_by=@worker,
+      locked_until=@lease,last_error=NULL,result_json=NULL,updated_at=@now,finished_at=@finished
+    WHERE id=@id AND type='platform.receipt_deliver' AND organisation_id=@org AND receipt_revision=@previous`);
+  const queue = createPlatformReceiptQueue({
+    db, clock,
+    authorize: ({ workerId: actor, operation }) => actor === workerId || operation === 'operatorRetry',
+    canSubmit: () => Boolean(transportFactory),
+    adapter: {
+      readJob(identity) {
+        const row = read.get(identity.jobId, identity.organisationId, identity.intentId, identity.generation);
+        return row && { ...row, payload: JSON.parse(row.payload_json) };
+      },
+      persistTransition(identity, previous, event) {
+        const status = sharedStatus[event.state] ?? 'dead';
+        return update.run({
+          id: identity.jobId, org: identity.organisationId, previous, status, attempts: event.submissions,
+          revision: event.revision, runAt: iso(event.dueAt ?? event.recordedAt), worker: event.workerId,
+          lease: event.leaseUntil === null ? null : iso(event.leaseUntil), now: iso(event.recordedAt),
+          finished: ['succeeded','dead'].includes(status) ? iso(event.recordedAt) : null,
+        }).changes === 1;
+      },
+    },
+  });
+  // No adapter is constructed or invoked by server.js in this allocation.
+  const transport = transportFactory ? transportFactory(queue) : null;
+  const candidates = db.prepare(`SELECT p.intent_id AS intentId,p.organisation_id AS organisationId,p.id AS jobId,
+    p.generation,b.receipt_revision AS expectedRevision,COALESCE(e.state,'queued') AS state,
+    r.paid_at AS paidAt
+    FROM background_jobs b JOIN platform_receipt_pending_work p ON p.id=b.id AND p.job_type=b.type
+      AND p.organisation_id=b.organisation_id AND p.payload_json=b.payload_json AND p.idempotency_key=b.idempotency_key
+    JOIN platform_receipt_intents r ON r.id=p.intent_id AND r.organisation_id=p.organisation_id
+    LEFT JOIN platform_receipt_queue_events e ON e.intent_id=p.intent_id AND e.revision=b.receipt_revision
+    WHERE b.type='platform.receipt_deliver' AND (
+      (b.status='running' AND b.locked_until<=? AND e.state='submitting' AND ?='recovery')
+      OR (b.status='running' AND b.locked_until<=? AND e.state='claimed' AND ?='dispatch')
+      OR (b.status='queued' AND b.run_at<=? AND ?='dispatch')
+      OR (b.status IN ('queued','running') AND r.paid_at<=? AND ?='recovery'
+        AND (b.status='queued' OR (b.locked_until<=? AND e.state='claimed')))
+    )
+    ORDER BY b.run_at,b.id LIMIT 25`);
+  function select(mode) {
+    const now = clock();
+    const at = iso(now);
+    return candidates.all(at, mode, at, mode, at, mode, iso(now - recoveryMs), mode, at);
+  }
+  async function poll() {
+    const adopted = adopt.immediate();
+    let recovered = 0;
+    for (const candidate of select('recovery')) {
+      const request = { ...candidate, workerId };
+      const result = transport ? transport.recover(request) : queue.recover(request);
+      if (result.outcome === 'transitioned') recovered++;
+    }
+    return { adopted, recovered };
+  }
+
+  async function run() {
+    if (!transport) return null;
+    for (const candidate of select('dispatch')) {
+      const result = queue.claim({ ...candidate, workerId });
+      if (result.outcome !== 'transitioned') continue;
+      if (result.claim) await transport.submit(result.claim);
+      // No raw outcome or provider identity travels through generic workers.
+      return { id: candidate.jobId, status: 'managed' };
+    }
+    return null;
+  }
+  jobQueue.registerReceiptWorker({ poll, run });
+  return { poll, run };
+}
