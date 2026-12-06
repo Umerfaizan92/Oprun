@@ -27,8 +27,6 @@ function launch(env, entry = 'src/server.js', argument) {
   child.stdout.on('data',data => { output += data; });
   child.stderr.on('data',data => { output += data; });
   const completion = once(child,'close').then(([code,signal]) => ({ code,signal,output }));
-  const messages = [];
-  child.on('message',m => messages.push(m));
   const ready = Promise.race([
     once(child,'message').then(([message]) => message),
     completion.then(({ output }) => { throw new Error(output || 'No application readiness.'); }),
@@ -36,7 +34,7 @@ function launch(env, entry = 'src/server.js', argument) {
   ready.catch(() => {});
   const timeout = setTimeout(() => child.kill('SIGKILL'),25000);
   completion.then(() => clearTimeout(timeout));
-  return { child, completion, ready, messages };
+  return { child, completion, ready };
 }
 
 async function start(env, entry, t) {
@@ -66,6 +64,11 @@ async function directProbe() {
   const { createLifecycle } = await import('../src/lifecycle.js');
   const { createBillingOps } = await import('../src/billing-ops.js');
   const { createReliability } = await import('../src/reliability/index.js');
+  const { createBackups } = await import('../src/reliability/backup.js');
+  const { createObjectStorage } = await import('../src/object-storage.js');
+  const { makeClient, restoreUploads, startUploadSync } = await import('../src/s3-files.js');
+  const { createVoice } = await import('../src/comms/voice.js');
+  const { createIntegrationRuntime } = await import('../src/integration-runtime.js');
   const { createPlatformPay } = await import('../src/platform-pay.js');
   const { createTenantTransports } = await import('../src/integration-transports.js');
   const { sendBrandedEmail } = await import('../src/mailer.js');
@@ -90,6 +93,23 @@ async function directProbe() {
   await assert.rejects(generateAiText({}),blocked);
   assert.throws(() => createDb('/tmp/unapproved-synthetic-path.sqlite'),blocked);
   const env = process.env, db = createDb(env.DATABASE_PATH);
+  const runtime = createIntegrationRuntime({ env:fakeCredentials, fetchImpl:fakeTransport });
+  await assert.rejects(runtime.requestJson('https://example.invalid'),blocked);
+  const voice = createVoice({ db,env:fakeCredentials,fetchImpl:fakeTransport,credentialsFor:fakeTransport });
+  await assert.rejects(voice.clickToCall('tenant-a',{ staff:'+61400000000',customer:'+61400000001' }),blocked);
+  await assert.rejects(voice.handle({}),blocked);
+  const backup = createBackups({ db,databasePath:env.DATABASE_PATH,env:{ BACKUP_SNAPSHOT_DIR:'/tmp/unapproved-snapshots' } });
+  assert.equal((await backup.snapshot()).status,'application_isolation');
+  assert.equal((await backup.verify()).status,'application_isolation');
+  await assert.rejects(backup.get('opaque-snapshot'),blocked);
+  assert.equal(existsSync('/tmp/unapproved-snapshots'),false);
+  const storage = createObjectStorage({ env:{ OBJECT_STORAGE_MODE:'s3' },client:{ send:fakeTransport },presign:fakeTransport });
+  assert.equal(storage.config.mode,'disk');
+  await assert.rejects(storage.put({ organisationId:'synthetic',category:'media',body:Buffer.from('sample') }),blocked);
+  await assert.rejects(storage.signedUrl({ organisationId:'synthetic',key:'fixture' }),blocked);
+  await assert.rejects(makeClient(fakeCredentials),blocked);
+  await assert.rejects(restoreUploads({ client:{ send:fakeTransport },dir:'/tmp/unapproved-snapshots' }),blocked);
+  assert.equal(startUploadSync({ env:fakeCredentials }),null);
   const scope = createTenantTransports({ db, runtime:{ decryptBundle:fakeTransport } });
   assert.deepEqual(scope.environment('platform',fakeCredentials),{});
   assert.equal(scope.credentials('tenant-a'),null);
@@ -186,6 +206,7 @@ if (process.argv[2] === 'direct-probe') {
       ['GET','/api/pay/fixture/paypal-return?token=opaque'], ['GET','/pay/fixture'],
       ['GET','/api/admin/website-status'], ['GET','/api/saas/integrations/oauth/google/callback?code=fixture'],
       ['GET','/api/saas/integrations/oauth/unknown/callback'], ['GET','/api/saas/integrations/oauth/tiktok/start'],
+      ['HEAD','/api/pay/fixture/paypal-return'], ['POST','/api/saas/recovery/start'],
       ['POST','/api/saas/registration/start'], ['POST','/api/saas/registration/resend'],
       ['POST','/api/webhooks/payments/platform-stripe'], ['POST','/api/webhooks/payments/platform-square'],
       ['POST','/api/webhooks/telnyx'], ['POST','/api/webhooks/inbound-email'],

@@ -1,3 +1,4 @@
+import { applicationIsolation, isolationBlocked } from './application-isolation.js';
 // Keeps uploaded files (job photos, documents, logos) safe in an S3 bucket so a redeploy never loses them.
 // The database is protected separately (Litestream, see scripts/start.mjs). Nothing here ever deletes from the bucket.
 import fs from 'node:fs';
@@ -6,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { backupBucket } from './backup-env.js';
 
 export async function makeClient(env = process.env) {
+  if (applicationIsolation()) throw isolationBlocked();
   const { S3Client } = await import('@aws-sdk/client-s3');
   return new S3Client({
     region: env.AWS_REGION || env.AWS_DEFAULT_REGION || env.BACKUP_S3_REGION || 'us-east-1',
@@ -32,6 +34,7 @@ const cleanPrefix = (p) => String(p || 'super-pro/uploads').replace(/^\/+|\/+$/g
 // Restore only a fresh folder, or resume our own interrupted restore. Existing
 // customer files are never overwritten. Local files are not proof of S3 durability.
 export async function restoreUploads({ client, bucket, prefix, dir, seen = new Map(), log = console.log }) {
+  if (applicationIsolation()) throw isolationBlocked();
   const { ListObjectsV2Command, GetObjectCommand } = await import('@aws-sdk/client-s3');
   const pre = cleanPrefix(prefix);
   fs.mkdirSync(dir, { recursive: true });
@@ -99,6 +102,7 @@ export function backupEncryption(env = process.env) {
 }
 
 export async function syncUploads({ client, bucket, prefix, dir, seen, log = console.log, encryption = {} }) {
+  if (applicationIsolation()) throw isolationBlocked();
   const { PutObjectCommand } = await import('@aws-sdk/client-s3');
   const pre = cleanPrefix(prefix);
   let uploaded = 0, failed = 0;
@@ -115,6 +119,7 @@ export async function syncUploads({ client, bucket, prefix, dir, seen, log = con
 }
 
 export function startUploadSync({ env = process.env, uploadRoot, log = console.log, intervalMs = 120000 }) {
+  if (applicationIsolation()) return null;
   const bucket = backupBucket(env);
   if (!bucket || env.NODE_ENV === 'test') return null;
   const prefix = env.BACKUP_S3_UPLOADS_PREFIX || 'super-pro/uploads';
