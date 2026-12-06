@@ -19,6 +19,7 @@ test('actual application grants exact scoped reads and permanently invalidates o
   const { org } = owner;
   const db = new Database(server.dbPath);
   const writer = new Database(server.dbPath);
+  db.pragma('recursive_triggers = ON');
   t.after(() => { db.close(); writer.close(); });
   const now = new Date().toISOString();
   function actor(role) {
@@ -82,7 +83,8 @@ test('actual application grants exact scoped reads and permanently invalidates o
   const call = (who, path, body, headers) => server.call(body === undefined ? 'GET' : 'POST', '/api/saas' + path,
     { cookie: who?.cookie, body, headers });
   const auth = (who, path, body) => call(who, '/operational-authority' + path, body);
-  const grant = (who, recipient, scope, expiresAt = expires(1)) => auth(who,'/grants',{ userId: recipient.uid, scope, expiresAt });
+  const grant = (who, recipient, scope, expiresAt = expires(1), key = randomUUID()) =>
+    call(who,'/operational-authority/grants',{ userId: recipient.uid, scope, expiresAt },{ 'Idempotency-Key': key });
   const siteGrant = { operation: 'booking.read', site };
   const poolGrant = { operation: 'stock_pool.read', itemId: item, siteId: 'warehouse' };
   const detail = (who, id = target.id) => auth(who,'/bookings/' + id);
@@ -101,8 +103,12 @@ test('actual application grants exact scoped reads and permanently invalidates o
   assert.equal((await grant(owner,manager,{ ...poolGrant, siteId: 'other-warehouse' })).status,422);
   assert.equal((await grant(owner,manager,{ ...siteGrant, site: { ...site, locationOrdinal: 7 } })).status,422);
 
-  const managerGrant = await grant(owner,manager,siteGrant,expires(30));
+  const managerExpiry = expires(30), managerKey = randomUUID();
+  const managerGrant = await grant(owner,manager,siteGrant,managerExpiry,managerKey);
   assert.equal(managerGrant.status,201,managerGrant.text);
+  const replay = await grant(owner,manager,siteGrant,managerExpiry,managerKey);
+  assert.equal(replay.status,200,replay.text);
+  assert.deepEqual(replay.json,managerGrant.json);
   assert.equal((await grant(owner,manager,siteGrant)).status,422);
   assert.equal((await grant(owner,worker,siteGrant)).status,201);
   const inventoryGrant = await grant(owner,manager,poolGrant);
@@ -143,6 +149,16 @@ test('actual application grants exact scoped reads and permanently invalidates o
     if (process.env.OPRUN_IND06_SCREENSHOTS) {
       await page.screenshot({ path: join(process.env.OPRUN_IND06_SCREENSHOTS,process.version + '-' + label + '.png') });
     }
+    if (label === 'owner' || label === 'manager') {
+      await page.goto(server.base + '/saas/workspace.html#work/bookings');
+      const card = page.locator('#bookings-view').getByRole('heading', { name: 'Scoped repair', exact: true });
+      await card.waitFor({ timeout: 14000 });
+      assert.equal(await page.locator('#bookings-view').getByRole('heading', { name: 'Historical booking', exact: true }).count(),
+        label === 'owner' ? 1 : 0);
+      if (process.env.OPRUN_IND06_SCREENSHOTS) {
+        await page.screenshot({ path: join(process.env.OPRUN_IND06_SCREENSHOTS,process.version + '-' + label + '-workspace.png') });
+      }
+    }
     await ctx.close();
   }
 
@@ -161,6 +177,7 @@ test('actual application grants exact scoped reads and permanently invalidates o
   assert.equal(authority.bookings(context,target.id)?.id,target.id);
   assert.equal((await detail(manager)).status,404);
   assert.equal((await revoke(owner,managerGrant.json.id)).status,404);
+  assert.equal((await grant(owner,manager,siteGrant,managerExpiry,managerKey)).status,409);
   assert.equal((await grant(owner,manager,siteGrant)).status,201);
   db.prepare("UPDATE memberships SET role='employee' WHERE organisation_id=? AND user_id=?").run(org,manager.uid);
   assert.equal((await detail(manager)).status,404);

@@ -1,10 +1,11 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { resolveC02Attribution } from './c02-attribution.js';
 import { C02BusinessConflict } from './c02-commands.js';
 import { resolveC02BillingAnchor } from './c02-billing-anchor.js';
 import { readC02Stock } from './c02-stock.js';
 import { hasStockSites } from './stock-sites.js';
+import { validLegacyCommandKey } from './legacy-command-receipts.js';
 import { FIELD_ROLES } from './staff-access.js';
 import { createWorkspaceRevisionHistory } from './workspace-identity-history.js';
 
@@ -36,9 +37,11 @@ function installSchema(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS ind06_authority_grants (
       id TEXT PRIMARY KEY, org TEXT NOT NULL, user_id TEXT NOT NULL, membership_created_at TEXT NOT NULL,
-      role TEXT NOT NULL, operation TEXT NOT NULL CHECK(operation IN ('booking.read','stock_pool.read')),
+      role TEXT NOT NULL, issuer_membership TEXT NOT NULL, command_key TEXT NOT NULL, request_hash TEXT NOT NULL,
+      operation TEXT NOT NULL CHECK(operation IN ('booking.read','stock_pool.read')),
       resource TEXT NOT NULL, issuer TEXT NOT NULL, issued_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
-      CHECK(expires_at > issued_at AND expires_at-issued_at <= 2592000000)
+      CHECK(expires_at > issued_at AND expires_at-issued_at <= 2592000000),
+      UNIQUE(org,issuer,command_key)
     ) STRICT;
     CREATE INDEX IF NOT EXISTS ind06_grant_scope ON ind06_authority_grants(org,user_id,operation,resource);
     CREATE TABLE IF NOT EXISTS ind06_authority_revocations (
@@ -81,11 +84,14 @@ export function createOperationalAuthority({ db, can, clock = Date.now }) {
   const session = db.prepare('SELECT 1 FROM user_sessions WHERE id=? AND user_id=? AND expires_at>?');
   const assigned = db.prepare(`SELECT 1 FROM job_offers o JOIN workers w ON w.id=o.worker_id AND w.organisation_id=o.organisation_id
     WHERE o.organisation_id=? AND o.work_order_id=? AND o.status='accepted' AND w.user_id=? AND w.status='active'`);
-  const insert = db.prepare('INSERT INTO ind06_authority_grants VALUES (?,?,?,?,?,?,?,?,?,?)');
+  const insert = db.prepare('INSERT INTO ind06_authority_grants VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)');
+  const receipt = db.prepare(`SELECT g.*,r.grant_id AS revoked FROM ind06_authority_grants g
+    LEFT JOIN ind06_authority_revocations r ON r.grant_id=g.id WHERE g.org=? AND g.issuer=? AND g.command_key=?`);
   const revoke = db.prepare(`INSERT INTO ind06_authority_revocations
     SELECT g.id,?,?,'owner' FROM ind06_authority_grants g LEFT JOIN ind06_authority_revocations r ON r.grant_id=g.id
     WHERE g.org=? AND g.id=? AND r.grant_id IS NULL`);
-  const grants = db.prepare(`SELECT g.*,r.recorded_at AS revoked_at,r.reason AS revocation_reason
+  const grants = db.prepare(`SELECT g.id,g.org,g.user_id,g.role,g.operation,g.resource,g.issuer,g.issued_at,g.expires_at,
+    r.recorded_at AS revoked_at,r.reason AS revocation_reason
     FROM ind06_authority_grants g LEFT JOIN ind06_authority_revocations r ON r.grant_id=g.id
     WHERE g.org=? ORDER BY g.issued_at DESC,g.id LIMIT 200`);
   const active = db.prepare(`SELECT 1 FROM ind06_authority_grants g
@@ -139,7 +145,7 @@ export function createOperationalAuthority({ db, can, clock = Date.now }) {
     if (who.role !== 'manager' && !assigned.get(who.org, row.work_order_id, who.user)) return null;
     const exact = exactBooking(who.org, row);
     if (!exact || !active.get(who.org, who.user, who.role, who.created_at, 'booking.read', exact.key, now, now)) return null;
-    return { id: row.id, kind: 'booking', title: row.title, status: row.status, start_at: row.start_at,
+    return { id: row.id, kind: 'booking', title: row.title, status: row.status, start_at: row.start_at, created_at: row.created_at,
       operating_site: exact.site, work_order_id: row.work_order_id, can_reschedule: false };
   }
 
@@ -147,7 +153,7 @@ export function createOperationalAuthority({ db, can, clock = Date.now }) {
     const now = clock();
     const who = principal(req, now);
     if (!who || !eligible(who.org, who.user, who.role, 'booking.read')) return null;
-    const rows = db.prepare(`SELECT d.id,d.title,d.status,d.start_at,d.operating_site_json,d.work_order_id,w.id AS job_exists
+    const rows = db.prepare(`SELECT d.id,d.title,d.status,d.start_at,d.created_at,d.operating_site_json,d.work_order_id,w.id AS job_exists
       FROM tenant_documents d JOIN work_orders w ON w.id=d.work_order_id AND w.organisation_id=d.organisation_id
       WHERE d.organisation_id=? AND d.kind='booking' AND d.operating_site_json IS NOT NULL
         AND (? IS NULL OR d.id=?) ORDER BY d.created_at DESC,d.id`).all(who.org, id ?? null, id ?? null);
@@ -164,7 +170,7 @@ export function createOperationalAuthority({ db, can, clock = Date.now }) {
     const root = '/api/saas/operational-authority';
     const forbidden = res => res.status(403).json({ ok: false, error: 'Operational authority is unavailable.' });
     const missing = res => res.status(404).json({ ok: false, error: 'Operational resource not found.' });
-    const create = db.transaction((req, input) => {
+    const create = db.transaction((req, input, key) => {
       const now = clock();
       const owner = principal(req, now);
       if (owner?.role !== 'owner') return null;
@@ -190,10 +196,18 @@ export function createOperationalAuthority({ db, can, clock = Date.now }) {
         if (p?.site !== scope.siteId) return false;
         resource = poolKey(p);
       }
+      const hash = createHash('sha256').update(JSON.stringify([input.userId,scope.operation,resource,expiresAt])).digest('hex');
+      const prior = receipt.get(owner.org,owner.user,key);
+      if (prior) {
+        if (prior.revoked || prior.issuer_membership !== owner.created_at || prior.membership_created_at !== target.created_at ||
+            prior.role !== target.role || prior.request_hash !== hash) return { conflict: true };
+        return { id: prior.id, replay: true };
+      }
       if (active.get(owner.org,input.userId,target.role,target.created_at,scope.operation,resource,now,now)) return false;
       const id = randomUUID();
-      insert.run(id, owner.org, input.userId, target.created_at, target.role, scope.operation, resource, owner.user, now, expiresAt);
-      return id;
+      insert.run(id,owner.org,input.userId,target.created_at,target.role,owner.created_at,key,hash,
+        scope.operation,resource,owner.user,now,expiresAt);
+      return { id };
     });
     const revokeGrant = db.transaction(req => {
       const now = clock();
@@ -211,11 +225,15 @@ export function createOperationalAuthority({ db, can, clock = Date.now }) {
     });
     app.post(root + '/grants', requireUser, (req,res) => {
       const parsed = grantInput.safeParse(req.body);
-      if (!parsed.success) return res.status(400).json({ ok: false, error: 'Invalid operational grant.' });
-      const id = create.immediate(req, parsed.data);
-      if (id === null) return forbidden(res);
-      if (!id) return res.status(422).json({ ok: false, error: 'The exact resource, recipient or expiry is unavailable.' });
-      return res.status(201).json({ id });
+      const key = req.get('Idempotency-Key');
+      if (!parsed.success || !key || !validLegacyCommandKey(key)) {
+        return res.status(400).json({ ok: false, error: 'Invalid operational grant or request key.' });
+      }
+      const result = create.immediate(req,parsed.data,key.toLowerCase());
+      if (result === null) return forbidden(res);
+      if (!result) return res.status(422).json({ ok: false, error: 'The exact resource, recipient or expiry is unavailable.' });
+      if (result.conflict) return res.status(409).json({ ok: false, error: 'This grant request cannot be replayed.' });
+      return res.status(result.replay ? 200 : 201).json({ id: result.id });
     });
     app.post(root + '/grants/:id/revoke', requireUser, (req,res) => {
       const result = revokeGrant.immediate(req);
