@@ -80,7 +80,10 @@ export function createPlatformReceiptIntents({ db, applySettlement, resolveBindi
     } };
   }
 
-  const settle = db.transaction(({ organisationId, invoiceId, paymentReference }) => {
+  const settle = db.transaction(({ organisationId, invoiceId, paymentReference, authorizeSettlement }) => {
+    if (authorizeSettlement && authorizeSettlement() !== true) {
+      throw Object.assign(new Error('Payment authority changed.'), { code: 'PAYMENT_AUTHORITY_CHANGED' });
+    }
     const before = invoiceByScope.get(organisationId, invoiceId);
     if (!before || !['sent', 'approved', 'paid'].includes(before.status)) return { outcome: 'refused' };
     if (before.status === 'paid') {

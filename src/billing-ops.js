@@ -89,7 +89,7 @@ export function createBillingOps({ db, env, lifecycle, entitlements, audit = (e)
       return apply();
     }).immediate() : apply();
     if (capture) {
-      const result = guarded(() => capture.settle(input));
+      const result = capture.settle({ ...input, authorizeSettlement });
       if (result.outcome !== 'settled') {
         if (result.outcome === 'refused' && ['sent', 'approved'].includes(inv.status)) {
           // A concurrent winner may already have committed. Leave replay and
