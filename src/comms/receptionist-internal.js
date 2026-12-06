@@ -327,10 +327,10 @@ export function installReceptionistInternal(app, { db, env, pipeline, comms, boo
   app.post('/api/internal/voice/call-ended', guard, (req, res) => {
     const { org, call } = req.voice, b = req.body || {};
     const seen = remembered(org, b.idempotency_key); if (seen) return res.status(seen.status).json(seen.body);
-    const transcript = Array.isArray(b.transcript) ? b.transcript.slice(0, 400).map((t) => `${t.speaker === 'agent' ? 'Receptionist' : 'Caller'}: ${String(t.text || '').slice(0, 1000)}`).join('\n') : String(b.transcript || '').slice(0, 60000);
-    const lang = b.language ? String(b.language).slice(0, 20) : null;
-    db.prepare("UPDATE voice_calls SET transcript=CASE WHEN ?<>'' THEN ? ELSE transcript END,language=COALESCE(?,language),outcome=COALESCE(outcome,?),updated_at=? WHERE call_control_id=? AND organisation_id=?")
-      .run(transcript, transcript, lang, b.outcome && ['completed', 'caller_hung_up', 'silence', 'missed'].includes(b.outcome) ? b.outcome : 'completed', iso(), call.call_control_id, org);
+    // An authenticated worker result does not establish selected-language consent.
+    db.prepare('UPDATE voice_calls SET outcome=COALESCE(outcome,?),updated_at=? WHERE call_control_id=? AND organisation_id=?')
+      .run(['completed', 'caller_hung_up', 'silence', 'missed'].includes(b.outcome) ? b.outcome : 'completed',
+        iso(), call.call_control_id, org);
     const body = { ok: true, code: 'OK', data: {}, speak: '' };
     remember(org, b.idempotency_key, call.call_control_id, 'call-ended', 200, body);
     res.json(body);
