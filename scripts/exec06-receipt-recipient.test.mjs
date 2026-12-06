@@ -54,3 +54,41 @@ test('receipt recipient requires exact owner proposal and individual confirmatio
     db.close();
   }
 });
+
+test('pinned browser exposes owner proposal, confirmation and revocation at desktop and mobile widths', {timeout:120000}, async t => {
+  const { chromium } = await import('playwright');
+  const { startServer } = await import('./test-server.mjs');
+  const { ownerContext, seedOwner } = await import('./visual/session.mjs');
+  const server = await startServer({ JOBS_DISABLED:'1' });
+  t.after(() => server.stop());
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  assert.equal(browser.version(),'151.0.7922.34');
+  const url = '/api/saas/billing/receipt-recipient';
+  assert.equal((await server.call('GET',url)).status,401);
+  for (const [width,height] of [[1280,900],[390,780]]) {
+    const owner = await seedOwner(server,{ email:`owner-${width}@example.test` });
+    const ctx = await ownerContext(browser,server,owner,{ viewport:{ width,height } });
+    try {
+      const page = await ctx.newPage();
+      await page.goto(server.base+'/saas/workspace.html#billing');
+      const panel = page.locator('#receipt-recipient-panel');
+      const proposed = panel.getByRole('button',{name:'Authorise selected address'});
+      await proposed.waitFor();
+      await page.evaluate(() => {
+        document.querySelectorAll('dialog[open]').forEach(item => item.close());
+        document.querySelector('[data-tour-skip]')?.click();
+      });
+      await proposed.click();
+      await panel.getByRole('button',{name:/Confirm billing receipts/}).click();
+      await panel.getByText('An authorised billing recipient is active.').waitFor();
+      if (process.env.OPRUN_EXEC06_SCREENSHOTS) {
+        await page.screenshot({ path: process.env.OPRUN_EXEC06_SCREENSHOTS + '/recipient-' + width + '.png' });
+      }
+      await panel.getByRole('button',{name:'Revoke billing recipient'}).click();
+      await panel.getByText('No billing receipt recipient is authorised.').waitFor();
+    } finally {
+      await ctx.close();
+    }
+  }
+});
