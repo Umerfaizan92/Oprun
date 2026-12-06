@@ -10,7 +10,7 @@
 //
 // Exit code 0 only when every check passes. Nothing here touches your real database or .env: all state lives in a temp folder
 // and the server is started with an explicit, minimal environment.
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -19,6 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
+import { checkSelection, checkWebAuthnFixture, createEvidence, runQualification } from './qualification/runner.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -27,6 +28,9 @@ const args = process.argv.slice(2);
 const FAST = args.includes('--fast');
 const ONLY = args.find((a) => a.startsWith('--only='))?.slice(7) || null;
 const WITH_MANIFEST = args.includes('--manifest');
+if (ONLY && !['syntax','storage','suites','live'].includes(ONLY)) {
+  throw new Error('Unknown verification stage: ' + ONLY);
+}
 // Preview flags belong to the deployed app, never to the verification fixtures.
 // A Render build exposes runtime variables to build commands as well.
 delete process.env.SUPERPRO_ISOLATED_PREVIEW;
@@ -251,22 +255,34 @@ await stage('suites', 'Contract tests, final validation, quality gate', async ()
   const testEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
     /^(PATH|PATHEXT|SYSTEMROOT|WINDIR|TEMP|TMP|TMPDIR|LITESTREAM_BIN|OPRUN_TEST_STRIPE_COMPAT)$/i.test(key)));
   Object.assign(testEnv, { HOME: tempRoot, USERPROFILE: tempRoot, NODE_ENV: 'test', SUPERPRO_SKIP_DOTENV: '1' });
-  await check(`${tests.length} contract test files pass`, () => {
-    const r = run(process.execPath, ['--test', '--test-concurrency=1', ...tests], { timeout: 900000, env: testEnv }); // TR-71: the tenant sweep adds a few minutes on slow machines
-    if (r.status !== 0) {
-      // A file-level failure can print its assertion and stack before its TAP subtest.
-      const output = (r.stdout || '') + '\n' + (r.stderr || '');
-      const lines = output.split('\n');
-      const failures = [];
-      for (let i = 0; i < lines.length; i++) {
-        if (!/^\s*not ok\s+\d+\s+-/.test(lines[i])) continue;
-        let start = i;
-        while (start > 0 && i - start < 24 && /^\s*#/.test(lines[start - 1])) start--;
-        let end = i + 1;
-        while (end < lines.length && end - i < 30 && /^\s+/.test(lines[end])) end++;
-        failures.push(lines.slice(start, end).join('\n'));
-      }
-      throw new Error('Contract tests failed (exit ' + r.status + '):\n' + (failures.length ? failures.join('\n---\n') : output.slice(-12000)));
+  await check(`${tests.length} contract test files pass`, async () => {
+    const evidence = createEvidence(process.env.OPRUN_QUALIFICATION_DIR || os.tmpdir());
+    const git = (...argv) => execFileSync('git', argv, { encoding: 'utf8', cwd: ROOT }).trim();
+    // Keep direct verifier support in source archives without Git metadata.
+    let source;
+    try { source = { commit: git('rev-parse', 'HEAD'), tree: git('rev-parse', 'HEAD^{tree}') }; }
+    catch { source = { commit: null, tree: null }; }
+    const required = fs.readFileSync('scripts/qualification/mandatory-contract-files.txt', 'utf8').trim().split('\n');
+    try {
+      checkSelection(tests, required, ROOT);
+      checkWebAuthnFixture(ROOT);
+    } catch (error) {
+      const outcome = error.message.startsWith('Mandatory contract files omitted') ? 'omitted-tests' : 'missing-prerequisite';
+      fs.writeFileSync(path.join(evidence, 'result.json'), JSON.stringify({
+        ...source, outcome, node: process.version, selected: tests, required, error: error.message,
+      }, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+      throw new Error(`Contract qualification ${outcome}: ${error.message}\nEvidence: ${evidence}`);
+    }
+    const result = await runQualification({
+      args: ['--test', '--test-concurrency=1', ...tests], cwd: ROOT, env: testEnv,
+      evidence, timeoutMs: 1800000, selected: tests, metadata: source,
+    });
+    console.log(`  Contract evidence: ${evidence}`);
+    if (result.outcome !== 'passed') {
+      const { omitted, empty } = result.coverage;
+      throw new Error(`Contract qualification ${result.outcome} (exit ${result.status}, signal ${result.signal}). ` +
+        `Omitted: ${omitted.join(', ') || 'none'}. Empty: ${empty.join(', ') || 'none'}.\n` +
+        `Complete stdout, stderr and file results: ${evidence}`);
     }
   });
   for (const [label, script] of [['final validation', 'scripts/validate-release.mjs'], ['quality check', 'scripts/quality-check.mjs'], ['quality ratchet', 'scripts/quality-ratchet.mjs']]) {
