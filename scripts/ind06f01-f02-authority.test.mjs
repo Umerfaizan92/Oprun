@@ -148,8 +148,12 @@ test('actual application grants exact scoped reads and permanently invalidates o
   assert.equal((await revoke(foreign,managerGrant.json.id)).status,404);
   assert.equal((await revoke(manager,managerGrant.json.id)).status,403);
   db.prepare("INSERT INTO staff_access_policies VALUES (?,?,?,'custom','[]',1,?,?)").run(org,manager.uid,now,owner.uid,now);
-  assert.equal((await detail(manager)).status,404);
-  assert.equal((await auth(manager,'/stock-pools/' + item)).status,404);
+  assert.equal((await detail(manager)).status,403);
+  assert.equal((await auth(manager,'/stock-pools/' + item)).status,403);
+  db.prepare('UPDATE staff_access_policies SET grants_json=? WHERE organisation_id=? AND user_id=?')
+    .run(JSON.stringify(['jobs.read']),org,manager.uid);
+  assert.equal((await detail(manager)).status,200);
+  assert.equal((await auth(manager,'/stock-pools/' + item)).status,403);
   db.prepare('DELETE FROM staff_access_policies WHERE organisation_id=? AND user_id=?').run(org,manager.uid);
 
   const browser = await chromium.launch({ args: ['--no-sandbox'] });

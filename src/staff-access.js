@@ -39,6 +39,10 @@ export function accessRoute(req){
  const tail=path.slice(10),parts=tail.split('/'),first=parts[0];
  if(utility.has(first))return null;
  let feature=area[first]||'restricted';
+ if(first==='operational-authority'&&['GET','HEAD'].includes(req.method)){
+  if(parts[1]==='bookings')feature='jobs';
+  if(parts[1]==='stock-pools')feature='stock';
+ }
  if(first==='business-hub')feature=({enquiry:'customers',quote:'customers',booking:'jobs',invoice:'finance',campaign:'growth'})[parts[1]]||'restricted';
  if(first==='ai'&&parts[1]==='auto-draft')feature='inbox';
  // Phase 04 pipeline: enquiries, quotes and trails are customer work; bookings and job completion are jobs; invoices are money.
