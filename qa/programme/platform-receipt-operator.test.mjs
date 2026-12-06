@@ -57,6 +57,7 @@ async function fixture(t, phase = 'hold') {
       } : {}),
       submit(request) {
         if (['hold','uncertain-retry'].includes(phase)) return verified(request, { status: 500, type: 'uncertain' });
+        if (phase === 'conflict') return verified(request, { payloadDigest: 'different' });
         if (phase === 'terminal') return verified(request, { status: 422, type: 'permanent-rejection', nonAcceptance: true, reference: null });
         return verified(request, { status: 429, type: 'retryable-refusal', nonAcceptance: true, reference: null });
       },
@@ -179,6 +180,14 @@ test('verified provider acceptance can reconcile a hold while conflicting eviden
   assert.deepEqual(f.financial(), before);
 });
 
+test('a recorded transport conflict cannot be silently adjudicated as provider acceptance', async t => {
+  const f = await fixture(t, 'conflict');
+  assert.equal(f.rows('platform_receipt_transport_outcomes')[0].outcome, 'conflicting_evidence');
+  assert.equal(f.propose('reconcile_accepted').outcome, 'refused');
+  assert.deepEqual(f.rows('platform_receipt_operator_executions'), []);
+  assert.equal(f.rows('synthetic_jobs')[0].state, 'reconciliation_hold');
+});
+
 test('competing operator decisions on independent connections commit only one disposition', async t => {
   const f = await fixture(t);
   const close = f.propose('close_without_send', 'close');
@@ -247,6 +256,18 @@ test('definitive retry schedules the exact generation without resetting counters
   assert.equal(event.submissions, 1);
   assert.equal(event.due_at, start + 30_000);
   assert.equal(JSON.parse(job.payload).generation, 1);
+  assert.deepEqual(f.financial(), before);
+  const resumed = transport(f.db, f.queue, { submit(request) {
+    assert.equal(request.payloadDigest, f.rows('platform_receipt_dispatches')[0].payload_digest);
+    assert.equal(JSON.parse(request.payload).to, 'owner-a@example.test');
+    return verified(request);
+  } }, { render() { throw Error('must reuse the frozen payload'); } });
+  assert.deepEqual(f.queue.claim({ ...f.identity, expectedRevision: event.revision, workerId: 'dispatch' }), refused);
+  f.set(event.due_at);
+  const claim = f.queue.claim({ ...f.identity, expectedRevision: event.revision, workerId: 'dispatch' });
+  const accepted = await resumed.submit(claim.claim);
+  assert.equal(accepted.state, 'accepted');
+  assert.equal(accepted.submissions, 2);
   assert.deepEqual(f.financial(), before);
 });
 

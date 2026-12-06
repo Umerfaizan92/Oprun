@@ -245,6 +245,7 @@ export function createPlatformReceiptOperator({ db, queue, authenticate, resolve
       disposition = 'retry_scheduled';
     } else if (action === 'reconcile_accepted') {
       if (current.state !== 'reconciliation_hold' || evidence.kind !== 'confirmed_provider_acceptance' ||
+          observed.some(entry => entry.outcome === 'conflicting_evidence') ||
           !opaqueReference(evidence.providerReference) ||
           references.some(reference => reference !== evidence.providerReference)) return null;
       providerReference = evidence.providerReference;
