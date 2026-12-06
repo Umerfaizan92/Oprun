@@ -196,6 +196,7 @@ if (process.argv[2] === 'direct-probe') {
     assert.equal(health.status,200,health.text);
     assert.deepEqual(health.json,{ ok:true,policy:'application-v1',storage:'fresh_synthetic',transport:'deny_outbound',
       worker:'disabled',signup:'disabled',host_preflight:'loopback_only_private_scratch',hosted_isolation:'unverified' });
+    console.log('Local readiness', JSON.stringify(health.json));
     assert.match(health.headers.get('content-security-policy'),/connect-src 'self'/);
     assert.equal((await app.call('GET','/saas/sign-in.html')).status,200);
     const redirected = await app.call('GET','/office/sign-in');
@@ -221,7 +222,8 @@ if (process.argv[2] === 'direct-probe') {
     ]) {
       const result = await app.call(method,path,method==='POST' ? {} : undefined);
       assert.equal(result.status,403,path + ' ' + result.text);
-      assert.equal(result.json.code,'APPLICATION_ISOLATION_BLOCKED',path);
+      if (method === 'HEAD') assert.equal(result.text,'',path);
+      else assert.equal(result.json.code,'APPLICATION_ISOLATION_BLOCKED',path);
       assert.equal(result.headers.get('location'),null);
     }
     assert.equal((await app.call('GET','/api/health',undefined,{ origin:'https://other.example.test' })).status,403);
@@ -288,6 +290,7 @@ if (process.argv[2] === 'direct-probe') {
     const attempt = launch(settings(),'scripts/application-isolation.test.mjs','direct-probe');
     const message = await attempt.ready;
     assert.deepEqual(message,{ direct:true,adapterInvocations:0,preservedJobs:3 });
+    console.log('Direct adapter and worker evidence', JSON.stringify(message));
     const result = await attempt.completion;
     assert.equal(result.code,0,result.output);
   });
