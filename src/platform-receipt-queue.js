@@ -13,7 +13,8 @@ export function installPlatformReceiptQueueSchema(db) {
     throw new Error('Receipt queue schema requires an idle foreign-key-enabled connection.');
   }
   db.prepare('SELECT id FROM platform_receipt_intents LIMIT 0').all();
-  db.transaction(() => db.exec(`
+  db.transaction(() => {
+    db.exec(`
     CREATE TABLE IF NOT EXISTS platform_receipt_queue_events (
       intent_id TEXT NOT NULL REFERENCES platform_receipt_intents(id),
       revision INTEGER NOT NULL CHECK (revision >= 2),
@@ -41,7 +42,8 @@ export function installPlatformReceiptQueueSchema(db) {
           AND worker_id IS NULL AND lease_until IS NULL AND due_at IS NULL)
       )
     ) STRICT;
-    CREATE TRIGGER IF NOT EXISTS platform_receipt_queue_events_validate
+    DROP TRIGGER IF EXISTS platform_receipt_queue_events_validate;
+    CREATE TRIGGER platform_receipt_queue_events_validate
     BEFORE INSERT ON platform_receipt_queue_events
     WHEN EXISTS (SELECT 1 FROM platform_receipt_queue_events WHERE intent_id=NEW.intent_id AND revision=NEW.revision)
       OR NOT EXISTS (SELECT 1 FROM platform_receipt_intents r JOIN platform_receipt_events e
@@ -50,8 +52,8 @@ export function installPlatformReceiptQueueSchema(db) {
       OR NEW.from_state != COALESCE((SELECT state FROM platform_receipt_queue_events
         WHERE intent_id=NEW.intent_id ORDER BY revision DESC LIMIT 1), 'queued')
       OR NOT (
-        (NEW.from_state IN ('queued','retry_wait') AND NEW.state IN ('claimed','terminal_failed'))
-        OR (NEW.from_state='claimed' AND NEW.state IN ('claimed','submitting','retry_wait','blocked','terminal_failed'))
+        (NEW.from_state IN ('queued','retry_wait') AND NEW.state IN ('claimed','terminal_failed','reconciliation_hold'))
+        OR (NEW.from_state='claimed' AND NEW.state IN ('claimed','submitting','retry_wait','blocked','terminal_failed','reconciliation_hold'))
         OR (NEW.from_state='submitting' AND NEW.state IN
           ('submitting','accepted','retry_wait','terminal_failed','reconciliation_hold'))
       )
@@ -62,7 +64,8 @@ export function installPlatformReceiptQueueSchema(db) {
     CREATE TRIGGER IF NOT EXISTS platform_receipt_queue_events_no_delete
     BEFORE DELETE ON platform_receipt_queue_events
     BEGIN SELECT RAISE(ABORT, 'Receipt queue history is immutable'); END;
-  `)).immediate();
+    `);
+  }).immediate();
 }
 
 function sync(value) {
@@ -86,14 +89,18 @@ export function createPlatformReceiptQueue({ db, adapter, authorize, canSubmit, 
       !Number.isSafeInteger(leaseMs) || leaseMs < 1) {
     throw new TypeError('Invalid platform receipt queue dependencies.');
   }
-  const match = db.prepare(`SELECT r.sealed_inputs, r.paid_at FROM platform_receipt_intents r
+  const match = db.prepare(`SELECT r.sealed_inputs, r.paid_at, r.invoice_id, r.invoice_number,
+    r.amount_cents, r.currency, r.payment_ref FROM platform_receipt_intents r
     JOIN platform_receipt_events e ON e.intent_id=r.id AND e.revision=r.revision AND e.to_state=r.state
     JOIN platform_invoices i ON i.id=r.invoice_id AND i.organisation_id=r.organisation_id
     WHERE r.id=? AND r.organisation_id=? AND r.queue_job_id=? AND r.generation=? AND r.state='queued'
       AND i.status='paid' AND i.payment_ref=r.payment_ref AND i.paid_at=r.paid_at
       AND i.number=r.invoice_number AND i.total_cents=r.amount_cents`);
   const latest = db.prepare(`SELECT revision, state, epoch, worker_id AS workerId, lease_until AS leaseUntil,
-    due_at AS dueAt, submissions, recorded_at AS recordedAt FROM platform_receipt_queue_events
+    due_at AS dueAt, submissions, recorded_at AS recordedAt,
+    EXISTS (SELECT 1 FROM platform_receipt_queue_events h WHERE h.intent_id=e.intent_id
+      AND h.reason IN ('uncertain','submission_lease_expired')) AS unresolved
+    FROM platform_receipt_queue_events e
     WHERE intent_id=? ORDER BY revision DESC LIMIT 1`);
   const insert = db.prepare(`INSERT INTO platform_receipt_queue_events
     (intent_id, revision, from_state, state, epoch, worker_id, lease_until, due_at, submissions, recorded_at, reason)
@@ -113,7 +120,7 @@ export function createPlatformReceiptQueue({ db, adapter, authorize, canSubmit, 
         !Number.isFinite(paidAt)) throw new Error('Invalid platform receipt clock.');
     const current = latest.get(identity.intentId) ?? {
       revision: 1, state: 'queued', epoch: 0, workerId: null, leaseUntil: null,
-      dueAt: null, submissions: 0, recordedAt: paidAt,
+      dueAt: null, submissions: 0, recordedAt: paidAt, unresolved: 0,
     };
     if (now < current.recordedAt || current.revision !== request.expectedRevision ||
         sync(authorize({ operation, identity, workerId: request.workerId, state: current.state })) !== true) return refused;
@@ -156,10 +163,14 @@ export function createPlatformReceiptQueue({ db, adapter, authorize, canSubmit, 
       current.leaseUntil === request.leaseUntil && now < current.leaseUntil;
   }
 
+  function exhaustedState(current) {
+    return current.unresolved ? 'reconciliation_hold' : 'terminal_failed';
+  }
+
   function withinBudget({ current, now, deadline }) {
-    if (now >= deadline) return { state: 'terminal_failed', reason: 'window_expired' };
+    if (now >= deadline) return { state: exhaustedState(current), reason: 'window_expired' };
     if (current.submissions >= maxSubmissions) {
-      return { state: 'terminal_failed', reason: 'submission_budget_exhausted' };
+      return { state: exhaustedState(current), reason: 'submission_budget_exhausted' };
     }
     return null;
   }
@@ -173,7 +184,7 @@ export function createPlatformReceiptQueue({ db, adapter, authorize, canSubmit, 
     const dueAt = now + Math.min(maximumRetryMs, Math.max(backoff, requested));
     return dueAt < deadline
       ? { state: 'retry_wait', reason, dueAt }
-      : { state: 'terminal_failed', reason: 'window_expired' };
+      : { state: exhaustedState(current), reason: 'window_expired' };
   }
 
   return {
@@ -199,42 +210,81 @@ export function createPlatformReceiptQueue({ db, adapter, authorize, canSubmit, 
       });
     },
 
-    beginSubmission(request) {
+    beginSubmission(request, prepare) {
       return transition('beginSubmission', request, context => {
         const { current, identity, intent } = context;
         if (!validClaim(context) || current.state !== 'claimed') return null;
         const exhausted = withinBudget(context);
         if (exhausted) return exhausted;
         if (sync(canSubmit({ identity, sealedInputs: intent.sealed_inputs, workerId: current.workerId })) !== true) {
-          return { state: 'blocked', reason: 'binding_unavailable' };
+          return { state: current.unresolved ? 'reconciliation_hold' : 'blocked', reason: 'binding_unavailable' };
+        }
+        const prepared = prepare ? sync(prepare(context)) : true;
+        if (prepared === 'pre-submission-failure') return retry(context, 'pre_submission_failure');
+        if (prepared !== true) {
+          return { state: current.unresolved ? 'reconciliation_hold' : 'blocked', reason: 'binding_unavailable' };
         }
         return { state: 'submitting', reason: 'submitting', workerId: current.workerId,
           leaseUntil: current.leaseUntil, submissions: current.submissions + 1 };
       });
     },
 
-    finish(request, outcome, retryAfterMs) {
+    // A pure check immediately before the adapter call, under current authority.
+    // The transport must invoke synchronously after this check, before awaiting anything.
+    inspectSubmission(request, inspect) {
+      let inspected = false;
+      transition('inspectSubmission', request, context => {
+        if (validClaim(context) && context.current.state === 'submitting' &&
+            sync(canSubmit({ identity: context.identity, sealedInputs: context.intent.sealed_inputs,
+              workerId: context.current.workerId })) === true) inspected = sync(inspect(context)) === true;
+        return null;
+      });
+      return inspected;
+    },
+
+    finish(request, outcome, retryAfterMs, evidence) {
       return transition('finish', request, context => {
         if (!validClaim(context)) return null;
         if (context.current.state === 'claimed') {
-          return outcome === 'pre-submission-failure' ? retry(context, 'pre_submission_failure', retryAfterMs) : null;
+          if (outcome !== 'pre-submission-failure') return null;
+          sync(evidence?.record?.(context));
+          return retry(context, 'pre_submission_failure', retryAfterMs);
         }
+        const uncertain = reason => {
+          const next = retry(context, reason, retryAfterMs);
+          if (next.state === 'retry_wait' && sync(evidence?.canRecover?.(context, next.dueAt)) === true) {
+            return next;
+          }
+          return { state: 'reconciliation_hold', reason };
+        };
+        let next;
         switch (outcome) {
-          case 'accepted': return { state: 'accepted', reason: 'accepted' };
-          case 'uncertain': return { state: 'reconciliation_hold', reason: 'uncertain' };
-          case 'definite-retry': return retry(context, 'definite_non_acceptance', retryAfterMs);
-          case 'definite-terminal': return { state: 'terminal_failed', reason: 'permanent_non_acceptance' };
+          case 'accepted': next = { state: 'accepted', reason: 'accepted' }; break;
+          case 'uncertain': next = uncertain('uncertain'); break;
+          case 'definite-retry': next = context.current.unresolved ? uncertain('uncertain')
+            : retry(context, 'definite_non_acceptance', retryAfterMs); break;
+          case 'definite-terminal': next = context.current.unresolved
+            ? { state: 'reconciliation_hold', reason: 'uncertain' }
+            : { state: 'terminal_failed', reason: 'permanent_non_acceptance' }; break;
           default: return null;
         }
+        sync(evidence?.record?.(context));
+        return next;
       });
     },
 
-    recover(request) {
+    recover(request, evidence) {
       return transition('recover', request, context => {
         const { current, now } = context;
         if (terminal.has(current.state)) return null;
-        if (current.state === 'submitting') return now >= current.leaseUntil
-          ? { state: 'reconciliation_hold', reason: 'submission_lease_expired' } : null;
+        if (current.state === 'submitting') {
+          if (now < current.leaseUntil) return null;
+          const next = retry(context, 'submission_lease_expired');
+          const safe = next.state === 'retry_wait' && sync(evidence?.canRecover?.(context, next.dueAt)) === true;
+          sync(evidence?.record?.(context));
+          return safe ? next
+            : { state: 'reconciliation_hold', reason: 'submission_lease_expired' };
+        }
         if (current.state === 'claimed' && now < current.leaseUntil) return null;
         return withinBudget(context);
       });
