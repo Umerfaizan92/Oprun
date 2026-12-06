@@ -148,14 +148,15 @@ export function createPlatformReceiptOperator({ db, queue, authenticate, resolve
     AND i.paid_at=r.paid_at AND i.total_cents=r.amount_cents AND i.number=r.invoice_number) AS exact_finance
     FROM platform_receipt_intents r WHERE r.organisation_id=? AND r.id=?`);
   const listIntents = db.prepare(`SELECT r.id FROM platform_receipt_intents r
-    WHERE r.organisation_id=? AND (r.state='blocked' OR EXISTS (
+    WHERE r.organisation_id=? AND (? IS NULL OR (r.paid_at,r.id) > (?,?))
+      AND (r.state='blocked' OR EXISTS (
       SELECT 1 FROM platform_receipt_queue_events e WHERE e.intent_id=r.id
         AND e.revision=(SELECT max(revision) FROM platform_receipt_queue_events WHERE intent_id=r.id)
         AND (e.state IN ('blocked','terminal_failed','reconciliation_hold') OR
           (e.state IN ('claimed','submitting','retry_wait') AND EXISTS (
             SELECT 1 FROM platform_receipt_queue_events h WHERE h.intent_id=r.id
               AND h.reason IN ('uncertain','submission_lease_expired'))))))
-    ORDER BY r.paid_at,r.id LIMIT 100`);
+    ORDER BY r.paid_at,r.id LIMIT 101`);
   const latest = db.prepare(`SELECT revision,state,reason,submissions,recorded_at FROM platform_receipt_queue_events
     WHERE intent_id=? ORDER BY revision DESC LIMIT 1`);
   const unresolved = db.prepare(`SELECT 1 FROM platform_receipt_queue_events WHERE intent_id=?
@@ -304,8 +305,16 @@ export function createPlatformReceiptOperator({ db, queue, authenticate, resolve
 
   return {
     list(session, input) {
-      return run('investigate', session, input, (_actor, _now, org) =>
-        exactFields(input, ['organisationId']) ? ({ cases: listIntents.all(org).map(row => getCase(org, row.id)).filter(Boolean).map(show) }) : refused);
+      return run('investigate', session, input, (_actor, _now, org) => {
+        const paged = Object.hasOwn(input, 'cursor');
+        if (!exactFields(input, paged ? ['organisationId','cursor'] : ['organisationId']) ||
+            (paged && !id(input.cursor))) return refused;
+        const cursor = paged ? getIntent.get(org, input.cursor) : null;
+        if (paged && !cursor?.exact_finance) return refused;
+        const page = listIntents.all(org, cursor?.paid_at ?? null, cursor?.paid_at ?? null, cursor?.id ?? null);
+        const cases = page.slice(0, 100).map(row => getCase(org, row.id)).filter(Boolean).map(show);
+        return { cases, ...(page.length > 100 ? { nextCursor: page[99].id } : {}) };
+      });
     },
 
     propose(session, input) {

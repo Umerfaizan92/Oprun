@@ -107,6 +107,25 @@ test('platform billing investigation lists restricted masked cases with immediat
   assert.deepEqual(f.operator.propose(investigator, f.data('close_without_send')), refused);
 });
 
+test('escalation pages remain tenant-scoped and make every case reachable', async t => {
+  const f = await fixture(t, 'blocked');
+  const create = f.db.prepare("INSERT INTO platform_invoices VALUES (?,'tenant-a',?,1100,'approved',NULL,NULL)");
+  const sink = service(f.db, { resolveBindings: () => null });
+  for (let n = 0; n < 100; n++) {
+    const invoiceId = 'paging-invoice-' + n;
+    create.run(invoiceId, invoiceId);
+    assert.equal(sink.settle({ ...command, invoiceId }).state, 'blocked');
+  }
+  const first = f.operator.list(investigator, scope);
+  assert.equal(first.cases.length, 100);
+  assert.equal(first.nextCursor, first.cases.at(-1).intentId);
+  const last = f.observer.list(investigator, { ...scope, cursor: first.nextCursor });
+  assert.equal(last.cases.length, 1);
+  assert.equal(last.nextCursor, undefined);
+  assert.equal(new Set([...first.cases, ...last.cases].map(item => item.intentId)).size, 101);
+  assert.deepEqual(f.observer.list('session-foreign', { organisationId: 'tenant-b', cursor: first.nextCursor }), refused);
+});
+
 for (const [label, overrides] of [
   ['subscriber', { kind: 'subscriber' }],
   ['ordinary tenant staff', { kind: 'tenant-staff' }],
