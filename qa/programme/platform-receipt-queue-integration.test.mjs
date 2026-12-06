@@ -80,6 +80,31 @@ test('shared job persistence failure rolls back settlement, intent, event and pe
   assert.equal(f.effects.audit.length, 1);
 });
 
+test('shared projection failure rolls back the receipt event and logs only a generic error', async t => {
+  const f = fixture(t);
+  await pay(f);
+  const before = snapshot(f.db);
+  const log = [], calls = [];
+  const { jobQueue, managed } = worker(f.db, { name: 'failed-writer', ...clockFor(f), calls,
+    log: { warn(...args) { log.push(args.join(' ')); }, error(...args) { log.push(args.join(' ')); } } });
+  await managed.poll();
+  const jobs = shared(f.db);
+  f.db.exec(`CREATE TEMP TRIGGER fail_shared_claim BEFORE UPDATE ON background_jobs
+    WHEN NEW.type='platform.receipt_deliver' AND NEW.status='running'
+    BEGIN SELECT RAISE(ABORT,'synthetic fixture private marker owner@example.test'); END;`);
+  try {
+    assert.equal(await jobQueue.runOnce(), null);
+    assert.deepEqual(history(f.db), []);
+    assert.deepEqual(shared(f.db), jobs);
+    assert.deepEqual(snapshot(f.db), before);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(log, ['[jobs] managed receipt execution failed']);
+  } finally { f.db.exec('DROP TRIGGER temp.fail_shared_claim'); }
+  assert.equal((await jobQueue.runOnce()).status, 'managed');
+  assert.equal(calls.length, 1);
+  assert.equal(shared(f.db)[0].status, 'succeeded');
+});
+
 test('adoption is idempotent across polls, preserves the pending identity and respects a competing SQLite writer', async t => {
   const f = fixture(t);
   await pay(f);
@@ -205,6 +230,7 @@ for (const boundary of ['claimed', 'submitting']) {
           const results = await Promise.all([recovered.managed.poll(), again.managed.poll()]);
           assert.equal(results.reduce((sum, value) => sum + value.recovered, 0), 1);
           assert.equal(history(f.db).at(-1).state, 'reconciliation_hold');
+          assert.equal(shared(f.db)[0].status, 'cancelled');
           assert.equal(shared(f.db)[0].attempts, 1);
           assert.equal(await recovered.jobQueue.runOnce(), null);
           assert.deepEqual(calls, []);
@@ -236,7 +262,8 @@ test('actual shared projections enforce retry and recovery budgets without chang
       assert.equal(await jobQueue.runOnce(), null);
       simulated.set(next);
     } else {
-      assert.equal(job.status, 'dead');
+      assert.equal(job.status, 'cancelled');
+      assert.equal(f.db.prepare("SELECT count(*) FROM background_jobs WHERE type=? AND status='dead'").pluck().get(type), 0);
       assert.equal(history(f.db).at(-1).reason, 'submission_budget_exhausted');
       assert.equal(jobQueue.retry(job.id), false);
     }

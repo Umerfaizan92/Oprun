@@ -371,18 +371,24 @@ function installSharedReceiptJobs(db) {
           JOIN platform_receipt_queue_events e ON e.intent_id=p.intent_id
           WHERE p.id=OLD.id AND e.revision=NEW.receipt_revision AND e.submissions=NEW.attempts
             AND NEW.status=CASE e.state WHEN 'claimed' THEN 'running' WHEN 'submitting' THEN 'running'
-              WHEN 'retry_wait' THEN 'queued' WHEN 'accepted' THEN 'succeeded' ELSE 'dead' END
+              WHEN 'retry_wait' THEN 'queued' WHEN 'accepted' THEN 'succeeded' ELSE 'cancelled' END
             AND NEW.locked_by IS e.worker_id
             AND NEW.locked_until IS strftime('%Y-%m-%dT%H:%M:%fZ',e.lease_until/1000.0,'unixepoch')
             AND NEW.run_at IS strftime('%Y-%m-%dT%H:%M:%fZ',COALESCE(e.due_at,e.recorded_at)/1000.0,'unixepoch')
             AND NEW.updated_at IS strftime('%Y-%m-%dT%H:%M:%fZ',e.recorded_at/1000.0,'unixepoch')
-            AND NEW.finished_at IS CASE WHEN NEW.status IN ('succeeded','dead') THEN NEW.updated_at ELSE NULL END)
+            AND NEW.finished_at IS CASE WHEN NEW.status IN ('succeeded','cancelled') THEN NEW.updated_at ELSE NULL END)
       )
       BEGIN SELECT RAISE(ABORT,'Managed receipt transition required'); END;
 
       CREATE TRIGGER IF NOT EXISTS receipt_shared_job_delete
       BEFORE DELETE ON background_jobs WHEN OLD.type='platform.receipt_deliver'
       BEGIN SELECT RAISE(ABORT,'Managed receipt job is durable'); END;
+      CREATE TRIGGER IF NOT EXISTS receipt_shared_pending_no_update
+      BEFORE UPDATE ON platform_receipt_pending_work
+      BEGIN SELECT RAISE(ABORT,'Managed receipt identity is immutable'); END;
+      CREATE TRIGGER IF NOT EXISTS receipt_shared_pending_no_delete
+      BEFORE DELETE ON platform_receipt_pending_work
+      BEGIN SELECT RAISE(ABORT,'Managed receipt identity is immutable'); END;
     `);
   }).immediate();
 }
@@ -394,7 +400,9 @@ export function registerPlatformReceiptWorker({ db, jobQueue, clock = Date.now, 
   installSharedReceiptJobs(db);
   const workerId = jobQueue.stats().worker;
   const pending = db.prepare(`SELECT p.*,r.paid_at,
-    EXISTS(SELECT 1 FROM platform_receipt_queue_events e WHERE e.intent_id=p.intent_id) AS has_history
+    EXISTS(SELECT 1 FROM platform_receipt_queue_events e WHERE e.intent_id=p.intent_id) AS has_history,
+    (r.organisation_id=p.organisation_id AND r.queue_job_id=p.id AND r.generation=p.generation
+      AND r.state='queued') AS exact_intent
     FROM platform_receipt_pending_work p JOIN platform_receipt_intents r ON r.id=p.intent_id
     LEFT JOIN background_jobs b ON b.id=p.id AND b.type=p.job_type AND b.organisation_id=p.organisation_id
       AND b.payload_json=p.payload_json AND b.idempotency_key=p.idempotency_key AND b.receipt_revision IS NOT NULL
@@ -406,7 +414,7 @@ export function registerPlatformReceiptWorker({ db, jobQueue, clock = Date.now, 
   const adopt = db.transaction(() => {
     let count = 0;
     for (const row of pending.all()) {
-      if (row.has_history || exists.get(row.id, row.idempotency_key)) {
+      if (!row.exact_intent || row.has_history || exists.get(row.id, row.idempotency_key)) {
         throw new Error('Receipt pending work could not be adopted.');
       }
       count += insert.run(row).changes;
@@ -431,12 +439,14 @@ export function registerPlatformReceiptWorker({ db, jobQueue, clock = Date.now, 
         return row && { ...row, payload: JSON.parse(row.payload_json) };
       },
       persistTransition(identity, previous, event) {
-        const status = sharedStatus[event.state] ?? 'dead';
+        // Park managed work out of generic dead-letter triage. The receipt
+        // journal retains the exact failure, hold or blocked disposition.
+        const status = sharedStatus[event.state] ?? 'cancelled';
         return update.run({
           id: identity.jobId, org: identity.organisationId, previous, status, attempts: event.submissions,
           revision: event.revision, runAt: iso(event.dueAt ?? event.recordedAt), worker: event.workerId,
           lease: event.leaseUntil === null ? null : iso(event.leaseUntil), now: iso(event.recordedAt),
-          finished: ['succeeded','dead'].includes(status) ? iso(event.recordedAt) : null,
+          finished: ['succeeded','cancelled'].includes(status) ? iso(event.recordedAt) : null,
         }).changes === 1;
       },
     },
