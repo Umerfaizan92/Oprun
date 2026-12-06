@@ -68,24 +68,29 @@ test('pinned browser exposes owner proposal, confirmation and revocation at desk
   assert.equal((await server.call('GET',url)).status,401);
   for (const [width,height] of [[1280,900],[390,780]]) {
     const owner = await seedOwner(server,{ email:`owner-${width}@example.test` });
+    const status = await server.call('GET',url,{ cookie:owner.cookie });
+    assert.equal(status.status,200,status.text);
+    assert.ok(status.json.candidates.some(row => row.user_id === owner.uid));
     const ctx = await ownerContext(browser,server,owner,{ viewport:{ width,height } });
     try {
       const page = await ctx.newPage();
-      await page.goto(server.base+'/saas/workspace.html#billing');
+      await page.goto(server.base+'/saas/workspace.html#setup/plans');
       const panel = page.locator('#receipt-recipient-panel');
-      const proposed = panel.getByRole('button',{name:'Authorise selected address'});
-      await proposed.waitFor();
+      const proposed = panel.locator('[data-recipient-action=propose]');
+      const tab = page.locator('[aria-controls=receipt-recipient-panel]:visible');
+      await tab.waitFor();
       await page.evaluate(() => {
         document.querySelectorAll('dialog[open]').forEach(item => item.close());
         document.querySelector('[data-tour-skip]')?.click();
       });
+      await tab.click();
       await proposed.click();
-      await panel.getByRole('button',{name:/Confirm billing receipts/}).click();
+      await panel.locator('[data-recipient-action=confirm]').click();
       await panel.getByText('An authorised billing recipient is active.').waitFor();
       if (process.env.OPRUN_EXEC06_SCREENSHOTS) {
         await page.screenshot({ path: process.env.OPRUN_EXEC06_SCREENSHOTS + '/recipient-' + width + '.png' });
       }
-      await panel.getByRole('button',{name:'Revoke billing recipient'}).click();
+      await panel.locator('[data-recipient-action=revoke]').click();
       await panel.getByText('No billing receipt recipient is authorised.').waitFor();
     } finally {
       await ctx.close();

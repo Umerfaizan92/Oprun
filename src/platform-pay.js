@@ -259,7 +259,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
       if (current?.status === 'paid' && current.payment_ref !== reference) {
         const intakeId = persist(event,'additional_payment',current);
         if (received !== current.total_cents) reviews.record({ invoice:current,attempt:binding,provider,paymentId,received,reference });
-        if (!existingPaymentReview.get(provider,paymentId)) intake.openRefundReview(intakeId,current.payment_ref);
+        if (!existingPaymentReview.get(provider,paymentId)) intake.openRefundReview(intakeId,current.payment_ref,binding.id);
       }
     });
     if (received !== invoice.total_cents && invoice.status !== 'paid') return persist(event,'amount_mismatch');
@@ -278,7 +278,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
 
   function attentionItems() {
     const refundAttention = intake.refundReviews().map(item => ({
-      org: item.organisation_id, invoice_id: item.invoice_id, review_id: item.id,
+      org: item.organisation_id, invoice_id: item.invoice_id, review_id: item.id, attempt_id: item.attempt_id,
       kind: 'platform_payment_refund_review', level: 'action', when: item.created_at,
       text: 'An additional platform payment requires authorised refund review.',
     }));

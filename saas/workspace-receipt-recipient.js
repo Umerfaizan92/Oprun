@@ -7,9 +7,10 @@
   let generation = 0;
   let busy = false;
 
-  function button(label, command) {
+  function button(action, label, command) {
     const element = document.createElement('button');
     element.type = 'button';
+    element.dataset.recipientAction = action;
     element.className = 'secondary-button';
     element.textContent = label;
     element.addEventListener('click', async () => {
@@ -50,7 +51,7 @@
       actions.replaceChildren();
       panel.hidden = !data.can_manage && !data.pending.length;
       status.textContent = data.authorised ? 'An authorised billing recipient is active.' : 'No billing receipt recipient is authorised.';
-      if (data.can_manage && data.has_active_record) button('Revoke billing recipient', {action:'revoke'});
+      if (data.can_manage && data.has_active_record) button('revoke', 'Revoke billing recipient', {action:'revoke'});
       if (data.can_manage && !data.has_active_record && !data.owner_pending.length && data.candidates.length) {
         const label = document.createElement('label');
         label.textContent = 'Verified recipient';
@@ -58,13 +59,13 @@
         for (const candidate of data.candidates) select.add(new Option(candidate.email, candidate.user_id));
         label.append(select);
         actions.append(label);
-        button('Authorise selected address', () => ({action:'propose',recipient_id:select.value}));
+        button('propose', 'Authorise selected address', () => ({action:'propose',recipient_id:select.value}));
       }
       for (const pending of data.pending) {
-        button('Confirm billing receipts at ' + pending.address, {action:'confirm',id:pending.id,confirm:true});
+        button('confirm', 'Confirm billing receipts at ' + pending.address, {action:'confirm',id:pending.id,confirm:true});
       }
       for (const pending of data.owner_pending) {
-        button('Cancel proposed recipient at ' + pending.address, {action:'revoke',id:pending.id});
+        button('cancel', 'Cancel proposed recipient at ' + pending.address, {action:'revoke',id:pending.id});
       }
     } catch {
       if (expected === generation && !panel.hidden) status.textContent = 'Billing recipient status is unavailable.';

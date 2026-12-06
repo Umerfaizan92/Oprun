@@ -242,7 +242,7 @@ test('actual application grants exact scoped reads and permanently invalidates o
   writer.prepare("UPDATE users SET status='active' WHERE id=?").run(worker.uid);
   assert.equal((await detail(worker)).status,404);
   assert.deepEqual((await call(worker,'/business-hub/booking')).json.records,[]);
-  assert.deepEqual((await call(worker,calendar)).json.events.filter(row => row.type === 'booking'),[]);
+  assert.equal((await call(worker,calendar)).status,403);
   assert.equal((await grant(owner,worker,siteGrant)).status,201);
   assert.equal((await detail(worker)).status,200);
 

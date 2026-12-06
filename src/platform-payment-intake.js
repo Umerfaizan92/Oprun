@@ -24,6 +24,7 @@ export function createPlatformPaymentIntake(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS platform_payment_refund_reviews (
     intake_id TEXT PRIMARY KEY REFERENCES platform_payment_intake(id),
     original_payment_ref TEXT NOT NULL,
+    attempt_id TEXT,
     created_at TEXT NOT NULL
   ) STRICT;
   CREATE TRIGGER IF NOT EXISTS platform_payment_refund_review_no_update BEFORE UPDATE ON platform_payment_refund_reviews
@@ -35,9 +36,9 @@ export function createPlatformPaymentIntake(db) {
     BEGIN SELECT RAISE(ABORT,'Refund review evidence is immutable'); END;`);
   const refundReviewExists = db.prepare('SELECT 1 FROM platform_payment_refund_reviews WHERE intake_id=?');
   const openRefundReview = db.prepare(`INSERT INTO platform_payment_refund_reviews
-    SELECT id,?,? FROM platform_payment_intake WHERE id=? AND reason='additional_payment'`);
+    SELECT id,?,?,? FROM platform_payment_intake WHERE id=? AND reason='additional_payment'`);
   const refundReviews = db.prepare(`SELECT i.id,i.organisation_id,i.invoice_id,i.provider,i.payment_id,i.amount_cents,
-    r.original_payment_ref,r.created_at FROM platform_payment_refund_reviews r
+    r.original_payment_ref,r.attempt_id,r.created_at FROM platform_payment_refund_reviews r
     JOIN platform_payment_intake i ON i.id=r.intake_id ORDER BY r.created_at DESC,i.id`);
   const insert = db.prepare(`INSERT INTO platform_payment_intake VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   const existing = db.prepare('SELECT 1 FROM platform_payment_intake WHERE id=?');
@@ -59,8 +60,8 @@ export function createPlatformPaymentIntake(db) {
   return {
     record: evidence => record.immediate(evidence),
     review: () => review.all(),
-    openRefundReview(id, reference) {
-      if (!refundReviewExists.get(id)) openRefundReview.run(reference, at(), id);
+    openRefundReview(id, reference, attemptId = null) {
+      if (!refundReviewExists.get(id)) openRefundReview.run(reference, attemptId, at(), id);
     },
     refundReviews: () => refundReviews.all(),
   };
