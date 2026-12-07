@@ -44,8 +44,8 @@
     const score = INDUSTRY.map(([k, re]) => [k, (titles.match(new RegExp(re.source, 'gi')) || []).length]).sort((a, b) => b[1] - a[1]);
     return score[0][1] >= 2 ? score[0][0] : 'earth';
   };
-  const heroArt = (k) => k === 'earth'
-    ? '<img class="lx-hero-img" alt="" decoding="async" fetchpriority="high" src="/saas/media/earth-horizon-1600.webp" srcset="/saas/media/earth-horizon-900.webp 900w, /saas/media/earth-horizon-1600.webp 1600w, /saas/media/earth-horizon-2400.webp 2400w" sizes="(max-width: 900px) 100vw, 1200px">'
+  const heroArt = (k) => k === 'earth' || k === 'transport'
+    ? '<picture class="lx-signature-operations"><source media="(max-width:640px)" srcset="/saas/media/signature/operations-640.webp"><img class="lx-hero-img" alt="" decoding="async" src="/saas/media/signature/operations-1440.webp"></picture>'
     : `<img class="lx-hero-img" alt="" decoding="async" fetchpriority="high" src="/saas/media/industry/${k}-1400.webp" srcset="/saas/media/industry/${k}-800.webp 800w, /saas/media/industry/${k}-1400.webp 1400w, /saas/media/industry/${k}-2000.webp 2000w" sizes="(max-width: 900px) 100vw, 1200px">`;
 
   // Charts: a cumulative 30-day line of recorded payments and a collection ring.
@@ -135,7 +135,7 @@
       <div><p class="lx-eyebrow">Command Centre</p><h2>${greet}${first && first !== 'there' ? `, <em>${esc(first)}</em>` : ''}</h2>
       <p>${esc(org || 'Your business')} at a glance: work, money and the next things that need you.</p>
       <div class="lx-hero-meta"><button type="button" class="lx-btn lx-btn-gold" data-lx-proxy="assistant">${icon('spark')}Ask AI Operations</button><button type="button" class="lx-btn lx-btn-glass" data-lx-proxy="jobs">Open job pool</button>${synthetic()}</div></div>
-      ${d.industry !== 'earth' ? `<span class="lx-credit">Photo: ${esc(CREDIT[d.industry])} / Unsplash</span>` : ''}
+      ${!['earth','transport'].includes(d.industry) ? `<span class="lx-credit">Photo: ${esc(CREDIT[d.industry])} / Unsplash</span>` : ''}
     </div>
     ${fin ? `<div class="lx-kpis">
       ${kpi('#work/jobs', 'quote', 'Booked work', money(d.booked), `${d.jobs.filter((j) => !j.invoice_issued_at).length} jobs not yet invoiced`, 'lead')}

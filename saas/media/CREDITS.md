@@ -23,3 +23,7 @@ Six individual WebP crops in `cinematic/` originate from a ChatGPT image-generat
 ### Signature review product recordings
 
 `demos/command-centre.webm` and `demos/finance.webm` are silent recordings of actual Oprun views on pinned Chromium 151.0.7922.34. The recordings use the isolated demo's synthetic Alpha business, with outbound transport and queue workers disabled. The capture page opens after authentication. Neither recording was taken in production. English descriptive captions and visible transcripts accompany both recordings.
+
+### Signature artwork refresh
+
+The 640 px and 1440 px WebP variants in `signature/` were made with the built-in image generation tool for OPRUN. The three original subjects are Earth at sunrise from low orbit, a fictional transport operations facility at blue hour, and an unoccupied platform operations room. They are illustrative, depict no actual OPRUN premises or fleet, and contain no customer or provider branding. Existing credited industry photos remain in use where a sector-specific replacement was not prepared.

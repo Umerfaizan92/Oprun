@@ -49,7 +49,7 @@ export function page({ path, title, seoTitle = null, description, body, graph = 
 <link rel="stylesheet" href="/saas/ds/site.css?v=${V}">
 <link rel="stylesheet" href="/saas/brand-presence.css?v=${V}">
 <link rel="stylesheet" href="/saas/ds/cinematic.css?v=20261207.central140">
-<link rel="stylesheet" href="/saas/ds/lux-site.css?v=signature166">
+<link rel="stylesheet" href="/saas/ds/lux-site.css?v=signature166b">
 <script src="/saas/ds/motion.js?v=${V}" defer></script>
 ${scripts.map((s) => `<script src="${s}" defer></script>`).join('\n')}
 <script src="/saas/ds/site.js?v=${V}" defer></script>
@@ -342,7 +342,10 @@ export function home() {
   const body = `
 <section class="sp-hero sp-hero--film sp-hero--cinematic" aria-labelledby="hero-title">
   <div class="sp-cine__sky" aria-hidden="true"></div>
-  <div class="lx-earth" aria-hidden="true" data-asset-slot="hero-earth"><img class="lx-earth__globe" src="/saas/media/earth-globe-1100.webp" srcset="/saas/media/earth-globe-640.webp 640w, /saas/media/earth-globe-1100.webp 1100w, /saas/media/earth-globe-1600.webp 1600w" sizes="(max-width: 959px) 120vw, 62vw" alt="" width="1100" height="1100" fetchpriority="high" decoding="async"><svg class="lx-earth__orbits" viewBox="0 0 1000 1000" focusable="false"><ellipse cx="500" cy="500" rx="470" ry="150" transform="rotate(-18 500 500)"/><ellipse cx="500" cy="500" rx="430" ry="210" transform="rotate(24 500 500)"/><circle cx="72" cy="610" r="5"/><circle cx="905" cy="300" r="4"/></svg></div>
+  <picture class="lx-signature-earth" aria-hidden="true">
+    <source media="(max-width:640px)" srcset="/saas/media/signature/earth-640.webp">
+    <img src="/saas/media/signature/earth-1440.webp" width="1440" height="720" alt="" fetchpriority="high">
+  </picture>
   <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute"><defs><filter id="sp-film-background" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="table" tableValues="0.027451 0.027451 0.027451 0.1875 0.25 0.3125 0.375 0.4375 0.5 0.5625 0.625 0.6875 0.75 0.8125 0.875 0.9375 1.0"/><feFuncG type="table" tableValues="0.043137 0.043137 0.043137 0.1875 0.25 0.3125 0.375 0.4375 0.5 0.5625 0.625 0.6875 0.75 0.8125 0.875 0.9375 1.0"/><feFuncB type="table" tableValues="0.078431 0.078431 0.078431 0.1875 0.25 0.3125 0.375 0.4375 0.5 0.5625 0.625 0.6875 0.75 0.8125 0.875 0.9375 1.0"/></feComponentTransfer></filter></defs></svg>
   <div class="sp-page sp-hero__inner sp-cine">
     <div class="sp-hero__copy sp-cine__copy">

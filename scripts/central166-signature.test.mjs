@@ -16,7 +16,7 @@ test('Signature homepage videos and live workspace overview controls', {timeout:
   for (const [route] of PUBLIC_ROUTES) {
     const r=await server.call('GET',route);
     assert.equal(r.status,200,route);
-    assert.match(r.text,/lux-site\.css\?v=signature166/,route);
+    assert.match(r.text,/lux-site\.css\?v=signature166b/,route);
   }
   const owner=await seedOwner(server,{email:'signature-review@example.test'});
   const out=process.env.OPRUN_CENTRAL166_OUTPUT;
@@ -87,6 +87,17 @@ test('Signature homepage videos and live workspace overview controls', {timeout:
       await page.locator('#lx-finance-deck').waitFor({state:'hidden'});
       await page.evaluate(()=>window.dispatchEvent(new Event('superpro:context-invalidated')));
       assert.equal(await page.locator('#lx-command-deck, #lx-finance-deck, #lx-finance-hero').count(),0);
+      const consoleContext=await browser.newContext({viewport:{width,height},colorScheme,reducedMotion:'reduce'});
+      try {
+        await consoleContext.addInitScript(key=>sessionStorage.setItem('fp-admin-key',key),server.adminKey);
+        const consolePage=await consoleContext.newPage();
+        await consolePage.goto(server.base+'/office/');
+        await consolePage.locator('.console-header').waitFor();
+        await consolePage.locator('#console-content [data-navigation-route], #console-content .portal-panel, #console-content .cp-view').first().waitFor();
+        const expectedArt=width<641?'central-640.webp':'central-1440.webp';
+        assert.ok(await consolePage.locator('.console-header').evaluate((el,asset)=>getComputedStyle(el).backgroundImage.includes(asset),expectedArt));
+        await snap(consolePage,'operator-console',width,colorScheme);
+      } finally {await consoleContext.close()}
     } finally {await ctx.close()}
   }
   if(out) await writeFile(join(out,'measurements.json'),JSON.stringify(measurements,null,2)+'\n');
