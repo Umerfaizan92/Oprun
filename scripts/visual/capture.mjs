@@ -32,7 +32,20 @@ async function snap(page, name, vp, theme) {
   if (pi > 0) console.log(name, vp, JSON.stringify(await page.evaluate(process.argv[pi + 1])));
   const file = `${name}-${vp}-${theme}.png`;
   await page.screenshot({ path: path.join(outDir, file), fullPage: process.argv.includes('--full') });
-  shots.push({ file, name, viewport: vp, theme, url: page.url().replace(base, '') });
+  const performance = await page.evaluate(() => {
+    const navigation = window.performance.getEntriesByType('navigation')[0];
+    const fcp = window.performance.getEntriesByName('first-contentful-paint')[0];
+    const resources = window.performance.getEntriesByType('resource');
+    return {
+      navigationPath: navigation ? new URL(navigation.name).pathname : null,
+      navigationTtfbMs: navigation?.responseStart ?? null,
+      navigationFcpMs: fcp?.startTime ?? null,
+      resources: resources.length,
+      encodedResourceBytes: resources.reduce((bytes, item) => bytes + item.encodedBodySize, 0),
+      horizontalOverflowPx: Math.max(0, document.documentElement.scrollWidth - innerWidth),
+    };
+  });
+  shots.push({ file, name, viewport: vp, theme, url: page.url().replace(base, ''), performance });
 }
 async function dismissFirstRun(page) {
   const names = /^(?:Skip tour|Got it|Close|Dismiss|Done|Continue|Maybe later|Not now|Close update|×)$/i;
