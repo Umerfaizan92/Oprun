@@ -3958,3 +3958,31 @@ Central accepts bounded Slice A and the exact CP078 F6 disposition. The CP078 re
 - Recovery snapshot: not requested
 - Known errors: none
 - Next exact action: Stop: await central acceptance
+
+## CP-275 2026-12-07T12:48:09+08:00 T-281 IN_PROGRESS
+- Phase: PRG-05C-C02 version 7 final bounded independent acceptance (Checkpoint 075)
+- Task: T-281 (IN_PROGRESS)
+- Completed steps: Demo fence, gate, launcher, seeder, verifier and tests written; 4/4 demo-profile tests pass locally
+- Incomplete steps: cloudflared tunnel, phone screenshots via tunnel, npm test, docs, commit
+- Files modified (uncommitted at checkpoint): .claude/project-memory/PENDING_TASKS.md; scripts/demo-profile.test.mjs; scripts/demo/gate.mjs; scripts/demo/launch.mjs; scripts/demo/seed.mjs; scripts/demo/verify.mjs; src/demo-fence.js
+- Tests executed: none
+- Test results: none
+- Git branch: claude/central149-demo-profile
+- Commit: 4122c5a (Connect integrated receipt verification controls and qualify browser journeys); branch not on remote
+- Recovery snapshot: refs/recovery/claude/central149-demo-profile/20261207T044809Z (070fbd3)
+- Known errors: none
+- Next exact action: Download and verify cloudflared, launch with tunnel
+
+## CP-276 2026-12-07T14:35:13+08:00 T-281 COMPLETED
+- Phase: PRG-05C-C02 version 7 final bounded independent acceptance (Checkpoint 075)
+- Task: T-281 (COMPLETED)
+- Completed steps: CENTRAL-149 demo profile, gate, tunnel launcher, verifier, tests, docs
+- Incomplete steps: Owner: try phone access; decide Tailscale vs quick tunnel; investigate pre-existing 5o
+- Files modified (uncommitted at checkpoint): .claude/project-memory/CHECKPOINTS.md; .claude/project-memory/COMPLETED_TASKS.md; .claude/project-memory/ERROR_LOG.md; .claude/project-memory/PENDING_TASKS.md; .claude/project-memory/SESSION_HANDOVER.md; SHA256SUMS.txt; docs/programme/central-149/README.md; scripts/demo-profile.test.mjs; scripts/demo/gate.mjs; scripts/demo/launch.mjs; scripts/demo/screenshots.mjs; scripts/demo/seed.mjs; scripts/demo/verify.mjs; src/demo-fence.js
+- Tests executed: demo-profile.test.mjs; verify.mjs via tunnel; manifest; secrets
+- Test results: 4/4; 24/24; passed; passed
+- Git branch: claude/central149-demo-profile
+- Commit: 4122c5a (Connect integrated receipt verification controls and qualify browser journeys); branch not on remote
+- Recovery snapshot: not requested
+- Known errors: none
+- Next exact action: Await owner review of CENTRAL-149 handover

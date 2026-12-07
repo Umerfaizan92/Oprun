@@ -1268,3 +1268,10 @@ Newest last. Never edit evidence after the fact; add a correcting entry instead.
 - Files: saas/app.js, saas/command-centre-rows.css, saas/workspace.html
 - Acceptance: Page shorter on phone and laptop; Smart setup still focuses search; ui, visual and npm test pass
 - Evidence: Saved-profile business: phone 4701->3680 px, laptop 2946->2438 px; Change reopens and focuses search; ui 37 PASS; visual business 348 screens 0 problems; npm test 73/73 (recorded 2026-11-26 on claude/transformation-phase1 at 663ad77)
+
+## T-281 CENTRAL-149 synthetic demo profile with gated mobile remote access
+- Added: 2026-12-07
+- Requirement: Owner CENTRAL-149: secure authenticated remote access from anywhere incl. mobile data (direct mobile browser preferred); separate functional synthetic demo profile; internal business workflows, simulated payments, synthetic Founder Console; verify tenant isolation, permissions, zero external side effects; mobile instructions and real screenshots. Base 4122c5a (tree a91dc6e). No spending, no unrestricted public exposure, no real payments/providers, no push/merge/deploy. Strict CENTRAL-144 application-v1 mode unchanged.
+- Files: scripts/demo/*, src/demo-fence.js, scripts/demo-profile.test.mjs, docs/programme/central-149/*
+- Acceptance: Demo launcher + outbound fence + access gate + synthetic seed via real workflows; tests for fence, gate, tenant isolation and permissions pass; npm test passes; phone screenshots captured through the gated HTTPS tunnel
+- Evidence: scripts/demo-profile.test.mjs 4/4 ok inside full contract run (180 files; the 29 not-ok tests are identical to pristine base 4122c5a); scripts/demo/verify.mjs 24/24 through public trycloudflare tunnel and gate; server sockets loopback only; fence blocked 81 fetch and 158 child_process attempts from UI use; manifest verify, secret scan, memory validate passed; 15 phone/laptop screenshots captured via tunnel (recorded 2026-12-07 on claude/central149-demo-profile at 4122c5a)

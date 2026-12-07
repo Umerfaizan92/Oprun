@@ -462,3 +462,4 @@ T-062 historical stop-before-deploy instruction is superseded operationally by t
 - Requirement: Schedule true tenant/type-scoped idempotency after PRG-02 fail-closed fix; design only until migration and recovery approval; retain legacy keys, existing rows and automation resume key lookup
 - Files: docs/programme scoped-jobs design only; migrations and runtime files remain unassigned pending reviewed plan
 - Acceptance: Tenant/type/platform key-space contract; additive or reversible migration plan; legacy key and row preservation; concurrent writer, rollback, restore and deployment gates reviewed; no production migration
+
