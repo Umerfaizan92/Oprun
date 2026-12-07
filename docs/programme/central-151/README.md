@@ -37,7 +37,9 @@ themselves and Central, which is the demonstration use in 1(d). It is not to be 
 ## Procedure
 1. Owner, once: sign in to the Dev Tunnels CLI on the laptop with the device code the engineer provides
    (https://login.microsoft.com/device). Use the owner's own Microsoft account.
-2. Engineer: `devtunnel create --expiration 7d`, `devtunnel port create -p 38150`, `devtunnel access list`
+2. Engineer: `devtunnel create --expiration 7d`, `devtunnel port create -p 38150 --protocol http`,
+   `devtunnel port update -p 38150 --origin-header unchanged --host-header unchanged` (Dev Tunnels otherwise rewrites
+   Origin to localhost and OPRUN's origin protection correctly refuses every API call), `devtunnel access list`
    (must show no anonymous entry), `devtunnel host`, then
    `node scripts/demo/launch.mjs --relay-url https://<id>-38150.<region>.devtunnels.ms --screenshots <dir> --erase`.
 3. Owner's phone (any network, including mobile data): open the tunnel address, sign in with the same Microsoft
@@ -45,3 +47,16 @@ themselves and Central, which is the demonstration use in 1(d). It is not to be 
    `/__demo/screenshots` for the screenshots. Sign in to the business app at `/saas/sign-in.html` and to the synthetic
    Founder Console through the Operator link.
 4. Stop: Ctrl+C the launcher (or stop its PID) and `devtunnel delete <id>`; the credentials die with the launch.
+
+## Verification (2026-12-07, tunnel `sneaky-plane-4gjpj12.auc1`, 7-day expiry)
+- Owner signed in to the CLI with their Microsoft account; `devtunnel access list`: "Owner only (current user)".
+- Anonymous requests to `/`, `/__demo/card`, `/__demo/screenshots`, `/saas/sign-in.html`, `/api/saas/me` and the
+  inspect address: 302 to Microsoft sign-in; nothing reached the laptop.
+- Gate on 127.0.0.1:38150 without or with a spoofed forwarded host: 403. Server and gate listen on 127.0.0.1 only.
+- Through the relay with an owner connect token (internet path, same as a phone): card and gallery 200 (no-store),
+  15 screenshots, operator link present; three synthetic sign-ins 200; separate workspaces; Beta sees none of Alpha's
+  6 payments; employee payments 403; wrong password 401; Founder Console 200, business session on operator API 401;
+  webhook 403; outbound fence blocked 3 attempts.
+- Revocation: a throwaway tunnel answered an authorised request, then after `devtunnel delete` the same token and
+  address returned 404. Demo credentials end when the launcher stops (fresh values every launch).
+- Not verifiable by the engineer: an actual phone on mobile data. The owner confirms this on their phone.

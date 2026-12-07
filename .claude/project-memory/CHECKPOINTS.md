@@ -4000,3 +4000,17 @@ Central accepts bounded Slice A and the exact CP078 F6 disposition. The CP078 re
 - Recovery snapshot: not requested
 - Known errors: none
 - Next exact action: After owner sign-in: devtunnel create --expiration 7d; port create -p 38150; access list; host; launch --relay-url
+
+## CP-278 2026-12-07T14:58:43+08:00 T-282 TESTING
+- Phase: PRG-05C-C02 version 7 final bounded independent acceptance (Checkpoint 075)
+- Task: T-282 (TESTING)
+- Completed steps: Private tunnel sneaky-plane-4gjpj12.auc1 (owner only, 7d) hosting gate 38150; demo running in relay mode; anonymous refusal, authenticated workflows, isolation, permissions, Founder Console, fence and revocation verified through the relay
+- Incomplete steps: Owner confirms access on phone over mobile data
+- Files modified (uncommitted at checkpoint): .claude/project-memory/PENDING_TASKS.md; docs/programme/central-151/README.md
+- Tests executed: none
+- Test results: none
+- Git branch: claude/central149-demo-profile
+- Commit: 22872d4 (Replace public demo tunnel with private Dev Tunnel relay mode (CENTRAL-150/151)); branch not on remote
+- Recovery snapshot: not requested
+- Known errors: none
+- Next exact action: On owner confirmation: memory:task complete T-282; stop with launcher PID and devtunnel delete when finished
