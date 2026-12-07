@@ -22,6 +22,64 @@
   const dur = (s) => { const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`; };
   const label = (k) => String(k || '').replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 
+  function renderRecipientVerification(host, api) {
+    const status = el('p', { role:'status', 'aria-live':'polite' });
+    const request = el('input', { required:true, maxlength:36, autocomplete:'off' });
+    const lookup = el('form', {}, el('label', {}, 'Verification request reference', request),
+      el('button', {type:'submit', class:'portal-button', text:'Find request'}));
+    const details = el('div');
+    host.append(section('Billing recipient verification',
+      note('Use the exact reference supplied by the applicant. Independent verification authority is required.'),
+      lookup, status, details));
+    let generation = 0;
+    request.addEventListener('input', () => {
+      generation++;
+      details.replaceChildren();
+      status.textContent = '';
+    });
+    lookup.addEventListener('submit', async event => {
+      event.preventDefault();
+      const expected = ++generation;
+      details.replaceChildren();
+      status.textContent = 'Looking up request…';
+      const id = request.value.trim();
+      if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) {
+        status.textContent = 'Enter a valid verification request reference.';
+        return;
+      }
+      const path = '/api/operator/billing/receipt-recipient-verification/' + encodeURIComponent(id);
+      try {
+        const {request: current} = await api(path);
+        if (expected !== generation) return;
+        status.textContent = current.approved ? 'Approved. The recipient must still confirm.' : 'Awaiting independent approval.';
+        details.append(el('p', {}, 'Business reference: ', el('bdi', {text:current.organisation_id})),
+          el('p', {}, 'Verified billing address: ', el('bdi', {text:current.address})));
+        if (current.approved) return;
+        const evidence = el('input', {required:true, maxlength:96, autocomplete:'off'});
+        const approve = el('button', {type:'submit', class:'portal-button primary', text:'Approve verified address'});
+        const form = el('form', {}, el('label', {}, 'Independent verification evidence reference', evidence), approve);
+        details.append(form);
+        form.addEventListener('submit', async submission => {
+          submission.preventDefault();
+          if (approve.disabled || expected !== generation) return;
+          approve.disabled = true;
+          try {
+            await api(path + '/approve', {method:'POST', body:JSON.stringify({evidence_ref:evidence.value.trim()})});
+            if (expected !== generation) return;
+            form.remove();
+            status.textContent = 'Approved. The recipient must still confirm.';
+          } catch {
+            if (expected === generation) status.textContent = 'Approval refused or unavailable. Check the request and your authority.';
+          } finally {
+            approve.disabled = false;
+          }
+        });
+      } catch {
+        if (expected === generation) status.textContent = 'Request unavailable for this account.';
+      }
+    });
+  }
+
   async function renderReceipts(host, api) {
     const register = section('Receipt recovery');
     const status = el('p', { class: 'portal-note', role: 'status', 'aria-live': 'polite', text: 'Loading receipt access…' });
@@ -283,6 +341,7 @@
       await window.SuperProReliability.render(host, api);
     },
     // Phase 08: plan price versions (approval needed), renewals and trials, payment problems, and revenue.
+    'receipt-verification': renderRecipientVerification,
     async 'platform/finance'(host, api) {
       await renderReceipts(host, api);
       const billing = el('div');

@@ -19,6 +19,10 @@
       element.disabled = true;
       const expected = generation;
       try {
+        if (command === null) {
+          await load();
+          return;
+        }
         const response = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'},
           body:JSON.stringify(typeof command === 'function' ? command() : command) });
         if (expected !== generation) return;
@@ -52,7 +56,11 @@
       panel.hidden = !data.can_manage && !data.pending.length;
       status.textContent = data.authorised ? 'An authorised billing recipient is active.' : 'No billing receipt recipient is authorised.';
       if (data.can_manage && data.has_active_record) button('revoke', 'Revoke billing recipient', {action:'revoke'});
-      if (data.can_manage && !data.has_active_record && !data.owner_pending.length && !data.candidates.length) {
+      const canStart = data.can_manage && !data.has_active_record && !data.owner_pending.length;
+      if (canStart && data.can_request_verification) {
+        status.textContent = 'An independent Oprun verification officer must approve your request before you confirm your verified address.';
+        button('request-verification', 'Request independent verification', {action:'request_verification'});
+      } else if (canStart && !data.candidates.length) {
         status.textContent = 'An independent person is required. Another active owner can propose your verified address.';
       }
       if (data.can_manage && !data.has_active_record && !data.owner_pending.length && data.candidates.length) {
@@ -65,6 +73,13 @@
         button('propose', 'Authorise selected address', () => ({action:'propose',recipient_id:select.value}));
       }
       for (const pending of data.pending) {
+        if (pending.verification_approved === false) {
+          const reference = document.createElement('p');
+          reference.textContent = 'Awaiting independent approval. Give this reference to your Oprun verification officer: ' + pending.id;
+          actions.append(reference);
+          button('refresh-verification', 'Refresh verification status', null);
+          continue;
+        }
         button('confirm', 'Confirm billing receipts at ' + pending.address, {action:'confirm',id:pending.id,confirm:true});
       }
       for (const pending of data.owner_pending) {

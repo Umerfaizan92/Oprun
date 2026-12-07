@@ -21,7 +21,7 @@
       ],
     ],
     // TR-32: every signed-in staff member has "My work" (section "self").
-    ["f10", "self", "My work", "check", [["work/mine", "My work"]]],
+    ["f10", "self", "My work", "check", [["work/mine", "My work"], ["receipt-verification", "Receipt verification"]]],
     [
       "f02",
       "subscribers",
