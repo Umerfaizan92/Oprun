@@ -314,3 +314,39 @@ body.portal-workspace .view:not([hidden])>.page-heading:not(.dashboard-heading){
 body.portal-workspace .view>.page-heading>div{min-width:0;overflow-wrap:anywhere}
 body.portal-workspace .view>.ai-page-heading{background-image:linear-gradient(90deg,var(--lx-surface) 55%,transparent),url('/saas/media/cinematic/ai-orb.webp')!important;background-size:cover,auto 100%!important;background-position:center,right center!important;background-repeat:no-repeat!important}
 @media(max-width:600px){body.portal-workspace .view>.page-heading{padding:16px;align-items:flex-start}body.portal-workspace .view>.page-heading>button{max-width:100%;white-space:normal}}
+
+/* Signature composition for real operational data. The navigation and task controls retain their own permission checks. */
+#lx-finance-deck[hidden] { display:none; }
+#lx-finance-deck .lx-hero { min-block-size:clamp(148px,16vw,220px); }
+.lx-finance-aside { display:grid; gap:var(--lx-deck-gap,16px); align-content:start; }
+#lx-finance-deck .lx-grid { grid-template-columns:minmax(0,1.75fr) minmax(16rem,1fr); align-items:start; }
+#lx-command-deck .lx-grid.three { grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) minmax(0,.9fr); }
+#lx-command-deck .lx-hero { min-block-size:clamp(175px,17vw,240px); }
+#lx-command-deck .lx-hero > div, #lx-finance-deck .lx-hero > div { max-inline-size:min(70%,42rem); }
+.lx-kpis .lx-kpi:nth-child(3) { border-color:color-mix(in srgb,var(--lx-ok) 34%,var(--lx-line)); }
+.lx-deck .lx-panel, .lx-deck .lx-kpi { min-inline-size:0; overflow-wrap:anywhere; }
+@media(max-width:980px) {
+  #lx-command-deck .lx-grid.three,#lx-finance-deck .lx-grid { grid-template-columns:minmax(0,1fr); }
+  #lx-command-deck .lx-grid.three > :last-child { grid-column:auto; }
+}
+
+body.lx-auth .auth-story {
+  background:linear-gradient(180deg,#070b1460 5%,#070b14aa 67%,#070b14e6),
+    url('/saas/media/earth-globe-640.webp') center 46% / cover no-repeat !important;
+  color:#fff8e8;
+}
+[data-theme="light"] body.lx-auth .auth-story {
+  background:linear-gradient(180deg,#fcf7e9ea,#fcf7e9bd 47%,#fcf7e9ed 78%),
+    url('/saas/media/earth-globe-640.webp') center 46% / cover no-repeat !important;
+  color:#151b27;
+}
+body.lx-auth .auth-story > * { position:relative; }
+body.lx-console .console-header { border-block-start-color:color-mix(in srgb,var(--lx-gold) 48%,var(--lx-line)); }
+body.lx-console .console-header #console-title { text-wrap:balance; }
+
+#lx-finance-hero > .lx-hero { min-block-size:clamp(138px,15vw,210px); margin-block-end:12px; }
+#lx-finance-hero > .lx-hero > div { max-inline-size:min(76%,42rem); }
+#finance-view:has(#lx-finance-hero:not([hidden])) > .page-heading {
+  position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+}
+#finance-view > .fin-tabs { max-inline-size:100%; }

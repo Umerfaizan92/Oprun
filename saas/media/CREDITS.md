@@ -19,3 +19,7 @@ CENTRAL-161: Earth slot WebP derivatives replaced with original ChatGPT-generate
 
 ### CENTRAL-162 original editorial artwork
 Six individual WebP crops in `cinematic/` originate from a ChatGPT image-generation output (2026-12-07, generation eb0362f8-36d8-43e7-9058-c8cd8c61baf1). AI characters are fictional illustrative concepts, not approved workforce profiles, employees or Founder portraits. Commercial use remains subject to applicable service terms and third-party rights review. Existing industry header originals and CENTRAL-161 Earth assets retained.
+
+### Signature review product recordings
+
+`demos/command-centre.webm` and `demos/finance.webm` are silent recordings of actual Oprun views on pinned Chromium 151.0.7922.34. The recordings use the isolated demo's synthetic Alpha business, with outbound transport and queue workers disabled. The capture page opens after authentication. Neither recording was taken in production. English descriptive captions and visible transcripts accompany both recordings.

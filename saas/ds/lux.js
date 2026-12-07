@@ -105,10 +105,11 @@
   const when = (iso) => { const d = new Date(iso); return { time: d.toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' }), day: d.toLocaleDateString(lang, { weekday: 'short', day: 'numeric', month: 'short' }) }; };
   const STATUS = { awaiting_allocation: ['Awaiting team', 'warn'], scheduled: ['Scheduled', 'info'], in_progress: ['In progress', 'info'], completed: ['Completed', 'ok'], cancelled: ['Cancelled', 'bad'] };
 
-  let cache = null, cacheAt = 0;
-  async function load() {
+  let cache = null, cacheAt = 0, scopeRevision = 0, retired = false;
+  async function load(revision) {
     if (cache && Date.now() - cacheAt < 60000) return cache;
     const [overview, fin, pays, onboarding] = await Promise.all([get('/api/saas/payments/overview'), get('/api/saas/finance/jobs'), get('/api/saas/payments'), get('/api/saas/onboarding')]);
+    if (revision !== scopeRevision || retired) return null;
     const finance = !!(overview?.ok && fin?.ok);
     const jobs = fin?.jobs || [], payments = pays?.payments || [], totals = overview?.totals || {};
     const invoiced = jobs.filter((j) => j.invoice_issued_at), sum = (a, f) => a.reduce((n, j) => n + (f(j) || 0), 0);
@@ -162,6 +163,13 @@
     </div>`;
   }
 
+  function financeHero(d) {
+    return `
+    <div class="lx-hero" data-art="${d.industry}">${heroArt(d.industry)}
+      <div><p class="lx-eyebrow">Finance</p><h2>Finance <em>Workspace</em></h2><p>Quotes, invoices, payments and business performance in one place.</p><div class="lx-hero-meta">${synthetic()}</div></div></div>
+`;
+  }
+
   function financeDeck(d) {
     const sub = (location.hash.split('/')[1] || 'ledger');
     const tab = (h, t) => `<a href="#money/${h}"${sub === h ? ' aria-current="page"' : ''}>${t}</a>`;
@@ -170,8 +178,6 @@
       ...d.jobs.filter((j) => j.invoice_issued_at).map((j) => ({ at: j.invoice_issued_at, type: 'Invoice', ref: j.title, who: '', amount: j.price_cents, status: j.owing_cents > 0 ? [j.paid_cents > 0 ? 'Part paid' : 'Unpaid', 'warn'] : ['Paid', 'ok'] })),
     ].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 6);
     return `
-    <div class="lx-hero" data-art="earth" style="min-height:190px">${heroArt('earth')}
-      <div><p class="lx-eyebrow">Finance</p><h2>Finance <em>Workspace</em></h2><p>Quotes, invoices, payments and business performance in one place.</p><div class="lx-hero-meta">${synthetic()}</div></div></div>
     <div class="lx-kpis">
       ${kpi('#work/quotes', 'quote', 'Booked work', money(d.booked), 'Not yet invoiced', 'lead')}
       ${kpi('#money/invoices', 'invoice', 'Invoiced', money(d.invoicedCents), `${d.jobs.filter((j) => j.invoice_issued_at).length} invoices`)}
@@ -181,7 +187,7 @@
     <div class="lx-grid">
       <section class="lx-card lx-panel"><header><h3>Revenue overview</h3>${synthetic() || '<span class="lx-tag">Last 30 days</span>'}</header>
         ${chartPanel(d, 'Payments received in the last 30 days')}</section>
-      <div style="display:grid;gap:18px">
+      <div class="lx-finance-aside">
         <section class="lx-card lx-panel"><header><h3>Quick actions</h3></header><nav class="lx-actions" aria-label="Finance actions">
           <a href="#work/quotes">${icon('quote')}Create quote</a><a href="#money/invoices">${icon('invoice')}Create invoice</a><a href="#money/payments">${icon('card')}Record payment</a></nav></section>
         <section class="lx-card lx-panel"><header><h3>Collection</h3></header><div class="lx-ring">${ring(collection(d), 'invoice collection')}<ul class="lx-legend">
@@ -204,15 +210,54 @@
   // Hero buttons press the original Command Centre controls, so their behaviour stays exactly as before.
   document.addEventListener('click', (e) => { const t = e.target.closest('[data-lx-chart]'); if (!t) return; const panel = t.closest('.lx-panel'); panel.querySelectorAll('[data-lx-chart]').forEach((x) => x.setAttribute('aria-pressed', String(x === t))); panel.querySelectorAll('[data-lx-view]').forEach((v) => { v.hidden = v.dataset.lxView !== t.dataset.lxChart; }); });
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-lx-proxy]'); if (!b) return; const original = document.querySelector(`#dashboard-view .dashboard-heading [data-jump="${b.dataset.lxProxy}"]`); if (original) original.click(); else location.hash = b.dataset.lxProxy === 'jobs' ? '#work/jobs' : '#today/assistant'; });
-  let busy = false;
+  let busy = false, queued = false;
   async function render() {
-    if (busy || $('#workspace')?.hidden) return; busy = true;
+    if (retired || $('#workspace')?.hidden) return;
+    if (busy) { queued = true; return; }
+    const hash = location.hash;
+    const command = !hash || /^#(?:today(?:\/home)?|dashboard)$/.test(hash);
+    const finance = /^#(?:money\/ledger|finance)$/.test(hash);
+    const prior = document.getElementById('lx-finance-deck');
+    if (prior) prior.hidden = !finance;
+    const priorHero = document.getElementById('lx-finance-hero');
+    if (priorHero) priorHero.hidden = !finance;
+    if (!command && !finance) return;
+    const revision = scopeRevision;
+    busy = true;
     try {
-      const h = location.hash || '#today/home';
-      if (/^#(today\/home|dashboard)?$/.test(h) || h === '#today') { const d = await load(); const deck = mount('dashboard-view', 'lx-command-deck', '.dashboard-heading'); if (deck) deck.innerHTML = commandDeck(d); }
-      else if (/^#money\/(ledger|invoices|payments|reports|reconcile)/.test(h)) { const d = await load(); if (d.finance) { const deck = mount('finance-view', 'lx-finance-deck'); if (deck) deck.innerHTML = financeDeck(d); } }
-    } finally { busy = false; }
+      const data = await load(revision);
+      if (!data || retired || revision !== scopeRevision || hash !== location.hash) return;
+      if (command && !$('#dashboard-view')?.hidden) {
+        const deck = mount('dashboard-view', 'lx-command-deck', '.dashboard-heading');
+        if (deck) deck.innerHTML = commandDeck(data);
+      }
+      if (finance && data.finance && !$('#finance-view')?.hidden) {
+        const view = document.getElementById('finance-view');
+        const tabs = view.querySelector('.fin-tabs');
+        if (!tabs) return;
+        let hero = document.getElementById('lx-finance-hero');
+        if (!hero) {
+          hero = document.createElement('div');
+          hero.id = 'lx-finance-hero';
+          tabs.before(hero);
+        }
+        hero.innerHTML = financeHero(data);
+        const deck = mount('finance-view', 'lx-finance-deck', '.fin-tabs');
+        if (deck) deck.innerHTML = financeDeck(data);
+      }
+    } finally {
+      busy = false;
+      if (queued) { queued = false; void render(); }
+    }
   }
+
+  addEventListener('superpro:context-invalidated', () => {
+    scopeRevision++;
+    retired = true;
+    cache = null;
+    for (const id of ['lx-command-deck', 'lx-finance-deck', 'lx-finance-hero']) document.getElementById(id)?.remove();
+  });
+  addEventListener('gds:viewchange', () => void render());
 
   // Pinned navigation on wide desktops: the business drawer stays open beside the page (CENTRAL-154 decision).
   const wide = matchMedia('(min-width: 1280px)');

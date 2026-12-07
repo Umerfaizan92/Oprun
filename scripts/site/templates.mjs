@@ -49,7 +49,7 @@ export function page({ path, title, seoTitle = null, description, body, graph = 
 <link rel="stylesheet" href="/saas/ds/site.css?v=${V}">
 <link rel="stylesheet" href="/saas/brand-presence.css?v=${V}">
 <link rel="stylesheet" href="/saas/ds/cinematic.css?v=20261207.central140">
-<link rel="stylesheet" href="/saas/ds/lux-site.css?v=c162">
+<link rel="stylesheet" href="/saas/ds/lux-site.css?v=signature166">
 <script src="/saas/ds/motion.js?v=${V}" defer></script>
 ${scripts.map((s) => `<script src="${s}" defer></script>`).join('\n')}
 <script src="/saas/ds/site.js?v=${V}" defer></script>
@@ -290,6 +290,22 @@ function industryPhoto(slug) {
 function cinematicAIArtwork() {
   return `<section class="sp-section lx-ai-editorial" aria-labelledby="lx-ai-art-title"><div class="sp-page lx-ai-editorial__grid"><div><p class="lx-eyebrow">OPRUN AI</p><h2 class="sp-h2" id="lx-ai-art-title">Intelligence with human oversight.</h2><p class="sp-lede">Explore the existing AI tools and approval workflows.</p><a class="sp-btn sp-btn--ghost" href="/features/ai">Explore AI tools</a></div><div class="lx-ai-editorial__art"><img src="/saas/media/cinematic/ai-orb.webp" alt="" width="508" height="508" loading="lazy" decoding="async"><figure><img src="/saas/media/cinematic/receptionist.webp" alt="" width="508" height="508" loading="lazy" decoding="async"><figcaption>Illustrative AI character</figcaption></figure><figure><img src="/saas/media/cinematic/office-assistant.webp" alt="" width="508" height="508" loading="lazy" decoding="async"><figcaption>Illustrative AI character</figcaption></figure></div></div></section>`;
 }
+function recordedProductTours() {
+  const tours = [
+    ['command-centre', 'Command Centre walkthrough', 'Open the Command Centre to review business priorities and authorised operational shortcuts.'],
+    ['finance', 'Finance walkthrough', 'Open Finance to review recorded activity, the profit trend and the breakdown of costs.'],
+  ];
+  return `<div class="lx-recorded-tours">${tours.map(([key,title,summary]) => `
+    <details class="lx-recorded-tour">
+      <summary>${esc(title)}</summary>
+      <video controls playsinline preload="none" aria-label="${esc(title)}">
+        <source src="/saas/media/demos/${key}.webm" type="video/webm">
+        <track kind="captions" src="/saas/media/demos/${key}.vtt" srclang="en" label="English" default>
+      </video>
+      <p>${esc(summary)} The recording uses synthetic data and has no audio.</p>
+    </details>`).join('')}</div>`;
+}
+
 function productShowcase() {
   const shots = [
     ['command-centre', 'Command Centre', 'Work, money and the next decisions on one screen.', '/features/ai'],
@@ -303,17 +319,10 @@ function productShowcase() {
     <div class="sp-section-head lx-show__head" data-reveal>
       <p class="lx-eyebrow">The product</p>
       <h2 class="sp-h2" id="product-title">One workspace. <em>Every screen.</em></h2>
-      <p class="sp-lede">Real screens from the working product, filled with clearly labelled synthetic demonstration data.</p>
+      <p class="sp-lede">Explore the working Command Centre, Finance and the mobile workspace.</p>
     </div>
-    <div class="lx-devices" data-reveal>
-      <figure class="lx-laptop" data-asset-slot="product-desktop">
-        <div class="lx-laptop__screen"><img src="/saas/media/product/command-centre-desktop.webp" alt="Oprun Command Centre on a laptop: booked work, invoiced, payments and outstanding totals, a revenue chart and quick actions" width="1440" height="900" loading="lazy" decoding="async"></div>
-        <div class="lx-laptop__base" aria-hidden="true"></div>
-      </figure>
-      <figure class="lx-tablet" data-asset-slot="product-tablet"><img src="/saas/media/product/command-centre-tablet.webp" alt="Oprun Command Centre on a tablet" width="834" height="1112" loading="lazy" decoding="async"></figure>
-      <figure class="lx-phone" data-asset-slot="product-phone"><img src="/saas/media/product/command-centre-phone.webp" alt="Oprun Command Centre on a phone" width="390" height="612" loading="lazy" decoding="async"></figure>
-    </div>
-    <p class="lx-synthetic-note">Synthetic demonstration data. Not a real business.</p>
+
+    ${recordedProductTours()}
     <ul class="lx-thumbs" aria-label="Product tours">
       ${shots.map(([k, t, d, href]) => `<li><a class="lx-thumb" href="${href}"><span class="lx-thumb__img" data-asset-slot="thumb-${k}"><img src="/saas/media/product/${k === 'phone' ? 'finance-phone' : k + '-desktop'}.webp" alt="" width="${k === 'phone' ? 390 : 1440}" height="${k === 'phone' ? 612 : 900}" loading="lazy" decoding="async"></span><span class="lx-thumb__text"><strong>${esc(t)}</strong><span>${esc(d)}</span></span></a></li>`).join('')}
     </ul>
@@ -340,10 +349,10 @@ export function home() {
       <p class="sp-cine__slogan">Run the world.</p>
       <h1 class="sp-display" id="hero-title">Run your world.</h1>
       <p class="sp-hero__approve">You approve.</p>
-      <p class="sp-lede"><strong>Your office runs. You approve.</strong> Oprun answers enquiries, drafts quotes and invoices, and keeps your team's paperwork in order. Nothing leaves your business until you say yes.</p>
+      <p class="sp-lede">Manage customers, jobs and finances in one workspace. AI can help prepare drafts for review.</p>
       <div class="sp-actions">
         <a class="sp-btn sp-btn--primary sp-btn--lg" href="/start">Start your ${SITE.trialDays}-day free trial</a>
-        <a class="sp-btn sp-btn--ghost sp-btn--lg" href="#demo">Ask it a question</a>
+        <a class="sp-btn sp-btn--ghost sp-btn--lg" href="#product">Watch a walkthrough</a>
       </div>
       <p class="sp-hero__note">Plans from A$49 a month, plus GST.</p>
       <ul class="sp-cine__proof" aria-label="How Oprun works">
@@ -352,6 +361,23 @@ export function home() {
         <li>Prices in AUD, plus GST</li>
       </ul>
     </div>
+    <div class="lx-hero-product">
+    <div class="lx-devices lx-hero-devices" aria-label="Oprun on desktop, tablet and phone">
+      <figure class="lx-laptop" data-asset-slot="product-desktop">
+        <div class="lx-laptop__screen"><img src="/saas/media/product/command-centre-desktop.webp" alt="Oprun Command Centre on a laptop: booked work, invoiced, payments and outstanding totals, a revenue chart and quick actions" width="1440" height="900" fetchpriority="high" decoding="async"></div>
+        <div class="lx-laptop__base" aria-hidden="true"></div>
+      </figure>
+      <figure class="lx-tablet" data-asset-slot="product-tablet"><img src="/saas/media/product/command-centre-tablet.webp" alt="Oprun Command Centre on a tablet" width="834" height="1112" loading="lazy" decoding="async"></figure>
+      <figure class="lx-phone" data-asset-slot="product-phone"><img src="/saas/media/product/command-centre-phone.webp" alt="Oprun Command Centre on a phone" width="390" height="612" loading="lazy" decoding="async"></figure>
+    </div>
+      <p class="lx-hero-note">Actual Oprun screens with synthetic data</p>
+    </div>
+  </div>
+</section>
+
+<section class="sp-section lx-film-section" aria-labelledby="lx-film-title">
+  <div class="sp-page lx-film-layout">
+    <div><h2 class="sp-h2" id="lx-film-title">The Oprun film</h2><p class="sp-lede">See the Oprun brand story, or explore the working product below.</p></div>
     <div class="sp-cine__stage">
       <svg class="sp-cine__orbit" viewBox="0 0 640 400" aria-hidden="true" focusable="false"><defs><radialGradient id="sp-orbit-glow"><stop stop-color="#e6b455" stop-opacity=".28"/><stop offset="1" stop-color="#e6b455" stop-opacity="0"/></radialGradient><linearGradient id="sp-orbit-line"><stop stop-color="#a77a30" stop-opacity=".12"/><stop offset=".5" stop-color="#ffe2a0"/><stop offset="1" stop-color="#a77a30" stop-opacity=".12"/></linearGradient></defs><circle cx="320" cy="200" r="190" fill="url(#sp-orbit-glow)"/><g fill="none" stroke="url(#sp-orbit-line)"><circle cx="320" cy="200" r="148"/><circle cx="320" cy="200" r="174" stroke-dasharray="2 9"/><ellipse cx="320" cy="200" rx="286" ry="86" transform="rotate(-23 320 200)"/><ellipse cx="320" cy="200" rx="270" ry="105" transform="rotate(23 320 200)"/></g><g fill="#ffe2a0"><circle cx="172" cy="200" r="3"/><circle cx="468" cy="200" r="3"/><circle cx="320" cy="52" r="3"/></g></svg>
       <div class="sp-film">

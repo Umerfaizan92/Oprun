@@ -83,3 +83,28 @@ html[data-theme="light"] .lx-thumb{background:rgba(255,253,248,.85);border-color
 .sp-pagehead{background:linear-gradient(90deg,var(--sp-bg,#080b12) 20%,transparent),url('/saas/media/earth-horizon-900.webp') center right/cover no-repeat}
 html[data-theme="light"] .sp-pagehead{background:linear-gradient(90deg,#fffdf8 30%,rgba(255,253,248,.85)),url('/saas/media/earth-horizon-900.webp') center right/cover no-repeat}
 @media(max-width:760px){.lx-ai-editorial__grid{grid-template-columns:1fr}.lx-ai-editorial__art img{border-radius:10px}}
+
+/* Signature review: put the working product above the fold, with the film retained as a separate, manual action. */
+.sp-hero--cinematic .sp-cine { grid-template-columns: minmax(0,.83fr) minmax(0,1.17fr); align-items:center; }
+.lx-hero-product { min-inline-size:0; }
+.lx-hero-devices { margin-block-start:0; padding-block-end:8%; }
+.lx-hero-devices .lx-laptop { margin-inline:auto; width:88%; }
+.lx-hero-devices .lx-tablet { display:none; }
+.lx-hero-devices .lx-phone { width:25%; inset-inline-end:0; }
+.lx-hero-note { font-size:.77rem; position:relative; margin:0; text-align:center; color:var(--sp-text); }
+.lx-film-layout { display:grid; grid-template-columns:minmax(0,.55fr) minmax(0,1fr); align-items:center; gap:clamp(1rem,5vw,4rem); }
+.lx-film-section .sp-cine__stage { overflow:hidden; }
+.lx-show__head { text-align:start; margin-inline:0; }
+.lx-show .lx-thumbs { margin-block-start:1.25rem; }
+@media(max-width:959px) {
+  .sp-hero--cinematic .sp-cine, .lx-film-layout { grid-template-columns:minmax(0,1fr); }
+  .lx-hero-product { inline-size:min(100%,40rem); margin-inline:auto; }
+}
+.lx-recorded-tours { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; margin-block:1.5rem; }
+.lx-recorded-tour { padding:1rem 1.2rem; border:1px solid color-mix(in srgb,currentColor 19%,transparent); border-radius:16px; background:color-mix(in srgb,var(--sp-panel,#10151f) 80%,transparent); }
+html[data-theme="light"] .lx-recorded-tour { background:#fffdf8; }
+.lx-recorded-tour summary { font-weight:700; cursor:pointer; }
+.lx-recorded-tour video { display:block; inline-size:100%; max-inline-size:100%; margin-block-start:1rem; aspect-ratio:8/5; background:#070b14; border-radius:10px; }
+@media(max-width:740px){.lx-recorded-tours{grid-template-columns:minmax(0,1fr)}}
+.lx-earth__globe { mask-image:linear-gradient(to right,transparent,#000 20%); }
+[dir="rtl"] .lx-earth__globe { mask-image:linear-gradient(to left,transparent,#000 20%); }
