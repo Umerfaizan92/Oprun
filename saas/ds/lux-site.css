@@ -1,0 +1,76 @@
+/* CENTRAL-157 premium public-site layer. Loaded after cinematic.css. Artwork is referenced by fixed file
+   names under /saas/media so it can be replaced without markup changes (see saas/media/SLOTS.md). */
+:root{--lx-metal:linear-gradient(135deg,#F8E3AA,#E4BC68 28%,#C99A44 55%,#A67428 78%,#E9C77D);--lx-gold:#E4BC68;--lx-ink:#04060B}
+html[data-theme="light"]{--lx-gold:#9A6B16}
+
+/* Hero: cinematic Earth with orbital rings behind the existing film stage */
+.sp-hero--cinematic{background:#04060B}
+html[data-theme="light"] .sp-hero--cinematic{background:#F6F1E7}
+.lx-earth{position:absolute;z-index:-1;pointer-events:none;right:-14vw;top:50%;width:min(62vw,1080px);aspect-ratio:1;transform:translateY(-50%)}
+.lx-earth__globe{display:block;width:100%;height:100%;object-fit:contain;filter:saturate(1.05);opacity:.95}
+html[data-theme="light"] .lx-earth__globe{opacity:.9}
+.lx-earth__orbits{position:absolute;inset:-6%;width:112%;height:112%;fill:none;stroke:rgba(228,188,104,.32);stroke-width:1.2}
+.lx-earth__orbits circle{fill:#F4D58D;stroke:none;filter:drop-shadow(0 0 6px #E4BC68)}
+html[data-theme="light"] .lx-earth__orbits{stroke:rgba(154,107,22,.35)}
+html[data-theme="light"] .lx-earth__orbits circle{fill:#B07D22}
+.sp-hero--cinematic .sp-cine__sky{opacity:.55}
+.sp-hero--cinematic .sp-cine__stage{backdrop-filter:blur(2px);box-shadow:0 0 0 1px rgba(228,188,104,.28),0 50px 120px -40px rgba(0,0,0,.9),0 0 160px -30px rgba(228,188,104,.35)}
+.sp-hero--cinematic .sp-display{background:linear-gradient(180deg,#FFFFFF 10%,#E9E3D3 90%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+html[data-theme="light"] .sp-hero--cinematic .sp-display{background:linear-gradient(180deg,#0B0F18 10%,#2A2F3A 90%);-webkit-background-clip:text;background-clip:text}
+.sp-hero--cinematic .sp-hero__approve{background:var(--lx-metal);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.sp-cine__slogan{letter-spacing:.32em!important;text-transform:uppercase}
+.sp-hero--cinematic .sp-btn--primary{background:var(--lx-metal);color:#120C02;border-color:transparent;box-shadow:0 10px 30px -10px rgba(228,188,104,.6),inset 0 1px 0 rgba(255,255,255,.55)}
+@media (max-width:959px){.lx-earth{right:-35vw;top:24%;width:110vw;opacity:.75}}
+@media (max-width:599px){.lx-earth{right:-50vw;top:16%;width:135vw;opacity:.55}}
+
+/* Product showcase: real screens in device compositions */
+.lx-show{position:relative;isolation:isolate;overflow:hidden;background:#04060B;color:#F3EEE2}
+.lx-show__sky{position:absolute;inset:auto 0 0;height:min(70%,640px);z-index:-1;background:url(/saas/media/earth-horizon-2400.webp) center bottom/cover no-repeat;opacity:.9}
+.lx-show__sky::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#04060B 0%,rgba(4,6,11,.2) 55%,rgba(4,6,11,.75) 100%)}
+html[data-theme="light"] .lx-show{background:#F6F1E7;color:#0B0F18}
+html[data-theme="light"] .lx-show__sky{opacity:.35;filter:sepia(.35) saturate(.8)}
+html[data-theme="light"] .lx-show__sky::before{background:linear-gradient(180deg,#F6F1E7 0%,rgba(246,241,231,.4) 60%,rgba(246,241,231,.9))}
+.lx-eyebrow{margin:0 0 .6rem;font-size:.78rem;font-weight:700;letter-spacing:.32em;text-transform:uppercase;color:var(--lx-gold)}
+.lx-show__head{text-align:center;margin-inline:auto;max-width:46rem}
+.lx-show .sp-h2{font-size:clamp(2.2rem,1.4rem + 3vw,4rem);line-height:1.04;letter-spacing:-.03em}
+.lx-show .sp-h2 em{font-style:normal;background:var(--lx-metal);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.lx-show .sp-lede{color:inherit;opacity:.78}
+.lx-devices{position:relative;margin:clamp(2rem,4vw,3.5rem) auto 0;max-width:1120px;padding:0 4% 4%}
+.lx-devices figure{margin:0}
+.lx-laptop{position:relative;width:86%;margin-inline:auto}
+.lx-laptop__screen{border-radius:18px 18px 6px 6px;padding:1.4%;background:linear-gradient(160deg,#2A2D35,#0D0F14 40%,#1A1C22);box-shadow:0 0 0 1px rgba(255,255,255,.08),0 60px 120px -40px rgba(0,0,0,.9),0 0 120px -20px rgba(228,188,104,.28)}
+.lx-laptop__screen img{display:block;width:100%;height:auto;border-radius:10px 10px 3px 3px}
+.lx-laptop__base{height:clamp(10px,1.6vw,20px);margin:0 -6%;border-radius:0 0 22px 22px;background:linear-gradient(180deg,#3B3E46,#17181D);box-shadow:0 30px 50px -20px rgba(0,0,0,.9)}
+.lx-tablet,.lx-phone{position:absolute;bottom:0;background:linear-gradient(160deg,#30333B,#0B0C10);box-shadow:0 0 0 1px rgba(255,255,255,.1),0 40px 80px -30px rgba(0,0,0,.95),0 0 60px -20px rgba(228,188,104,.35)}
+.lx-tablet{left:0;width:24%;padding:1.1%;border-radius:22px}
+.lx-tablet img{display:block;width:100%;height:auto;border-radius:14px}
+.lx-phone{right:1%;width:17%;padding:.8%;border-radius:30px}
+.lx-phone img{display:block;width:100%;height:auto;border-radius:24px}
+html[data-theme="light"] .lx-laptop__screen,html[data-theme="light"] .lx-tablet,html[data-theme="light"] .lx-phone{box-shadow:0 0 0 1px rgba(0,0,0,.12),0 40px 80px -40px rgba(60,40,10,.45)}
+.lx-synthetic-note{margin:1rem 0 0;text-align:center;font-size:.78rem;letter-spacing:.14em;text-transform:uppercase;color:var(--lx-gold)}
+.lx-thumbs{list-style:none;margin:clamp(2rem,4vw,3rem) 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}
+.lx-thumb{display:flex;flex-direction:column;height:100%;overflow:hidden;border-radius:20px;text-decoration:none;color:inherit;background:rgba(14,18,28,.72);border:1px solid rgba(228,188,104,.22);backdrop-filter:blur(10px);transition:transform .3s,border-color .3s}
+html[data-theme="light"] .lx-thumb{background:rgba(255,253,248,.85);border-color:rgba(154,107,22,.25)}
+.lx-thumb:hover,.lx-thumb:focus-visible{transform:translateY(-3px);border-color:rgba(228,188,104,.6)}
+.lx-thumb__img{display:block;aspect-ratio:16/9;overflow:hidden}
+.lx-thumb__img img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
+.lx-thumb__text{display:flex;flex-direction:column;gap:.25rem;padding:1rem 1.15rem 1.2rem}
+.lx-thumb__text strong{font-family:var(--sp-font-display);font-size:1.25rem;font-weight:500}
+.lx-thumb__text span{opacity:.75;font-size:.95rem}
+@media (max-width:899px){.lx-laptop{width:100%}.lx-tablet{display:none}.lx-phone{width:26%;right:-1%;bottom:2%}.lx-devices{padding-bottom:10%}.lx-thumbs{grid-template-columns:1fr}.lx-thumb{flex-direction:row}.lx-thumb__img{flex:0 0 38%;aspect-ratio:auto}}
+@media (max-width:520px){.lx-phone{width:34%}.lx-thumb__text strong{font-size:1.05rem}}
+@media (prefers-reduced-motion:reduce){.lx-thumb{transition:none}.lx-thumb:hover{transform:none}}
+
+/* Industry cards with real photography */
+.lx-industry{position:relative;overflow:hidden;padding-top:0!important}
+.lx-industry__media{display:block;margin:0 calc(-1 * var(--sp-5,1.5rem)) 1rem;aspect-ratio:2/1;overflow:hidden}
+.lx-industry__media img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .6s}
+.lx-industry:hover .lx-industry__media img{transform:scale(1.04)}
+@media (prefers-reduced-motion:reduce){.lx-industry__media img{transition:none}}
+
+/* Hero film still: cinematic Earth poster (slot hero-poster) instead of the square app icon */
+.sp-hero--cinematic .sp-film__video{object-fit:cover;background:#04060B}
+@media (prefers-reduced-motion:reduce){
+  .sp-hero--cinematic .sp-film::before{inset:0;left:0;transform:none;block-size:auto;aspect-ratio:auto;max-inline-size:none;border-radius:0;background:url('/saas/media/hero-poster.webp') center/cover no-repeat}
+}
+@media (max-width:899px){.lx-thumb__img{max-height:150px}}

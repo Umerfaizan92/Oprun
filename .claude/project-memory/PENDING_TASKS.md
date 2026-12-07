@@ -469,3 +469,10 @@ T-062 historical stop-before-deploy instruction is superseded operationally by t
 - Requirement: Withdraw the public tunnel and disclosed credentials; replace Tailscale Personal (not for commercial use) with a zero-cost commercially permitted private access method; verify Windows C: >= 2 GiB; preserve synthetic workflows, isolation and evidence; deliver credentials only through a protected channel; no spending, push, merge or deploy
 - Files: scripts/demo/gate.mjs, scripts/demo/launch.mjs, scripts/demo-profile.test.mjs, docs/programme/central-151/README.md
 - Acceptance: Relay-mode gate test passes; demo-profile tests pass; private tunnel hosted with no anonymous access after owner sign-in
+
+## T-283 CENTRAL-154/156/157 premium visual transformation
+- Status: TESTING
+- Added: 2026-12-07
+- Requirement: Owner directives CENTRAL-154, CENTRAL-156 and CENTRAL-157: premium obsidian/ivory and gold visual layer across homepage, auth, Command Centre, Finance, mobile and Founder Console; real Earth and industry imagery with replaceable asset slots; synthetic product screenshots; no functional, route, API or permission change; no push, merge or deploy; production HOLD
+- Files: saas/ds/lux.css, saas/ds/lux.js, saas/ds/lux-site.css, saas/media/*, scripts/site/templates.mjs, scripts/visual/*, saas/*.html, office/console.html
+- Acceptance: npm test passes; site build up to date; sign-in, tenant isolation and employee 403 checks pass on the candidate; screenshots at desktop/tablet/phone in Light and Dark; owner graphical acceptance

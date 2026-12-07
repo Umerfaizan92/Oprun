@@ -49,6 +49,7 @@ export function page({ path, title, seoTitle = null, description, body, graph = 
 <link rel="stylesheet" href="/saas/ds/site.css?v=${V}">
 <link rel="stylesheet" href="/saas/brand-presence.css?v=${V}">
 <link rel="stylesheet" href="/saas/ds/cinematic.css?v=20261207.central140">
+<link rel="stylesheet" href="/saas/ds/lux-site.css?v=c157">
 <script src="/saas/ds/motion.js?v=${V}" defer></script>
 ${scripts.map((s) => `<script src="${s}" defer></script>`).join('\n')}
 <script src="/saas/ds/site.js?v=${V}" defer></script>
@@ -276,6 +277,46 @@ const SHOWROOM_MODEL = showroomModel();
 function showroomSection() { return SHOWROOM_MODEL.publish ? showroomMarkup(SHOWROOM_MODEL) : ''; }
 
 /* ----------------------------------------------------------------- pages */
+// CENTRAL-157: replaceable graphical asset slots. Replace a file under /saas/media with the same name and size
+// family to swap artwork without changing markup (see saas/media/SLOTS.md).
+const INDUSTRY_PHOTO = { trades: 'trades', clinics: 'clinic', retail: 'retail', agencies: 'professional', cleaning: 'cleaning' };
+function industryPhoto(slug) {
+  const k = INDUSTRY_PHOTO[slug];
+  if (!k) return '';
+  return `<span class="lx-industry__media" aria-hidden="true" data-asset-slot="industry-${k}"><img src="/saas/media/industry/${k}-800.webp" alt="" width="800" height="400" loading="lazy" decoding="async"></span>`;
+}
+
+function productShowcase() {
+  const shots = [
+    ['command-centre', 'Command Centre', 'Work, money and the next decisions on one screen.', '/features/ai'],
+    ['finance', 'Profit and payments', 'Invoices, payments and collection at a glance.', '/features/money'],
+    ['phone', 'On your phone', 'Home, Work, Call, AI and More, one thumb away.', '/install']
+  ];
+  return `
+<section class="sp-section lx-show" id="product" aria-labelledby="product-title">
+  <div class="lx-show__sky" aria-hidden="true" data-asset-slot="showcase-horizon"></div>
+  <div class="sp-page">
+    <div class="sp-section-head lx-show__head" data-reveal>
+      <p class="lx-eyebrow">The product</p>
+      <h2 class="sp-h2" id="product-title">One workspace. <em>Every screen.</em></h2>
+      <p class="sp-lede">Real screens from the working product, filled with clearly labelled synthetic demonstration data.</p>
+    </div>
+    <div class="lx-devices" data-reveal>
+      <figure class="lx-laptop" data-asset-slot="product-desktop">
+        <div class="lx-laptop__screen"><img src="/saas/media/product/command-centre-desktop.webp" alt="Oprun Command Centre on a laptop: booked work, invoiced, payments and outstanding totals, a revenue chart and quick actions" width="1440" height="900" loading="lazy" decoding="async"></div>
+        <div class="lx-laptop__base" aria-hidden="true"></div>
+      </figure>
+      <figure class="lx-tablet" data-asset-slot="product-tablet"><img src="/saas/media/product/command-centre-tablet.webp" alt="Oprun Command Centre on a tablet" width="834" height="1112" loading="lazy" decoding="async"></figure>
+      <figure class="lx-phone" data-asset-slot="product-phone"><img src="/saas/media/product/command-centre-phone.webp" alt="Oprun Command Centre on a phone" width="390" height="612" loading="lazy" decoding="async"></figure>
+    </div>
+    <p class="lx-synthetic-note">Synthetic demonstration data. Not a real business.</p>
+    <ul class="lx-thumbs" aria-label="Product tours">
+      ${shots.map(([k, t, d, href]) => `<li><a class="lx-thumb" href="${href}"><span class="lx-thumb__img" data-asset-slot="thumb-${k}"><img src="/saas/media/product/${k === 'phone' ? 'finance-phone' : k + '-desktop'}.webp" alt="" width="${k === 'phone' ? 390 : 1440}" height="${k === 'phone' ? 612 : 900}" loading="lazy" decoding="async"></span><span class="lx-thumb__text"><strong>${esc(t)}</strong><span>${esc(d)}</span></span></a></li>`).join('')}
+    </ul>
+  </div>
+</section>`;
+}
+
 export function home() {
   const storySteps = [
     ['call', '7:02', 'A call you could not take', 'You are on the tools. The receptionist add-on answers, takes the details and creates an enquiry.'],
@@ -288,6 +329,7 @@ export function home() {
   const body = `
 <section class="sp-hero sp-hero--film sp-hero--cinematic" aria-labelledby="hero-title">
   <div class="sp-cine__sky" aria-hidden="true"></div>
+  <div class="lx-earth" aria-hidden="true" data-asset-slot="hero-earth"><img class="lx-earth__globe" src="/saas/media/earth-globe-1100.webp" srcset="/saas/media/earth-globe-640.webp 640w, /saas/media/earth-globe-1100.webp 1100w, /saas/media/earth-globe-1600.webp 1600w" sizes="(max-width: 959px) 120vw, 62vw" alt="" width="1100" height="1100" fetchpriority="high" decoding="async"><svg class="lx-earth__orbits" viewBox="0 0 1000 1000" focusable="false"><ellipse cx="500" cy="500" rx="470" ry="150" transform="rotate(-18 500 500)"/><ellipse cx="500" cy="500" rx="430" ry="210" transform="rotate(24 500 500)"/><circle cx="72" cy="610" r="5"/><circle cx="905" cy="300" r="4"/></svg></div>
   <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute"><defs><filter id="sp-film-background" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="table" tableValues="0.027451 0.027451 0.027451 0.1875 0.25 0.3125 0.375 0.4375 0.5 0.5625 0.625 0.6875 0.75 0.8125 0.875 0.9375 1.0"/><feFuncG type="table" tableValues="0.043137 0.043137 0.043137 0.1875 0.25 0.3125 0.375 0.4375 0.5 0.5625 0.625 0.6875 0.75 0.8125 0.875 0.9375 1.0"/><feFuncB type="table" tableValues="0.078431 0.078431 0.078431 0.1875 0.25 0.3125 0.375 0.4375 0.5 0.5625 0.625 0.6875 0.75 0.8125 0.875 0.9375 1.0"/></feComponentTransfer></filter></defs></svg>
   <div class="sp-page sp-hero__inner sp-cine">
     <div class="sp-hero__copy sp-cine__copy">
@@ -309,12 +351,13 @@ export function home() {
     <div class="sp-cine__stage">
       <svg class="sp-cine__orbit" viewBox="0 0 640 400" aria-hidden="true" focusable="false"><defs><radialGradient id="sp-orbit-glow"><stop stop-color="#e6b455" stop-opacity=".28"/><stop offset="1" stop-color="#e6b455" stop-opacity="0"/></radialGradient><linearGradient id="sp-orbit-line"><stop stop-color="#a77a30" stop-opacity=".12"/><stop offset=".5" stop-color="#ffe2a0"/><stop offset="1" stop-color="#a77a30" stop-opacity=".12"/></linearGradient></defs><circle cx="320" cy="200" r="190" fill="url(#sp-orbit-glow)"/><g fill="none" stroke="url(#sp-orbit-line)"><circle cx="320" cy="200" r="148"/><circle cx="320" cy="200" r="174" stroke-dasharray="2 9"/><ellipse cx="320" cy="200" rx="286" ry="86" transform="rotate(-23 320 200)"/><ellipse cx="320" cy="200" rx="270" ry="105" transform="rotate(23 320 200)"/></g><g fill="#ffe2a0"><circle cx="172" cy="200" r="3"/><circle cx="468" cy="200" r="3"/><circle cx="320" cy="52" r="3"/></g></svg>
       <div class="sp-film">
-        <video class="sp-film__video" data-src="/saas/oprun-reel.mp4" poster="/saas/oprun-icon-512.png" muted loop playsinline preload="none" aria-label="Oprun feature demonstration with synchronised process captions"></video>
+        <video class="sp-film__video" data-src="/saas/oprun-reel.mp4" poster="/saas/media/hero-poster.webp" muted loop playsinline preload="none" aria-label="Oprun feature demonstration with synchronised process captions"></video>
         <button class="sp-film__toggle" type="button" aria-label="Play feature film" aria-pressed="false">Play film</button><p class="sp-film__caption" aria-live="off"><span class="sp-film__number"></span><strong class="sp-film__title">The world</strong><span class="sp-film__status">Ready.</span></p>
       </div>
     </div>
   </div>
 </section>
+${productShowcase()}
 ${founderSection()}${workforceSection()}${showroomSection()}
 
 <section class="sp-section sp-demo" id="demo" aria-labelledby="demo-title">
@@ -409,7 +452,7 @@ ${workflowDemo()}
   <div class="sp-page">
     <div class="sp-section-head" data-reveal><h2 class="sp-h2" id="industries-title">Made for businesses that work on site</h2></div>
     <div class="sp-industry-row" data-reveal-group>
-      ${INDUSTRIES.map((i) => `<a class="sp-card sp-card--lit sp-industry" href="/for/${i.slug}" data-reveal>${icon(i.icon, 'sp-icon sp-icon--lg')}<strong>${esc(i.name)}</strong><span class="sp-muted sp-small">${esc(i.pains[0])}</span></a>`).join('')}
+      ${INDUSTRIES.map((i) => `<a class="sp-card sp-card--lit sp-industry lx-industry" href="/for/${i.slug}" data-reveal>${industryPhoto(i.slug)}${icon(i.icon, 'sp-icon sp-icon--lg')}<strong>${esc(i.name)}</strong><span class="sp-muted sp-small">${esc(i.pains[0])}</span></a>`).join('')}
     </div>
   </div>
 </section>

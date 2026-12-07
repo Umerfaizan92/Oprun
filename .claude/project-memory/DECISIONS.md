@@ -103,3 +103,4 @@ Each decision: ID, date, what, why. Reverse one only with a new entry that says 
 ### Checkpoint 038 clarification to D-095 and D-096
 
 The D-095 money-precision decision belongs to PRG-03/T-272 at `1def04b` on the programme audit line. The other D-095 belongs to PRG-02 queue scope on the Claude queue line at `44fb79c`, with acceptance at `a88d777`. D-096 maps the branch-local queue T-271 to shared T-280. Both source decisions are preserved. T-274 remains design-only.
+| D-097 | 2026-12-07 | On screens 1280px and wider the business workspace navigation rail is pinned open (body[data-lux-rail=pinned]); below 1280px the D-031 click-operated drawer is unchanged. | CENTRAL-154/157 reference compositions show a permanent premium sidebar on desktop; narrower screens keep the drawer so content is not squeezed. |
