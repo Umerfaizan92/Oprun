@@ -48,7 +48,7 @@ export function page({ path, title, seoTitle = null, description, body, graph = 
 <link rel="stylesheet" href="/saas/ds/components.css?v=${V}">
 <link rel="stylesheet" href="/saas/ds/site.css?v=${V}">
 <link rel="stylesheet" href="/saas/brand-presence.css?v=${V}">
-<link rel="stylesheet" href="/saas/ds/cinematic.css?v=${V}">
+<link rel="stylesheet" href="/saas/ds/cinematic.css?v=20261207.central140">
 <script src="/saas/ds/motion.js?v=${V}" defer></script>
 ${scripts.map((s) => `<script src="${s}" defer></script>`).join('\n')}
 <script src="/saas/ds/site.js?v=${V}" defer></script>
@@ -307,9 +307,10 @@ export function home() {
       </ul>
     </div>
     <div class="sp-cine__stage">
+      <svg class="sp-cine__orbit" viewBox="0 0 640 400" aria-hidden="true" focusable="false"><defs><radialGradient id="sp-orbit-glow"><stop stop-color="#e6b455" stop-opacity=".28"/><stop offset="1" stop-color="#e6b455" stop-opacity="0"/></radialGradient><linearGradient id="sp-orbit-line"><stop stop-color="#a77a30" stop-opacity=".12"/><stop offset=".5" stop-color="#ffe2a0"/><stop offset="1" stop-color="#a77a30" stop-opacity=".12"/></linearGradient></defs><circle cx="320" cy="200" r="190" fill="url(#sp-orbit-glow)"/><g fill="none" stroke="url(#sp-orbit-line)"><circle cx="320" cy="200" r="148"/><circle cx="320" cy="200" r="174" stroke-dasharray="2 9"/><ellipse cx="320" cy="200" rx="286" ry="86" transform="rotate(-23 320 200)"/><ellipse cx="320" cy="200" rx="270" ry="105" transform="rotate(23 320 200)"/></g><g fill="#ffe2a0"><circle cx="172" cy="200" r="3"/><circle cx="468" cy="200" r="3"/><circle cx="320" cy="52" r="3"/></g></svg>
       <div class="sp-film">
-        <video class="sp-film__video" src="/saas/oprun-reel.mp4" poster="/saas/oprun-icon-512.png" autoplay muted loop playsinline preload="metadata" aria-label="Oprun feature demonstration with synchronised process captions"></video>
-        <p class="sp-film__caption" aria-live="off"><span class="sp-film__number"></span><strong class="sp-film__title">The world</strong><span class="sp-film__status">Ready.</span></p>
+        <video class="sp-film__video" data-src="/saas/oprun-reel.mp4" poster="/saas/oprun-icon-512.png" muted loop playsinline preload="none" aria-label="Oprun feature demonstration with synchronised process captions"></video>
+        <button class="sp-film__toggle" type="button" aria-label="Play feature film" aria-pressed="false">Play film</button><p class="sp-film__caption" aria-live="off"><span class="sp-film__number"></span><strong class="sp-film__title">The world</strong><span class="sp-film__status">Ready.</span></p>
       </div>
     </div>
   </div>
@@ -426,7 +427,7 @@ ${storiesSection(true)}
 
 ${newsletter()}
 ${cta()}`;
-  return page({ path: '/', title: SITE.tagline, description: 'The AI office manager for Australian service businesses: enquiries, quotes, jobs, invoices and staff compliance in one place, with you approving what goes out.', body, scripts: ['/saas/product-guide.js?v=20261111.1', '/saas/homepage-film.js?v=20261128.1', ...(WORKFORCE_PUBLIC.departments.length > 1 ? [`/saas/ds/workforce.js?v=${V}`] : []), ...(SHOWROOM_MODEL.publish ? [`/saas/ds/showroom.js?v=${V}`] : [])], graph: [{ '@type': 'WebSite', name: SITE.name, url: `${BASE}/` }, { '@type': 'SoftwareApplication', name: SITE.name, applicationCategory: 'BusinessApplication', operatingSystem: 'Web', offers: offers() }, faqLd(FAQ)] });
+  return page({ path: '/', title: SITE.tagline, description: 'The AI office manager for Australian service businesses: enquiries, quotes, jobs, invoices and staff compliance in one place, with you approving what goes out.', body, scripts: ['/saas/product-guide.js?v=20261111.1', '/saas/homepage-film.js?v=20261207.central140', ...(WORKFORCE_PUBLIC.departments.length > 1 ? [`/saas/ds/workforce.js?v=${V}`] : []), ...(SHOWROOM_MODEL.publish ? [`/saas/ds/showroom.js?v=${V}`] : [])], graph: [{ '@type': 'WebSite', name: SITE.name, url: `${BASE}/` }, { '@type': 'SoftwareApplication', name: SITE.name, applicationCategory: 'BusinessApplication', operatingSystem: 'Web', offers: offers() }, faqLd(FAQ)] });
 }
 
 function workflowDemo() {

@@ -196,3 +196,28 @@ html.sp-motion .sp-show-step:not([hidden]){animation:sp-cine-in 420ms var(--sp-e
 html[data-theme="light"] body.sp-site{--sp-gold:#8A5E12}
 
 .sp-story__step,.sp-story-wrap .sp-section-head{scroll-margin-block-start:84px}
+
+/* CENTRAL-139: immediate readable hero, restrained champagne stage, explicit film control. */
+html.sp-motion .sp-hero--cinematic :is(h1,.sp-lede,.sp-actions,.sp-hero__note,.sp-cine__slogan,.sp-hero__approve,.sp-cine__proof,.sp-cine__stage){animation:none}
+.sp-cine__stage{border:1px solid #b895514d;box-shadow:0 24px 64px -32px #0009,0 0 42px -24px #c7a05b55}
+.sp-film__toggle{position:absolute;z-index:3;inset:12px 12px auto auto;min-height:44px;padding:0 16px;border:1px solid #c7a05b88;border-radius:999px;background:#10151f;color:#f4e3bd;font:600 .8rem var(--sp-font-ui);cursor:pointer}
+.sp-film__toggle:focus-visible{outline:2px solid #f4e3bd;outline-offset:3px}
+@media(max-width:599px){
+ .sp-cine{gap:1.25rem;padding-block:1.75rem 2rem}
+ .sp-hero--cinematic .sp-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem}
+ .sp-hero--cinematic .sp-actions .sp-btn{min-height:48px;white-space:normal;text-align:center}
+ .sp-cine__proof{gap:.4rem;margin-top:1rem}
+ .sp-site .sp-nav .sp-appearance,.sp-site .sp-nav__toggle{min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){
+ .sp-hero--cinematic .sp-film__video{visibility:visible}
+ .sp-hero--cinematic .sp-film::before{display:none}
+}
+@media(prefers-reduced-motion:reduce){.sp-hero--cinematic .sp-film__caption{display:flex}}
+
+/* CENTRAL-140: static orbital artwork, no additional media request or motion. */
+.sp-cine__orbit{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;opacity:.85}
+.sp-cine__stage:has(.sp-film__video[src]) .sp-cine__orbit{display:none}
+.sp-cine__stage::before{display:none}
+.sp-cine__stage .sp-film__toggle{background:#10151f;border-color:#e6b455;color:#ffe2a0}
+.sp-cine__stage .sp-film__caption{z-index:2}

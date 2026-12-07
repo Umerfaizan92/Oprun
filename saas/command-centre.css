@@ -277,3 +277,19 @@ html[data-theme="light"] .setup-foot .text-button{color:var(--sp-gold-700)}
 /* Batch 5: live-figure placeholders keep the board's final height while loading (no animation). */
 .gx-tile.gx-skeleton{pointer-events:none;opacity:.5}
 .gx-tile.gx-skeleton .gx-sub{min-height:2.6em}
+
+/* CENTRAL-139: compact, theme-aware command centre hierarchy without changing controls. */
+#dashboard-view .dashboard-heading{padding-block:8px 14px;border-bottom:1px solid var(--line)}
+#dashboard-view .dashboard-heading .kicker{letter-spacing:.12em}
+#dashboard-view .gx-tile{min-width:0;font-variant-numeric:tabular-nums}
+@media(max-width:760px){
+ #dashboard-view .heading-actions{width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #dashboard-view .heading-actions>button{min-width:0;white-space:normal;line-height:1.25;padding:8px}
+ #dashboard-view .gx-label,#dashboard-view .gx-sub{overflow-wrap:anywhere}
+}
+
+/* CENTRAL-140: reference-inspired gold horizon, theme-aware and static. */
+#dashboard-view .dashboard-heading{position:relative;isolation:isolate;border-radius:14px;padding:16px;background:radial-gradient(ellipse at 95% 0%,color-mix(in srgb,var(--gold,#b89551) 14%,transparent),transparent 65%),var(--sp-surface,transparent)}
+#dashboard-view .dashboard-heading::after{content:"";position:absolute;inset:auto 12px 0;height:1px;background:linear-gradient(90deg,transparent,var(--gold,#b89551),transparent);pointer-events:none}
+#dashboard-view .gx-tile{background-image:linear-gradient(145deg,color-mix(in srgb,var(--gold,#b89551) 7%,transparent),transparent 55%)}
+@media(max-width:760px){#dashboard-view .dashboard-heading{padding:12px}}

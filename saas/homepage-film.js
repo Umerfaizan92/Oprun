@@ -20,8 +20,24 @@
   }
   ['timeupdate', 'loadedmetadata', 'seeked', 'playing', 'emptied'].forEach(event => video.addEventListener(event, sync));
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  function motion() { if (reduced.matches) video.pause(); else video.play().catch(() => {}); }
-  reduced.addEventListener('change', motion);
+  const toggle = document.querySelector('.sp-film__toggle');
+  function update() {
+    if (!toggle) return;
+    const playing = !video.paused;
+    toggle.textContent = playing ? 'Pause film' : 'Play film';
+    toggle.setAttribute('aria-label', playing ? 'Pause feature film' : 'Play feature film');
+    toggle.setAttribute('aria-pressed', String(playing));
+  }
+  function play() {
+    if (!video.getAttribute('src')) video.src = video.dataset.src;
+    video.play().catch(update);
+  }
+  toggle?.addEventListener('click', () => {
+    if (video.paused) play(); else video.pause();
+  });
+  ['play', 'pause', 'error'].forEach(event => video.addEventListener(event, update));
+  reduced.addEventListener('change', () => { if (reduced.matches) video.pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) video.pause(); });
   sync();
-  motion();
+  update();
 })();

@@ -110,3 +110,21 @@ body.portal-workspace .navigation-signout{display:flex;align-items:center;justif
   .mobile-workspace-sections { max-block-size: min(60px, 16dvh); }
   .mobile-workspace-section-group + .mobile-workspace-section-group { border-inline-start: 0; padding-inline-start: 0; }
 }
+
+/* CENTRAL-139: keep the existing role-filtered dock, with usable short-screen scrolling. */
+@media(max-width:760px){
+ body.portal-workspace .signature-mobile-primary{min-width:0;flex-shrink:0}
+ body.portal-workspace .mobile-workspace-sections{min-block-size:0;scrollbar-width:thin;overscroll-behavior-y:contain}
+ body.portal-workspace .mobile-workspace-sections::-webkit-scrollbar{display:block;width:4px}
+ body.portal-workspace .mobile-workspace-item:focus-visible{outline-offset:-3px}
+ body.portal-workspace .mobile-workspace-dock{box-shadow:0 -8px 24px #0002}
+}
+
+/* CENTRAL-140: receipt recipient layout only; no authority or request changes. */
+@media(max-width:760px){
+ #receipt-recipient-panel{min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+ #receipt-recipient-panel [data-recipient-actions]{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+ #receipt-recipient-panel [data-recipient-actions]>label{display:grid;gap:6px;min-width:0;max-width:100%}
+ #receipt-recipient-panel [data-recipient-actions] select{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+ #receipt-recipient-panel [data-recipient-actions]>button{width:100%;min-width:0;max-width:100%;height:auto;min-height:44px;white-space:normal;overflow-wrap:anywhere;line-height:1.35;box-sizing:border-box;text-align:start}
+}
