@@ -105,7 +105,7 @@ html[data-theme="light"] .sp-pagehead{background:linear-gradient(90deg,#fffdf8 3
 html[data-theme="light"] .lx-recorded-tour { background:#fffdf8; }
 .lx-recorded-tour summary { font-weight:700; cursor:pointer; }
 .lx-recorded-tour video { display:block; inline-size:100%; max-inline-size:100%; margin-block-start:1rem; aspect-ratio:8/5; background:#070b14; border-radius:10px; }
-@media(max-width:740px){.lx-recorded-tours{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.lx-recorded-tours{grid-template-columns:minmax(0,1fr)}}
 .lx-earth__globe { mask-image:linear-gradient(to right,transparent,#000 20%); }
 [dir="rtl"] .lx-earth__globe { mask-image:linear-gradient(to left,transparent,#000 20%); }
 

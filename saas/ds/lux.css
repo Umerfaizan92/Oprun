@@ -150,7 +150,7 @@ body.portal-workspace table tbody tr{border-color:var(--lx-line-2)!important}
 .lx-legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;background:var(--lx-gold)}
 .lx-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .lx-list li{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:11px 12px;border-radius:12px;border:1px solid var(--lx-line-2);background:var(--lx-surface-2)}
-.lx-list time{font-weight:700;font-size:13px;color:var(--lx-text);min-width:64px}
+.lx-list time{font-weight:700;font-size:13px;color:var(--lx-text);min-inline-size:4rem}
 .lx-list b{display:block;font-weight:700;font-size:14px;color:var(--lx-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lx-list small{color:var(--lx-muted);font-size:12px}
 .lx-list .bar{width:3px;height:30px;border-radius:3px;background:var(--lx-gold)}
