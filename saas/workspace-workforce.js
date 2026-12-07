@@ -153,6 +153,21 @@ function createVideo(label, source, captionsSource) {
   return video;
 }
 
+const onboardingGuide = document.querySelector('#workspace-onboarding-guide');
+onboardingGuide?.addEventListener('toggle', () => {
+  const host = onboardingGuide.querySelector('[data-workspace-guide]');
+  if (!onboardingGuide.open) {
+    host.querySelector('video')?.pause();
+    return;
+  }
+  if (host.childElementCount) return;
+  const video = createVideo('Synthetic workspace setup guide',
+    '/api/saas/ai/threads?view=workspace-onboarding-video',
+    '/api/saas/ai/threads?view=workspace-onboarding-captions');
+  video.addEventListener('error', () => host.replaceChildren(element('p', 'The setup guide is currently unavailable.')));
+  host.append(video);
+});
+
 walkthrough?.addEventListener('toggle', () => {
   if (!walkthrough.open) {
     videoHost.querySelector('video')?.pause();
