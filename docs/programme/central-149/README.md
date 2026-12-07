@@ -1,5 +1,9 @@
 # CENTRAL-149: synthetic demonstration profile with gated mobile access
 
+> **Superseded access method.** The public quick tunnel described below was withdrawn in CENTRAL-150/151; see
+> `docs/programme/central-151/README.md` for the private, commercially permitted access procedure.
+
+
 Base: candidate `4122c5af7e701331b2a35846c928f84993cb2386` (tree `a91dc6e5f442aa44c02aff9f1d02d2bc2af3746c`), branch
 `claude/central149-demo-profile`. Production remains HOLD. Nothing here deploys, pushes, spends money or connects a real
 provider.

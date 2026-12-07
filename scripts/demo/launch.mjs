@@ -1,13 +1,16 @@
 // CENTRAL-149 synthetic demonstration profile launcher.
 //
-//   node scripts/demo/launch.mjs [--no-tunnel] [--server-port 38149] [--gate-port 38150] [--cloudflared <path>]
+//   node scripts/demo/launch.mjs [--relay-url <private dev tunnel URL>] [--screenshots <dir>] [--server-port 38149] [--gate-port 38150]
+//   (laptop-only by default; --public-quick-tunnel [--cloudflared <path>] is the superseded CENTRAL-149 public option)
 //
 // Starts, on this computer only:
 //   1. a fresh synthetic OPRUN server (isolated preview mode, clean environment, outbound fence preloaded, loopback only,
 //      new random secrets, storage in a new private /tmp directory that is erased with --erase or at the next reboot);
-//   2. the access gate on 127.0.0.1, which every remote request must pass with the per-launch demo access code;
-//   3. optionally a Cloudflare quick tunnel (no account, no cost) that gives the gate a random https://*.trycloudflare.com
-//      address reachable from any network, including mobile data. Only the gate is exposed, never the server port.
+//   2. the access gate on 127.0.0.1. In private relay mode (--relay-url) it admits only requests forwarded by the
+//      owner's private Microsoft Dev Tunnel (no anonymous access; the Microsoft/GitHub sign-in is the authentication)
+//      and shows the access card and screenshots only through that tunnel. Without --relay-url it is laptop-only.
+//   3. (superseded, opt-in only) --public-quick-tunnel: the CENTRAL-149 Cloudflare quick tunnel with a demo access code.
+//      CENTRAL-150/151 withdrew it: do not use it for remote access.
 // It then fills the two synthetic workspaces through the normal business workflow and writes the private access card
 // (mode 0600) inside the demo directory. Nothing is read from .env, the shell environment or any production system.
 // Stop with Ctrl+C (or SIGTERM): the server, gate and tunnel all stop. Add --erase to delete the synthetic data on stop.
@@ -26,7 +29,16 @@ const flag = (name) => args.includes(name);
 const option = (name, fallback) => { const i = args.indexOf(name); return i >= 0 && args[i + 1] ? args[i + 1] : fallback; };
 const serverPort = Number(option('--server-port', '38149'));
 const gatePort = Number(option('--gate-port', '38150'));
-const useTunnel = !flag('--no-tunnel');
+// Private relay mode (CENTRAL-151): --relay-url https://<tunnel>-<port>.<region>.devtunnels.ms
+// A private Microsoft Dev Tunnel (hosted separately with `devtunnel host`) forwards to the gate; only the account that
+// created the tunnel can pass it. The gate admits only requests forwarded for that host and shows the access card to them.
+const relayUrl = option('--relay-url', null);
+if (relayUrl && !/^https:\/\/[a-z0-9-]+\.[a-z0-9]+\.devtunnels\.ms$/.test(relayUrl)) {
+  console.error('[demo] --relay-url must be the https://...devtunnels.ms address of a private dev tunnel.'); process.exit(2);
+}
+// A public quick tunnel is never started unless explicitly requested (CENTRAL-150: no unrestricted public endpoint).
+const useTunnel = flag('--public-quick-tunnel') && !relayUrl;
+const screenshotsDir = option('--screenshots', null);
 const cloudflared = option('--cloudflared', path.join(os.homedir(), 'oprun-engineering', 'tools', 'cloudflared', 'cloudflared'));
 const MIN_FREE_BYTES = 2 * 1024 ** 3 + 512 * 1024 ** 2; // owner's 2 GiB safety floor plus room for this demo
 const log = (m) => process.stdout.write(`[demo] ${m}\n`);
@@ -34,7 +46,11 @@ const log = (m) => process.stdout.write(`[demo] ${m}\n`);
 // Disk safety: refuse to start when the disk is near the owner's 2 GiB threshold. Synthetic storage must live under /tmp
 // (isolated preview rule); on this laptop /tmp is a small memory-backed tmpfs, so it only needs room for the demo itself.
 const free = (dir) => { const s = fs.statfsSync(dir); return s.bavail * s.bsize; };
-if (free(root) < MIN_FREE_BYTES) { console.error('[demo] refused: less than 2.5 GiB free on the disk.'); process.exit(2); }
+// Under WSL the Linux disk is a virtual disk file stored on Windows C:, so its own free space is misleading: the
+// owner's threshold applies to C: itself when it is mounted.
+for (const dir of fs.existsSync('/mnt/c') ? ['/mnt/c', root] : [root]) {
+  if (free(dir) < MIN_FREE_BYTES) { console.error(`[demo] refused: less than 2.5 GiB free on ${dir === '/mnt/c' ? 'Windows C:' : 'the disk'}.`); process.exit(2); }
+}
 if (free('/tmp') < 256 * 1024 ** 2) { console.error('[demo] refused: less than 256 MiB free in /tmp.'); process.exit(2); }
 
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -62,14 +78,17 @@ process.on('SIGTERM', () => stop(0));
 
 // 1. Gate (loopback only).
 const gateLog = fs.createWriteStream(path.join(demoRoot, 'gate.log'), { mode: 0o600 });
-const gate = createGate({ upstreamPort: serverPort, accessCode: secrets.access_code, secret: crypto.randomBytes(32), log: (m) => gateLog.write(`${new Date().toISOString()} ${m}\n`) });
+const card = { business_password: secrets.business_password, admin_key: secrets.admin_key,
+  accounts: { alpha_owner: 'owner.alpha@preview.invalid', alpha_employee: 'employee.alpha@preview.invalid', beta_owner: 'owner.beta@preview.invalid' } };
+const gate = createGate({ upstreamPort: serverPort, accessCode: secrets.access_code, secret: crypto.randomBytes(32), log: (m) => gateLog.write(`${new Date().toISOString()} ${m}\n`),
+  relayHost: relayUrl ? new URL(relayUrl).host : null, card, screenshotsDir });
 await new Promise((resolve, reject) => { gate.server.once('error', reject); gate.server.listen(gatePort, '127.0.0.1', resolve); });
 log(`gate listening on 127.0.0.1:${gatePort}`);
 
 // 2. Tunnel to the gate only.
-let publicUrl = null;
+let publicUrl = relayUrl;
 if (useTunnel) {
-  if (!fs.existsSync(cloudflared)) { console.error(`[demo] cloudflared not found at ${cloudflared}. Use --no-tunnel for laptop-only access.`); stop(2); }
+  if (!fs.existsSync(cloudflared)) { console.error(`[demo] cloudflared not found at ${cloudflared}. Omit --public-quick-tunnel for laptop-only access.`); stop(2); }
   const tunnelLog = fs.openSync(path.join(demoRoot, 'tunnel.log'), 'a', 0o600);
   const t = spawn(cloudflared, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${gatePort}`], {
     env: { PATH: process.env.PATH, HOME: path.join(demoRoot, 'home') }, stdio: ['ignore', tunnelLog, 'pipe'] });
@@ -116,6 +135,7 @@ log(`seeded ${summary.alpha.length} Alpha and ${summary.beta.length} Beta jobs`)
 
 // 5. Private access card (synthetic, per-launch values; invalid after this demo stops).
 const base = publicUrl || localGate;
+if (relayUrl) log(`private relay mode: credentials are shown only through the private tunnel at ${base}/__demo/card`);
 const access = {
   demo_id: id, started_at: new Date().toISOString(), commit: process.env.OPRUN_DEMO_COMMIT || null,
   url: base, local_gate: localGate, local_server: localServer, demo_root: demoRoot, pids: { launcher: process.pid, server: server.pid, tunnel: children[0] !== server ? children[0].pid : null },

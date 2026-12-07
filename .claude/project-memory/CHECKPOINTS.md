@@ -3986,3 +3986,17 @@ Central accepts bounded Slice A and the exact CP078 F6 disposition. The CP078 re
 - Recovery snapshot: not requested
 - Known errors: none
 - Next exact action: Await owner review of CENTRAL-149 handover
+
+## CP-277 2026-12-07T14:50:31+08:00 T-282 IN_PROGRESS
+- Phase: PRG-05C-C02 version 7 final bounded independent acceptance (Checkpoint 075)
+- Task: T-282 (IN_PROGRESS)
+- Completed steps: Public tunnel stopped and credentials invalidated; Tailscale removed (Personal plan not for commercial use); relay mode for private Microsoft Dev Tunnel implemented and tested (5/5 demo-profile tests); devtunnel CLI 1.0.2115 installed (sha256 723d6aeb...); C: 3.07 GiB free
+- Incomplete steps: Owner device-code sign-in; create private tunnel (no anonymous access), host port 38150, launch demo in relay mode, verify
+- Files modified (uncommitted at checkpoint): .claude/project-memory/PENDING_TASKS.md; docs/programme/central-149/README.md; scripts/demo-profile.test.mjs; scripts/demo/gate.mjs; scripts/demo/launch.mjs; docs/programme/central-151/README.md
+- Tests executed: none
+- Test results: none
+- Git branch: claude/central149-demo-profile
+- Commit: 9a73ec9 (Add CENTRAL-149 synthetic demonstration profile with gated mobile access); branch not on remote
+- Recovery snapshot: not requested
+- Known errors: none
+- Next exact action: After owner sign-in: devtunnel create --expiration 7d; port create -p 38150; access list; host; launch --relay-url

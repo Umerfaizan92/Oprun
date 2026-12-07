@@ -7,16 +7,16 @@ PROJECT: Oprun (Umerfaizan92/Oprun)
 CURRENT BRANCH: claude/central149-demo-profile (not on GitHub yet)
 LATEST VERIFIED COMMIT: 4122c5a (Connect integrated receipt verification controls and qualify browser journeys)
 CURRENT PHASE: PRG-05C-C02 version 7 final bounded independent acceptance (Checkpoint 075)
-CURRENT TASK: T-281 (COMPLETED)
-LAST COMPLETED STEP: CENTRAL-149 demo profile, gate, tunnel launcher, verifier, tests, docs
-FILES MODIFIED: .claude/project-memory/CHECKPOINTS.md; .claude/project-memory/COMPLETED_TASKS.md; .claude/project-memory/ERROR_LOG.md; .claude/project-memory/PENDING_TASKS.md; .claude/project-memory/SESSION_HANDOVER.md; SHA256SUMS.txt; docs/programme/central-149/README.md; scripts/demo-profile.test.mjs; scripts/demo/gate.mjs; scripts/demo/launch.mjs; scripts/demo/screenshots.mjs; scripts/demo/seed.mjs; scripts/demo/verify.mjs; src/demo-fence.js
-TESTS PASSED: demo-profile.test.mjs 4/4; verify.mjs via tunnel 24/24; manifest passed; secrets passed
+CURRENT TASK: T-282 (IN_PROGRESS)
+LAST COMPLETED STEP: C: 3.07 GiB free
+FILES MODIFIED: .claude/project-memory/PENDING_TASKS.md; docs/programme/central-149/README.md; scripts/demo-profile.test.mjs; scripts/demo/gate.mjs; scripts/demo/launch.mjs; docs/programme/central-151/README.md
+TESTS PASSED: none
 TESTS FAILED: none
-UNCOMMITTED CHANGES: 14 file(s)
+UNCOMMITTED CHANGES: 6 file(s)
 KNOWN BLOCKERS: none
-NEXT EXACT ACTION: Await owner review of CENTRAL-149 handover
+NEXT EXACT ACTION: After owner sign-in: devtunnel create --expiration 7d; port create -p 38150; access list; host; launch --relay-url
 APPROVALS REQUIRED: none
-LAST CHECKPOINT: CP-276 at 2026-12-07T14:35:13+08:00
+LAST CHECKPOINT: CP-277 at 2026-12-07T14:50:31+08:00
 <!-- handover:end -->
 
 ## Notes

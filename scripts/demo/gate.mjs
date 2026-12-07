@@ -6,6 +6,8 @@
 // "SYNTHETIC DEMO" label to every page, and never logs codes, cookies or request bodies.
 import http from 'node:http';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const COOKIE = 'oprun_demo_gate';
 const TTL_MS = 12 * 60 * 60 * 1000;
@@ -51,7 +53,18 @@ function stripGateCookie(header) {
   return kept.length ? kept.join('; ') : undefined;
 }
 
-export function createGate({ upstreamPort, accessCode, secret, now = () => Date.now(), log = () => {} }) {
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const PAGE_CSS = `body{margin:0;background:#070b14;color:#edf1f8;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:20px}
+main{max-width:760px;margin:0 auto}h1{color:#e6b455;font-size:22px}code{display:block;word-break:break-all;background:#0e1524;border:1px solid #3a4458;
+border-radius:8px;padding:10px;font-size:15px;user-select:all}a{color:#e6b455}dt{font-weight:700;margin-top:14px}.note{color:#9aa3b2;font-size:14px}
+figure{margin:18px 0}figure img{width:100%;max-width:390px;border:1px solid #3a4458;border-radius:10px}figcaption{color:#c9ced8;font-size:14px}`;
+
+// relayHost (private relay mode, CENTRAL-151): the gate is reached only through a private Microsoft Dev Tunnel, which itself
+// requires sign-in with the tunnel creator's Microsoft/GitHub account. The gate listens on 127.0.0.1 only and admits a
+// request only when it was forwarded for that tunnel host; the launcher separately refuses to run if the tunnel allows
+// anonymous access. In this mode the access code is not used and the access card is shown at /__demo/card.
+export function createGate({ upstreamPort, accessCode, secret, now = () => Date.now(), log = () => {}, relayHost = null, card = null, screenshotsDir = null }) {
+  const relay = relayHost ? String(relayHost).toLowerCase() : null;
   const expected = normaliseCode(accessCode);
   if (expected.length < 16) throw new Error('The demo access code is too short.');
   if (!Buffer.isBuffer(secret) || secret.length < 32) throw new Error('A 32-byte gate secret is required.');
@@ -115,6 +128,21 @@ export function createGate({ upstreamPort, accessCode, secret, now = () => Date.
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://gate.invalid');
     const client = clientOf(req);
+    if (url.pathname === '/__demo/page.css') return send(res, 200, PAGE_CSS, 'text/css; charset=utf-8');
+    if (relay) {
+      const forwarded = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim().toLowerCase();
+      if (forwarded !== relay) {
+        stats.unauthenticated += 1; log('gate: refused request not forwarded by the private tunnel');
+        return send(res, 403, 'This demo is only available through the owner\'s private tunnel.', 'text/plain; charset=utf-8');
+      }
+      if (url.pathname === '/__demo/card' && card) return send(res, 200, cardPage(card), 'text/html; charset=utf-8');
+      if (url.pathname === '/__demo/screenshots' && screenshotsDir) return send(res, 200, shotsPage(screenshotsDir), 'text/html; charset=utf-8', { 'content-security-policy': "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'" });
+      const shot = /^\/__demo\/screenshots\/([0-9a-z-]+\.png)$/.exec(url.pathname);
+      if (shot && screenshotsDir && fs.existsSync(path.join(screenshotsDir, shot[1]))) return send(res, 200, fs.readFileSync(path.join(screenshotsDir, shot[1])), 'image/png');
+      if (url.pathname.startsWith('/__demo/')) return send(res, 404, 'Not found', 'text/plain; charset=utf-8');
+      if (BLOCKED_PATHS.test(url.pathname)) { stats.blocked_paths += 1; return send(res, 403, JSON.stringify({ ok: false, error: 'Provider callbacks are disabled in the synthetic demo.' }), 'application/json'); }
+      return proxy(req, res);
+    }
     if (url.pathname === '/__demo/gate.css') return send(res, 200, GATE_CSS, 'text/css; charset=utf-8');
     if (url.pathname === '/__demo/label.css') return send(res, 200, BANNER_CSS, 'text/css; charset=utf-8');
     if (url.pathname === '/__demo/enter' && req.method === 'POST') {
@@ -145,6 +173,24 @@ export function createGate({ upstreamPort, accessCode, secret, now = () => Date.
     }
     return proxy(req, res);
   });
+  function cardPage(c) {
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>OPRUN demo access card</title><link rel="stylesheet" href="/__demo/page.css"></head><body><main>
+<h1>OPRUN synthetic demo: private access card</h1><p class="note">Shown only through your private tunnel, after signing in with the account that owns it. Valid for this launch only.</p>
+<dl><dt>Business sign-in password</dt><dd><code>${esc(c.business_password)}</code></dd>
+${Object.entries(c.accounts).map(([k, v]) => `<dt>${esc(k.replace('_', ' '))}</dt><dd><code>${esc(v)}</code></dd>`).join('')}
+<dt>Founder Console admin key (Operator sign-in)</dt><dd><code>${esc(c.admin_key)}</code></dd></dl>
+<p><a href="/saas/sign-in.html">Open business sign-in</a> · <a href="/saas/operator-sign-in.html">Open operator sign-in</a> · <a href="/__demo/screenshots">CENTRAL-149 screenshots</a></p>
+</main></body></html>`;
+  }
+  function shotsPage(dir) {
+    let index = { shots: [] }; try { index = JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8')); } catch { /* listing only */ }
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>CENTRAL-149 screenshots</title><link rel="stylesheet" href="/__demo/page.css"></head><body><main>
+<h1>CENTRAL-149 captured screenshots</h1><p class="note">${esc(index.via || '')} · ${esc(index.device || '')} · ${esc(index.taken_at || '')}. Synthetic data only.</p>
+${index.shots.map((x) => `<figure><img src="/__demo/screenshots/${esc(x.file)}" alt="${esc(x.note)}" loading="lazy"><figcaption>${esc(x.file)}: ${esc(x.note)}</figcaption></figure>`).join('')}
+</main></body></html>`;
+  }
   server.headersTimeout = 30000;
   server.requestTimeout = 120000;
   return { server, stats, COOKIE };

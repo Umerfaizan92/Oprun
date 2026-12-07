@@ -463,3 +463,9 @@ T-062 historical stop-before-deploy instruction is superseded operationally by t
 - Files: docs/programme scoped-jobs design only; migrations and runtime files remain unassigned pending reviewed plan
 - Acceptance: Tenant/type/platform key-space contract; additive or reversible migration plan; legacy key and row preservation; concurrent writer, rollback, restore and deployment gates reviewed; no production migration
 
+## T-282 CENTRAL-150/151 private commercially permitted remote demo access
+- Status: IN_PROGRESS
+- Added: 2026-12-07
+- Requirement: Withdraw the public tunnel and disclosed credentials; replace Tailscale Personal (not for commercial use) with a zero-cost commercially permitted private access method; verify Windows C: >= 2 GiB; preserve synthetic workflows, isolation and evidence; deliver credentials only through a protected channel; no spending, push, merge or deploy
+- Files: scripts/demo/gate.mjs, scripts/demo/launch.mjs, scripts/demo-profile.test.mjs, docs/programme/central-151/README.md
+- Acceptance: Relay-mode gate test passes; demo-profile tests pass; private tunnel hosted with no anonymous access after owner sign-in

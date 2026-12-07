@@ -122,3 +122,31 @@ test('complete demo launch: workflow, simulated payments, isolation, permissions
   await new Promise((r) => setTimeout(r, 300));
   assert.equal(fs.existsSync(dir), false, '--erase removes the synthetic data on stop');
 });
+
+test('private relay mode: only requests forwarded by the private tunnel pass; card and screenshots only there', async (t) => {
+  const upstream = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"ok":true}'); });
+  await new Promise((r) => upstream.listen(0, '127.0.0.1', r));
+  const shots = fs.mkdtempSync('/tmp/demo-shots-');
+  fs.writeFileSync(`${shots}/01-x.png`, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  fs.writeFileSync(`${shots}/index.json`, JSON.stringify({ shots: [{ file: '01-x.png', note: 'gate <b>' }] }));
+  const host = 'abc123-38150.aue.devtunnels.ms';
+  const { server } = createGate({ upstreamPort: upstream.address().port, accessCode: 'ABCDE-FGHJK-MNPQR-STUVW', secret: crypto.randomBytes(32),
+    relayHost: host, card: { business_password: 'Demo-TEST-PASS-WORD-XXXX', admin_key: 'k'.repeat(64), accounts: { alpha_owner: 'owner.alpha@preview.invalid' } }, screenshotsDir: shots });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => { server.close(); upstream.close(); fs.rmSync(shots, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const via = { 'x-forwarded-host': host };
+  for (const [url, headers] of [['/__demo/card', {}], ['/api/x', {}], ['/__demo/card', { 'x-forwarded-host': 'evil.devtunnels.ms' }], ['/__demo/screenshots/01-x.png', {}]]) {
+    const r = await fetch(base + url, { headers }); const text = await r.text();
+    assert.equal(r.status, 403, url); assert.doesNotMatch(text, /Demo-TEST-PASS-WORD/);
+  }
+  let r = await fetch(base + '/__demo/card', { headers: via }); let text = await r.text();
+  assert.equal(r.status, 200); assert.match(text, /Demo-TEST-PASS-WORD-XXXX/); assert.equal(r.headers.get('cache-control'), 'no-store');
+  r = await fetch(base + '/__demo/screenshots', { headers: via }); text = await r.text();
+  assert.equal(r.status, 200); assert.match(text, /01-x\.png/); assert.match(text, /gate &lt;b&gt;/);
+  r = await fetch(base + '/__demo/screenshots/01-x.png', { headers: via }); assert.equal(r.headers.get('content-type'), 'image/png');
+  r = await fetch(base + '/__demo/screenshots/..%2Faccess.json', { headers: via }); assert.equal(r.status, 404);
+  r = await fetch(base + '/__demo/enter', { method: 'POST', headers: { ...via, 'content-type': 'application/x-www-form-urlencoded' }, body: 'code=ABCDE-FGHJK-MNPQR-STUVW' });
+  assert.equal(r.status, 404, 'the access code is not used in relay mode');
+  r = await fetch(base + '/api/x', { headers: via }); assert.equal(r.status, 200);
+});
