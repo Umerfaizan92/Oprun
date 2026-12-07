@@ -44,3 +44,18 @@ These clips introduce the fictional characters. The Command Centre, Finance and 
 ### Homepage paint comparison
 
 Pinned Chromium 151.0.7922.34, fresh browser contexts, Linux WSL, loopback, unthrottled CPU and network, five alternating repetitions per viewport and variant. The benchmark ran on the existing homepage before the deferred overview guide was added. The production image priority was retained because lowering the desktop preview priority reduced median desktop FCP from 688 ms to 588 ms but changed median desktop LCP from 708 ms to 720 ms and median mobile LCP from 488 ms to 544 ms. The prior desktop FCP in the 2.93–3.07 second range did not reproduce in this run. These are local browser measurements.
+
+### Private workforce composition and narrated media
+
+The public-facing workforce composition is available for review through the authenticated AI Assistant only in strict application isolation or the fenced synthetic demonstration. It requires an active owner session and returns no tenant data. The ordinary public website still uses its existing independent character publication approvals. The production-mode review URL returns a refusal. Strict isolation permits only the enumerated read-only presentation and media requests. It continues to refuse the general AI thread listing and writes.
+
+The 24-second OPRUN brand film combines the accepted OPRUN Earth imagery, original typography and a genuine Command Centre recording. The brand narration and the 13 narrated introduction variants use the installed offline Microsoft Hazel Desktop voice. The original silent introductions and their captions are preserved alongside the narrated versions. No external voice service or cloned voice was used. The onboarding recording shows the signed-in synthetic Business Profile, Services & Brand and Approval Controls tabs without changing settings. All new players use manual playback and deferred loading.
+
+| Surface | This candidate's coverage | Remaining qualification or design work |
+|---|---|---|
+| Public website and Sign-in | Brand film, product overview and Sign-in guidance in actual pages | Every other landing and authentication state requires individual owner visual review |
+| Public workforce concept | All 13 full profiles, portraits, captions and narrated introductions in private owner review | Public approval, translated captions and multilingual review |
+| Onboarding and Command Centre | Recorded three-panel onboarding guide and existing workforce entry points | Full onboarding controls and responsive workflow comparison |
+| Founder and Operator, AI Assistant | Restricted profiles and the existing role-authorised subscriber playback | Full platform and subscriber role comparators |
+| CRM, bookings, stock, communications, marketing, reporting, integrations | Accepted existing application implementations retained | Remaining recorded module guides, page-by-page visual review, and exact-candidate qualification |
+| Mandatory historical gates | Original cases and source registers retained | No historic case disposition changed by media or focused isolation tests |

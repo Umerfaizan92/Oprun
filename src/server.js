@@ -39,6 +39,7 @@ import { createSupervisor } from './agents/supervisor.js';
 import { installAgentRoutes } from './agents/routes.js';
 import { DEFAULT_AGENTS } from './agents/defaults.js';
 import { workforceCandidates } from './agents/workforce-candidates.js';
+import { renderWorkforcePreview } from './agents/workforce-preview.js';
 import { LEGAL_VERSION as PLATFORM_LEGAL_VERSION } from './legal.js';
 import {installMailCentre} from './mail-centre.js';
 import { createAutomationEngine } from './automation/engine.js';
@@ -4457,6 +4458,11 @@ app.post('/api/saas/job-offers/:id/respond',requireSaasUser,(req,res)=>{
 });
 
 app.get('/api/saas/ai/threads',requireSaasUser,requireSaasRole('owner','admin','manager','super_admin','director'),(req,res)=>{
+  if (req.query.view === 'workforce-public-preview') {
+    const fencedDemo = env.OPRUN_DEMO_PROFILE === '1' && typeof globalThis.__oprunDemoFence?.counts === 'function';
+    if (env.NODE_ENV === 'production' || env.SUPERPRO_ISOLATED_PREVIEW !== '1' || !(isolation || fencedDemo) || req.saas.role !== 'owner') return res.sendStatus(404);
+    return res.set('Cache-Control', 'private, no-store').set('X-Robots-Tag', 'noindex, nofollow, noarchive').type('html').send(renderWorkforcePreview());
+  }
   if (req.query.view === 'workforce-candidates') return res.set('Cache-Control','no-store').json({ok:true,candidates:workforceCandidates});
   if (req.query.view === 'workforce-portrait') {
     const agent = workforceCandidates.find(candidate => candidate.id === req.query.agent);
@@ -4468,12 +4474,19 @@ app.get('/api/saas/ai/threads',requireSaasUser,requireSaasRole('owner','admin','
     if (!agent) return res.sendStatus(404);
     const extension = req.query.view === 'workforce-intro' ? 'webm' : 'vtt';
     if (extension === 'vtt') res.type('text/vtt');
-    return res.set('Cache-Control', 'private, no-store').sendFile(path.join(__dirname, 'agents', 'media', 'intros', agent.id + '.' + extension));
+    const filename = agent.id + (extension === 'webm' ? '-narrated.webm' : '.vtt');
+    return res.set('Cache-Control', 'private, no-store').sendFile(path.join(__dirname, 'agents', 'media', 'intros', filename));
+  }
+  if (req.query.view === 'workspace-onboarding-video' || req.query.view === 'workspace-onboarding-captions') {
+    const extension = req.query.view === 'workspace-onboarding-video' ? 'webm' : 'vtt';
+    if (extension === 'vtt') res.type('text/vtt');
+    return res.set('Cache-Control', 'private, no-store').sendFile(path.join(__dirname, 'agents', 'media', 'workspace-onboarding.' + extension));
   }
   if (req.query.view === 'workforce-video' || req.query.view === 'workforce-captions') {
     const extension = req.query.view === 'workforce-video' ? 'webm' : 'vtt';
     return res.set('Cache-Control','no-store').sendFile(path.join(__dirname,'agents','media','workforce-draft-walkthrough.'+extension));
   }
+  if (isolation) return res.status(403).json({ok:false,code:'APPLICATION_ISOLATION_BLOCKED'});
   return res.json({ok:true,threads:db.prepare(`SELECT t.*,(SELECT m.content FROM ai_thread_messages m WHERE m.thread_id=t.id AND m.role='assistant' ORDER BY m.created_at DESC LIMIT 1) AS last_ai_response FROM ai_threads t WHERE t.organisation_id=? AND (?=0 OR t.created_by=?) ORDER BY t.updated_at DESC`).all(req.saas.organisation_id,staffAccess.snapshot(req).mode==='custom'?1:0,req.saas.user_id)});
 });
 app.get('/api/saas/ai/status',requireSaasUser,(req,res)=>{const status=aiProviderStatus(),free=freeAiModeEnabled(),geminiReady=Boolean(geminiApiKey()),openAiReady=Boolean(openAiSpeechConfig()),speechReady=free?geminiReady:(geminiReady||openAiReady);res.json({ok:true,ai:{configured:status.configured,provider:status.provider,model:status.model,free_mode:free},voice:{server_tts:speechReady,server_stt:speechReady,provider:free?(geminiReady?'gemini-free':null):(openAiReady?'openai':geminiReady?'gemini':null),browser_fallback:true},message:status.configured?'AI provider is operationally configured.':free?'Free AI mode is active. Add GEMINI_API_KEY for server AI; built-in product guidance and browser voice fallbacks remain available.':'AI provider credentials are not configured on this deployment.'})});

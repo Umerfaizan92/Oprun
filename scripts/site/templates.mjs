@@ -292,18 +292,19 @@ function cinematicAIArtwork() {
 }
 function recordedProductTours() {
   const tours = [
+    ['oprun-brand', 'OPRUN — Run the World', 'A cinematic introduction with offline narration and a real Command Centre recording.', true],
     ['oprun-overview', 'OPRUN product overview', 'See the homepage, real product views and available AI tools.'],
     ['command-centre', 'Command Centre walkthrough', 'Open the Command Centre to review business priorities and authorised operational shortcuts.'],
     ['finance', 'Finance walkthrough', 'Open Finance to review recorded activity, the profit trend and the breakdown of costs.'],
   ];
-  return `<div class="lx-recorded-tours">${tours.map(([key,title,summary]) => `
+  return `<div class="lx-recorded-tours">${tours.map(([key,title,summary,narrated]) => `
     <details class="lx-recorded-tour">
       <summary>${esc(title)}</summary>
       <video controls playsinline preload="none" aria-label="${esc(title)}">
         <source src="/saas/media/demos/${key}.webm" type="video/webm">
         <track kind="captions" src="/saas/media/demos/${key}.vtt" srclang="en" label="English" default>
       </video>
-      <p>${esc(summary)} The recording uses synthetic data and has no audio.</p>
+      <p>${esc(summary)} ${narrated ? 'The workspace shown uses synthetic data.' : 'The recording uses synthetic data and has no audio.'}</p>
     </details>`).join('')}</div>`;
 }
 

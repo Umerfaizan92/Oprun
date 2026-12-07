@@ -94,6 +94,17 @@ for (const entry of document.querySelectorAll('[data-open-workforce]')) {
   }));
 }
 
+if (section) {
+  fetch('/api/public/preview-status', {cache:'no-store'}).then(response => response.json()).then(status => {
+    if (!status.isolated_preview) return;
+    const link = element('a', 'Preview the public workforce design');
+    link.href = '/api/saas/ai/threads?view=workforce-public-preview';
+    fetch(link.href, {method:'HEAD', cache:'no-store'}).then(response => {
+      if (response.ok) section.querySelector('.workforce-review-hero div').append(link);
+    }).catch(() => {});
+  }).catch(() => {});
+}
+
 let revision = 0;
 let pending = false;
 roster?.addEventListener('toggle', async () => {

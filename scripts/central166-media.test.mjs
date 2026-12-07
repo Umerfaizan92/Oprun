@@ -14,6 +14,8 @@ test('live public guides play with captions and platform character proposals rem
   const out=process.env.OPRUN_CENTRAL166_OUTPUT;
   if(out) await mkdir(out,{recursive:true});
   const owner=await seedOwner(server,{email:'media-review@example.test'});
+  const preview='/api/saas/ai/threads?view=workforce-public-preview';
+  assert.equal((await server.call('GET',preview,{cookie:owner.cookie})).status,404);
   const denied=await server.call('GET','/api/operator/agents',{cookie:owner.cookie});
   assert.ok([401,403].includes(denied.status));
   for (const [width,height] of [[1440,900],[390,844]]) {
@@ -22,6 +24,7 @@ test('live public guides play with captions and platform character proposals rem
       const page=await ctx.newPage();
       for(const [url,selector,label] of [
         ['/','.lx-recorded-tour','OPRUN product overview'],
+        ['/','.lx-recorded-tour','OPRUN — Run the World'],
         ['/saas/sign-in.html','.signin-guide','Business Sign-in guide'],
       ]) {
         await page.goto(server.base+url);
@@ -36,7 +39,7 @@ test('live public guides play with captions and platform character proposals rem
         }));
         assert.ok(await player.evaluate(v=>v.textTracks[0].activeCues.length > 0));
         assert.equal(await page.evaluate(()=>Math.max(0,document.documentElement.scrollWidth-innerWidth)),0);
-        if(out) await player.screenshot({path:path.join(out,(url==='/'?'overview':'sign-in')+'-'+width+'.png')});
+        if(out) await player.screenshot({path:path.join(out,(label==='OPRUN — Run the World'?'brand':url==='/'?'overview':'sign-in')+'-'+width+'.png')});
         await player.evaluate(v=>v.pause());
       }
     } finally {await ctx.close()}
@@ -64,5 +67,14 @@ test('live public guides play with captions and platform character proposals rem
     await page.locator('#lx-command-deck [data-lx-proxy=workforce]').click();
     await page.locator('.workforce-review .workforce-profile').last().waitFor();
     assert.equal(await page.locator('.workforce-review .workforce-profile').count(),13);
+    await page.evaluate(()=>{location.hash=window.SuperProNav.pathFor('onboarding');});
+    const setup=page.locator('#workspace-onboarding-guide');
+    await setup.locator('summary').click();
+    const video=setup.locator('video');
+    assert.equal(await video.evaluate(el=>el.paused && !el.autoplay),true);
+    await video.evaluate(el=>el.play());
+    await page.waitForFunction(()=>document.querySelector('#workspace-onboarding-guide video').currentTime>0.1);
+    await video.evaluate(el=>el.pause());
+    if(out) await video.screenshot({path:path.join(out,'workspace-onboarding-guide.png')});
   } finally {await subscriber.close()}
 });

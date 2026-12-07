@@ -284,6 +284,48 @@ if (process.argv[2] === 'direct-probe') {
     assert.equal(result.status,403,result.text);
     assert.doesNotMatch(result.text,new RegExp(two.org));
     assert.equal((await app.call('GET','/api/saas/me',undefined,{ cookie:one.cookie,'X-Organisation-Id':one.org })).status,200);
+    const preview = '/api/saas/ai/threads?view=workforce-public-preview';
+    assert.equal((await app.call('GET',preview)).status,401);
+    assert.equal((await app.call('GET',preview,undefined,{cookie:one.cookie,'X-Organisation-Id':two.org})).status,403);
+    const approved = await app.call('GET',preview,undefined,{cookie:one.cookie});
+    assert.equal(approved.status,200,approved.text);
+    assert.match(approved.headers.get('x-robots-tag'),/noindex/);
+    assert.match(approved.headers.get('cache-control'),/no-store/);
+    assert.equal((approved.text.match(/class="wf-preview-profile"/g)||[]).length,13);
+    assert.doesNotMatch(approved.text, /Synthetic one|one@example.test|Synthetic two|two@example.test/);
+    assert.equal((await app.call('GET',preview+'&view=workforce-portrait',undefined,{cookie:one.cookie})).status,403);
+    assert.equal((await app.call('GET','/api/saas/ai/threads?view=workforce-intro&agent=unknown',undefined,{cookie:one.cookie})).status,404);
+    assert.equal((await app.call('HEAD','/api/saas/ai/threads?view=workforce-intro&agent=mira-ellison',undefined,{cookie:one.cookie})).status,200);
+    assert.equal((await app.call('HEAD','/saas/media/demos/oprun-brand.webm')).status,200);
+    assert.equal((await app.call('GET','/api/saas/ai/threads',undefined,{cookie:one.cookie})).status,403);
+    if (process.env.OPRUN_CENTRAL166_OUTPUT) {
+      const {chromium}=await import('playwright');
+      const {join}=await import('node:path');
+      const browser=await chromium.launch();
+      try {
+        for(const [width,height,colorScheme] of [[1440,900,'dark'],[820,1050,'light'],[390,844,'dark']]) {
+          const context=await browser.newContext({viewport:{width,height},colorScheme,reducedMotion:'reduce'});
+          try {
+            const [name,value]=one.cookie.split('=');
+            await context.addCookies([{name,value,url:app.origin}]);
+            const page=await context.newPage();
+            await page.goto(app.origin+preview);
+            assert.equal(await page.locator('.wf-preview-profile').count(),13);
+            assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
+            await page.screenshot({path:join(process.env.OPRUN_CENTRAL166_OUTPUT,'private-public-workforce-'+width+'.png')});
+            const guide=page.locator('#mira-ellison');
+            await guide.locator('summary').click();
+            const player=guide.locator('video');
+            assert.equal(await player.evaluate(video=>video.paused && !video.autoplay && video.preload==='none'),true);
+            await player.evaluate(video=>video.play());
+            await page.waitForFunction(()=>document.querySelector('#mira-ellison video').currentTime > 0.2);
+            await page.waitForFunction(()=>document.querySelector('#mira-ellison track').track.activeCues?.length);
+            await player.evaluate(video=>video.pause());
+            await player.screenshot({path:join(process.env.OPRUN_CENTRAL166_OUTPUT,'private-public-playback-'+width+'.png')});
+          } finally { await context.close(); }
+        }
+      } finally { await browser.close(); }
+    }
   });
 
   test('direct adapters, native transports, worker claims, retry and scheduled operations fail closed', async () => {

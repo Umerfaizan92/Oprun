@@ -122,13 +122,13 @@ test('authenticated workspace reviews the roster and prepares a local draft unde
       const intro = mira.locator('.workforce-introduction video');
       assert.equal(await intro.evaluate(v=>v.paused && !v.autoplay && v.preload==='none'),true);
       await intro.evaluate(v=>v.play());
-      await page.waitForFunction(()=>document.querySelector('.workforce-introduction video')?.currentTime > 0.25);
-      await page.waitForFunction(()=>document.querySelector('.workforce-introduction track')?.track.activeCues?.length === 1);
+      await page.waitForFunction(()=>document.querySelector('.workforce-review .workforce-introduction video')?.currentTime > 0.25);
+      await page.waitForFunction(()=>document.querySelector('.workforce-review .workforce-introduction track')?.track.activeCues?.length === 1);
       const cue = await intro.evaluate(v=>v.textTracks[0].activeCues[0].text);
       assert.match(cue,/Mira Ellison.*Fictional OPRUN AI character/);
       if (output) await intro.screenshot({path:path.join(output,'workforce-intro-'+width+'.png')});
       await mira.getByText('Watch introduction', {exact:true}).click();
-      await page.waitForFunction(()=>document.querySelector('.workforce-introduction video')?.paused);
+      await page.waitForFunction(()=>document.querySelector('.workforce-review .workforce-introduction video')?.paused);
       if (width===1440) {
         const verified = await page.evaluate(async ids => {
           const root = '/api/saas/ai/threads?view=workforce-intro';
