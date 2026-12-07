@@ -21,3 +21,11 @@
 .workforce-profile .status-pill { display: inline-block; margin-inline-start: 8px; }
 .workforce-review p:empty { display: none; }
 [data-workforce-video] video { display:block; inline-size:100%; max-inline-size:64rem; aspect-ratio:16/10; }
+
+.workforce-portrait {
+  display: inline-block;
+  margin-inline-end: 0.75rem;
+  border-radius: 50%;
+  vertical-align: middle;
+  object-fit: cover;
+}

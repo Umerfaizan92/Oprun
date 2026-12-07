@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
@@ -33,6 +34,24 @@ test('authenticated workspace reviews the roster and prepares a local draft unde
   assert.equal(authorised.json.candidates.length,13);
   assert.equal((await server.call('GET','/api/saas/ai/threads?view=workforce-candidates',{
     cookie:owner.cookie, headers:{'X-Organisation-Id':'00000000-0000-4000-8000-000000000001'}})).status,403);
+  const portrait = '/api/saas/ai/threads?view=workforce-portrait&agent=';
+  assert.equal((await server.call('GET', portrait+'mira-ellison')).status,401);
+  assert.equal((await server.call('GET', portrait+'unknown',{cookie:owner.cookie})).status,404);
+  assert.equal((await server.call('GET', portrait+'mira-ellison',{
+    cookie:owner.cookie, headers:{'X-Organisation-Id':'00000000-0000-4000-8000-000000000001'}})).status,403);
+  const portraitHashes = new Set();
+  const request = await browser.newContext({extraHTTPHeaders:{Cookie:owner.cookie}});
+  try {
+    for (const agent of workforceCandidates) {
+      const response = await request.request.get(server.base+portrait+agent.id);
+      assert.equal(response.status(),200,agent.id);
+      assert.equal(response.headers()['content-type'],'image/webp');
+      portraitHashes.add(createHash('sha256').update(await response.body()).digest('hex'));
+    }
+  } finally {
+    await request.close();
+  }
+  assert.equal(portraitHashes.size,workforceCandidates.length);
   const metrics = [];
   const candidates = [[1440,900,'dark','dark'],[820,1180,'light','light'],[390,844,'system','dark']];
   if (output) await mkdir(output,{recursive:true});
@@ -62,6 +81,8 @@ test('authenticated workspace reviews the roster and prepares a local draft unde
       assert.equal(await roster.locator('.workforce-profile').count(),13);
       const mira=roster.locator('.workforce-profile').filter({hasText:'Mira Ellison'});
       await mira.locator('summary').click();
+      await mira.locator('img').scrollIntoViewIfNeeded();
+      await mira.locator('img').evaluate(image => image.decode());
       await mira.getByText(/availability and channels are unverified/).waitFor();
       if (output) await roster.screenshot({path:path.join(output, 'workforce-'+width+'-'+appearance+'.png'),animations:'disabled'});
       if (record) await page.waitForTimeout(6000);

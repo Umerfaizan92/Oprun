@@ -4458,6 +4458,11 @@ app.post('/api/saas/job-offers/:id/respond',requireSaasUser,(req,res)=>{
 
 app.get('/api/saas/ai/threads',requireSaasUser,requireSaasRole('owner','admin','manager','super_admin','director'),(req,res)=>{
   if (req.query.view === 'workforce-candidates') return res.set('Cache-Control','no-store').json({ok:true,candidates:workforceCandidates});
+  if (req.query.view === 'workforce-portrait') {
+    const agent = workforceCandidates.find(candidate => candidate.id === req.query.agent);
+    if (!agent) return res.sendStatus(404);
+    return res.set('Cache-Control', 'private, no-store').sendFile(path.join(__dirname, 'agents', 'media', 'portraits', agent.id + '.webp'));
+  }
   if (req.query.view === 'workforce-video' || req.query.view === 'workforce-captions') {
     const extension = req.query.view === 'workforce-video' ? 'webm' : 'vtt';
     return res.set('Cache-Control','no-store').sendFile(path.join(__dirname,'agents','media','workforce-draft-walkthrough.'+extension));

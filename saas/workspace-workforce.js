@@ -14,7 +14,17 @@ function element(tag, text) {
 function addProfile(agent) {
   const card = element('details', '');
   card.className = 'workforce-profile';
-  const summary = element('summary', agent.name + ' · ' + agent.role);
+  const summary = element('summary', '');
+  const portrait = document.createElement('img');
+  portrait.className = 'workforce-portrait';
+  portrait.alt = '';
+  portrait.width = 56;
+  portrait.height = 56;
+  portrait.loading = 'lazy';
+  portrait.decoding = 'async';
+  portrait.src = '/api/saas/ai/threads?view=workforce-portrait&agent=' + encodeURIComponent(agent.id);
+  portrait.addEventListener('error', () => portrait.remove());
+  summary.append(portrait, element('span', agent.name + ' · ' + agent.role));
   const type = element('span', 'Proposed AI character');
   type.className = 'status-pill';
   summary.append(type);
