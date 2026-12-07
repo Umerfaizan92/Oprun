@@ -2,6 +2,7 @@
 // (which changes what automation may do) needs operations approve, or the founder.
 import { z } from 'zod';
 import { publicCatalogue } from '../automation/catalogue.js';
+import { workforceCandidates } from './workforce-candidates.js';
 
 export function installAgentRoutes(app, { registry, platform, supervisor = null }) {
   const actor = (req) => ({ id: req.platform.id, name: req.platform.name || 'Founder', role: req.platform.role });
@@ -12,7 +13,9 @@ export function installAgentRoutes(app, { registry, platform, supervisor = null 
   app.get('/api/operator/agents', ...read, (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const eligible = publicCatalogue('platform').filter((a) => registry.agentEligible(a.key).ok).map((a) => ({ key: a.key, label: a.label, level: a.level, triggers: a.triggers }));
-    res.json({ ok: true, agents: registry.list(), eligible_actions: eligible, can_manage: platform.can(req, 'operations', 'approve') });
+    const characterProposals = workforceCandidates.map(({ draft, ...profile }) => profile);
+    res.json({ ok: true, agents: registry.list(), eligible_actions: eligible, character_proposals: characterProposals,
+      can_manage: platform.can(req, 'operations', 'approve') });
   });
   app.post('/api/operator/agents', ...approve, (req, res) => {
     const r = registry.create(req.body, actor(req));

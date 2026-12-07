@@ -116,3 +116,12 @@ html[data-theme="light"] body[data-auth-page="login"] .auth-wordmark > span,
 html[data-theme="light"] body[data-auth-page="login"] .signin-feature-note a {
   color: #704b0b;
 }
+
+.signin-guide { margin-block-start: 1rem; }
+.signin-guide video {
+  display: block;
+  width: 100%;
+  margin-block-start: 0.75rem;
+  border-radius: 0.75rem;
+  background: #0b1019;
+}

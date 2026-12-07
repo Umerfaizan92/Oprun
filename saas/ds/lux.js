@@ -134,7 +134,7 @@
     <div class="lx-hero" data-art="${d.industry}">${heroArt(d.industry)}
       <div><p class="lx-eyebrow">Command Centre</p><h2>${greet}${first && first !== 'there' ? `, <em>${esc(first)}</em>` : ''}</h2>
       <p>${esc(org || 'Your business')} at a glance: work, money and the next things that need you.</p>
-      <div class="lx-hero-meta"><button type="button" class="lx-btn lx-btn-gold" data-lx-proxy="assistant">${icon('spark')}Ask AI Operations</button><button type="button" class="lx-btn lx-btn-glass" data-lx-proxy="jobs">Open job pool</button>${synthetic()}</div></div>
+      <div class="lx-hero-meta"><button type="button" class="lx-btn lx-btn-gold" data-lx-proxy="assistant">${icon('spark')}Ask AI Operations</button><button type="button" class="lx-btn lx-btn-glass" data-lx-proxy="jobs">Open job pool</button><button type="button" class="lx-btn lx-btn-glass" data-lx-proxy="workforce">AI workforce</button>${synthetic()}</div></div>
       ${!['earth','transport'].includes(d.industry) ? `<span class="lx-credit">Photo: ${esc(CREDIT[d.industry])} / Unsplash</span>` : ''}
     </div>
     ${fin ? `<div class="lx-kpis">
@@ -209,7 +209,7 @@
   }
   // Hero buttons press the original Command Centre controls, so their behaviour stays exactly as before.
   document.addEventListener('click', (e) => { const t = e.target.closest('[data-lx-chart]'); if (!t) return; const panel = t.closest('.lx-panel'); panel.querySelectorAll('[data-lx-chart]').forEach((x) => x.setAttribute('aria-pressed', String(x === t))); panel.querySelectorAll('[data-lx-view]').forEach((v) => { v.hidden = v.dataset.lxView !== t.dataset.lxChart; }); });
-  document.addEventListener('click', (e) => { const b = e.target.closest('[data-lx-proxy]'); if (!b) return; const original = document.querySelector(`#dashboard-view .dashboard-heading [data-jump="${b.dataset.lxProxy}"]`); if (original) original.click(); else location.hash = b.dataset.lxProxy === 'jobs' ? '#work/jobs' : '#today/assistant'; });
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-lx-proxy]'); if (!b) return; const selector = b.dataset.lxProxy === "workforce" ? "[data-open-workforce]" : `[data-jump="${b.dataset.lxProxy}"]`; const original = document.querySelector("#dashboard-view .dashboard-heading " + selector); if (original) original.click(); else location.hash = b.dataset.lxProxy === 'jobs' ? '#work/jobs' : '#today/assistant'; });
   let busy = false, queued = false;
   async function render() {
     if (retired || $('#workspace')?.hidden) return;

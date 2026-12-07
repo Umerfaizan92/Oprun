@@ -37,3 +37,11 @@
 .workforce-profile-facts dd {
   margin: 0 0 0.6rem;
 }
+
+.workforce-introduction video {
+  display: block;
+  width: min(100%, 720px);
+  background: #0b1019;
+  border-radius: 0.75rem;
+  margin-block: 0.5rem 1rem;
+}

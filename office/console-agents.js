@@ -39,6 +39,19 @@
       tile('Agents', d.agents.length), tile('Active', d.agents.filter((a) => a.status === 'active').length),
       tile('Needing attention', runs.filter((x) => x === 'Needs attention' || x === 'Completed with warning').length, 'warning'), tile('Failed or blocked', runs.filter((x) => x === 'Failed' || x === 'Blocked').length, 'critical')));
     host.append(el('p', { class: 'portal-note', text: 'The standard roster runs deterministic platform reporting checks. AI automations and provider readiness have separate controls. Approval and run status are recorded separately.' }));
+    if (d.character_proposals?.length) {
+      host.append(el('details', { class: 'portal-panel cp-section' },
+        el('summary', { text: 'Review fictional AI character proposals' }),
+        el('p', { class: 'portal-note', text: 'These profiles describe workspace drafting roles. Individual availability and channels are unverified.' }),
+        el('ul', { class: 'as-list' }, d.character_proposals.map(profile =>
+          el('li', { class: 'as-card' },
+            el('h3', { text: profile.name + ' · ' + profile.role }),
+            el('p', { text: profile.department + ' · ' + profile.specialty }),
+            el('p', { text: profile.introduction }),
+            el('p', { text: profile.tasks }),
+            el('p', { text: profile.escalation }),
+            el('p', { text: 'Intended schedule: ' + profile.intendedSchedule + '. ' + profile.availability }))))));
+    }
     const actionLabels = new Map((d.eligible_actions || []).map(action => [action.key, action.label]));
     const list = el('ul', { class: 'as-list', 'aria-label': 'AI agents' });
     for (const a of d.agents) {

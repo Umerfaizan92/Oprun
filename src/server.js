@@ -4463,6 +4463,13 @@ app.get('/api/saas/ai/threads',requireSaasUser,requireSaasRole('owner','admin','
     if (!agent) return res.sendStatus(404);
     return res.set('Cache-Control', 'private, no-store').sendFile(path.join(__dirname, 'agents', 'media', 'portraits', agent.id + '.webp'));
   }
+  if (req.query.view === 'workforce-intro' || req.query.view === 'workforce-intro-captions') {
+    const agent = workforceCandidates.find(candidate => candidate.id === req.query.agent);
+    if (!agent) return res.sendStatus(404);
+    const extension = req.query.view === 'workforce-intro' ? 'webm' : 'vtt';
+    if (extension === 'vtt') res.type('text/vtt');
+    return res.set('Cache-Control', 'private, no-store').sendFile(path.join(__dirname, 'agents', 'media', 'intros', agent.id + '.' + extension));
+  }
   if (req.query.view === 'workforce-video' || req.query.view === 'workforce-captions') {
     const extension = req.query.view === 'workforce-video' ? 'webm' : 'vtt';
     return res.set('Cache-Control','no-store').sendFile(path.join(__dirname,'agents','media','workforce-draft-walkthrough.'+extension));

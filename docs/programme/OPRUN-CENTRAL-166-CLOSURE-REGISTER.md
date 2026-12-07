@@ -33,3 +33,14 @@ The Finance overview pairs the contextual hero with the existing tab controls, t
 ### Individual workforce portraits
 
 The thirteen portraits in `src/agents/media/portraits/` were generated separately for fictional AI character proposals using the built-in image generation tool. No real-person reference photos were used. The 288 × 288 WebP assets are available through the existing authenticated workforce review directory. Public publication still requires approval. The set was compared visually for internal distinction. Worldwide first-use and accidental likeness cannot be verified.
+
+### Workforce introductions
+
+Each of the 13 fictional proposals has a 34-second, silent, captioned WebM in `src/agents/media/intros/`. The renderer uses the original fictional portrait and the profile's specialty, responsibilities, task boundaries and intended schedule. It records animated typography and orbital graphics in Chromium. Captions duplicate the introduction content. The subscriber review player requires the existing workforce access and starts only after the viewer presses Play. Operator Operations can review the proposed profiles alongside the separately managed automation registry. The public approval gates still apply to all character names, portraits and clips.
+
+These clips introduce the fictional characters. The Command Centre, Finance and OPRUN product overview recordings show the running application using synthetic data where applicable. The Business Sign-in guide records the real sign-in, password recovery and verification pages using empty forms. Public guides are silent, captioned and manually started. A standalone brand film and the remaining onboarding and module recordings are open.
+
+
+### Homepage paint comparison
+
+Pinned Chromium 151.0.7922.34, fresh browser contexts, Linux WSL, loopback, unthrottled CPU and network, five alternating repetitions per viewport and variant. The benchmark ran on the existing homepage before the deferred overview guide was added. The production image priority was retained because lowering the desktop preview priority reduced median desktop FCP from 688 ms to 588 ms but changed median desktop LCP from 708 ms to 720 ms and median mobile LCP from 488 ms to 544 ms. The prior desktop FCP in the 2.93–3.07 second range did not reproduce in this run. These are local browser measurements.

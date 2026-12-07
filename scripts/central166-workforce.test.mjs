@@ -58,6 +58,11 @@ test('authenticated workspace reviews the roster and prepares a local draft unde
     await request.close();
   }
   assert.equal(portraitHashes.size,workforceCandidates.length);
+  const intros = '/api/saas/ai/threads?view=workforce-intro&agent=';
+  assert.equal((await server.call('GET', intros+'mira-ellison')).status,401);
+  assert.equal((await server.call('GET', intros+'unknown',{cookie:owner.cookie})).status,404);
+  assert.equal((await server.call('GET', intros+'mira-ellison',{
+    cookie:owner.cookie, headers:{'X-Organisation-Id':'00000000-0000-4000-8000-000000000001'}})).status,403);
   const metrics = [];
   const candidates = [[1440,900,'dark','dark'],[820,1180,'light','light'],[390,844,'system','dark']];
   if (output) await mkdir(output,{recursive:true});
@@ -86,7 +91,7 @@ test('authenticated workspace reviews the roster and prepares a local draft unde
       await roster.locator('.workforce-profile').last().waitFor();
       assert.equal(await roster.locator('.workforce-profile').count(),13);
       const mira=roster.locator('.workforce-profile').filter({hasText:'Mira Ellison'});
-      await mira.locator('summary').click();
+      await mira.locator(':scope > summary').click();
       await mira.locator('img').scrollIntoViewIfNeeded();
       await mira.locator('img').evaluate(image => image.decode());
       await mira.getByText(/availability and channels are unverified/).waitFor();
@@ -112,6 +117,44 @@ test('authenticated workspace reviews the roster and prepares a local draft unde
         const caption = await page.request.get(server.base+'/api/saas/ai/threads?view=workforce-captions');
         assert.equal(caption.status(),200);
         assert.match(await caption.text(),/^WEBVTT/);
+      }
+      await mira.getByText('Watch introduction', {exact:true}).click();
+      const intro = mira.locator('.workforce-introduction video');
+      assert.equal(await intro.evaluate(v=>v.paused && !v.autoplay && v.preload==='none'),true);
+      await intro.evaluate(v=>v.play());
+      await page.waitForFunction(()=>document.querySelector('.workforce-introduction video')?.currentTime > 0.25);
+      await page.waitForFunction(()=>document.querySelector('.workforce-introduction track')?.track.activeCues?.length === 1);
+      const cue = await intro.evaluate(v=>v.textTracks[0].activeCues[0].text);
+      assert.match(cue,/Mira Ellison.*Fictional OPRUN AI character/);
+      if (output) await intro.screenshot({path:path.join(output,'workforce-intro-'+width+'.png')});
+      await mira.getByText('Watch introduction', {exact:true}).click();
+      await page.waitForFunction(()=>document.querySelector('.workforce-introduction video')?.paused);
+      if (width===1440) {
+        const verified = await page.evaluate(async ids => {
+          const root = '/api/saas/ai/threads?view=workforce-intro';
+          const results = [];
+          for (const id of ids) {
+            const video = document.createElement('video');
+            video.muted = true;
+            const played = new Promise((resolve, reject) => {
+              video.addEventListener('timeupdate', () => {
+                if (video.currentTime > 0.1) resolve();
+              });
+              video.addEventListener('error', reject, {once:true});
+            });
+            video.src = root+'&agent='+id;
+            await video.play();
+            await played;
+            video.pause();
+            video.removeAttribute('src');
+            video.load();
+            const captions = await fetch(root+'-captions&agent='+id);
+            const text = await captions.text();
+            results.push(captions.ok && text.startsWith('WEBVTT') && text.includes('00:00:34.000'));
+          }
+          return results;
+        }, workforceCandidates.map(agent=>agent.id));
+        assert.deepEqual(verified, Array(13).fill(true));
       }
       if (record) await page.waitForTimeout(9000);
       metrics.push(await page.evaluate(({width,appearance})=>{

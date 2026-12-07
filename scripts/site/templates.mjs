@@ -292,6 +292,7 @@ function cinematicAIArtwork() {
 }
 function recordedProductTours() {
   const tours = [
+    ['oprun-overview', 'OPRUN product overview', 'See the homepage, real product views and available AI tools.'],
     ['command-centre', 'Command Centre walkthrough', 'Open the Command Centre to review business priorities and authorised operational shortcuts.'],
     ['finance', 'Finance walkthrough', 'Open Finance to review recorded activity, the profit trend and the breakdown of costs.'],
   ];
