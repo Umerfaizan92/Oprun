@@ -223,3 +223,15 @@ Central approved STRICT in CENTRAL-086. Recording requires reviewed consent word
 
 - **OD-VOICE-02** preserves the AI Receptionist feature requirements. Keep recording, transcription and provider processing disabled unless the applicable consent conditions are established. OD-CONSENT-01 STRICT remains governing. Ordinary account-scoped routing and non-recording transfer remain in scope.
 - **OD-RR-07** requires independent authority in an owner-recipient approval. A different active owner may propose the exact verified recipient, who must confirm from their own session. Existing app-issued self-authorisations are retired with immutable evidence. A sole owner cannot self-approve. Any independent platform verification alternative remains unapproved.
+
+### CENTRAL-126 sole-owner receipt-recipient verification
+
+**OD-RR-08** approves a verification path for sole-owner organisations under CENTRAL-138 / EXEC-08. OD-RR-07 remains governing for multi-owner organisations.
+
+- RR-SO-01 and RR-SO-05 require the authenticated sole owner to request verification and separately confirm the exact verified billing address.
+- RR-SO-02–04 require a distinct individually authenticated OPRUN verification officer with a dedicated entitlement. The applicant cannot approve the request or grant themselves the entitlement.
+- RR-SO-06–07 bind the request to the tenant, individual, membership and immutable address-verification revision. Relevant changes invalidate pending requests irreversibly.
+- RR-SO-08 requires immutable approval, confirmation and revocation evidence.
+- RR-SO-09–10 restrict officers to verification and keep incomplete, unverified or revoked authorisations inactive.
+
+Production receipt dispatch stays disabled. This decision authorises neither provider activation nor broader financial entitlements. [EXEC-08 reconciliation](OPRUN-EXEC08-RECONCILIATION.md)

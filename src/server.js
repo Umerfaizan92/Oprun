@@ -6417,12 +6417,24 @@ installTeamAccounts(app,{db,requireSaasUser,requireSaasRole,authLimiter,password
 const platformIdentity=createPlatformIdentity({db,env,validTotp,founderAuthenticate:requireAdmin,onFounderLogout:req=>{const token=String(req.get('x-admin-key')||'');if(token.startsWith('sps.'))db.prepare('INSERT OR IGNORE INTO revoked_operator_sessions VALUES (?,?)').run(crypto.createHash('sha256').update(token).digest('hex'),new Date(Number(token.split('.')[1])).toISOString())}});
 platformPay.installReviews(app,platformIdentity);
 if (!isolation) {
-  const recipients = createReceiptRecipientProvisioning(db);
+  const recipients = createReceiptRecipientProvisioning(db,{ platform:platformIdentity });
   const recipientCommand = z.discriminatedUnion('action', [
+    z.object({ action:z.literal('request_verification') }).strict(),
     z.object({ action:z.literal('propose'), recipient_id:z.string().uuid().optional() }).strict(),
     z.object({ action:z.literal('confirm'), id:z.string().uuid(), confirm:z.literal(true) }).strict(),
     z.object({ action:z.literal('revoke'), id:z.string().uuid().optional() }).strict(),
   ]);
+  app.get('/api/operator/billing/receipt-recipient-verification/:id', operatorLoginLimiter, platformIdentity.identity, (req,res) => {
+    if (!z.string().uuid().safeParse(req.params.id).success) return res.status(400).json({ok:false});
+    const {status,request} = recipients.inspectVerification(req,req.params.id);
+    return res.set('Cache-Control','no-store').status(status).json({ok:status===200,...(request ? {request} : {})});
+  });
+  app.post('/api/operator/billing/receipt-recipient-verification/:id/approve', operatorLoginLimiter, platformIdentity.identity, (req,res) => {
+    const input = z.object({ evidence_ref:z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/) }).strict().safeParse(req.body);
+    if (!input.success || !z.string().uuid().safeParse(req.params.id).success) return res.status(400).json({ok:false});
+    const status = recipients.approveVerification(req, req.params.id, input.data.evidence_ref);
+    return res.set('Cache-Control','no-store').status(status).json({ok:status<300});
+  });
   app.get('/api/saas/billing/receipt-recipient', requireSaasUser, (req,res) => {
     const status = recipients.read(req.saas);
     return res.set('Cache-Control','no-store').status(status ? 200 : 403).json(status ?? { ok:false });
