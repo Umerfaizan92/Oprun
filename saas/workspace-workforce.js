@@ -47,8 +47,19 @@ function addProfile(agent) {
   const status = element('p', '');
   status.setAttribute('role', 'status');
   status.tabIndex = -1;
-  card.append(summary, element('p', agent.department), element('p', agent.introduction),
-    element('p', 'Intended schedule: 24/7. Individual availability and channels are unverified.'),
+  const facts = element('dl', '');
+  facts.className = 'workforce-profile-facts';
+  for (const [label, value] of [
+    ['Department', agent.department],
+    ['Specialty', agent.specialty],
+    ['Supported draft tasks', agent.tasks],
+    ['Escalation and approval', agent.escalation],
+    ['Available workflow', agent.workflow],
+  ]) {
+    facts.append(element('dt', label), element('dd', value));
+  }
+  card.append(summary, element('p', agent.introduction), facts,
+    element('p', 'Intended schedule: ' + agent.intendedSchedule + '. ' + agent.availability),
     element('p', 'Drafts stay in the workspace for human review. No individual agent runs, assignments or completion history are available.'),
     draft, status);
   profiles.append(card);

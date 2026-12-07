@@ -29,3 +29,11 @@
   vertical-align: middle;
   object-fit: cover;
 }
+
+.workforce-profile-facts dt {
+  font-weight: 600;
+}
+
+.workforce-profile-facts dd {
+  margin: 0 0 0.6rem;
+}

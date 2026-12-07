@@ -16,6 +16,12 @@ test('the recovered named roster contains thirteen distinct proposals and remain
   assert.equal(workforceCandidates.length, 13);
   assert.equal(new Set(workforceCandidates.map(a => a.id)).size, 13);
   assert.equal(new Set(workforceCandidates.map(a => a.name)).size, 13);
+  assert.equal(new Set(workforceCandidates.map(a => a.specialty)).size, 13);
+  for (const agent of workforceCandidates) {
+    assert.ok(agent.tasks && agent.escalation && agent.workflow, agent.id);
+    assert.equal(agent.intendedSchedule, '24/7');
+    assert.match(agent.availability, /unverified/);
+  }
   assert.deepEqual(PUBLIC_WORKFORCE.filter(a=>a.classification==='proposed').map(a=>a.id), workforceCandidates.map(a=>a.id));
   assert.deepEqual(publicWorkforce(PUBLIC_WORKFORCE).profiles, []);
 });
@@ -84,6 +90,8 @@ test('authenticated workspace reviews the roster and prepares a local draft unde
       await mira.locator('img').scrollIntoViewIfNeeded();
       await mira.locator('img').evaluate(image => image.decode());
       await mira.getByText(/availability and channels are unverified/).waitFor();
+      await mira.getByText('Organise enquiry details and prepare a handover.').waitFor();
+      await mira.getByText('Refer live calls, recordings and urgent cases to staff.').waitFor();
       if (output) await roster.screenshot({path:path.join(output, 'workforce-'+width+'-'+appearance+'.png'),animations:'disabled'});
       if (record) await page.waitForTimeout(6000);
       await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close()));
