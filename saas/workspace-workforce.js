@@ -1,0 +1,101 @@
+const section = document.querySelector('.workforce-review');
+const roster = section?.querySelector('[data-workforce-roster]');
+const profiles = section?.querySelector('[data-workforce-profiles]');
+const walkthrough = section?.querySelector('[data-workforce-walkthrough]');
+const videoHost = walkthrough?.querySelector('[data-workforce-video]');
+const form = document.querySelector('#assistant-form');
+
+function element(tag, text) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  return node;
+}
+
+function addProfile(agent) {
+  const card = element('details', '');
+  card.className = 'workforce-profile';
+  const summary = element('summary', agent.name + ' · ' + agent.role);
+  const type = element('span', 'Proposed AI character');
+  type.className = 'status-pill';
+  summary.append(type);
+  const draft = element('button', 'Prepare workspace draft');
+  draft.type = 'button';
+  draft.className = 'secondary-button';
+  draft.addEventListener('click', () => {
+    if (!form || section.closest('[hidden]')) return;
+    const { title, message } = form.elements;
+    if (title.value || message.value) {
+      card.querySelector('[role=status]').textContent = 'An instruction is already in the composer. Clear or save it before preparing another.';
+      return;
+    }
+    title.value = agent.role + ' review';
+    message.value = agent.draft;
+    message.dispatchEvent(new Event('input', { bubbles:true }));
+    status.textContent = 'Draft ready in Saved operational tasks. Review it before saving.';
+    status.focus({preventScroll:true});
+  });
+  const status = element('p', '');
+  status.setAttribute('role', 'status');
+  status.tabIndex = -1;
+  card.append(summary, element('p', agent.department), element('p', agent.introduction),
+    element('p', 'Intended schedule: 24/7. Individual availability and channels are unverified.'),
+    element('p', 'Drafts stay in the workspace for human review. No individual agent runs, assignments or completion history are available.'),
+    draft, status);
+  profiles.append(card);
+}
+
+let revision = 0;
+let pending = false;
+roster?.addEventListener('toggle', async () => {
+  if (!roster.open || pending || profiles.querySelector('.workforce-profile')) return;
+  const current = revision;
+  pending = true;
+  profiles.replaceChildren(element('p', 'Loading proposed profiles…'));
+  try {
+    const response = await fetch('/api/saas/ai/threads?view=workforce-candidates', {cache:'no-store'});
+    if (!response.ok) throw new Error('Roster unavailable');
+    const data = await response.json();
+    if (current !== revision) return;
+    profiles.replaceChildren();
+    data.candidates.forEach(addProfile);
+  } catch {
+    if (current === revision) profiles.replaceChildren(element('p', 'Proposed profiles are unavailable for this workspace.'));
+  } finally {
+    if (current === revision) pending = false;
+  }
+});
+window.addEventListener('superpro:context-invalidated', () => {
+  revision++;
+  pending = false;
+  if (roster) roster.open = false;
+  profiles?.replaceChildren();
+});
+
+walkthrough?.addEventListener('toggle', () => {
+  if (!walkthrough.open) {
+    videoHost.querySelector('video')?.pause();
+    return;
+  }
+  if (videoHost.childElementCount) return;
+  const video = document.createElement('video');
+  video.controls = true;
+  video.playsInline = true;
+  video.preload = 'none';
+  video.setAttribute('aria-label','Synthetic workforce draft walkthrough');
+  video.src = '/api/saas/ai/threads?view=workforce-video';
+  const captions = document.createElement('track');
+  captions.kind = 'captions';
+  captions.srclang = 'en';
+  captions.label = 'English';
+  captions.default = true;
+  captions.src = '/api/saas/ai/threads?view=workforce-captions';
+  video.append(captions);
+  video.addEventListener('error',() => {
+    videoHost.replaceChildren(element('p','Video unavailable. Read the transcript below.'));
+  });
+  videoHost.append(video);
+});
+window.addEventListener('superpro:context-invalidated', () => {
+  if (walkthrough) walkthrough.open = false;
+  videoHost?.replaceChildren();
+});

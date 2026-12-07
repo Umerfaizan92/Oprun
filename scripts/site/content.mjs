@@ -260,27 +260,14 @@ export const FOUNDER = {
    copied by evaluateWorkforce(). The 13 standard platform definitions in src/agents/defaults.js are scheduled report
    jobs, so they are registered as background jobs and can never be shown as AI identities. */
 import { DEFAULT_AGENTS } from '../../src/agents/defaults.js';
+import { workforceCandidates } from '../../src/agents/workforce-candidates.js';
 export const PUBLIC_WORKFORCE = [
   ...DEFAULT_AGENTS.map((a) => ({ id: a.key.replace(/_/g, '-'), classification: 'background_job', source: 'src/agents/defaults.js' })),
   // GROK-05B reconciliation (relayed by central coordination with WEB-03, 3 December 2026): candidate identities
   // associated with existing AI instruction paths. They are unapproved candidates, not verified operational employees.
   // Classification stays `proposed` and no capability evidence is recorded until each identity is approved and its
   // capability is verified; nothing here is published. `product-guide` (WEB-02) is reconciled into Adrian Cole.
-  ...[
-    ['adrian-cole', 'Adrian Cole', 'Product guidance'],
-    ['mira-ellison', 'Mira Ellison', 'Receptionist'],
-    ['nia-okonkwo', 'Nia Okonkwo', 'Communications drafting'],
-    ['rowan-peck', 'Rowan Peck', 'Channel analysis and editing'],
-    ['leila-nasir', 'Leila Nasir', 'Media Studio planning'],
-    ['jules-hart', 'Jules Hart', 'Website content'],
-    ['soren-vale', 'Soren Vale', 'Growth'],
-    ['priya-raman', 'Priya Raman', 'Search guidance'],
-    ['ellis-ward', 'Ellis Ward', 'Account notes'],
-    ['hamish-crowe', 'Hamish Crowe', 'Recruitment content'],
-    ['quinn-adler', 'Quinn Adler', 'Operations drafting'],
-    ['vera-lin', 'Vera Lin', 'Draft review'],
-    ['tomas-reed', 'Tomas Reed', 'Captions and translation']
-  ].map(([id, candidateName, candidateArea]) => ({
+  ...workforceCandidates.map(({ id, name: candidateName, role: candidateArea }) => ({
     id, classification: 'proposed', source: 'GROK-05B identity reconciliation (candidate)', candidateName, candidateArea,
     reconciliation: { status: 'unapproved candidate', identityApproval: 'pending', capabilityVerification: 'pending' },
     approvals: {}

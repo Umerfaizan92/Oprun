@@ -38,6 +38,7 @@ import { createAgentRegistry } from './agents/registry.js';
 import { createSupervisor } from './agents/supervisor.js';
 import { installAgentRoutes } from './agents/routes.js';
 import { DEFAULT_AGENTS } from './agents/defaults.js';
+import { workforceCandidates } from './agents/workforce-candidates.js';
 import { LEGAL_VERSION as PLATFORM_LEGAL_VERSION } from './legal.js';
 import {installMailCentre} from './mail-centre.js';
 import { createAutomationEngine } from './automation/engine.js';
@@ -4455,7 +4456,14 @@ app.post('/api/saas/job-offers/:id/respond',requireSaasUser,(req,res)=>{
   res.json({ok:true,accepted_workers:accepted});
 });
 
-app.get('/api/saas/ai/threads',requireSaasUser,requireSaasRole('owner','admin','manager','super_admin','director'),(req,res)=>res.json({ok:true,threads:db.prepare(`SELECT t.*,(SELECT m.content FROM ai_thread_messages m WHERE m.thread_id=t.id AND m.role='assistant' ORDER BY m.created_at DESC LIMIT 1) AS last_ai_response FROM ai_threads t WHERE t.organisation_id=? AND (?=0 OR t.created_by=?) ORDER BY t.updated_at DESC`).all(req.saas.organisation_id,staffAccess.snapshot(req).mode==='custom'?1:0,req.saas.user_id)}));
+app.get('/api/saas/ai/threads',requireSaasUser,requireSaasRole('owner','admin','manager','super_admin','director'),(req,res)=>{
+  if (req.query.view === 'workforce-candidates') return res.set('Cache-Control','no-store').json({ok:true,candidates:workforceCandidates});
+  if (req.query.view === 'workforce-video' || req.query.view === 'workforce-captions') {
+    const extension = req.query.view === 'workforce-video' ? 'webm' : 'vtt';
+    return res.set('Cache-Control','no-store').sendFile(path.join(__dirname,'agents','media','workforce-draft-walkthrough.'+extension));
+  }
+  return res.json({ok:true,threads:db.prepare(`SELECT t.*,(SELECT m.content FROM ai_thread_messages m WHERE m.thread_id=t.id AND m.role='assistant' ORDER BY m.created_at DESC LIMIT 1) AS last_ai_response FROM ai_threads t WHERE t.organisation_id=? AND (?=0 OR t.created_by=?) ORDER BY t.updated_at DESC`).all(req.saas.organisation_id,staffAccess.snapshot(req).mode==='custom'?1:0,req.saas.user_id)});
+});
 app.get('/api/saas/ai/status',requireSaasUser,(req,res)=>{const status=aiProviderStatus(),free=freeAiModeEnabled(),geminiReady=Boolean(geminiApiKey()),openAiReady=Boolean(openAiSpeechConfig()),speechReady=free?geminiReady:(geminiReady||openAiReady);res.json({ok:true,ai:{configured:status.configured,provider:status.provider,model:status.model,free_mode:free},voice:{server_tts:speechReady,server_stt:speechReady,provider:free?(geminiReady?'gemini-free':null):(openAiReady?'openai':geminiReady?'gemini':null),browser_fallback:true},message:status.configured?'AI provider is operationally configured.':free?'Free AI mode is active. Add GEMINI_API_KEY for server AI; built-in product guidance and browser voice fallbacks remain available.':'AI provider credentials are not configured on this deployment.'})});
 app.post('/api/saas/ai/threads',requireSaasUser,requireSaasRole('owner','admin','manager','super_admin','director'),async(req,res)=>{
   const parsed=z.object({title:z.string().trim().min(1).max(200),message:z.string().trim().min(1).max(50000)}).safeParse(req.body);if(!parsed.success)return res.status(400).json({ok:false,error:'Title and message required.'});

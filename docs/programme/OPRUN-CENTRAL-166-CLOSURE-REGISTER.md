@@ -1,0 +1,25 @@
+# CENTRAL-166 requirements and qualification register
+
+Production remains HOLD. CENTRAL-164 `f98ac1ddc917b456f7a7f2cbc6633479ed0a8fd2`, tree `6c67fcfe7f47f5f89ce1d1435ceeb64293fbde2d`, remains the rollback candidate. Its standalone bundle, synthetic data and captured evidence remain separate.
+
+| Requirement authority | Current disposition | Evidence or outstanding acceptance |
+| --- | --- | --- |
+| WEB-02 and GROK-05B | Thirteen proposed names recovered | The backend character catalog is the shared source for the public build evaluator and the authenticated workspace. WEB-02's public identity, content, originality, rights and visibility gates remain in force. |
+| FE-01B Signature Cinematic | Private roster review and local draft preparation implemented | Profiles distinguish proposed characters from working automation. Draft preparation fills the existing composer. Submission, provider configuration and permission checks remain on the existing path. |
+| CENTRAL-166 AI operating schedule | Intended 24/7, actual per-character availability unverified | No individual agent identity is activated. Character channels, task runs, assignments and completion history have no authoritative mapping to the candidate roster. |
+| TR-41 and TR-42 | Existing scheduled jobs and operator controls preserved | The thirteen standard platform jobs are scheduled automation. Their activity and escalation evidence cannot qualify the fictional AI roster. |
+| CENTRAL-166 portraits | Shared review artwork produced | Thirteen distinct approved individual portraits, similarity review and public rights approval remain open. |
+| WEB-02, WEB-03 and CENTRAL-166 short videos | Existing media history preserved | Each individual 15–30 second introduction, narration rights, public placement and captioned playback need separate evidence. |
+| CENTRAL-161/162 artwork and eleven references | Preserved integrated artwork and baseline screenshots | Owner acceptance remains open. The supplied reference labelled “Umer Faizan” is a composition reference and is not identity, likeness, biography or signature approval for Faizan Sabir. |
+| WEB-01–04, FE-01B–06, INT-01–04 | Existing pages and navigation preserved | CENTRAL-164 covered selected homepage, authentication, Command Centre, Finance and Console journeys. Full control-by-control, multilingual, industry, negative-state and page acceptance remains open. |
+| OD-CONSENT-01 and OD-VOICE-02 | Existing runtime boundaries preserved | No new recording, transcription, phone activation or outbound communications. Selected-language consent approval and safe provider operation remain separately gated. |
+| CENTRAL-125 historical qualification and EXEC-07 registers | Open | Preserve historical subscriber settlement case 5o and ENG-02 retry findings along with the original receipt and mandatory gate evidence. The roster qualification confers no new disposition for these tests. |
+| IND-06, PRG, PRO and WORK | Existing bounded acceptances preserved | Earlier reservations, release obligations and outstanding qualification remain in their original registers. |
+| CENTRAL-166 performance | Local roster measurements | Local Chromium FCP and horizontal overflow are collected by the browser test. Lighthouse, LCP, INP, CLS and physical Android acceptance need separate executed evidence. |
+| Original master owner handover and full conversation archive | Source recovery incomplete | Repository records and supplied image archive are available. The original Master Owner Requirements v1.0 and complete historical conversation exports were not recovered as standalone source files. |
+
+## Media provenance
+
+The shared workforce hero was generated with the built-in image generation tool for this private review. Prompt subject was a fictional team in a premium obsidian and warm-gold editorial studio, with dark negative space and no text, logos, UI or named likenesses. The two local WebP encodings are 720 and 1440 px wide. The image is labelled as fictional and is not attributed to any named candidate or real human. Preserve this alongside the separate provenance for CENTRAL-161 and CENTRAL-162 assets in [media credits](../../saas/media/CREDITS.md).
+
+The private workspace includes a silent, captioned walkthrough recorded from the actual synthetic browser session using pinned Chromium 151.0.7922.34. The player loads only after the disclosure is opened, requires a manual play action and includes an adjacent text transcript. The media and VTT are served through the existing authorised AI workspace read path. The recording covers review and draft preparation, with no microphone, caller data, real customer data or provider invocation. It does not substitute for the thirteen character introductions or the other requested videos.

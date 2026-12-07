@@ -1,0 +1,23 @@
+.workforce-review { margin-block: 16px; padding: 0; overflow: hidden; }
+.workforce-review-hero {
+  padding: clamp(18px, 4vw, 44px);
+  color: #fff9ed;
+  background: linear-gradient(90deg, #080c16 18%, #080c1690 54%, #080c1620),
+    url('/saas/media/cinematic/workforce-review-1440.webp') right center/cover;
+}
+@media (max-width: 650px) {
+  .workforce-review-hero {
+    padding-block-start: min(42vw, 200px);
+    background: linear-gradient(0deg, #080c16 24%, #080c1620),
+      url('/saas/media/cinematic/workforce-review-720.webp') right top/cover;
+  }
+}
+.workforce-review-hero > div { max-inline-size: 40ch; }
+.workforce-review-hero h2 { margin: 0; }
+.workforce-roster { padding: 12px 16px; }
+.workforce-roster summary, .workforce-profile summary { cursor: pointer; padding-block: 10px; }
+[data-workforce-profiles] { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 24rem),1fr)); gap: 12px; align-items:start; }
+.workforce-profile { min-inline-size: 0; border: 1px solid var(--border, #76706b); border-radius: 12px; padding: 4px 14px 12px; overflow-wrap: anywhere; }
+.workforce-profile .status-pill { display: inline-block; margin-inline-start: 8px; }
+.workforce-review p:empty { display: none; }
+[data-workforce-video] video { display:block; inline-size:100%; max-inline-size:64rem; aspect-ratio:16/10; }
