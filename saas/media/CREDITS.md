@@ -16,3 +16,6 @@ Industry photographs (`industry/*`) are used under the free Unsplash License (ht
 Product screens (`product/*`) are browser captures of the working Oprun workspace filled with synthetic demonstration data only (no real subscriber data). The `hero-poster.webp` emblem is the Oprun mark (`saas/oprun-mark.svg`).
 
 CENTRAL-161: Earth slot WebP derivatives replaced with original ChatGPT-generated cinematic artwork (generation 599d2816-f92b-455a-b428-7dc135c9ccc4). Artistic illustration, not satellite evidence. Previous NASA artwork remains in parent history. No third-party imagery was supplied to this generation. Existing industry and product credits remain applicable. Commercial use subject to applicable OpenAI terms; no exclusivity or trademark clearance asserted.
+
+### CENTRAL-162 original editorial artwork
+Six individual WebP crops in `cinematic/` originate from a ChatGPT image-generation output (2026-12-07, generation eb0362f8-36d8-43e7-9058-c8cd8c61baf1). AI characters are fictional illustrative concepts, not approved workforce profiles, employees or Founder portraits. Commercial use remains subject to applicable service terms and third-party rights review. Existing industry header originals and CENTRAL-161 Earth assets retained.

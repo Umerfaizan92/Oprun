@@ -49,7 +49,7 @@ export function page({ path, title, seoTitle = null, description, body, graph = 
 <link rel="stylesheet" href="/saas/ds/site.css?v=${V}">
 <link rel="stylesheet" href="/saas/brand-presence.css?v=${V}">
 <link rel="stylesheet" href="/saas/ds/cinematic.css?v=20261207.central140">
-<link rel="stylesheet" href="/saas/ds/lux-site.css?v=c157">
+<link rel="stylesheet" href="/saas/ds/lux-site.css?v=c162">
 <script src="/saas/ds/motion.js?v=${V}" defer></script>
 ${scripts.map((s) => `<script src="${s}" defer></script>`).join('\n')}
 <script src="/saas/ds/site.js?v=${V}" defer></script>
@@ -283,9 +283,13 @@ const INDUSTRY_PHOTO = { trades: 'trades', clinics: 'clinic', retail: 'retail', 
 function industryPhoto(slug) {
   const k = INDUSTRY_PHOTO[slug];
   if (!k) return '';
+  if (['trades', 'retail'].includes(k)) return `<span class="lx-industry__media" aria-hidden="true"><img src="/saas/media/cinematic/${k}.webp" alt="" width="508" height="508" loading="lazy" decoding="async"></span>`;
   return `<span class="lx-industry__media" aria-hidden="true" data-asset-slot="industry-${k}"><img src="/saas/media/industry/${k}-800.webp" alt="" width="800" height="400" loading="lazy" decoding="async"></span>`;
 }
 
+function cinematicAIArtwork() {
+  return `<section class="sp-section lx-ai-editorial" aria-labelledby="lx-ai-art-title"><div class="sp-page lx-ai-editorial__grid"><div><p class="lx-eyebrow">OPRUN AI</p><h2 class="sp-h2" id="lx-ai-art-title">Intelligence with human oversight.</h2><p class="sp-lede">Explore the existing AI tools and approval workflows.</p><a class="sp-btn sp-btn--ghost" href="/features/ai">Explore AI tools</a></div><div class="lx-ai-editorial__art"><img src="/saas/media/cinematic/ai-orb.webp" alt="" width="508" height="508" loading="lazy" decoding="async"><figure><img src="/saas/media/cinematic/receptionist.webp" alt="" width="508" height="508" loading="lazy" decoding="async"><figcaption>Illustrative AI character</figcaption></figure><figure><img src="/saas/media/cinematic/office-assistant.webp" alt="" width="508" height="508" loading="lazy" decoding="async"><figcaption>Illustrative AI character</figcaption></figure></div></div></section>`;
+}
 function productShowcase() {
   const shots = [
     ['command-centre', 'Command Centre', 'Work, money and the next decisions on one screen.', '/features/ai'],
@@ -358,6 +362,7 @@ export function home() {
   </div>
 </section>
 ${productShowcase()}
+${cinematicAIArtwork()}
 ${founderSection()}${workforceSection()}${showroomSection()}
 
 <section class="sp-section sp-demo" id="demo" aria-labelledby="demo-title">
@@ -586,7 +591,7 @@ export function industriesIndex() {
   const body = `
 <section class="sp-section sp-pagehead"><div class="sp-page"><h1 class="sp-h1">Built for businesses that work on site</h1><p class="sp-lede" style="margin-top:var(--sp-4)">The same workspace, set up for how your industry runs its day.</p></div></section>
 <section class="sp-section sp-section--tight"><div class="sp-page sp-cols" data-reveal-group>
-  ${INDUSTRIES.map((i) => `<a class="sp-card sp-card--lit sp-industry sp-industry--tall" href="/for/${i.slug}" data-reveal>${icon(i.icon, 'sp-icon sp-icon--lg')}<strong>${esc(i.name)}</strong><span class="sp-muted">${esc(i.title)}</span></a>`).join('')}
+  ${INDUSTRIES.map((i) => `<a class="sp-card sp-card--lit sp-industry sp-industry--tall lx-industry" href="/for/${i.slug}" data-reveal>${industryPhoto(i.slug)}${icon(i.icon, 'sp-icon sp-icon--lg')}<strong>${esc(i.name)}</strong><span class="sp-muted">${esc(i.title)}</span></a>`).join('')}
 </div></section>
 ${cta()}`;
   return page({ path: '/for', title: 'Industries', seoTitle: 'Industries Oprun is built for', description: 'Oprun for trades, allied health and clinics, retail, agencies and cleaning businesses in Australia.', body, graph: [crumbs([['Home', '/'], ['Industries', '/for']])] });
@@ -597,7 +602,7 @@ export function industryPage(i) {
 <section class="sp-section sp-pagehead"><div class="sp-page sp-split">
   <div><p class="sp-crumbs"><a href="/for">Industries</a> / ${esc(i.name)}</p><h1 class="sp-h1">${esc(i.title)}</h1><p class="sp-lede" style="margin-top:var(--sp-4)">${esc(i.lede)}</p>
   <div class="sp-actions" style="margin-top:var(--sp-5)"><a class="sp-btn sp-btn--primary sp-btn--lg" href="/start">Start free trial</a><a class="sp-btn sp-btn--ghost sp-btn--lg" href="/contact">Talk to us</a></div></div>
-  <div class="sp-glass sp-pains" data-reveal><h2 class="sp-h3">Sound familiar?</h2><ul>${i.pains.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div>
+  <div class="sp-glass sp-pains lx-industry-feature" data-reveal>${industryPhoto(i.slug)}<h2 class="sp-h3">Sound familiar?</h2><ul>${i.pains.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div>
 </div></section>
 <section class="sp-section sp-section--tight"><div class="sp-page">
   <div class="sp-section-head"><h2 class="sp-h2">A day with Oprun</h2></div>

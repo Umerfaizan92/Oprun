@@ -306,3 +306,11 @@ body.lx-console .portal-rail .navigation-page:not([aria-current="page"]){color:#
 body.lx-console .console-header > .portal-topbar{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important}
 [data-theme="light"] body.lx-console .console-header > .portal-topbar{background:rgba(255,253,248,.55)!important;border-radius:14px}
 body.lx-console .console-header > .portal-subtabs{background:transparent!important}
+/* CENTRAL-162 photographic AI identity and editorial module headers. */
+.lx-orb{background:#080b10 url('/saas/media/cinematic/ai-orb.webp') center/cover no-repeat;animation:none}
+.lx-orb::before,.lx-orb::after{content:none}
+body.portal-workspace .view:not([hidden])>.page-heading:not(.dashboard-heading){position:relative;isolation:isolate;padding:clamp(16px,2.5vw,30px);border-radius:18px;background:linear-gradient(90deg,var(--lx-surface) 38%,rgba(11,15,24,.86)),url('/saas/media/earth-horizon-900.webp') right center/cover no-repeat;gap:12px;flex-wrap:wrap}
+[data-theme="light"] body.portal-workspace .view:not([hidden])>.page-heading:not(.dashboard-heading){background:linear-gradient(90deg,#fffdf8 38%,rgba(255,253,248,.88)),url('/saas/media/earth-horizon-900.webp') right center/cover no-repeat}
+body.portal-workspace .view>.page-heading>div{min-width:0;overflow-wrap:anywhere}
+body.portal-workspace .view>.ai-page-heading{background-image:linear-gradient(90deg,var(--lx-surface) 55%,transparent),url('/saas/media/cinematic/ai-orb.webp')!important;background-size:cover,auto 100%!important;background-position:center,right center!important;background-repeat:no-repeat!important}
+@media(max-width:600px){body.portal-workspace .view>.page-heading{padding:16px;align-items:flex-start}body.portal-workspace .view>.page-heading>button{max-width:100%;white-space:normal}}

@@ -74,3 +74,12 @@ html[data-theme="light"] .lx-thumb{background:rgba(255,253,248,.85);border-color
   .sp-hero--cinematic .sp-film::before{inset:0;left:0;transform:none;block-size:auto;aspect-ratio:auto;max-inline-size:none;border-radius:0;background:url('/saas/media/hero-poster.webp') center/cover no-repeat}
 }
 @media (max-width:899px){.lx-thumb__img{max-height:150px}}
+/* CENTRAL-162 editorial photography; no new capability or identity publication. */
+.lx-ai-editorial__grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:clamp(1rem,4vw,4rem);align-items:center}
+.lx-ai-editorial__art{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:clamp(6px,1vw,16px);align-items:center}
+.lx-ai-editorial__art img{display:block;width:100%;height:auto;border-radius:18px;aspect-ratio:1;object-fit:cover}
+.lx-ai-editorial__art figure{margin:0;min-width:0}.lx-ai-editorial__art figcaption{font-size:.75rem;margin-top:.5rem;overflow-wrap:anywhere}
+.lx-industry-feature{overflow:hidden}.lx-industry-feature .lx-industry__media{margin:0 0 1rem;border-radius:12px}
+.sp-pagehead{background:linear-gradient(90deg,var(--sp-bg,#080b12) 20%,transparent),url('/saas/media/earth-horizon-900.webp') center right/cover no-repeat}
+html[data-theme="light"] .sp-pagehead{background:linear-gradient(90deg,#fffdf8 30%,rgba(255,253,248,.85)),url('/saas/media/earth-horizon-900.webp') center right/cover no-repeat}
+@media(max-width:760px){.lx-ai-editorial__grid{grid-template-columns:1fr}.lx-ai-editorial__art img{border-radius:10px}}
