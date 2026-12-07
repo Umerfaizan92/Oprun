@@ -1,0 +1,4 @@
+qa/programme/exec07-receipt-independent-confirmation.test.mjs
+qa/programme/exec07-voice-non-capture.test.mjs
+qa/qualification/runner.test.mjs
+scripts/exec08-receipt-verification.test.mjs

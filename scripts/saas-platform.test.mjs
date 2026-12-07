@@ -1,33 +1,15 @@
-import {spawn} from 'node:child_process';
+import { startServer } from './test-server.mjs';
 import {createHash,createHmac,randomBytes,randomUUID} from 'node:crypto';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
 
-const tempRoot=fs.mkdtempSync(path.join(os.tmpdir(),'superpro-platform-'));
-const port=42000+Math.floor(Math.random()*6000);
-const base='http://127.0.0.1:'+port;
-const dbPath=path.join(tempRoot,'platform.sqlite');
 const MAIL_SECRET='mail-secret-'+randomBytes(8).toString('hex'),META_SECRET='meta-secret-'+randomBytes(8).toString('hex');
-const child=spawn(process.execPath,['src/server.js'],{
-  cwd:process.cwd(),
-  env:{
-    HOME:tempRoot,USERPROFILE:tempRoot,
-    SUPERPRO_SKIP_DOTENV:'1',NODE_ENV:'test',PORT:String(port),PUBLIC_BASE_URL:base,ALLOWED_ORIGINS:base,
-    DATABASE_PATH:dbPath,UPLOAD_DIR:path.join(tempRoot,'uploads'),SAAS_VERIFICATION_TEST_MODE:'0',
-    INBOUND_EMAIL_WEBHOOK_SECRET:MAIL_SECRET,META_APP_SECRET:META_SECRET,WHATSAPP_VERIFY_TOKEN:'verify-me'
-  },
-  stdio:['ignore','pipe','pipe']
-});
-let output='';child.stdout.on('data',b=>{output+=b});child.stderr.on('data',b=>{output+=b});
-const delay=ms=>new Promise(r=>setTimeout(r,ms));
-async function waitForHealth(){for(let i=0;i<60;i++){if(child.exitCode!==null)throw Error('Server exited: '+output.slice(-2000));try{if((await fetch(base+'/healthz')).status===200)return}catch{}await delay(200)}throw Error('No health: '+output.slice(-2000))}
+const server=await startServer({JOBS_DISABLED:'1',SAAS_VERIFICATION_TEST_MODE:'0',
+  INBOUND_EMAIL_WEBHOOK_SECRET:MAIL_SECRET,META_APP_SECRET:META_SECRET,WHATSAPP_VERIFY_TOKEN:'verify-me'});
+const {base,dbPath}=server;
 const call=async(method,url,cookie,body,headers={})=>{const r=await fetch(base+url,{method,headers:{origin:base,...(cookie?{cookie}:{}),...(body!==undefined?{'content-type':'application/json'}:{}),...headers},body:body!==undefined?(typeof body==='string'?body:JSON.stringify(body)):undefined});const text=await r.text();let json=null;try{json=JSON.parse(text)}catch{}return {status:r.status,json,text,headers:r.headers}};
 let db=null;
 try{
-  await waitForHealth();
   db=new Database(dbPath);
   const now=new Date().toISOString(),expires=new Date(Date.now()+3600000).toISOString();
   const A=randomUUID(),B=randomUUID();
@@ -208,9 +190,7 @@ try{
   console.log('SAAS PLATFORM TEST PASSED: envelope, owner-only export, tenant isolation, VEVO gate, signed webhooks, approvals gate, erasure with statutory retention, audit context.');
 }finally{
   try{db?.close()}catch{}
-  child.kill();
-  await Promise.race([new Promise(r=>child.exitCode!==null?r():child.once('exit',r)),delay(2000)]);
-  try{fs.rmSync(tempRoot,{recursive:true,force:true,maxRetries:10,retryDelay:200})}catch{/* Windows may still hold a file for a moment; leftover temp files are harmless */};
+  await server.stop();
 }
 
 // This script performs its assertions at module scope. Report terminal completion to qualification.

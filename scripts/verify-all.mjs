@@ -249,7 +249,9 @@ await stage('storage', 'Database migrations, self-healing and persistent-storage
 /* ====================================================== 3. EXISTING SUITES ======= */
 await stage('suites', 'Contract tests, final validation, quality gate', async () => {
   if (FAST) { console.log('  (skipped with --fast)'); return; }
-  const tests = fs.readdirSync('scripts').filter((f) => f.endsWith('.test.mjs')).map((f) => `scripts/${f}`);
+  const supplementalRequired = fs.readFileSync('scripts/qualification/exec08-mandatory-contract-files.txt','utf8').trim().split('\n');
+  const runnable = fs.readdirSync('scripts').filter(f => f.endsWith('.test.mjs')).map(f => `scripts/${f}`);
+  const tests = [...new Set([...runnable, ...supplementalRequired])];
   // Render exposes runtime configuration at build time. Pass only host tooling
   // and the optional local restore-test binary to the verification subprocesses.
   const testEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
@@ -266,18 +268,18 @@ await stage('suites', 'Contract tests, final validation, quality gate', async ()
     const currentRequired = fs.readFileSync('scripts/qualification/current-mandatory-contract-files.txt', 'utf8').trim().split('\n');
     try {
       checkSelection(currentRequired, required, ROOT);
-      checkSelection(tests, currentRequired, ROOT);
+      checkSelection(tests, [...currentRequired,...supplementalRequired], ROOT);
       checkWebAuthnFixture(ROOT);
     } catch (error) {
       const outcome = error.message.startsWith('Mandatory contract files omitted') ? 'omitted-tests' : 'missing-prerequisite';
       fs.writeFileSync(path.join(evidence, 'result.json'), JSON.stringify({
-        ...source, outcome, node: process.version, selected: tests, required: currentRequired, historicalRequired: required, error: error.message,
+        ...source, outcome, node: process.version, selected: tests, required: [...new Set([...currentRequired,...supplementalRequired])], historicalRequired: required, error: error.message,
       }, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
       throw new Error(`Contract qualification ${outcome}: ${error.message}\nEvidence: ${evidence}`);
     }
     const result = await runQualification({
       args: ['--test', '--test-concurrency=1', ...tests], cwd: ROOT, env: testEnv,
-      evidence, timeoutMs: 1800000, selected: tests, metadata: { ...source, required: currentRequired, historicalRequired: required },
+      evidence, timeoutMs: 1800000, selected: tests, metadata: { ...source, required: [...new Set([...currentRequired,...supplementalRequired])], historicalRequired: required },
     });
     console.log(`  Contract evidence: ${evidence}`);
     if (result.outcome !== 'passed') {

@@ -1,37 +1,12 @@
-import {spawn} from 'node:child_process';
+import { startServer } from './test-server.mjs';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
 
-const tempRoot=fs.mkdtempSync(path.join(os.tmpdir(),'superpro-workorder-auth-'));
-const port=34000+Math.floor(Math.random()*8000);
-const base='http://127.0.0.1:'+port;
-const dbPath=path.join(tempRoot,'permissions.sqlite');
-const child=spawn(process.execPath,['src/server.js'],{
-  cwd:process.cwd(),
-  env:{...process.env,PORT:String(port),NODE_ENV:'test',PUBLIC_BASE_URL:base,
-    ALLOWED_ORIGINS:base,DATABASE_PATH:dbPath,UPLOAD_DIR:path.join(tempRoot,'uploads'),
-    SAAS_VERIFICATION_TEST_MODE:'0'},
-  stdio:['ignore','pipe','pipe']
-});
-let output='';
-child.stdout.on('data',b=>{output+=b.toString()});
-child.stderr.on('data',b=>{output+=b.toString()});
-const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-async function waitForHealth(){
-  for(let i=0;i<60;i++){
-    if(child.exitCode!==null)throw Error('Server exited before test: '+output.slice(-3000));
-    try{const r=await fetch(base+'/healthz');if(r.status===200)return}catch{}
-    await delay(200);
-  }
-  throw Error('Server did not become healthy: '+output.slice(-3000));
-}
+const server=await startServer({JOBS_DISABLED:'1',SAAS_VERIFICATION_TEST_MODE:'0'});
+const {base,dbPath}=server;
 let db=null;
 try{
-  await waitForHealth();
   db=new Database(dbPath);
   const now=new Date().toISOString(), expires=new Date(Date.now()+3600000).toISOString();
   const a=randomUUID(),b=randomUUID();
@@ -117,10 +92,7 @@ try{
   process.exitCode=1;
 }finally{
   if(db)db.close();
-  if(child.exitCode===null)child.kill('SIGTERM');
-  await Promise.race([new Promise(resolve=>child.once('exit',resolve)),delay(1500)]).catch(()=>{});
-  if(child.exitCode===null)child.kill('SIGKILL');
-  try{fs.rmSync(tempRoot,{recursive:true,force:true,maxRetries:10,retryDelay:200})}catch{/* Windows may still hold a file for a moment; leftover temp files are harmless */};
+  await server.stop();
 }
 
 // This script performs its assertions at module scope. Report terminal completion to qualification.

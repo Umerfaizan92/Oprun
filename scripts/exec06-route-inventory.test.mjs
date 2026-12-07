@@ -29,6 +29,8 @@ test('exact successor inventory distinguishes the strict-only readiness from app
     'get /api/public/isolation-readiness',
     'get /api/saas/billing/receipt-recipient',
     'post /api/saas/billing/receipt-recipient',
+    'get /api/operator/billing/receipt-recipient-verification/:id',
+    'post /api/operator/billing/receipt-recipient-verification/:id/approve',
   ].sort());
   assert.doesNotMatch(readFileSync(new URL('../src/server.js',import.meta.url),'utf8'),/c03-requirement-registry|worker-identity/);
 });
