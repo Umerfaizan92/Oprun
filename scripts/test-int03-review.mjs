@@ -8,6 +8,7 @@ import { startServer } from './test-server.mjs';
 import { seedOwner, ownerContext } from './visual/session.mjs';
 
 const out = process.argv[2];
+const homepageOnly = process.argv.includes('--homepage-only');
 mkdirSync(out,{recursive:true});
 const require = createRequire(import.meta.url);
 const axe = readFileSync(require.resolve('axe-core/axe.min.js'),'utf8');
@@ -20,21 +21,48 @@ try {
     const context=await browser.newContext({viewport:{width,height:900},colorScheme:scheme,reducedMotion:'reduce',serviceWorkers:'block'});
     const page=await context.newPage();
     await page.goto(server.base + '/');
-    const frame=await page.evaluate(() => {
-      const film=document.querySelector('.sp-film');
-      const poster=getComputedStyle(film,'::before');
-      const word=document.querySelector('.sp-brand__lockup');
-      const brand=word.getBoundingClientRect();
-      const actions=document.querySelector('.sp-nav__actions').getBoundingClientRect();
-      return {poster:poster.backgroundImage,radius:poster.borderRadius,fit:document.documentElement.scrollWidth<=innerWidth+1,
-        brand:brand.width,overlap:brand.right>actions.left,paused:film.querySelector('video').paused};
+    const film = page.locator('#brand-film video.lx-brand-film');
+    assert.equal(await film.count(), 1);
+    const frame = await page.evaluate(() => {
+      const brand = document.querySelector('.sp-brand__lockup').getBoundingClientRect();
+      const actions = document.querySelector('.sp-nav__actions').getBoundingClientRect();
+      return { fit: document.documentElement.scrollWidth <= innerWidth + 1,
+        brand: brand.width, overlap: brand.right > actions.left };
     });
-    assert.match(frame.poster,/oprun-icon-512\.png/);
-    assert.equal(frame.radius,'25%');
-    assert.ok(frame.fit && frame.paused && frame.brand>10 && !frame.overlap,JSON.stringify(frame));
-    await page.screenshot({path:path.join(out,`home-${width}-system-${scheme}.png`)});
+    assert.ok(frame.fit && frame.brand > 10 && !frame.overlap, JSON.stringify(frame));
+    await film.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => document.querySelector('#brand-film video').getAttribute('poster') ===
+      '/saas/media/brand/oprun-globe-poster-960.webp');
+    const media = await film.evaluate(video => ({
+      manual: video.paused && video.controls && video.playsInline && !video.autoplay && !video.loop,
+      sources: [...video.querySelectorAll('source')].map(source => [source.getAttribute('src'), source.type]),
+      captions: [...video.textTracks].some(track => track.kind === 'captions' && track.language === 'en'),
+    }));
+    assert.equal(media.manual, true);
+    assert.deepEqual(media.sources, [
+      ['/saas/media/demos/oprun-brand.webm', 'video/webm'],
+      ['/saas/media/demos/oprun-brand.mp4', 'video/mp4'],
+    ]);
+    assert.equal(media.captions, true);
+    if (width === 1440 && scheme === 'dark') {
+      await film.evaluate(video => video.play());
+      await page.waitForFunction(() => document.querySelector('#brand-film video').currentTime > 0);
+      await film.evaluate(video => video.pause());
+    }
+    console.log('PASS homepage brand film', width, scheme);
+    if (!homepageOnly) {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({path:path.join(out,`home-${width}-system-${scheme}.png`)});
+    }
     await context.close();
   }
+  if (!homepageOnly) await reviewWorkspaceAndSignIn();
+} finally {
+  await browser?.close();
+  await server.stop();
+}
+
+async function reviewWorkspaceAndSignIn() {
   for(const [choice,scheme,want] of [['system','light','light'],['system','dark','dark'],['light','dark','light'],['dark','light','dark']]){
     const context=await browser.newContext({viewport:{width:768,height:900},colorScheme:scheme,serviceWorkers:'block'});
     await context.addInitScript(mode=>{if(mode!=='system')localStorage.setItem('oprun-appearance',mode)},choice);
@@ -135,7 +163,4 @@ try {
     console.log('PASS populated synthetic',model,width);
     await c.close();
   }
-} finally {
-  await browser?.close();
-  await server.stop();
 }

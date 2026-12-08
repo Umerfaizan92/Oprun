@@ -9,7 +9,8 @@ const ctx = {window:{}};
 vm.runInNewContext(fs.readFileSync(new URL('../saas/workspace-nav.js',import.meta.url),'utf8'),ctx);
 const groups = JSON.parse(JSON.stringify(ctx.window.SuperProNav.DOMAINS));
 const results = [], errors = [];
-const captureScreenshots = !process.argv.includes('--no-screenshots');
+const financeReloadOnly = process.argv.includes('--finance-reload-only');
+const captureScreenshots = !financeReloadOnly && !process.argv.includes('--no-screenshots');
 const s = await startServer(); let browser;
 if (captureScreenshots) fs.mkdirSync('qa/visual/mobile-workspace',{recursive:true});
 const report = (route,width,detail) => results.push({route,width,detail,result:'PASS'});
@@ -87,10 +88,48 @@ async function checkPrimaryNavigation(page) {
   await current(home);
 }
 
+async function checkFinanceReload(page, width) {
+  const financeHash = '#money/ledger?section=costs';
+  await page.goto(s.base + '/saas/workspace.html' + financeHash);
+  const selectedCosts = page.locator('[data-fin-tab=costs][aria-selected=true]');
+  const costsPane = page.locator('[data-fin-pane=costs]');
+  await selectedCosts.waitFor({ state: 'attached' });
+  await costsPane.waitFor({ state: 'visible' });
+  const choose = label => width < 761
+    ? page.locator('.mobile-workspace-sections').getByRole('button', { name: label, exact: true })
+    : page.getByRole('tab', { name: label, exact: true });
+  const field = page.locator('#fin-overhead-form [name=name]');
+  await field.fill('Synthetic unsaved cost');
+  await choose('Overview').click();
+  await page.locator('[data-fin-pane=overview]').waitFor({ state: 'visible' });
+  await choose('Costs & overheads').click();
+  await selectedCosts.waitFor({ state: 'attached' });
+  await costsPane.waitFor({ state: 'visible' });
+  assert.equal(await field.inputValue(), 'Synthetic unsaved cost');
+  assert.equal(new URL(page.url()).hash, financeHash, 'Costs selection is recorded before reload');
+  await page.locator('#fin-overhead-form').evaluate(form => form.reset());
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await selectedCosts.waitFor({ state: 'attached' });
+  await costsPane.waitFor({ state: 'visible' });
+  assert.equal(new URL(page.url()).hash, financeHash, 'Reload retains the Finance section address');
+}
+
 try {
   browser = await chromium.launch({headless:true,...(process.env.UI_CHROMIUM_PATH ? {executablePath:process.env.UI_CHROMIUM_PATH,args:['--no-sandbox','--disable-dev-shm-usage']} : {})});
   const owner = await seedOwner(s);
-  for (const width of [320,390,1440]) {
+  if (financeReloadOnly) {
+    const context = await ownerContext(browser, s, owner, { viewport: { width: 1440, height: 844 }, reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    page.setDefaultTimeout(12000);
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(s.base + '/saas/workspace.html#setup/change-plan');
+    await page.locator('#finplan-view').waitFor();
+    await checkFinanceReload(page, 1440);
+    assert.deepEqual(errors, [], 'No browser runtime errors');
+    console.log('PASS 1440px Finance deep link, form retention, selected tab, visible pane and reload');
+    await context.close();
+  }
+  for (const width of financeReloadOnly ? [] : [320,390,1440]) {
     const context=await ownerContext(browser,s,owner,{viewport:{width,height:844},reducedMotion:'reduce',...(width<761?{isMobile:true,hasTouch:true}:{})});
     const p=await context.newPage();p.setDefaultTimeout(12000);
     p.on('pageerror',e=>errors.push({width,error:e.message}));
@@ -200,13 +239,7 @@ try {
       report(item.path,width,'Route, permissions-filtered current area, layout and footer');
       if(captureScreenshots && ['dashboard','onboarding','integrations','finance','mail'].includes(item.view))await p.screenshot({path:`qa/visual/mobile-workspace/${item.view}-${width}.png`,fullPage:true});
     }
-    // Real persistent form state survives section switches and a deep-link reload restores the section.
-    await p.goto(s.base+'/saas/workspace.html#money/ledger?section=costs');await settle(p);
-    const choose=label=>width<761?p.locator('.mobile-workspace-sections').getByRole('button',{name:label,exact:true}):p.getByRole('tab',{name:label,exact:true});
-    await choose('Costs & overheads').click();await p.locator('#fin-overhead-form [name=name]').fill('Synthetic unsaved cost');
-    await choose('Overview').click();await choose('Costs & overheads').click();
-    assert.equal(await p.locator('#fin-overhead-form [name=name]').inputValue(),'Synthetic unsaved cost');
-    await p.locator('#fin-overhead-form').evaluate(f=>f.reset());await p.reload();await settle(p);await p.locator('[data-fin-tab=costs][aria-selected=true]').waitFor({state:'attached'});
+    await checkFinanceReload(p, width);
     if(width<761){
       await p.locator('#mobile-workspace-dock [data-dock-key=menu]').click();await p.locator('.mobile-workspace-actions [data-dock-key=ask]').click();await p.locator('#gds-copilot .copilot-panel').waitFor();
       const panel=await p.locator('#gds-copilot .copilot-panel').boundingBox(),dock=await p.locator('#mobile-workspace-dock').boundingBox();assert.ok(panel.y+panel.height<=dock.y,'AI panel clears dock');
@@ -218,7 +251,7 @@ try {
     await context.close();
   }
   assert.deepEqual(errors,[],'No browser runtime errors');
-  fs.writeFileSync('qa/reports/mobile-workspace.json',JSON.stringify({base:process.env.GIT_BASE_SHA||'41600c6',results,errors},null,2)+'\n');
-  console.log(`PASS: ${results.length} route/section/layout checks across ${groups.flatMap(g=>g.items).length} business pages at 320px, 390px and 1440px`);
-}catch(error){fs.writeFileSync('qa/reports/mobile-workspace.json',JSON.stringify({results,errors,failure:error.stack},null,2)+'\n');throw error}
+  if (!financeReloadOnly) fs.writeFileSync('qa/reports/mobile-workspace.json',JSON.stringify({base:process.env.GIT_BASE_SHA||'41600c6',results,errors},null,2)+'\n');
+  if (!financeReloadOnly) console.log(`PASS: ${results.length} route/section/layout checks across ${groups.flatMap(g=>g.items).length} business pages at 320px, 390px and 1440px`);
+}catch(error){if (!financeReloadOnly) fs.writeFileSync('qa/reports/mobile-workspace.json',JSON.stringify({results,errors,failure:error.stack},null,2)+'\n');throw error}
 finally{await browser?.close();await s.stop()}
