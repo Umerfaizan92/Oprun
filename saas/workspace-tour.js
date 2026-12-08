@@ -12,19 +12,30 @@
     {sel:'.page-context',title:'Always know where you are',text:'The page name sits here. Use the menu to move around, or the browser Back button.',side:'bottom'},
     {title:'You are ready',text:'Next we will set up your business so every page fits your industry.',final:true}
   ];
-  let state=null;
+  let state=null, waitingDialog=null;
   const el=(t,c,h)=>{const e=doc.createElement(t);if(c)e.className=c;if(h!==undefined)e.innerHTML=h;return e};
   const visible=e=>{if(!e)return false;const r=e.getBoundingClientRect();return r.width>8&&r.height>8&&r.bottom>0&&r.right>0&&r.top<innerHeight&&r.left<innerWidth&&getComputedStyle(e).visibility!=='hidden'};
   function start(opts={},tries=0){
     if(state)return;
+    doc.body.dataset.tourOpen='true';
+    const blockingDialog=doc.querySelector('dialog[open]');
+    if(blockingDialog){
+      if(waitingDialog===blockingDialog)return;
+      waitingDialog=blockingDialog;
+      blockingDialog.addEventListener('close',()=>{
+        waitingDialog=null;
+        start(opts,tries);
+      },{once:true});
+      return;
+    }
     if(!doc.querySelector('#pad-open')&&tries<8&&!opts.noWait){setTimeout(()=>start(opts,tries+1),400);return}
     const steps=STEPS.filter(s=>!s.sel||visible(doc.querySelector(s.sel)));
-    if(steps.length<3){opts.onDone?.();return}
+    if(steps.length<3){delete doc.body.dataset.tourOpen;opts.onDone?.();return}
     const root=el('div','sp-tour');root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','Guided tour');
     const ring=el('div','sp-tour-ring'),card=el('div','sp-tour-card');root.append(ring,card);
     doc.body.append(root);doc.body.classList.add('gds-tour-active');
     state={i:0,root};
-    const done=(finished)=>{doc.removeEventListener('keydown',key,true);removeEventListener('resize',place);removeEventListener('scroll',place,true);root.remove();doc.body.classList.remove('gds-tour-active');state=null;opts.onDone?.(finished)};
+    const done=(finished)=>{doc.removeEventListener('keydown',key,true);removeEventListener('resize',place);removeEventListener('scroll',place,true);root.remove();doc.body.classList.remove('gds-tour-active');state=null;delete doc.body.dataset.tourOpen;opts.onDone?.(finished)};
     function draw(){
       const s=steps[state.i],last=state.i===steps.length-1;
       card.innerHTML=`<div class="sp-tour-top"><span class="sp-tour-count">Step ${state.i+1} of ${steps.length}</span><button type="button" class="sp-tour-skip" data-tour-skip>Skip tour</button></div>

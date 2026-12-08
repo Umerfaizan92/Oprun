@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import Database from 'better-sqlite3';
 import {createDb} from '../src/db.js';
 import {createOAuthApps} from '../src/oauth-apps.js';
@@ -130,7 +130,7 @@ test('F04 verifies tenant, provider and exact PayPal order before declining a pe
 
 test('F05/F06 signed platform settlement needs the attempt, is retryable after an error and reconciles once',async t=>{
   const db=dbFor(t);
-  db.exec("CREATE TABLE platform_invoices(id TEXT PRIMARY KEY,total_cents INTEGER,status TEXT,payment_ref TEXT); INSERT INTO platform_invoices VALUES ('invoice',1000,'sent',NULL)");
+  db.exec("CREATE TABLE platform_invoices(id TEXT PRIMARY KEY,organisation_id TEXT,total_cents INTEGER,status TEXT,payment_ref TEXT); INSERT INTO platform_invoices VALUES ('invoice','tenant-a',1000,'sent',NULL)");
   let calls=0, fail=true;
   const pay=createPlatformPay({db,env:{PUBLIC_BASE_URL:'https://app.example'},runtime:identityRuntime,settle:async(id,{reference})=>{
     calls++;
@@ -138,8 +138,9 @@ test('F05/F06 signed platform settlement needs the attempt, is retryable after a
     if(fail)throw new Error('Synthetic private details');
   }});
   const secret='synthetic-signing-key';
+  const config=JSON.stringify({v:{secret_key:'sk_test_fixture',webhook_secret:secret}});
   db.prepare("INSERT INTO platform_pay_providers(provider,enabled,config_enc,updated_at) VALUES ('stripe',1,?,'now')")
-    .run(JSON.stringify({v:{secret_key:'sk_test_fixture',webhook_secret:secret}}));
+    .run(config);
   const {app,post}=routes();
   pay.install(app,{requireAdmin:()=>{}});
   const hook=(livemode=false,account)=> {
@@ -152,6 +153,8 @@ test('F05/F06 signed platform settlement needs the attempt, is retryable after a
   assert.equal((await hook()).code,200);
   assert.equal(calls,0);
   db.exec("INSERT INTO platform_pay_attempts VALUES ('attempt','invoice','stripe','session','created',NULL,'now')");
+  db.prepare('INSERT INTO platform_pay_attempt_bindings VALUES (?,?,?)')
+    .run('attempt','tenant-a',createHash('sha256').update(config).digest('hex'));
   await hook(true);
   await hook(false,'acct_other');
   assert.equal(calls,0);

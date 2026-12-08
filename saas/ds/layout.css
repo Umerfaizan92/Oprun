@@ -42,3 +42,11 @@ html[data-theme="light"] body:is(.legal-page, .mg-body, :has(> :is(.ap-shell, .o
 body:is(.legal-page, .mg-body, :has(> :is(.ap-shell, .onboard-shell, .pay-wrap, .team-join))) .sp-global-trust-footer {
   padding-block-end: calc(1rem + env(safe-area-inset-bottom, 0px));
 }
+
+/* Leave the focused sign-in control clear of browser and device chrome. */
+html:has(body[data-auth-page="login"]) {
+  scroll-padding-block-end: max(1rem, env(safe-area-inset-bottom, 0px));
+}
+body[data-auth-page="login"] .auth-form-side :is(input, textarea, select):focus {
+  scroll-margin-block: 1rem;
+}

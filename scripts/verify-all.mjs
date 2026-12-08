@@ -844,8 +844,16 @@ await stage('live', 'RBAC matrix and the end-to-end pipeline on a real server', 
       await hook(evt(inv.total_cents,'cs_test_unmatched'));
       assert.notEqual(db.prepare('SELECT status FROM platform_invoices WHERE id=?').get(inv.id).status, 'paid', 'a missing attempt never settles');
       const attempts=(await import('better-sqlite3')).default(dbPath);
-      try { attempts.prepare("INSERT INTO platform_pay_attempts(id,invoice_id,provider,external_id,status,created_at) VALUES (?,?,'stripe',?,'created',?)")
-        .run(randomUUID(),inv.id,session,new Date().toISOString()); } finally { attempts.close(); }
+      try {
+        const attemptId = randomUUID();
+        const config = attempts.prepare("SELECT config_enc FROM platform_pay_providers WHERE provider='stripe'").pluck().get();
+        const version = createHash('sha256').update(config).digest('hex');
+        attempts.transaction(() => {
+          attempts.prepare("INSERT INTO platform_pay_attempts(id,invoice_id,provider,external_id,status,created_at) VALUES (?,?,'stripe',?,'created',?)")
+            .run(attemptId,inv.id,session,new Date().toISOString());
+          attempts.prepare('INSERT INTO platform_pay_attempt_bindings VALUES (?,?,?)').run(attemptId,inv.organisation_id,version);
+        })();
+      } finally { attempts.close(); }
       await hook(evt(inv.total_cents - 100)); assert.notEqual(db.prepare('SELECT status FROM platform_invoices WHERE id=?').get(inv.id).status, 'paid', 'a wrong amount never settles');
       const paidEvent=evt(inv.total_cents);
       assert.equal((await hook(paidEvent)).status, 200); const done = db.prepare('SELECT status,payment_ref FROM platform_invoices WHERE id=?').get(inv.id);

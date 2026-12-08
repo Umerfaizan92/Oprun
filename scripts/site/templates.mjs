@@ -42,7 +42,7 @@ export function page({ path, title, seoTitle = null, description, body, graph = 
 <link rel="icon" href="/saas/oprun-icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/saas/oprun-icon-192.png">
 <link rel="manifest" href="/saas/manifest.webmanifest">
-<link rel="preload" href="/saas/fonts/bodoni-moda-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+${path === '/' ? '<link rel="preload" as="image" href="/saas/media/signature/earth-640.webp" media="(max-width:640px)" fetchpriority="high"><link rel="preload" as="image" href="/saas/media/signature/earth-1440.webp" media="(min-width:641px)" fetchpriority="high">\n' : ''}<link rel="preload" href="/saas/fonts/bodoni-moda-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/saas/fonts/manrope-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/saas/ds/tokens.css?v=${V}">
 <link rel="stylesheet" href="/saas/ds/components.css?v=${V}">

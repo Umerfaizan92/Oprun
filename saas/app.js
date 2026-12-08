@@ -167,9 +167,11 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-auth-switc
 $$('[data-prompt]').forEach(b=>b.onclick=()=>{const f=$('#assistant-form'),t=f?.querySelector('textarea[name="message"]'),title=f?.querySelector('input[name="title"]');if(t){t.value=b.dataset.prompt||'';t.dispatchEvent(new Event('input'));t.focus()}if(title&&b.dataset.title)title.value=b.dataset.title});const aiPrompt=$('#assistant-form textarea[name="message"]'),promptCount=$('#prompt-count');function updatePromptCount(){if(promptCount&&aiPrompt)promptCount.textContent=`${aiPrompt.value.length} characters`}aiPrompt?.addEventListener('input',updatePromptCount);aiPrompt?.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();$('#assistant-form')?.requestSubmit()}});updatePromptCount();
 
 async function boot(){
+  document.body.dataset.firstRunTour = 'pending';
   let d;
   try{d=await api('/api/saas/me')}
   catch(x){
+    delete document.body.dataset.firstRunTour;
     if(x.status===401){window.SuperProWorkspaceContext?.clear();location.replace('sign-in.html');return}
     $('#welcome').hidden=false;$('#workspace').hidden=true;$('#workspace-loading')?.remove();
     if(x.status&&x.status!==401)note('The workspace service is temporarily unavailable. Please try again.',true);
@@ -198,6 +200,10 @@ async function boot(){
   /* TR-72: the footer and the phone's bottom bar appear once the first page has stopped changing size (0.4 s without a change, at most 2.5 s), so they do not jump while its data arrives. */
   window.addEventListener('gds:viewchange',()=>{const body=document.body,wrap=$('.content-wrap');if(!wrap||!window.ResizeObserver){body.classList.add('ws-settled');return}let quiet=0;const done=()=>{ro.disconnect();clearTimeout(quiet);clearTimeout(cap);body.classList.add('ws-settled')},ro=new ResizeObserver(()=>{clearTimeout(quiet);quiet=setTimeout(done,400)}),cap=setTimeout(done,2500);ro.observe(wrap)},{once:true});
   currentRole=role;{const r=NAV.resolve(location.hash,role);if(r)showView(r,{instant:true});else if(!explainSwitchedOff())showView('dashboard',{instant:true});}
+  setTimeout(()=>{
+    try { maybeStartTour(d); }
+    finally { delete document.body.dataset.firstRunTour; }
+  },350);
   let failed=[];
   const first=await Promise.allSettled(started);
   first.forEach((result,index)=>{if(result.status==='rejected')failed.push({name:loaders[index][0],fn:loaders[index][1],error:result.reason})});
@@ -214,7 +220,6 @@ async function boot(){
     const approvals=await api('/api/saas/approvals?status=pending');
     const badge=$('#nav-approvals');if(badge)badge.textContent=String(approvals.counts?.pending||0);
   }catch{}
-  setTimeout(()=>maybeStartTour(d),350);
 }
 
 $('#register-form').onsubmit=e=>{e.preventDefault();location.href='create-account.html'};
