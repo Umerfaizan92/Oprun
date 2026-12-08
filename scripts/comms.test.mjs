@@ -224,7 +224,9 @@ test('campaigns: consent-only audiences, approval before any send, unsubscribe a
   r = await O('POST', `/api/saas/growth/campaigns/${sid}/submit`, {}); await approveRun(O, r.json.run.id); await sleep(600);
   assert.equal((await O('GET', `/api/saas/growth/campaigns/${sid}`)).json.campaign.status, 'scheduled');
   assert.equal(mock.calls.filter((x) => x.path === '/telnyx/messages').length, 0, 'not before its time');
-  await sleep(6500);
+  // Wait for the scheduled job rather than a fixed delay: the worker tick is slower under full-suite load.
+  for (let waited = 0; waited < 20000 && !mock.calls.some((x) => x.path === '/telnyx/messages'); waited += 250) await sleep(250);
+  await sleep(1500); // a duplicate send would arrive within the next ticks
   const texts = mock.calls.filter((x) => x.path === '/telnyx/messages');
   assert.equal(texts.length, 1, 'sent after its time'); assert.match(texts[0].body.text, /^Harbour Plumbing( Pty Ltd)?: /); assert.match(texts[0].body.text, /Reply STOP to opt out$/); assert.equal(texts[0].body.to, '+61400100100');
   // Editing after submitting: the approval cannot send the changed version.
