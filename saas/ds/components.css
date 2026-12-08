@@ -179,3 +179,13 @@ html.sp-motion [data-reveal]:not(.is-in){opacity:0;transform:translateY(18px)}
   *,*::before,*::after{scroll-behavior:auto!important}
 }
 ::view-transition-old(root),::view-transition-new(root){animation-duration:var(--sp-dur-3);animation-timing-function:var(--sp-ease-out)}
+
+/* Signature components (CENTRAL-241), built on the --sig-* tokens in tokens.css. */
+.sig-segmented{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:12px;border:1px solid var(--sig-line-strong);background:var(--sig-glass);-webkit-backdrop-filter:blur(var(--sig-blur));backdrop-filter:blur(var(--sig-blur))}
+.sig-segmented>[role=radio]{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border:0;border-radius:9px;background:transparent;color:var(--sig-ink-2);font:600 12.5px/1 inherit;letter-spacing:.01em;cursor:pointer;white-space:nowrap}
+.sig-segmented>[role=radio] svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sig-segmented>[role=radio]:hover{color:var(--sig-ink)}
+.sig-segmented>[aria-checked=true]{background:var(--sig-metal);color:var(--sig-on-gold);box-shadow:var(--sig-glow),inset 0 1px 0 rgba(255,255,255,.45)}
+.sig-segmented>[role=radio]:focus-visible{outline:2px solid var(--sig-gold);outline-offset:2px}
+.sig-amount{white-space:nowrap;font-variant-numeric:tabular-nums}
+@media (prefers-reduced-transparency:reduce){.sig-segmented{-webkit-backdrop-filter:none;backdrop-filter:none}}

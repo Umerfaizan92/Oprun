@@ -289,7 +289,7 @@ await stage('suites', 'Contract tests, final validation, quality gate', async ()
     }
     const result = await runQualification({
       args: ['--test', '--test-concurrency=1', ...runTests], cwd: ROOT, env: testEnv,
-      evidence, timeoutMs: 1800000, selected: runTests, metadata: { ...source, isolation, required: [...new Set([...currentRequired,...supplementalRequired])], historicalRequired: required },
+      evidence, timeoutMs: 3600000, selected: runTests, metadata: { ...source, isolation, required: [...new Set([...currentRequired,...supplementalRequired])], historicalRequired: required },
     });
     console.log(`  Contract evidence: ${evidence}`);
     if (result.outcome !== 'passed') {

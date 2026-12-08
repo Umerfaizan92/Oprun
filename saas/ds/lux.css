@@ -234,6 +234,7 @@ body.lx-console .central-label{color:var(--lx-gold)!important;letter-spacing:.3e
 .lx-hero .lx-hero-meta{align-items:center}
 .lx-btn svg{width:16px;height:16px}
 .lx-btn-glass{background:rgba(255,255,255,.06);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-color:rgba(255,255,255,.18);color:var(--lx-text)}
+html[data-theme="light"] .lx-btn-glass{background:rgba(255,255,255,.78);border-color:rgba(138,104,38,.38);color:var(--lx-text);box-shadow:0 1px 2px rgba(60,44,12,.08)}
 /* Light sweep across the hero once on arrival (disabled for reduced motion) */
 .lx-hero::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(105deg,transparent 40%,rgba(255,236,190,.16) 50%,transparent 60%);transform:translateX(-100%)}
 @media (prefers-reduced-motion:no-preference){.lx-hero::after{animation:lx-sweep 2.4s var(--lx-ease) .3s 1 both}}

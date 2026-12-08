@@ -93,6 +93,7 @@ function setTheme(theme, { persist = true } = {}) {
     try { localStorage.setItem('foai-theme', theme); } catch { /* Optional local preference. */ }
   }
   $$('.theme-icon use').forEach(icon => icon.setAttribute('href', resolved === 'dark' ? '#i-sun' : '#i-moon'));
+  $$('.appearance-segmented [data-appearance]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.appearance === theme)));
   const preview = $('#branding-primary-color');
   if (preview?.dataset.touched) applyBrandColours(preview.value);
 }
@@ -146,8 +147,47 @@ function appearanceLabels() {
   appearanceDone.textContent = labels[3];
   $$('.theme-toggle').forEach(button => button.setAttribute('aria-label', title));
 }
+// CENTRAL-241: the same three modes as a visible segmented control beside each workspace theme button (wide screens).
+// It calls setTheme, so the saved preference and System tracking behave exactly as the dialog does.
+const appearanceSegments = [];
+$$('.app-topbar .theme-toggle').forEach(toggle => {
+  const group = document.createElement('div');
+  group.className = 'appearance-segmented sig-segmented';
+  group.setAttribute('role', 'radiogroup');
+  appearanceModes.forEach(mode => {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.setAttribute('role', 'radio');
+    option.dataset.appearance = mode;
+    option.setAttribute('aria-checked', String(mode === appearance));
+    option.innerHTML = `<svg aria-hidden="true"><use href="#i-${mode === 'system' ? 'monitor' : mode === 'light' ? 'sun' : 'moon'}"></use></svg><span></span>`;
+    option.addEventListener('click', () => { setTheme(mode); appearanceChoices.forEach(({ input }) => { input.checked = input.value === mode; }); });
+    group.append(option);
+  });
+  group.addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    const options = [...group.children], index = options.indexOf(document.activeElement);
+    if (index < 0) return;
+    event.preventDefault();
+    const next = options[(index + (event.key === 'ArrowRight' ? 1 : options.length - 1)) % options.length];
+    next.focus(); next.click();
+  });
+  toggle.before(group);
+  toggle.classList.add('has-appearance-segmented');
+  appearanceSegments.push(group);
+});
+function appearanceSegmentLabels() {
+  const language = (document.documentElement.dataset.preferredLocale || 'en').split('-')[0];
+  const [title, ...labels] = appearanceCopy[language] || appearanceCopy.en;
+  appearanceSegments.forEach(group => {
+    group.setAttribute('aria-label', title);
+    [...group.children].forEach((option, index) => { option.querySelector('span').textContent = labels[index]; option.tabIndex = option.getAttribute('aria-checked') === 'true' ? 0 : -1; });
+  });
+}
 appearanceLabels();
+appearanceSegmentLabels();
 window.addEventListener('oprun:locale-changed', appearanceLabels);
+window.addEventListener('oprun:locale-changed', appearanceSegmentLabels);
 $$('.theme-toggle').forEach(button => {
   button.setAttribute('aria-haspopup', 'dialog');
   button.addEventListener('click', () => {

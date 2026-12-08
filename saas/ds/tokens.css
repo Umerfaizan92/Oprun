@@ -113,3 +113,19 @@
 @media (prefers-reduced-motion:reduce){
   :root{--sp-dur-1:0ms;--sp-dur-2:0ms;--sp-dur-3:0ms;--sp-dur-4:0ms}
 }
+
+/* Signature tokens (CENTRAL-241): the approved obsidian / midnight / champagne-gold / ivory system, shared by the public
+   site, sign-in, the business workspace, AI modules and operator portals. Components read these; pages do not redefine them. */
+:root{--sig-gold:#E2B862;--sig-gold-hi:#F8E3AA;--sig-gold-deep:#A67428;
+  --sig-metal:linear-gradient(135deg,#F8E3AA 0%,#E2B862 38%,#B8862F 72%,#8A6826 100%);
+  --sig-metal-text:linear-gradient(135deg,#F8E3AA 0%,#E2B862 38%,#B8862F 72%,#8A6826 100%);
+  --sig-ink:#F6F1E7;--sig-ink-2:rgba(246,241,231,.74);--sig-ink-3:rgba(246,241,231,.52);--sig-on-gold:#1A1206;
+  --sig-page:#05070B;--sig-card:linear-gradient(180deg,rgba(22,27,38,.9),rgba(10,13,20,.94));--sig-glass:rgba(255,255,255,.06);
+  --sig-line:rgba(226,184,98,.17);--sig-line-strong:rgba(226,184,98,.34);
+  --sig-shadow:0 24px 48px -30px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.05);--sig-glow:0 10px 26px -14px rgba(226,184,98,.9);
+  --sig-ok:#3FCF8E;--sig-warn:#E2B862;--sig-bad:#F0656A;--sig-info:#7FA7E8;--sig-radius:16px;--sig-radius-lg:22px;--sig-blur:16px}
+:root[data-theme="light"],html[data-theme="light"]{--sig-gold:#A67428;--sig-gold-hi:#C99A44;
+  --sig-metal-text:linear-gradient(135deg,#B07E2C 0%,#8A6826 55%,#6B4C16 100%);
+  --sig-ink:#17140F;--sig-ink-2:#4E473C;--sig-ink-3:#786F61;--sig-page:#F6F1E7;--sig-card:linear-gradient(180deg,#FFFDF9,#FBF6EC);
+  --sig-glass:rgba(255,255,255,.7);--sig-line:rgba(166,116,40,.2);--sig-line-strong:rgba(166,116,40,.36);
+  --sig-shadow:0 18px 40px -28px rgba(60,44,12,.35),inset 0 1px 0 #fff;--sig-ok:#1E8A5A;--sig-warn:#8A6826;--sig-bad:#B4282E;--sig-info:#2F5DA8}

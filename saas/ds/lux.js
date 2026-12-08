@@ -10,10 +10,13 @@
   const money = (cents, whole = true) => new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD', maximumFractionDigits: whole ? 0 : 2 }).format((cents || 0) / 100);
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const ICON = {
+    case: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2M3 13h18"/>',
+    people: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2A5 5 0 0 1 20.5 19"/>',
     quote: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>',
     invoice: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
     card: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
     alert: '<path d="M12 3 2 20h20z"/><path d="M12 10v5M12 17.5v.5"/>',
+    bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
     plus: '<path d="M12 5v14M5 12h14"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     phone: '<path d="M5 4h4l2 5-3 2a12 12 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
     inbox: '<path d="M3 13h5l2 3h4l2-3h5"/><path d="M5 5h14l2 8v6H3v-6z"/>', spark: '<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>',
@@ -88,11 +91,12 @@
   }
   function chartPanel(d, sub) {
     const days = new Set(d.payments.filter((p) => p.status === 'paid' && p.paid_at).map((p) => String(p.paid_at).slice(0, 10))).size;
-    const byJob = days < 3;
-    return `<div class="lx-seg" role="group" aria-label="Chart view"><button type="button" data-lx-chart="trend" aria-pressed="${!byJob}">Trend</button><button type="button" data-lx-chart="jobs" aria-pressed="${byJob}">By job</button></div>
+    const trend = !days ? '<p class="lx-empty cc3-chart-empty">No payments were received in the last 30 days. The trend appears here as payments are recorded.</p>'
+      : `${revenueChart(d.payments)}${days < 3 ? `<p class="lx-sub cc3-chart-note">Payments were received on ${days} ${days === 1 ? 'day' : 'days'} in this period, so the trend is still sparse.</p>` : ''}`;
+    return `<div class="lx-seg" role="group" aria-label="Chart view"><button type="button" data-lx-chart="trend" aria-pressed="true">Trend</button><button type="button" data-lx-chart="jobs" aria-pressed="false">By job</button></div>
       <div class="lx-figure">${esc(money(d.totals.paid_30d_cents))}</div><div class="lx-sub">${sub}</div>
-      <div data-lx-view="trend"${byJob ? ' hidden' : ''}>${revenueChart(d.payments)}</div>
-      <div data-lx-view="jobs"${byJob ? '' : ' hidden'}><p class="lx-sub lx-legend-inline"><i class="k paid"></i>Paid <i class="k track"></i>Job value</p>${jobChart(d.jobs)}</div>`;
+      <div data-lx-view="trend">${trend}</div>
+      <div data-lx-view="jobs" hidden><p class="lx-sub lx-legend-inline"><i class="k paid"></i>Paid <i class="k track"></i>Job value</p>${jobChart(d.jobs)}</div>`;
   }
   function ring(pct, caption) {
     const r = 62, c = 2 * Math.PI * r, v = Math.max(0, Math.min(100, pct));
@@ -107,7 +111,7 @@
   let cache = null, cacheAt = 0, scopeRevision = 0, retired = false;
   async function load(revision) {
     if (cache && Date.now() - cacheAt < 60000) return cache;
-    const [overview, fin, pays, onboarding] = await Promise.all([get('/api/saas/payments/overview'), get('/api/saas/finance/jobs'), get('/api/saas/payments'), get('/api/saas/onboarding')]);
+    const [overview, fin, pays, onboarding, notes] = await Promise.all([get('/api/saas/payments/overview'), get('/api/saas/finance/jobs'), get('/api/saas/payments'), get('/api/saas/onboarding'), get('/api/saas/notifications')]);
     if (revision !== scopeRevision || retired) return null;
     const finance = !!(overview?.ok && fin?.ok);
     const jobs = fin?.jobs || [], payments = pays?.payments || [], totals = overview?.totals || {};
@@ -116,7 +120,8 @@
       finance, jobs, payments, totals, industry: pickIndustry(onboarding),
       booked: sum(jobs.filter((j) => !j.invoice_issued_at && j.status !== 'cancelled'), (j) => j.price_cents),
       invoicedCents: sum(invoiced, (j) => j.price_cents), paidOnInvoiced: sum(invoiced, (j) => j.paid_cents),
-      upcoming: jobs.filter((j) => j.start_at && new Date(j.start_at) > Date.now() - 3600000 && j.status !== 'completed').sort((a, b) => new Date(a.start_at) - new Date(b.start_at)).slice(0, 4),
+      upcoming: jobs.filter((j) => j.start_at && new Date(j.start_at) > Date.now() - 3600000 && !['completed', 'cancelled'].includes(j.status)).sort((a, b) => new Date(a.start_at) - new Date(b.start_at)).slice(0, 4),
+      zone: zoneOf(onboarding), notes: notes?.ok ? (notes.notifications || []).slice(0, 4) : null, unread: Number(notes?.unread || 0),
     };
     cacheAt = Date.now(); return cache;
   }
@@ -131,46 +136,76 @@
     const pct = Math.round(((cur - prev) / prev) * 100), dir = pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat';
     return `<em class="lx-delta ${dir}" title="Compared with the previous 30 days">${pct > 0 ? '↑' : pct < 0 ? '↓' : '→'} ${Math.abs(pct)}% vs previous 30 days</em>`;
   }
+  // The workspace's own time zone decides what "today" means; the browser's is the fallback.
+  function zoneOf(ob) { const z = ob?.organisation?.timezone || ob?.profile?.timezone || ''; try { if (z) { new Intl.DateTimeFormat('en-AU', { timeZone: z }); return z; } } catch {} return undefined; }
+  const dayKey = (t, zone) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
+  const ago = (iso) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)); return m < 1 ? 'Just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(iso).toLocaleDateString(lang, { day: 'numeric', month: 'short' }); };
+  function notePanel(d) {
+    if (!d.notes) return '';
+    const items = d.notes.map((n) => `<li class="${n.read_at ? '' : 'unread'}"><span class="cc3-note-ico">${icon(n.urgent ? 'alert' : 'bell')}</span><div><b>${esc(n.title || 'Notification')}</b><small>${esc(ago(n.created_at))}</small></div></li>`).join('');
+    return `<section class="lx-card lx-panel cc3-notes"><header><h3>${icon('bell')}Notifications</h3>${d.unread ? `<span class="lx-tag warn">${d.unread} new</span>` : ''}</header>
+      ${items ? `<ul class="cc3-note-list">${items}</ul>` : '<p class="lx-empty">No notifications yet.</p>'}
+      <button type="button" class="cc3-link" data-lx-open-notes>View all notifications →</button></section>`;
+  }
   const scheduleList = (d) => d.upcoming.length ? `<ul class="lx-list">${d.upcoming.map((j) => { const w = when(j.start_at), [s, c] = STATUS[j.status] || [String(j.status || '').replace(/_/g, ' '), 'info']; return `<li><time>${esc(w.time)}<small style="display:block">${esc(w.day)}</small></time><div><b>${esc(j.title)}</b><small>${esc(money(j.price_cents))}</small></div><span class="lx-tag ${c}">${esc(s)}</span></li>`; }).join('')}</ul>` : '<p class="lx-empty">No upcoming jobs are booked.</p>';
   const collection = (d) => (d.invoicedCents ? Math.round((d.paidOnInvoiced / d.invoicedCents) * 100) : 0);
 
+  // CENTRAL-238: Command Centre composed to the Founder's reference screens (desktop dark/light, mobile).
+  const SCENE = { transport: 'cinematic/transport.webp', trades: 'cinematic/trades.webp', construction: 'cinematic/trades.webp',
+    retail: 'cinematic/retail.webp', cleaning: 'industry/cleaning-1400.webp', clinic: 'industry/clinic-1400.webp',
+    hospitality: 'industry/hospitality-1400.webp', professional: 'industry/professional-1400.webp' };
   function commandDeck(d) {
     const first = ($('#first-name')?.textContent || '').trim(), org = ($('#org-name-side')?.textContent || '').trim();
     const hour = new Date().getHours(), greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
     const fin = d.finance;
+    const industry = d.industry || INDUSTRY.find(([, pattern]) => pattern.test(org))?.[0] || '';
+    const scene = SCENE[industry] || 'signature/central-1440.webp';
+    const today = new Date().toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: d.zone });
+    const jobsOpen = d.jobs.filter((j) => !j.invoice_issued_at).length;
+    const tile = (href, ico, label) => `<a href="${href}">${icon(ico)}<span>${esc(label)}</span></a>`;
     return `
-    <div class="lx-hero">${heroArt('command')}
-      <div><p class="lx-eyebrow">Command Centre</p><h2>${greet}${first && first !== 'there' ? `, <em>${esc(first)}</em>` : ''}</h2>
-      <p>${esc(org || 'Your business')} at a glance: work, money and the next things that need you.</p>
-      <div class="lx-hero-meta"><button type="button" class="lx-btn lx-btn-gold" data-lx-proxy="assistant">${icon('spark')}Ask AI Operations</button><button type="button" class="lx-btn lx-btn-glass" data-lx-proxy="jobs">Open job pool</button><button type="button" class="lx-btn lx-btn-glass" data-lx-proxy="workforce">AI workforce</button>${synthetic()}</div></div>
-    </div>
-    ${fin ? `<div class="lx-kpis">
-      ${kpi('#work/jobs', 'quote', 'Booked work', money(d.booked), `${d.jobs.filter((j) => !j.invoice_issued_at).length} jobs not yet invoiced`, 'lead')}
-      ${kpi('#money/invoices', 'invoice', 'Invoiced', money(d.invoicedCents), `${d.jobs.filter((j) => j.invoice_issued_at).length} invoices issued`)}
-      ${kpi('#money/payments', 'card', 'Paid, last 30 days', money(d.totals.paid_30d_cents), `${d.payments.filter((p) => p.status === 'paid').length} payments recorded`, '', paidChange(d.payments))}
-      ${kpi('#money/payments', 'alert', 'Outstanding', money(d.totals.unpaid_cents), d.totals.overdue_count ? `${d.totals.overdue_count} overdue` : `${d.totals.unpaid_count || 0} unpaid, none overdue`, d.totals.overdue_count ? 'alert' : '')}
+    <header class="lx-hero cc3-mast" data-scene="${esc(industry || 'operations')}">
+      <img class="cc3-mast-art" src="/saas/media/${scene}" alt="" decoding="async" fetchpriority="high">
+      <div class="cc3-mast-copy"><p class="cc3-kicker"><span>Command Centre</span><span class="cc3-date">${esc(today)}</span></p>
+        <h2>${greet}${first && first !== 'there' ? `, <em>${esc(first)}</em>` : ''}</h2>
+        <p class="cc3-org">${esc(org || 'Your business')} <span aria-hidden="true">·</span> here’s your business at a glance.</p>
+        <div class="lx-hero-meta cc3-mast-actions"><button type="button" class="lx-btn lx-btn-gold cc3-btn-primary" data-lx-proxy="assistant">${icon('spark')}<span>Ask Oprun AI</span></button><button type="button" class="lx-btn lx-btn-glass" data-lx-proxy="jobs">${icon('case')}<span>Open job pool</span></button><button type="button" class="lx-btn lx-btn-glass" data-lx-proxy="workforce">${icon('people')}<span>AI workforce</span></button>${synthetic()}</div></div>
+    </header>
+    ${fin ? `<div class="lx-kpis cc3-kpis">
+      ${kpi('#work/jobs', 'quote', 'Booked work', money(d.booked), `${jobsOpen} ${jobsOpen === 1 ? 'job' : 'jobs'} not yet invoiced`, 'lead')}
+      ${kpi('#money/invoices', 'invoice', 'Invoiced', money(d.invoicedCents), `${d.jobs.filter((j) => j.invoice_issued_at).length} invoices issued`, 'tone-blue')}
+      ${kpi('#money/payments', 'card', 'Paid, last 30 days', money(d.totals.paid_30d_cents), `${d.payments.filter((p) => p.status === 'paid').length} payments recorded`, 'tone-green', paidChange(d.payments))}
+      ${kpi('#money/payments', 'alert', 'Outstanding', money(d.totals.unpaid_cents), d.totals.overdue_count ? `${d.totals.overdue_count} overdue` : `${d.totals.unpaid_count || 0} unpaid, none overdue`, d.totals.overdue_count ? 'alert tone-red' : 'tone-red')}
     </div>` : ''}
-    <div class="lx-grid three">
-      ${fin ? `<section class="lx-card lx-panel"><header><h3>Revenue overview</h3>${synthetic() || '<span class="lx-tag">Last 30 days</span>'}</header>
+    <nav class="cc3-tiles" aria-label="Go to">
+      ${tile('#work/enquiries', 'inbox', 'Enquiries')}${tile('#work/quotes', 'quote', 'Quotes')}${tile('#work/jobs', 'case', 'Jobs')}
+      ${tile(fin ? '#money/ledger' : '#work/bookings', fin ? 'card' : 'cal', fin ? 'Finance' : 'Bookings')}${tile('#customers/directory', 'people', 'Customers')}${tile(fin ? '#money/reports' : '#today/assistant', fin ? 'invoice' : 'spark', fin ? 'Reports' : 'Oprun AI')}
+    </nav>
+    <div class="cc3-grid">
+      ${fin ? `<section class="lx-card lx-panel cc3-revenue"><header><h3>${icon('card')}Revenue overview</h3>${synthetic() || '<span class="lx-tag">Last 30 days</span>'}</header>
         ${chartPanel(d, 'Payments received in the last 30 days')}</section>
-      <section class="lx-card lx-panel"><header><h3>Business summary</h3><a href="#money/ledger">Finance</a></header>
+      <section class="lx-card lx-panel cc3-summary"><header><h3>${icon('invoice')}Business summary</h3><a href="#money/ledger">Finance</a></header>
         <div class="lx-ring">${ring(collection(d), 'collected')}<ul class="lx-legend">
           <li><span><i></i>Invoiced</span><b>${esc(money(d.invoicedCents))}</b></li>
           <li><span><i style="background:var(--lx-ok)"></i>Paid</span><b>${esc(money(d.paidOnInvoiced))}</b></li>
           <li><span><i style="background:var(--lx-bad)"></i>Outstanding</span><b>${esc(money(d.totals.unpaid_cents))}</b></li></ul></div></section>` : ''}
-      <section class="lx-card lx-panel"><header><h3>Upcoming work</h3><a href="#work/bookings">Calendar</a></header>${fin ? scheduleList(d) : '<p class="lx-empty">Your jobs and schedule are in Work.</p>'}</section>
-    </div>
-    ${fin && d.jobs.length ? `<section class="lx-card lx-panel"><header><h3>Recent jobs</h3><a href="#work/jobs">View all jobs</a></header>
-      <div style="overflow-x:auto"><table class="lx-table"><thead><tr><th>Job</th><th>When</th><th>Status</th><th>Value (ex GST)</th></tr></thead><tbody>
-      ${[...d.jobs].sort((a, b) => new Date(b.start_at || b.created_at || 0) - new Date(a.start_at || a.created_at || 0)).slice(0, 5).map((j) => { const [st, c] = STATUS[j.status] || [String(j.status || '').replace(/_/g, ' '), 'info'];
-        return `<tr><td><b>${esc(j.title || 'Job')}</b></td><td>${j.start_at ? esc(when(j.start_at).day) : ''}</td><td><span class="lx-tag ${c}">${esc(st)}</span></td><td><b>${esc(money(j.price_cents || 0, false))}</b></td></tr>`; }).join('')}
-      </tbody></table></div></section>` : ''}
-    <div class="lx-grid">
-      <section class="lx-card lx-ai" aria-label="Oprun AI"><span class="lx-orb" aria-hidden="true"></span><div>
-        <h3>Oprun AI</h3><p>Ask about your jobs, quotes, customers or money. Nothing is sent without your approval.</p>
-        <div class="chips"><a href="#today/assistant">Ask Oprun AI</a><a href="#work/quotes">Draft a quote</a><a href="#work/bookings">Book a job</a>${fin ? '<a href="#money/reports">Analyse the business</a>' : ''}</div></div></section>
-      <section class="lx-card lx-panel"><header><h3>Quick actions</h3></header><nav class="lx-actions" aria-label="Quick actions">
-        <a href="#work/enquiries">${icon('plus')}New enquiry</a><a href="#work/quotes">${icon('quote')}Create quote</a>
+      <aside class="lx-card cc3-ai" aria-label="Oprun AI">
+        <img class="cc3-orb" src="/saas/media/cinematic/ai-orb.webp" alt="" decoding="async">
+        <h3>Oprun AI</h3><p>Ask anything about your jobs, quotes, customers or money. Nothing is sent without your approval.</p>
+        <button type="button" class="lx-btn lx-btn-gold cc3-talk" data-lx-proxy="assistant">${icon('spark')}<span>Talk to Oprun AI</span></button>
+        <nav class="cc3-ai-tiles" aria-label="Ask Oprun AI to">${tile('#work/quotes', 'quote', 'Create quote')}${tile('#work/bookings', 'cal', 'Schedule job')}${fin ? tile('#money/reports', 'invoice', 'Reports') : tile('#today/assistant', 'spark', 'Ask AI')}</nav>
+      </aside>
+      ${fin && d.jobs.length ? `<section class="lx-card lx-panel cc3-jobs"><header><h3>${icon('case')}Recent jobs</h3><a href="#work/jobs">View all jobs</a></header>
+        <div class="cc3-table-wrap"><table class="lx-table"><thead><tr><th>Job</th><th>When</th><th>Status</th><th>Value (ex GST)</th></tr></thead><tbody>
+        ${[...d.jobs].sort((a, b) => new Date(b.start_at || b.created_at || 0) - new Date(a.start_at || a.created_at || 0)).slice(0, 5).map((j) => { const [st, c] = STATUS[j.status] || [String(j.status || '').replace(/_/g, ' '), 'info'];
+          return `<tr><td><b>${esc(j.title || 'Job')}</b></td><td>${j.start_at ? esc(when(j.start_at).day) : ''}</td><td><span class="lx-tag ${c}">${esc(st)}</span></td><td><b>${esc(money(j.price_cents || 0, false))}</b></td></tr>`; }).join('')}
+        </tbody></table></div></section>` : `<section class="lx-card lx-panel cc3-jobs"><header><h3>${icon('case')}Recent jobs</h3><a href="#work/jobs">Jobs</a></header><p class="lx-empty">No jobs yet. New enquiries become quotes, bookings and jobs here.</p></section>`}
+      ${(() => { const todayKey = dayKey(Date.now(), d.zone), todays = d.upcoming.filter((j) => dayKey(j.start_at, d.zone) === todayKey);
+        const title = todays.length ? 'Today’s schedule' : 'Upcoming appointments', list = todays.length ? { ...d, upcoming: todays } : d;
+        return `<section class="lx-card lx-panel cc3-schedule"><header><h3>${icon('cal')}${title}</h3><a href="#work/bookings">Calendar</a></header>${fin ? (todays.length || !d.upcoming.length ? scheduleList(list) : `<p class="lx-sub cc3-sched-note">Nothing is booked for today.</p>${scheduleList(list)}`) : '<p class="lx-empty">Your jobs and schedule are in Work.</p>'}</section>`; })()}
+      ${notePanel(d)}
+      <section class="lx-card lx-panel cc3-quick"><header><h3>${icon('spark')}Quick actions</h3></header><nav class="lx-actions cc3-actions" aria-label="Quick actions">
+        <a class="cc3-action-primary" href="#work/enquiries">${icon('plus')}New enquiry</a><a href="#work/quotes">${icon('quote')}Create quote</a>
         ${fin ? `<a href="#money/invoices">${icon('invoice')}Create invoice</a><a href="#money/payments">${icon('card')}Record payment</a>` : `<a href="#work/jobs">${icon('cal')}My jobs</a>`}</nav></section>
     </div>`;
   }
@@ -190,7 +225,7 @@
       ...d.jobs.filter((j) => j.invoice_issued_at).map((j) => ({ at: j.invoice_issued_at, type: 'Invoice', ref: j.title, who: '', amount: j.price_cents, status: j.owing_cents > 0 ? [j.paid_cents > 0 ? 'Part paid' : 'Unpaid', 'warn'] : ['Paid', 'ok'] })),
     ].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 6);
     return `
-    <div class="lx-kpis">
+    <div class="lx-kpis cc3-kpis">
       ${kpi('#work/quotes', 'quote', 'Booked work', money(d.booked), 'Not yet invoiced', 'lead')}
       ${kpi('#money/invoices', 'invoice', 'Invoiced', money(d.invoicedCents), `${d.jobs.filter((j) => j.invoice_issued_at).length} invoices`)}
       ${kpi('#money/payments', 'card', 'Payments', money(d.totals.paid_30d_cents), 'Last 30 days', '', paidChange(d.payments))}
@@ -222,6 +257,7 @@
   // Hero buttons press the original Command Centre controls, so their behaviour stays exactly as before.
   document.addEventListener('click', (e) => { const t = e.target.closest('[data-lx-chart]'); if (!t) return; const panel = t.closest('.lx-panel'); panel.querySelectorAll('[data-lx-chart]').forEach((x) => x.setAttribute('aria-pressed', String(x === t))); panel.querySelectorAll('[data-lx-view]').forEach((v) => { v.hidden = v.dataset.lxView !== t.dataset.lxChart; }); });
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-lx-proxy]'); if (!b) return; const selector = b.dataset.lxProxy === "workforce" ? "[data-open-workforce]" : `[data-jump="${b.dataset.lxProxy}"]`; const original = document.querySelector("#dashboard-view .dashboard-heading " + selector); if (original) original.click(); else location.hash = b.dataset.lxProxy === 'jobs' ? '#work/jobs' : '#today/assistant'; });
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-lx-open-notes]')) (document.querySelector('.app-topbar [aria-label="Notifications"]') || document.querySelector('[aria-label="Notifications"]'))?.click(); });
   let busy = false, queued = false;
   async function render() {
     if (retired || $('#workspace')?.hidden) return;
@@ -279,6 +315,7 @@
   function pin() {
     const rail = $('.nested-rail'); if (!rail) return;
     const on = wide.matches; document.body.dataset.luxRail = on ? 'pinned' : 'drawer';
+    if (!rail.querySelector(':scope > .lx-rail-tagline')) { const t = document.createElement('p'); t.className = 'lx-rail-tagline'; t.setAttribute('aria-hidden', 'true'); t.textContent = 'RUN THE WORLD.'; rail.prepend(t); }
     if (on && rail.inert) rail.inert = false;
   }
   wide.addEventListener('change', pin);

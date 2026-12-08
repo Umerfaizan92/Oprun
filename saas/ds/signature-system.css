@@ -1,0 +1,318 @@
+/* OPRUN signature system — shared final layer for the Business Workspace (CENTRAL-238).
+   Controlling specification: the Founder's ten reference images (D:\OPRUN-Preserve\CENTRAL-238\references).
+   Why a final layer: the workspace loads 54 stylesheets, many with `html body.portal-workspace … !important`;
+   rules here are anchored on IDs so they win deterministically. Obsidian / midnight blue / champagne gold / ivory,
+   glass surfaces, industry photography at true exposure, independently designed Light theme. No looping motion. */
+
+/* Local aliases of the shared --sig-* tokens (saas/ds/tokens.css); the theme switch happens in tokens.css. */
+:is(#lx-command-deck, #lx-finance-deck) { --s-gold: var(--sig-gold); --s-gold-hi: var(--sig-gold-hi); --s-gold-deep: var(--sig-gold-deep); --s-metal: var(--sig-metal);
+  --s-ink: var(--sig-ink); --s-ink-2: var(--sig-ink-2); --s-ink-3: var(--sig-ink-3); --s-card: var(--sig-card); --s-line: var(--sig-line);
+  --s-shadow: var(--sig-shadow); --s-page: var(--sig-page); display: grid !important; gap: 16px !important; }
+:is(#lx-command-deck, #lx-finance-deck) svg { flex: none; }
+
+/* ---------- Masthead: industry photograph merged into the page, no boxed hero ---------- */
+:is(#lx-command-deck, #lx-finance-deck) .lx-hero.cc3-mast { position: relative; display: block; min-height: 232px !important; padding: 34px 0 26px 4px !important;
+  border: 0 !important; border-radius: 22px; background: transparent !important; box-shadow: none !important; overflow: hidden; isolation: isolate; }
+:is(#lx-command-deck, #lx-finance-deck) .lx-hero.cc3-mast::before { content: none !important; display: none !important; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-mast-art { position: absolute; z-index: -2; top: 0; right: 0; width: 60%; height: 100%; object-fit: cover; object-position: 60% 45%;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 42%), linear-gradient(0deg, transparent 0%, #000 34%);
+  -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent 0%, #000 42%), linear-gradient(0deg, transparent 0%, #000 34%);
+  mask-composite: intersect; filter: saturate(1.06) contrast(1.04); border-radius: 0 22px 0 0; }
+[data-theme="light"] :is(#lx-command-deck, #lx-finance-deck) .cc3-mast-art { filter: saturate(1.02) contrast(1.02) brightness(1.04); }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-mast-copy { position: relative; max-width: 600px; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-kicker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0;
+  font: 700 11px/1.2 var(--lx-ui); letter-spacing: .3em; text-transform: uppercase; color: var(--s-gold); }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-date { letter-spacing: .14em; color: var(--s-ink-2); }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-date::before { content: ""; display: inline-block; width: 20px; height: 1px; margin-right: 12px; vertical-align: middle; background: var(--s-gold); opacity: .7; }
+:is(#lx-command-deck, #lx-finance-deck) .lx-hero.cc3-mast h2 { margin: 12px 0 8px !important; font-family: var(--lx-display) !important; font-weight: 500 !important;
+  font-size: clamp(28px, 1.4vw + 20px, 46px) !important; line-height: 1.06 !important; letter-spacing: -.012em !important; color: var(--s-ink) !important; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-mast h2 em { font-style: normal; background: var(--sig-metal-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
+:is(#lx-command-deck, #lx-finance-deck) .lx-hero.cc3-mast p.cc3-org { margin: 0; font: 500 15px/1.45 var(--lx-ui); color: var(--s-ink-2) !important; max-width: 46ch; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-mast-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-mast-actions .lx-btn, :is(#lx-command-deck, #lx-finance-deck) .cc3-talk { min-height: 42px; padding: 0 18px; border-radius: 12px; gap: 9px;
+  font: 650 13.5px/1 var(--lx-ui); transform: none; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-mast-actions .lx-btn svg, :is(#lx-command-deck, #lx-finance-deck) .cc3-talk svg { width: 16px; height: 16px; }
+:is(#lx-command-deck, #lx-finance-deck) .lx-btn.lx-btn-glass { color: var(--s-ink); background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .16);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+[data-theme="light"] :is(#lx-command-deck, #lx-finance-deck) .lx-btn.lx-btn-glass { background: rgba(255, 255, 255, .7); border-color: rgba(166, 116, 40, .32); }
+:is(#lx-command-deck, #lx-finance-deck) .lx-btn.lx-btn-gold { background: var(--s-metal); color: #1A1206; border: 0; box-shadow: 0 10px 26px -14px rgba(226, 184, 98, .9), inset 0 1px 0 rgba(255, 255, 255, .5); }
+:is(#lx-command-deck, #lx-finance-deck) .lx-btn:hover { transform: none; filter: brightness(1.06); }
+
+/* ---------- KPI cards: glass, icon tile, real figures and real deltas only ---------- */
+:is(#lx-command-deck, #lx-finance-deck) .lx-kpis.cc3-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 14px !important; margin-top: -6px; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi { position: relative; display: grid !important; grid-template-columns: 48px minmax(0, 1fr) !important;
+  align-items: center; gap: 2px 14px !important; padding: 18px 18px 16px !important; border-radius: 16px !important;
+  background: var(--s-card) !important; border: 1px solid var(--s-line) !important; box-shadow: var(--s-shadow) !important;
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); text-decoration: none; transform: none !important; overflow: hidden; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .9;
+  background: radial-gradient(120% 90% at 0% 0%, var(--kpi-glow, rgba(226, 184, 98, .1)), transparent 60%); }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi.lead { border-color: rgba(226, 184, 98, .55) !important; --kpi-glow: rgba(226, 184, 98, .26);
+  box-shadow: 0 0 0 1px rgba(226, 184, 98, .12), 0 18px 40px -24px rgba(226, 184, 98, .55), var(--s-shadow) !important; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi.tone-blue { --kpi-glow: rgba(90, 140, 220, .16); }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi.tone-green { --kpi-glow: rgba(63, 207, 142, .14); }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi.tone-red { --kpi-glow: rgba(240, 101, 106, .14); }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi.lead::after { display: none !important; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi:hover { border-color: rgba(226, 184, 98, .5) !important; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi:focus-visible { outline: 2px solid var(--s-gold); outline-offset: 2px; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-ico { position: relative; grid-row: span 3; width: 48px !important; height: 48px !important; border-radius: 13px !important;
+  background: linear-gradient(145deg, rgba(226, 184, 98, .2), rgba(226, 184, 98, .05)) !important; border: 1px solid rgba(226, 184, 98, .34) !important; color: var(--s-gold) !important; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi.alert .lx-ico { color: #F0868A !important; border-color: rgba(240, 101, 106, .4) !important; background: rgba(240, 101, 106, .1) !important; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi small { position: relative; font: 650 12.5px/1.3 var(--lx-ui) !important; color: var(--s-ink-2) !important; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi strong { position: relative; font-family: var(--lx-display) !important; font-weight: 500 !important;
+  font-size: clamp(24px, .9vw + 16px, 32px) !important; line-height: 1.08 !important; color: var(--s-ink) !important; font-variant-numeric: tabular-nums; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi > span:not(.lx-ico) { position: relative; font-size: 12px; color: var(--s-ink-3) !important; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi .lx-delta { position: relative; }
+[data-theme="light"] :is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi.alert .lx-ico { color: #B4282E !important; }
+
+/* ---------- Mobile quick tiles (reference 1000198938): phones only ---------- */
+
+/* ---------- Panels ---------- */
+:is(#lx-command-deck, #lx-finance-deck) .cc3-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) minmax(280px, .9fr);
+  grid-template-areas: "rev sum ai" "jobs jobs sched" "quick quick notes"; align-items: stretch; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-notes { grid-area: notes; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-revenue { grid-area: rev; } :is(#lx-command-deck, #lx-finance-deck) .cc3-summary { grid-area: sum; } :is(#lx-command-deck, #lx-finance-deck) .cc3-ai { grid-area: ai; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-jobs { grid-area: jobs; } :is(#lx-command-deck, #lx-finance-deck) .cc3-schedule { grid-area: sched; } :is(#lx-command-deck, #lx-finance-deck) .cc3-quick { grid-area: quick; }
+:is(#lx-command-deck, #lx-finance-deck) :is(.cc3-grid, .lx-grid, .lx-finance-aside) > .lx-card, #lx-finance-deck > .lx-card { margin: 0 !important; padding: 20px !important; border-radius: 18px !important; background: var(--s-card) !important;
+  border: 1px solid var(--s-line) !important; box-shadow: var(--s-shadow) !important; min-width: 0; }
+:is(#lx-command-deck, #lx-finance-deck) .lx-panel > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+:is(#lx-command-deck, #lx-finance-deck) .lx-panel > header h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-family: var(--lx-display) !important;
+  font-weight: 500 !important; font-size: 20px !important; color: var(--s-ink) !important; }
+:is(#lx-command-deck, #lx-finance-deck) .lx-panel > header h3 svg { width: 18px; height: 18px; color: var(--s-gold); }
+:is(#lx-command-deck, #lx-finance-deck) .lx-panel > header a { font: 650 12.5px/1 var(--lx-ui); color: var(--s-gold); text-decoration: none; white-space: nowrap; }
+:is(#lx-command-deck, #lx-finance-deck) .lx-panel > header a::after { content: " →"; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-revenue .lx-chart path[stroke] { filter: drop-shadow(0 0 6px rgba(226, 184, 98, .55)); }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-revenue .lx-figure { font-family: var(--lx-display) !important; font-size: 30px !important; color: var(--s-ink) !important; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-table-wrap { overflow-x: auto; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-jobs .lx-table th { font: 650 11px/1.2 var(--lx-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--s-ink-3); }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-jobs .lx-table td { border-top: 1px solid var(--s-line); color: var(--s-ink-2); }
+
+/* AI column: the orb, one gold action, three tiles */
+:is(#lx-command-deck, #lx-finance-deck) .cc3-ai { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px;
+  background: radial-gradient(90% 60% at 50% 22%, rgba(226, 184, 98, .16), transparent 70%), var(--s-card) !important; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-orb { width: 132px; height: 132px; object-fit: cover; border-radius: 50%; margin-top: 2px;
+  -webkit-mask-image: radial-gradient(circle, #000 58%, transparent 71%); mask-image: radial-gradient(circle, #000 58%, transparent 71%);
+  filter: drop-shadow(0 0 22px rgba(226, 184, 98, .45)); }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-ai h3 { margin: 0; font-family: var(--lx-display); font-weight: 500; font-size: 22px; color: var(--s-ink); letter-spacing: .02em; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-ai p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--s-ink-2); max-width: 30ch; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-talk { width: 100%; justify-content: center; margin-top: 4px; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-ai-tiles, :is(#lx-command-deck, #lx-finance-deck) .cc3-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
+:is(#lx-command-deck, #lx-finance-deck) :is(.cc3-ai-tiles, .cc3-tiles) a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  min-height: 64px; padding: 8px 4px; border-radius: 12px; text-decoration: none; font: 600 11.5px/1.2 var(--lx-ui); color: var(--s-ink-2);
+  background: rgba(255, 255, 255, .035); border: 1px solid var(--s-line); }
+:is(#lx-command-deck, #lx-finance-deck) :is(.cc3-ai-tiles, .cc3-tiles) a svg { width: 20px; height: 20px; color: var(--s-gold); }
+:is(#lx-command-deck, #lx-finance-deck) :is(.cc3-ai-tiles, .cc3-tiles) a:hover { border-color: rgba(226, 184, 98, .5); color: var(--s-ink); }
+[data-theme="light"] :is(#lx-command-deck, #lx-finance-deck) :is(.cc3-ai-tiles, .cc3-tiles) a { background: rgba(255, 255, 255, .75); }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-tiles { display: none; }
+
+/* Quick actions: a gold primary row and outlined glass rows */
+:is(#lx-command-deck, #lx-finance-deck) .cc3-actions { display: grid !important; grid-template-columns: 1fr !important; gap: 8px !important; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-actions a { display: flex !important; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px !important; border-radius: 11px !important;
+  font: 600 13.5px/1 var(--lx-ui) !important; text-decoration: none; color: var(--s-ink) !important; background: rgba(255, 255, 255, .03) !important;
+  border: 1px solid var(--s-line) !important; box-shadow: none !important; flex-direction: row !important; justify-content: flex-start !important; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-actions a::after { content: "›"; margin-left: auto; font-size: 18px; color: var(--s-ink-3); }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-actions a svg { width: 17px; height: 17px; color: var(--s-gold); }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-actions a.cc3-action-primary { background: var(--s-metal) !important; color: #1A1206 !important; border-color: transparent !important; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-actions a.cc3-action-primary svg, :is(#lx-command-deck, #lx-finance-deck) .cc3-actions a.cc3-action-primary::after { color: #1A1206; }
+[data-theme="light"] :is(#lx-command-deck, #lx-finance-deck) .cc3-actions a:not(.cc3-action-primary) { background: rgba(255, 255, 255, .8) !important; }
+
+/* Job-value bars: refined labels (lux.css forced 21px labels). */
+:is(#lx-command-deck, #lx-finance-deck) .lx-bars .lbl { font: 600 15px var(--lx-ui) !important; fill: var(--s-ink) !important; }
+:is(#lx-command-deck, #lx-finance-deck) .lx-bars .val { font: 600 14px var(--lx-ui) !important; fill: var(--s-ink-2) !important; }
+:is(#lx-command-deck, #lx-finance-deck) .lx-synthetic { color: var(--s-gold) !important; }
+[data-theme="light"] :is(#lx-command-deck, #lx-finance-deck) .lx-synthetic, [data-theme="light"] :is(#lx-command-deck, #lx-finance-deck) .lx-panel header .lx-synthetic { color: #7A5A1E !important; }
+
+/* Rail (reference 1000198943): the rail stays dark in both themes; the workspace is ivory in Light. Approved lockup tagline. */
+body.portal-workspace[data-lux-rail="pinned"] #business-navigation > .lx-rail-tagline { display: block !important; margin: 10px 24px 2px; padding: 0;
+  font: 600 10.5px/1.2 var(--lx-ui); letter-spacing: .34em; text-transform: uppercase; color: rgba(248, 227, 170, .82) !important; white-space: nowrap; }
+#business-navigation > .lx-rail-tagline { display: none; }
+
+/* Command Centre section tabs (desktop): slim underline tabs instead of a boxed bar (reference 1000198940). */
+html body.portal-workspace #dashboard-view .context-section-tabs { background: transparent !important; border: 0 !important; border-radius: 0 !important;
+  box-shadow: none !important; padding: 0 !important; gap: 26px !important; border-bottom: 1px solid rgba(226, 184, 98, .16) !important; margin-bottom: 6px !important; }
+html body.portal-workspace #dashboard-view .context-section-tabs [role="tab"] { background: transparent !important; border: 0 !important; border-radius: 0 !important;
+  box-shadow: none !important; padding: 10px 1px !important; min-height: 44px; font: 600 13.5px/1 var(--lx-ui, inherit) !important; color: rgba(246, 241, 231, .6) !important; }
+html body.portal-workspace #dashboard-view .context-section-tabs [role="tab"][aria-selected="true"] { color: #E2B862 !important; box-shadow: inset 0 -2px 0 #E2B862 !important; }
+[data-theme="light"] body.portal-workspace #dashboard-view .context-section-tabs { border-bottom-color: rgba(166, 116, 40, .22) !important; }
+[data-theme="light"] body.portal-workspace #dashboard-view .context-section-tabs [role="tab"] { color: #6B6458 !important; }
+[data-theme="light"] body.portal-workspace #dashboard-view .context-section-tabs [role="tab"][aria-selected="true"] { color: #8A6826 !important; box-shadow: inset 0 -2px 0 #A67428 !important; }
+
+/* ---------- Tablet ---------- */
+@media (max-width: 1279px) {
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "rev rev" "sum ai" "jobs jobs" "sched notes" "quick quick"; }
+}
+@media (max-width: 1100px) { :is(#lx-command-deck, #lx-finance-deck) .lx-kpis.cc3-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
+
+/* ---------- Phones (reference 1000198942 / 1000198938) ---------- */
+@media (max-width: 760px) {
+  :is(#lx-command-deck, #lx-finance-deck) { gap: 12px !important; }
+  :is(#lx-command-deck, #lx-finance-deck) .lx-hero.cc3-mast { min-height: 168px !important; padding: 20px 2px 14px !important; border-radius: 0; margin: -4px -2px 0; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-mast-art { width: 74%; opacity: .92; }
+  :is(#lx-command-deck, #lx-finance-deck) .lx-hero.cc3-mast h2, :is(#lx-command-deck, #lx-finance-deck) .lx-hero.cc3-mast p.cc3-org { text-shadow: 0 1px 14px var(--s-page), 0 0 2px var(--s-page); }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-kicker { font-size: 10px; letter-spacing: .24em; }
+  :is(#lx-command-deck, #lx-finance-deck) .lx-hero.cc3-mast h2 { font-size: 27px !important; margin: 10px 0 6px !important; }
+  :is(#lx-command-deck, #lx-finance-deck) .lx-hero.cc3-mast p.cc3-org { font-size: 13.5px; max-width: 30ch; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-mast-actions { margin-top: 12px; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-mast-actions .lx-btn { display: none; }
+  :is(#lx-command-deck, #lx-finance-deck) .lx-kpis.cc3-kpis { gap: 10px !important; margin-top: 0; }
+  /* Compact phone card: icon and label share the first row; figure, note and change span the card (no implicit second column). */
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi { grid-template-columns: 30px minmax(0, 1fr) !important; align-content: start; align-items: center;
+    padding: 12px 13px 13px !important; gap: 6px 9px !important; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-ico { grid-row: 1 !important; grid-column: 1 !important; width: 30px !important; height: 30px !important; border-radius: 9px !important; margin: 0; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-ico svg { width: 16px; height: 16px; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi small { grid-row: 1; grid-column: 2; font-size: 12px !important; line-height: 1.2 !important; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi > :is(strong, span:not(.lx-ico), .lx-delta) { grid-column: 1 / -1 !important; min-width: 0; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi .lx-delta { margin-top: 0; justify-self: start; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-kicker { flex-direction: column; align-items: flex-start; gap: 6px; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-date::before { display: none; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-mast h2 em { text-shadow: none !important; filter: drop-shadow(0 1px 8px var(--s-page)); }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi strong { font-size: 23px !important; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi > span:not(.lx-ico) { font-size: 11.5px; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-tiles { display: grid; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "rev" "sched" "jobs" "notes" "sum" "quick" "ai"; gap: 12px; }
+  :is(#lx-command-deck, #lx-finance-deck) :is(.cc3-grid, .lx-grid, .lx-finance-aside) > .lx-card, #lx-finance-deck > .lx-card { padding: 16px !important; border-radius: 16px !important; }
+  :is(#lx-command-deck, #lx-finance-deck) .lx-panel > header h3 { font-size: 18px !important; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-orb { width: 104px; height: 104px; }
+}
+@media (max-width: 359px) { :is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi strong { font-size: 20px !important; } }
+
+/* ---------- Top bar (phones): full business name on two lines, glass icon controls ---------- */
+@media (max-width: 760px) {
+  html body.portal-workspace .app-topbar .workspace-mobile-identity .navigation-identity-name {
+    white-space: normal !important; display: -webkit-box !important; -webkit-box-orient: vertical !important; -webkit-line-clamp: 2 !important;
+    line-clamp: 2; max-height: 2.44em; overflow: hidden !important; min-width: 0; word-break: normal; text-overflow: clip !important; font-size: 13px !important; line-height: 1.22 !important; font-weight: 650; }
+  html body.portal-workspace .app-topbar .topbar-actions { gap: 4px !important; }
+  html body.portal-workspace .app-topbar .topbar-actions > :is(.search-button, .icon-button, .topbar-more-toggle) {
+    width: 38px !important; height: 38px !important; min-width: 38px !important; border-radius: 12px !important;
+    background: rgba(255, 255, 255, .04) !important; border: 1px solid rgba(226, 184, 98, .2) !important; box-shadow: none !important; }
+  [data-theme="light"] body.portal-workspace .app-topbar .topbar-actions > :is(.search-button, .icon-button, .topbar-more-toggle) {
+    background: rgba(255, 255, 255, .6) !important; border-color: rgba(166, 116, 40, .24) !important; }
+
+  /* ---------- Dock: one glass bar; page sections sit above the five primary destinations as a quiet rail ---------- */
+  html body.portal-workspace #mobile-workspace-dock { display: flex !important; flex-direction: column-reverse !important; gap: 2px !important;
+    padding: 4px 8px max(6px, env(safe-area-inset-bottom)) !important; background: rgba(8, 10, 15, .95) !important;
+    border-top: 1px solid rgba(226, 184, 98, .22) !important; box-shadow: 0 -14px 30px -20px rgba(0, 0, 0, .8) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); }
+  [data-theme="light"] body.portal-workspace #mobile-workspace-dock { background: rgba(252, 249, 243, .96) !important;
+    border-top-color: rgba(166, 116, 40, .26) !important; box-shadow: 0 -14px 30px -22px rgba(60, 44, 12, .4) !important; }
+  html body.portal-workspace #mobile-workspace-dock .signature-mobile-primary { gap: 2px !important; }
+  html body.portal-workspace #mobile-workspace-dock .signature-mobile-primary .mobile-workspace-item {
+    flex: 1 1 0 !important; max-width: none !important; min-height: 50px !important; padding: 4px 2px !important; gap: 3px !important;
+    background: transparent !important; border: 0 !important; box-shadow: none !important; border-radius: 12px !important;
+    color: rgba(246, 241, 231, .66) !important; }
+  [data-theme="light"] body.portal-workspace #mobile-workspace-dock .signature-mobile-primary .mobile-workspace-item { color: #5F584C !important; }
+  html body.portal-workspace #mobile-workspace-dock .signature-mobile-primary .mobile-workspace-item[aria-current] { color: #E2B862 !important;
+    background: linear-gradient(180deg, rgba(226, 184, 98, .14), rgba(226, 184, 98, 0)) !important; }
+  html body.portal-workspace #mobile-workspace-dock .signature-mobile-primary .mobile-workspace-item[aria-current]::before { content: "";
+    position: absolute; top: 0; left: 30%; right: 30%; height: 2px; border-radius: 2px; background: #E2B862; }
+  [data-theme="light"] body.portal-workspace #mobile-workspace-dock .signature-mobile-primary .mobile-workspace-item[aria-current] { color: #8A6826 !important; }
+  [data-theme="light"] body.portal-workspace #mobile-workspace-dock .signature-mobile-primary .mobile-workspace-item[aria-current]::before { background: #A67428; }
+  html body.portal-workspace #mobile-workspace-dock .signature-mobile-primary .signature-call { color: #E2B862 !important; }
+  html body.portal-workspace #mobile-workspace-dock .signature-mobile-primary .signature-call > svg { box-sizing: content-box; width: 20px !important; height: 20px !important; padding: 10px; margin-top: -16px; border-radius: 50%; color: #1A1206; background: linear-gradient(135deg, #F8E3AA, #E2B862 45%, #B8862F); border: 2px solid rgba(8, 10, 15, .95); box-shadow: 0 8px 22px -6px rgba(226, 184, 98, .75); }
+  [data-theme="light"] body.portal-workspace #mobile-workspace-dock .signature-mobile-primary .signature-call { color: #8A6826 !important; }
+  [data-theme="light"] body.portal-workspace #mobile-workspace-dock .signature-mobile-primary .signature-call > svg { border-color: rgba(252, 249, 243, .96); color: #1A1206; }
+  html body.portal-workspace #mobile-workspace-dock .mobile-workspace-label { font-size: 11px !important; font-weight: 600 !important; letter-spacing: .02em; }
+
+  html body.portal-workspace #mobile-workspace-dock .mobile-workspace-sections { padding: 0 0 2px !important; margin: 0 !important; border: 0 !important;
+    border-bottom: 1px solid rgba(226, 184, 98, .14) !important; background: transparent !important; }
+  html body.portal-workspace #mobile-workspace-dock .mobile-workspace-sections .mobile-workspace-item { min-height: 44px !important; height: 44px;
+    background: transparent !important; border: 0 !important; box-shadow: none !important; border-radius: 10px !important;
+    color: rgba(246, 241, 231, .6) !important; }
+  [data-theme="light"] body.portal-workspace #mobile-workspace-dock .mobile-workspace-sections .mobile-workspace-item { color: #6B6458 !important; }
+  html body.portal-workspace #mobile-workspace-dock .mobile-workspace-sections .mobile-workspace-item[aria-current] {
+    flex: 1 1 auto !important; max-width: none !important; color: #F3D896 !important; background: transparent !important;
+    box-shadow: inset 0 -2px 0 #E2B862 !important; border-radius: 0 !important; }
+  html body.portal-workspace #mobile-workspace-dock .mobile-workspace-sections .mobile-workspace-item[aria-current] .mobile-workspace-label {
+    overflow: visible !important; text-overflow: clip !important; max-width: none !important; font-size: 12.5px !important; }
+  [data-theme="light"] body.portal-workspace #mobile-workspace-dock .mobile-workspace-sections .mobile-workspace-item[aria-current] {
+    color: #6E521C !important; box-shadow: inset 0 -2px 0 #A67428 !important; }
+}
+
+/* Live-update toasts: brand.css forces an obsidian background in both themes, so the text colour is set here
+   explicitly (Light theme previously drew near-black text on the black toast). */
+html body.portal-workspace .gds-live-toast { color: #F6F1E7 !important; background: rgba(14, 12, 8, .94) !important; }
+html body.portal-workspace .gds-live-toast b { color: #F3D896 !important; }
+html body.portal-workspace .gds-live-toast small { color: rgba(246, 241, 231, .86) !important; }
+
+
+/* Live-update toasts: brand.css forces an obsidian background in both themes, so the text colour is set here
+   explicitly (the Light theme previously drew near-black text on the black toast). */
+html body.portal-workspace .gds-live-toast { color: #F6F1E7 !important; background: rgba(14, 12, 8, .94) !important; }
+html body.portal-workspace .gds-live-toast b { color: #F3D896 !important; }
+html body.portal-workspace .gds-live-toast small { color: rgba(246, 241, 231, .86) !important; }
+
+@media (prefers-reduced-motion: reduce) { :is(#lx-command-deck, #lx-finance-deck) .lx-btn { transition: none; } }
+@media (prefers-reduced-transparency: reduce) {
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi, :is(#lx-command-deck, #lx-finance-deck) .lx-btn.lx-btn-glass, html body.portal-workspace #mobile-workspace-dock { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/* ---------- CENTRAL-241 additions ---------- */
+/* Amounts never wrap: figure, legend, table, chart callout. */
+:is(#lx-command-deck, #lx-finance-deck) :is(.cc3-kpis .lx-kpi strong, .lx-figure, .lx-legend b, .lx-table td b) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi strong { font-size: clamp(22px, .8vw + 14px, 32px) !important; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-chart-empty, :is(#lx-command-deck, #lx-finance-deck) .cc3-chart-note, :is(#lx-command-deck, #lx-finance-deck) .cc3-sched-note { margin: 10px 0 0; color: var(--s-ink-3); font-size: 13px; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-quick .cc3-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+/* Notifications panel */
+:is(#lx-command-deck, #lx-finance-deck) .cc3-note-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-note-list li { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px; border-radius: 12px;
+  border: 1px solid var(--s-line); background: var(--sig-glass); }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-note-list li.unread { border-color: var(--sig-line-strong); }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-note-ico { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: var(--s-gold); border: 1px solid var(--sig-line-strong);
+  background: linear-gradient(145deg, rgba(226, 184, 98, .18), rgba(226, 184, 98, .04)); }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-note-ico svg { width: 16px; height: 16px; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-note-list b { display: block; font: 650 13.5px/1.3 var(--lx-ui); color: var(--s-ink); overflow-wrap: anywhere; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-note-list small { display: block; margin-top: 2px; font-size: 12px; color: var(--s-ink-3); }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-link { margin-top: 12px; padding: 0; border: 0; background: none; font: 650 12.5px/1 var(--lx-ui); color: var(--s-gold); cursor: pointer; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-link:focus-visible { outline: 2px solid var(--s-gold); outline-offset: 3px; }
+
+/* Appearance control in the workspace top bar: the shared .sig-segmented component, with an adapter for legacy topbar rules. */
+html body.portal-workspace .app-topbar .appearance-segmented { display: none; }
+@media (min-width: 1100px) {
+  html body.portal-workspace .app-topbar .appearance-segmented { display: inline-flex !important; flex: none; }
+  html body.portal-workspace .app-topbar .appearance-segmented > [role=radio] { min-height: 34px !important; min-width: 0 !important; width: auto !important; height: auto !important;
+    padding: 0 11px !important; border: 0 !important; border-radius: 9px !important; background: transparent !important; box-shadow: none !important; color: var(--sig-ink-2) !important; }
+  html body.portal-workspace .app-topbar .appearance-segmented > [aria-checked=true] { background: var(--sig-metal) !important; color: var(--sig-on-gold) !important;
+    box-shadow: var(--sig-glow), inset 0 1px 0 rgba(255, 255, 255, .45) !important; }
+  html body.portal-workspace .app-topbar .theme-toggle.has-appearance-segmented { display: none !important; }
+}
+
+/* Status tags hold contrast on ivory. */
+[data-theme="light"] :is(#lx-command-deck, #lx-finance-deck) .lx-tag.warn { color: #7A5A1E !important; border-color: rgba(166, 116, 40, .38) !important; background: rgba(226, 184, 98, .14) !important; }
+[data-theme="light"] :is(#lx-command-deck, #lx-finance-deck) .lx-tag.ok { color: #1E6B48 !important; }
+/* Appearance control: icon-only (labels stay as accessible names) until there is room for the words. */
+@media (min-width: 1100px) and (max-width: 1599px) {
+  html body.portal-workspace .app-topbar .appearance-segmented > [role=radio] { padding: 0 9px !important; }
+  html body.portal-workspace .app-topbar .appearance-segmented > [role=radio] > span { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+html body.portal-workspace .app-topbar .appearance-segmented > [role=radio] > span { font-size: 12.5px !important; font-weight: 600 !important; }
+/* Phones: Recent jobs become stacked rows (title and value, then date and status) instead of a squeezed table. */
+@media (max-width: 760px) {
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-jobs .lx-table thead { display: none; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-jobs .lx-table, :is(#lx-command-deck, #lx-finance-deck) .cc3-jobs .lx-table tbody { display: block; width: 100%; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-jobs .lx-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--s-line); }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-jobs .lx-table td { display: block; padding: 0 !important; border: 0 !important; min-width: 0; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-jobs .lx-table td:nth-child(1) { grid-column: 1; grid-row: 1; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-jobs .lx-table td:nth-child(4) { grid-column: 2; grid-row: 1; text-align: right; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-jobs .lx-table td:nth-child(2) { grid-column: 1; grid-row: 2; color: var(--s-ink-3); font-size: 12.5px; white-space: nowrap; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-jobs .lx-table td:nth-child(3) { grid-column: 2; grid-row: 2; text-align: right; }
+}
+
+/* ---------- Finance deck: same KPI cards and panels as the Command Centre (shared tokens, CENTRAL-241) ---------- */
+#lx-finance-deck .lx-grid { gap: 16px !important; }
+#lx-finance-deck .lx-finance-aside { display: grid; gap: 16px; }
+
+/* ---------- Dialler (reference 1000198938): signature keypad, ivory in Light, obsidian glass in Dark ---------- */
+html body.portal-workspace #dialer-view :is(.ph-panel, .ph-cid) { background: var(--sig-card) !important; border: 1px solid var(--sig-line) !important;
+  border-radius: 20px !important; box-shadow: var(--sig-shadow) !important; color: var(--sig-ink) !important; }
+html body.portal-workspace #dialer-view .ph-number { color: var(--sig-ink) !important; font-variant-numeric: tabular-nums; letter-spacing: .04em !important; }
+html body.portal-workspace #dialer-view .ph-number:placeholder-shown, html body.portal-workspace #dialer-view .ph-number::placeholder { color: var(--sig-ink-3) !important; }
+html body.portal-workspace #dialer-view .ph-key { background: radial-gradient(120% 120% at 30% 20%, rgba(255, 255, 255, .08), rgba(255, 255, 255, .02)) !important;
+  border: 1px solid var(--sig-line-strong) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 10px 22px -16px rgba(0, 0, 0, .8) !important; color: var(--sig-ink) !important; }
+[data-theme="light"] body.portal-workspace #dialer-view .ph-key { background: linear-gradient(180deg, #FFFFFF, #F8F1E4) !important; border-color: rgba(166, 116, 40, .24) !important;
+  box-shadow: inset 0 1px 0 #fff, 0 10px 20px -14px rgba(60, 44, 12, .4) !important; }
+html body.portal-workspace #dialer-view .ph-key b { color: var(--sig-ink) !important; }
+html body.portal-workspace #dialer-view .ph-key small { color: var(--sig-gold) !important; letter-spacing: .16em; }
+html body.portal-workspace #dialer-view .ph-key:active { background: var(--sig-metal) !important; }
+html body.portal-workspace #dialer-view .ph-dial { background: linear-gradient(160deg, #3FD487, #1E8A5A) !important; color: #fff !important; border: 0 !important;
+  box-shadow: 0 14px 30px -14px rgba(30, 138, 90, .9), inset 0 1px 0 rgba(255, 255, 255, .35) !important; }
+html body.portal-workspace #dialer-view .ph-tabs [role="tab"][aria-selected="true"] { background: var(--sig-metal) !important; color: var(--sig-on-gold) !important; border-color: transparent !important; }
+html body.portal-workspace #dialer-view .ph-cid > svg { color: var(--sig-gold) !important; }

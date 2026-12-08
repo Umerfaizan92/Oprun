@@ -35,8 +35,16 @@ try {
     db: state,
     env: { BACKUP_SNAPSHOT_DIR: work, BACKUP_S3_SNAPSHOTS_PREFIX: match[1] },
   });
+  // `state` is an empty scratch store for the verifier's own bookkeeping, not a live database. Its empty
+  // reliability tables would trip the live-versus-snapshot data-loss comparison, which has no meaning offline.
+  // Only that comparison is set aside, and only for those scratch tables; every other finding fails.
+  const scratchTables = new Set(state.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(row => row.name));
   const report = await backups.verify({ key: manifest.key });
-  if (!report.ok) throw new Error('Snapshot verification did not pass.');
+  const findings = (report.gaps || []).filter(gap =>
+    !(scratchTables.has(gap.table) && /^live has \d+ rows, snapshot had \d+$/.test(gap.problem)));
+  if (report.checksum_ok !== true || report.integrity !== 'ok' || report.audit_ok !== true || findings.length) {
+    throw new Error('Snapshot verification did not pass.');
+  }
 
   const copy = path.join(work, 'migration.sqlite');
   writeFileSync(copy, gunzipSync(readFileSync(staged), { maxOutputLength: manifest.raw_bytes }), { mode: 0o600 });

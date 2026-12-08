@@ -102,3 +102,10 @@ body[data-auth-page="login"] #preview-data-note {
   background: var(--oprun-glass-control);
   font-size: .875rem;
 }
+
+/* Office chat and Ask Oprun (CENTRAL-241): on wide screens the closed launchers share the section-tab row instead of
+   occupying an empty band of their own. They stay in the page flow (no fixed positioning); open panels keep their overlay. */
+@media (min-width:1180px){
+  html body.portal-workspace:has(.content-wrap > .view:not([hidden]) .context-section-tabs) #workspace-assistance.workspace-assistance{height:0;padding:8px clamp(.75rem,2vw,2rem) 0!important;position:relative;z-index:6;overflow:visible;align-items:flex-start}
+  html body.portal-workspace .content-wrap > .view:not([hidden]) .context-section-tabs{max-width:calc(100% - 380px)}
+}
