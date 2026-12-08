@@ -363,3 +363,202 @@ body.lx-console .console-header {
   body.lx-console .console-header { background-image:linear-gradient(90deg,#070b14dc,#070b1488),url('/saas/media/signature/central-640.webp') !important; }
   [data-theme="light"] body.lx-console .console-header { background-image:linear-gradient(90deg,#fffcf2f4,#fffcf2a8),url('/saas/media/signature/central-640.webp') !important; }
 }
+
+/* Authentication uses a single photographic canvas with a solid, readable form. */
+body.auth-page.lx-auth[data-auth-page] {
+  --lx-auth-art: url('/saas/media/earth-horizon-900.webp');
+  --lx-auth-canvas: #080d16;
+  --lx-auth-form: #101722f5;
+  --lx-auth-wash: linear-gradient(90deg, #080d16f5 1%, #080d169c 52%, #080d16ba 100%);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+  margin: 0;
+  background: var(--lx-auth-canvas);
+}
+html[data-theme="light"] body.auth-page.lx-auth[data-auth-page] {
+  --lx-auth-canvas: #f7f3ea;
+  --lx-auth-form: #fffdf7fa;
+  --lx-auth-wash: linear-gradient(90deg, #f7f3ebf7 1%, #f7f3eba8 50%, #f7f3ebe8 100%);
+}
+body.lx-auth[data-auth-page="operator"] { --lx-auth-art: url('/saas/media/signature/central-640.webp'); }
+body.auth-page.lx-auth[data-auth-page] .auth-layout {
+  flex: 1 0 auto;
+  position: relative;
+  isolation: isolate;
+  inline-size: min(100%, 82rem);
+  min-block-size: 0;
+  margin-inline: auto;
+  align-items: center;
+  column-gap: clamp(1.25rem, 4vw, 4rem);
+  row-gap: 1.25rem;
+  padding: clamp(1rem, 3vw, 3rem);
+}
+body.auth-page.lx-auth[data-auth-page] .auth-layout::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset: 0;
+  inset-inline: min(0px, calc((82rem - 100vi) / 2));
+  background:
+    linear-gradient(0deg, var(--lx-auth-canvas), transparent 36%),
+    var(--lx-auth-wash), var(--lx-auth-art) center 38% / cover no-repeat;
+}
+html[dir="rtl"] body.auth-page.lx-auth[data-auth-page] .auth-layout::before {
+  background-position: center, center, 70% 38%;
+}
+body.auth-page.lx-auth[data-auth-page] .auth-story {
+  position: relative;
+  inset: auto;
+  min-block-size: 0;
+  block-size: auto;
+  padding: clamp(.4rem, 2vw, 2rem) 0;
+  border: 0;
+  background: transparent !important;
+  color: var(--lx-text);
+  overflow: visible;
+}
+body.auth-page.lx-auth[data-auth-page] .auth-story::before { display: none; }
+body.auth-page.lx-auth[data-auth-page] .auth-story-copy h1 {
+  font-family: var(--lx-display);
+  font-weight: 500;
+  font-size: clamp(2.6rem, 4.5vw, 5.4rem);
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+body.auth-page.lx-auth[data-auth-page] .auth-story-copy > p { color: inherit; }
+body.auth-page.lx-auth[data-auth-page] .auth-form-side {
+  width: 100%;
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: visible;
+  border: 1px solid var(--lx-line);
+  border-radius: 20px;
+  background: var(--lx-auth-form);
+  box-shadow: 0 22px 45px -36px #0009;
+  padding: clamp(1rem, 3vw, 2.4rem);
+}
+body.auth-page.lx-auth[data-auth-page] .auth-layout :is(input, select, textarea) {
+  scroll-margin-block: max(1rem, env(safe-area-inset-bottom, 0px));
+}
+body.auth-page.lx-auth[data-auth-page] .auth-layout .auth-form-top {
+  flex-wrap: wrap;
+  gap: .2rem .85rem;
+}
+body.auth-page.lx-auth[data-auth-page] .auth-layout .auth-form-top a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 36px;
+}
+body.auth-page.lx-auth[data-auth-page] > #gds-global-support {
+  inline-size: min(100%, 82rem);
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 3vw, 3rem);
+  padding-block: 0 .6rem;
+}
+body.auth-page.lx-auth[data-auth-page] .gds-support-launch {
+  position: static !important;
+  min-block-size: 44px;
+  margin-inline-start: auto;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+body.auth-page.lx-auth[data-auth-page] .gds-support-panel {
+  max-block-size: calc(100dvh - 2rem - env(safe-area-inset-bottom, 0px));
+}
+body.auth-page.lx-auth[data-auth-page] .auth-trust-footer {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .1rem 1.4rem;
+  margin: 0;
+  padding: .35rem max(1rem, calc((100vi - 76rem) / 2))
+    calc(.35rem + env(safe-area-inset-bottom, 0px));
+  background: var(--lx-auth-canvas);
+  color: var(--lx-text);
+  font-size: .78rem;
+}
+body.auth-page.lx-auth[data-auth-page] .auth-trust-footer nav {
+  justify-content: start;
+  flex-wrap: wrap;
+  padding: 0;
+  gap: .1rem .9rem;
+}
+body.auth-page.lx-auth[data-auth-page] .auth-trust-footer a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 36px;
+}
+body.lx-auth .signin-feature {
+  background: color-mix(in srgb, var(--lx-auth-form) 72%, transparent);
+  border: 0;
+  box-shadow: none;
+  border-radius: 12px;
+}
+body.lx-auth .signin-feature:hover { box-shadow: none; }
+body.lx-auth .signin-feature-icon { border: 0; box-shadow: none; }
+
+@media (max-width: 900px) {
+  body.auth-page.lx-auth[data-auth-page] .auth-layout {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+  body.auth-page.lx-auth[data-auth-page] .auth-layout::before {
+    background-size: auto, auto, auto min(42rem, 95%);
+    background-position: center, center, 69% top;
+  }
+  body.auth-page.lx-auth[data-auth-page] .auth-story-copy h1 {
+    font-size: clamp(2.25rem, 7.5vw, 3.8rem);
+  }
+  body.auth-page.lx-auth[data-auth-page="login"] .auth-story { min-block-size: 3.5rem; }
+  body.auth-page.lx-auth[data-auth-page] > #gds-global-support { padding-block-start: .3rem; }
+}
+
+/* Signed-in surfaces share restrained chrome, leaving the artwork and data in focus. */
+body.portal-workspace :is(.panel, .cc-section, .list-panel, .signature-overview),
+body.lx-console :is(.portal-view section, .portal-card, .metric-card) {
+  box-shadow: none !important;
+  border-color: var(--lx-line-2) !important;
+}
+body.portal-workspace .workspace-workflows {
+  backdrop-filter: none;
+  border-radius: 12px;
+}
+body.portal-workspace .view:not([hidden]) > .page-heading:not(.dashboard-heading) {
+  --lx-module-wash: linear-gradient(90deg, var(--lx-surface) 18%, #101622cf 55%, #10162248);
+  background: var(--lx-module-wash), url('/saas/media/earth-horizon-900.webp') right 48% / cover no-repeat;
+  border-radius: 12px;
+}
+html[data-theme="light"] body.portal-workspace .view:not([hidden]) > .page-heading:not(.dashboard-heading) {
+  --lx-module-wash: linear-gradient(90deg, #fffdf8 22%, #fffdf8e8 58%, #fffdf888);
+  background: var(--lx-module-wash), url('/saas/media/earth-horizon-900.webp') right 48% / cover no-repeat;
+}
+html[dir="rtl"] body.portal-workspace .view:not([hidden]) > .page-heading:not(.dashboard-heading) {
+  background-position: center, 70% 48%;
+}
+.lx-deck .lx-hero, #lx-finance-hero .lx-hero {
+  box-shadow: none;
+  border: 0;
+  border-radius: 14px;
+}
+.lx-deck .lx-panel, .lx-deck .lx-kpi { box-shadow: none; }
+.lx-deck .lx-hero::after, #lx-finance-hero .lx-hero::after { display: none; }
+.lx-deck .lx-seg button { min-block-size: 36px; }
+body.lx-console .console-header { backdrop-filter: none; }
+body.lx-console .portal-footer { padding-block-end: calc(1rem + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 700px) {
+  body.portal-workspace .view > .page-heading {
+    scroll-margin-block-start: 1rem;
+  }
+  body.portal-workspace :is(input, select, textarea):focus {
+    scroll-margin-block-end: calc(5rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+@media (pointer: coarse) {
+  body.portal-workspace :is(.lx-seg, .fin-tabs) button { min-block-size: 44px; }
+}

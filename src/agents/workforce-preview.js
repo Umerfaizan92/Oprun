@@ -23,6 +23,7 @@ export function renderWorkforcePreview() {
         <details><summary>Watch introduction</summary>
           <video controls playsinline preload="none" aria-label="${esc(agent.name)} introduction">
             <source src="${media('workforce-intro',agent.id)}" type="video/webm">
+            <source src="${media('workforce-intro',agent.id)}&amp;format=mp4" type="video/mp4">
             <track kind="captions" src="${media('workforce-intro-captions',agent.id)}" srclang="en" label="English" default>
           </video>
         </details>

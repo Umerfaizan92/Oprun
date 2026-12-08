@@ -22,25 +22,35 @@ test('live public guides play with captions and platform character proposals rem
     const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
     try {
       const page=await ctx.newPage();
-      for(const [url,selector,label] of [
-        ['/','.lx-recorded-tour','OPRUN product overview'],
-        ['/','.lx-recorded-tour','OPRUN — Run the World'],
-        ['/saas/sign-in.html','.signin-guide','Business Sign-in guide'],
+      for (const [url, selector, label, file] of [
+        ['/', '.lx-brand-film', 'OPRUN — Run the World', 'brand'],
+        ['/', '.lx-recorded-tour', 'OPRUN product overview', 'overview'],
+        ['/', '.lx-recorded-tour', 'Command Centre walkthrough', 'command-centre'],
+        ['/', '.lx-recorded-tour', 'Finance walkthrough', 'finance'],
+        ['/', '.lx-recorded-tour', 'Feature reel', 'feature-reel'],
+        ['/saas/sign-in.html', '.signin-guide', 'Business Sign-in guide', 'sign-in'],
       ]) {
-        await page.goto(server.base+url);
-        const guide=page.locator(selector).filter({hasText:label});
-        await guide.locator('summary').click();
-        const player=guide.locator('video');
-        assert.equal(await player.evaluate(v=>v.paused && !v.autoplay && v.preload==='none'),true);
-        await player.evaluate(v=>v.play());
-        await player.evaluate(v=>new Promise(resolve=>{
-          if(v.textTracks[0].activeCues?.length) return resolve();
-          v.textTracks[0].addEventListener('cuechange',resolve,{once:true});
+        await page.goto(server.base + url);
+        let player;
+        if (selector === '.lx-brand-film') {
+          player = page.getByLabel(label, { exact:true });
+        } else {
+          const guide = page.locator(selector).filter({hasText:label});
+          await guide.locator('summary').click();
+          player = guide.locator('video');
+        }
+        assert.equal(await player.evaluate(video => video.paused && !video.autoplay && !video.loop && video.preload === 'none'), true);
+        await player.evaluate(video => video.play());
+        await player.evaluate(video => new Promise(resolve => {
+          if (video.textTracks[0].activeCues?.length) return resolve();
+          video.textTracks[0].addEventListener('cuechange', resolve, {once:true});
         }));
-        assert.ok(await player.evaluate(v=>v.textTracks[0].activeCues.length > 0));
-        assert.equal(await page.evaluate(()=>Math.max(0,document.documentElement.scrollWidth-innerWidth)),0);
-        if(out) await player.screenshot({path:path.join(out,(label==='OPRUN — Run the World'?'brand':url==='/'?'overview':'sign-in')+'-'+width+'.png')});
-        await player.evaluate(v=>v.pause());
+        await page.waitForFunction(() => [...document.querySelectorAll('video')].some(video =>
+          video.currentTime > 0.1 && video.getVideoPlaybackQuality().totalVideoFrames > 0));
+        assert.ok(await player.evaluate(video => video.textTracks[0].activeCues.length > 0));
+        assert.equal(await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - innerWidth)), 0);
+        if (out) await player.screenshot({ path:path.join(out, file + '-' + width + '.png') });
+        await player.evaluate(video => video.pause());
       }
     } finally {await ctx.close()}
   }

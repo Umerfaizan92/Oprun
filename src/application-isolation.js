@@ -33,8 +33,9 @@ const fixedReads = new Set([
   '/api/saas/me', '/api/saas/access/me', '/api/saas/my-organisations', '/api/saas/legal',
   '/api/saas/registration/countries', '/api/saas/pipeline/booking', '/api/saas/work-orders', '/api/saas/stock',
 ]);
-const workforceReads = new Set(['workforce-public-preview', 'workforce-portrait', 'workforce-intro', 'workforce-intro-captions', 'workspace-onboarding-video', 'workspace-onboarding-captions']);
-const demoMedia = /^\/saas\/media\/demos\/(?:command-centre|finance|oprun-overview|business-sign-in|oprun-brand)\.(?:webm|vtt)$/;
+const workforceReads = new Set(['workforce-public-preview', 'workforce-portrait', 'workforce-intro', 'workforce-intro-captions', 'workspace-onboarding-video', 'workspace-onboarding-captions', 'workforce-video', 'workforce-captions']);
+const demoMedia = /^\/saas\/(?:oprun-reel\.mp4|media\/demos\/(?:(?:command-centre|finance|oprun-overview|business-sign-in|oprun-brand)\.(?:webm|mp4|vtt)|feature-reel\.vtt))$/;
+const workforceVideos = new Set(['workforce-intro', 'workspace-onboarding-video', 'workforce-video']);
 const localWrites = new Set(['/api/saas/login', '/api/saas/logout', '/api/saas/legal/accept']);
 const signupWrites = new Set(['/api/saas/registration/start', '/api/saas/registration/resend', '/api/saas/registration/verify']);
 const staticAsset = /^\/(?:saas|office|assets)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.(?:html|js|css|woff2?|png|jpe?g|svg|ico|webp)$/;
@@ -192,8 +193,12 @@ export function installIsolationRoutes(app, { root, port, policy }) {
     if (pathname === '/api/saas/ai/threads' && req.originalUrl.includes('?')) {
       const query = new URLSearchParams(req.originalUrl.slice(pathname.length + 1));
       const views = query.getAll('view');
-      workforce = views.length === 1 && workforceReads.has(views[0]) &&
-        [...query.keys()].every(key => key === 'view' || key === 'agent') && query.getAll('agent').length <= 1;
+      const formats = query.getAll('format');
+      const validFormat = formats.length === 0 ||
+        (formats.length === 1 && formats[0] === 'mp4' && workforceVideos.has(views[0]));
+      workforce = views.length === 1 && workforceReads.has(views[0]) && validFormat &&
+        [...query.keys()].every(key => key === 'view' || key === 'agent' || key === 'format') &&
+        query.getAll('agent').length <= 1;
     }
     const allowed = read && (fixedReads.has(pathname) || bundledAsset.test(pathname) || assetExists(root,pathname) || workforce) ||
       method === 'POST' && (localWrites.has(pathname) || policy.signup && signupWrites.has(pathname));

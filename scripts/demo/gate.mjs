@@ -8,6 +8,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { brotliCompressSync, brotliDecompressSync, constants, deflateSync, gunzipSync, gzipSync, inflateSync } from 'node:zlib';
 
 const COOKIE = 'oprun_demo_gate';
 const TTL_MS = 12 * 60 * 60 * 1000;
@@ -21,6 +22,17 @@ font:700 9px/1.2 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spaci
 border-radius:0 0 0 8px;padding:2px 7px;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.3);opacity:.9}
 @media print{.oprun-demo-label{display:none}}`;
 const BANNER_HTML = '<link rel="stylesheet" href="/__demo/label.css"><div class="oprun-demo-label" role="note" title="Synthetic data only: no real money, customers or messages">SYNTHETIC DEMO</div>';
+
+const htmlEncoding = new Map([
+  ['identity', { decode: body => body, encode: body => body }],
+  ['gzip', { decode: gunzipSync, encode: body => gzipSync(body, { level: 4 }) }],
+  ['deflate', { decode: inflateSync, encode: body => deflateSync(body, { level: 4 }) }],
+  ['br', {
+    decode: brotliDecompressSync,
+    encode: body => brotliCompressSync(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 3 } }),
+  }],
+]);
+
 
 const page = (message = '', status = 200) => ({ status, body: `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
@@ -102,26 +114,57 @@ export function createGate({ upstreamPort, accessCode, secret, now = () => Date.
 
   function proxy(req, res) {
     stats.proxied += 1;
-    const headers = { ...req.headers, 'accept-encoding': 'identity' };
+    const headers = { ...req.headers };
     const cookie = stripGateCookie(req.headers.cookie);
     if (cookie) headers.cookie = cookie; else delete headers.cookie;
     headers['x-forwarded-proto'] = 'https';
     const upstream = http.request({ host: '127.0.0.1', port: upstreamPort, method: req.method, path: req.url, headers }, (up) => {
       const type = String(up.headers['content-type'] || '');
       const outHeaders = { ...up.headers };
-      if (!/^text\/html/i.test(type) || req.method === 'HEAD') { res.writeHead(up.statusCode, outHeaders); up.pipe(res); return; }
-      const chunks = [];
-      up.on('data', (c) => chunks.push(c));
-      up.on('end', () => {
-        let html = Buffer.concat(chunks).toString('utf8');
-        html = /<body[^>]*>/i.test(html) ? html.replace(/<body[^>]*>/i, (m) => m + BANNER_HTML) : html;
-        delete outHeaders['transfer-encoding'];
-        outHeaders['content-length'] = Buffer.byteLength(html);
+      up.once('error', () => res.destroy());
+      if (!/^text\/html/i.test(type)) {
         res.writeHead(up.statusCode, outHeaders);
-        res.end(html);
+        up.pipe(res);
+        return;
+      }
+
+      // Preserve negotiated encoding for assets and APIs. HTML needs the synthetic banner
+      // before it is re-encoded, and its upstream cache validators refer to different bytes.
+      outHeaders['cache-control'] = 'private, no-store';
+      for (const name of ['transfer-encoding', 'content-length', 'etag', 'last-modified', 'accept-ranges', 'content-md5', 'digest']) {
+        delete outHeaders[name];
+      }
+      if (req.method === 'HEAD' || [206, 304].includes(up.statusCode)) {
+        res.writeHead(up.statusCode, outHeaders);
+        up.pipe(res);
+        return;
+      }
+      const chunks = [];
+      up.on('data', chunk => chunks.push(chunk));
+      up.once('end', () => {
+        if (res.destroyed) return;
+        const coding = htmlEncoding.get(String(up.headers['content-encoding'] || 'identity').toLowerCase());
+        let body;
+        try {
+          const html = coding.decode(Buffer.concat(chunks)).toString('utf8');
+          body = coding.encode(Buffer.from(html.replace(/<body[^>]*>/i, node => node + BANNER_HTML)));
+        } catch {
+          send(res, 502, 'The demo server returned an unreadable page.', 'text/plain; charset=utf-8');
+          return;
+        }
+        outHeaders['content-length'] = body.length;
+        res.writeHead(up.statusCode, outHeaders);
+        res.end(body);
       });
     });
-    upstream.on('error', () => { if (!res.headersSent) send(res, 502, 'The demo server is not responding.', 'text/plain; charset=utf-8'); else res.destroy(); });
+    upstream.on('error', () => {
+      if (res.destroyed) return;
+      if (res.headersSent) res.destroy();
+      else send(res, 502, 'The demo server is not responding.', 'text/plain; charset=utf-8');
+    });
+    res.once('close', () => {
+      if (!res.writableEnded) upstream.destroy();
+    });
     req.pipe(upstream);
   }
 
@@ -135,6 +178,7 @@ export function createGate({ upstreamPort, accessCode, secret, now = () => Date.
         stats.unauthenticated += 1; log('gate: refused request not forwarded by the private tunnel');
         return send(res, 403, 'This demo is only available through the owner\'s private tunnel.', 'text/plain; charset=utf-8');
       }
+      if (url.pathname === '/__demo/label.css') return send(res, 200, BANNER_CSS, 'text/css; charset=utf-8', { 'cache-control': 'private, max-age=3600' });
       if (url.pathname === '/__demo/card' && card) return send(res, 200, cardPage(card), 'text/html; charset=utf-8');
       if (url.pathname === '/__demo/screenshots' && screenshotsDir) return send(res, 200, shotsPage(screenshotsDir), 'text/html; charset=utf-8', { 'content-security-policy': "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'" });
       const shot = /^\/__demo\/screenshots\/([0-9a-z-]+\.png)$/.exec(url.pathname);
@@ -180,14 +224,14 @@ export function createGate({ upstreamPort, accessCode, secret, now = () => Date.
 <dl><dt>Business sign-in password</dt><dd><code>${esc(c.business_password)}</code></dd>
 ${Object.entries(c.accounts).map(([k, v]) => `<dt>${esc(k.replace('_', ' '))}</dt><dd><code>${esc(v)}</code></dd>`).join('')}
 <dt>Founder Console admin key (Operator sign-in)</dt><dd><code>${esc(c.admin_key)}</code></dd></dl>
-<p><a href="/saas/sign-in.html">Open business sign-in</a> · <a href="/saas/operator-sign-in.html">Open operator sign-in</a> · <a href="/__demo/screenshots">CENTRAL-149 screenshots</a></p>
+<p><a href="/saas/sign-in.html">Open business sign-in</a> · <a href="/saas/operator-sign-in.html">Open operator sign-in</a> · <a href="/__demo/screenshots">Captured demo screenshots</a></p>
 </main></body></html>`;
   }
   function shotsPage(dir) {
     let index = { shots: [] }; try { index = JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8')); } catch { /* listing only */ }
     return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><title>CENTRAL-149 screenshots</title><link rel="stylesheet" href="/__demo/page.css"></head><body><main>
-<h1>CENTRAL-149 captured screenshots</h1><p class="note">${esc(index.via || '')} · ${esc(index.device || '')} · ${esc(index.taken_at || '')}. Synthetic data only.</p>
+<meta name="robots" content="noindex,nofollow"><title>OPRUN synthetic demo screenshots</title><link rel="stylesheet" href="/__demo/page.css"></head><body><main>
+<h1>OPRUN synthetic demo screenshots</h1><p class="note">${esc(index.via || '')} · ${esc(index.device || '')} · ${esc(index.taken_at || '')}. Synthetic data only.</p>
 ${index.shots.map((x) => `<figure><img src="/__demo/screenshots/${esc(x.file)}" alt="${esc(x.note)}" loading="lazy"><figcaption>${esc(x.file)}: ${esc(x.note)}</figcaption></figure>`).join('')}
 </main></body></html>`;
   }

@@ -142,7 +142,14 @@ function createVideo(label, source, captionsSource) {
   video.playsInline = true;
   video.preload = 'none';
   video.setAttribute('aria-label', label);
-  video.src = source;
+  for (const [url, type] of [[source, 'video/webm'], [source + '&format=mp4', 'video/mp4']]) {
+    const candidate = document.createElement('source');
+    candidate.src = url;
+    candidate.type = type;
+    video.append(candidate);
+  }
+  const lastSource = video.lastElementChild;
+  lastSource.addEventListener('error', () => video.dispatchEvent(new Event('error')));
   const captions = document.createElement('track');
   captions.kind = 'captions';
   captions.srclang = 'en';

@@ -4469,21 +4469,22 @@ app.get('/api/saas/ai/threads',requireSaasUser,requireSaasRole('owner','admin','
     if (!agent) return res.sendStatus(404);
     return res.set('Cache-Control', 'private, no-store').sendFile(path.join(__dirname, 'agents', 'media', 'portraits', agent.id + '.webp'));
   }
+  const videoFormat = req.query.format === 'mp4' ? 'mp4' : 'webm';
   if (req.query.view === 'workforce-intro' || req.query.view === 'workforce-intro-captions') {
     const agent = workforceCandidates.find(candidate => candidate.id === req.query.agent);
     if (!agent) return res.sendStatus(404);
-    const extension = req.query.view === 'workforce-intro' ? 'webm' : 'vtt';
+    const extension = req.query.view === 'workforce-intro' ? videoFormat : 'vtt';
     if (extension === 'vtt') res.type('text/vtt');
-    const filename = agent.id + (extension === 'webm' ? '-narrated.webm' : '.vtt');
+    const filename = extension === 'vtt' ? agent.id + '.vtt' : agent.id + '-narrated.' + extension;
     return res.set('Cache-Control', 'private, no-store').sendFile(path.join(__dirname, 'agents', 'media', 'intros', filename));
   }
   if (req.query.view === 'workspace-onboarding-video' || req.query.view === 'workspace-onboarding-captions') {
-    const extension = req.query.view === 'workspace-onboarding-video' ? 'webm' : 'vtt';
+    const extension = req.query.view === 'workspace-onboarding-video' ? videoFormat : 'vtt';
     if (extension === 'vtt') res.type('text/vtt');
     return res.set('Cache-Control', 'private, no-store').sendFile(path.join(__dirname, 'agents', 'media', 'workspace-onboarding.' + extension));
   }
   if (req.query.view === 'workforce-video' || req.query.view === 'workforce-captions') {
-    const extension = req.query.view === 'workforce-video' ? 'webm' : 'vtt';
+    const extension = req.query.view === 'workforce-video' ? videoFormat : 'vtt';
     return res.set('Cache-Control','no-store').sendFile(path.join(__dirname,'agents','media','workforce-draft-walkthrough.'+extension));
   }
   if (isolation) return res.status(403).json({ok:false,code:'APPLICATION_ISOLATION_BLOCKED'});

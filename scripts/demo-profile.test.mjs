@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import http from 'node:http';
 import crypto from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { spawn, spawnSync } from 'node:child_process';
 import { createGate } from './demo/gate.mjs';
 import { verifyDemo } from './demo/verify.mjs';
@@ -124,7 +125,20 @@ test('complete demo launch: workflow, simulated payments, isolation, permissions
 });
 
 test('private relay mode: only requests forwarded by the private tunnel pass; card and screenshots only there', async (t) => {
-  const upstream = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"ok":true}'); });
+  const upstream = http.createServer((req, res) => {
+    const pages = {
+      '/page': ['text/html; charset=utf-8', '<html><body><main>Private page</main></body></html>'],
+      '/asset.css': ['text/css; charset=utf-8', '.page { color: gold; }'],
+    };
+    const [type, source] = pages[req.url] || ['application/json', '{"ok":true}'];
+    const compressed = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    const body = compressed ? gzipSync(source) : Buffer.from(source);
+    res.writeHead(200, {
+      'content-type': type, 'content-length': body.length, etag: '"upstream"',
+      ...(compressed ? { 'content-encoding': 'gzip', vary: 'Accept-Encoding' } : {}),
+    });
+    res.end(body);
+  });
   await new Promise((r) => upstream.listen(0, '127.0.0.1', r));
   const shots = fs.mkdtempSync('/tmp/demo-shots-');
   fs.writeFileSync(`${shots}/01-x.png`, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
@@ -142,6 +156,10 @@ test('private relay mode: only requests forwarded by the private tunnel pass; ca
   }
   let r = await fetch(base + '/__demo/card', { headers: via }); let text = await r.text();
   assert.equal(r.status, 200); assert.match(text, /Demo-TEST-PASS-WORD-XXXX/); assert.equal(r.headers.get('cache-control'), 'no-store');
+  r = await fetch(base + '/__demo/label.css', { headers: via });
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-type'), /^text\/css/);
+  assert.match(await r.text(), /oprun-demo-label/);
   r = await fetch(base + '/__demo/screenshots', { headers: via }); text = await r.text();
   assert.equal(r.status, 200); assert.match(text, /01-x\.png/); assert.match(text, /gate &lt;b&gt;/);
   r = await fetch(base + '/__demo/screenshots/01-x.png', { headers: via }); assert.equal(r.headers.get('content-type'), 'image/png');
@@ -149,4 +167,15 @@ test('private relay mode: only requests forwarded by the private tunnel pass; ca
   r = await fetch(base + '/__demo/enter', { method: 'POST', headers: { ...via, 'content-type': 'application/x-www-form-urlencoded' }, body: 'code=ABCDE-FGHJK-MNPQR-STUVW' });
   assert.equal(r.status, 404, 'the access code is not used in relay mode');
   r = await fetch(base + '/api/x', { headers: via }); assert.equal(r.status, 200);
+
+  const compressed = { ...via, 'accept-encoding': 'gzip' };
+  r = await fetch(base + '/asset.css', { headers: compressed });
+  assert.equal(r.headers.get('content-encoding'), 'gzip');
+  assert.equal(r.headers.get('etag'), '"upstream"');
+  assert.equal(await r.text(), '.page { color: gold; }');
+  r = await fetch(base + '/page', { headers: compressed });
+  assert.equal(r.headers.get('content-encoding'), 'gzip');
+  assert.equal(r.headers.get('cache-control'), 'private, no-store');
+  assert.equal(r.headers.get('etag'), null);
+  assert.match(await r.text(), /SYNTHETIC DEMO[\s\S]*Private page/);
 });

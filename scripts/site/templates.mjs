@@ -49,7 +49,7 @@ export function page({ path, title, seoTitle = null, description, body, graph = 
 <link rel="stylesheet" href="/saas/ds/site.css?v=${V}">
 <link rel="stylesheet" href="/saas/brand-presence.css?v=${V}">
 <link rel="stylesheet" href="/saas/ds/cinematic.css?v=20261207.central140">
-<link rel="stylesheet" href="/saas/ds/lux-site.css?v=signature166b">
+<link rel="stylesheet" href="/saas/ds/lux-site.css?v=signature166b.171">
 <script src="/saas/ds/motion.js?v=${V}" defer></script>
 ${scripts.map((s) => `<script src="${s}" defer></script>`).join('\n')}
 <script src="/saas/ds/site.js?v=${V}" defer></script>
@@ -292,20 +292,27 @@ function cinematicAIArtwork() {
 }
 function recordedProductTours() {
   const tours = [
-    ['oprun-brand', 'OPRUN — Run the World', 'A cinematic introduction with offline narration and a real Command Centre recording.', true],
     ['oprun-overview', 'OPRUN product overview', 'See the homepage, real product views and available AI tools.'],
     ['command-centre', 'Command Centre walkthrough', 'Open the Command Centre to review business priorities and authorised operational shortcuts.'],
     ['finance', 'Finance walkthrough', 'Open Finance to review recorded activity, the profit trend and the breakdown of costs.'],
   ];
-  return `<div class="lx-recorded-tours">${tours.map(([key,title,summary,narrated]) => `
+  return `<div class="lx-recorded-tours">${tours.map(([key,title,summary]) => `
     <details class="lx-recorded-tour">
       <summary>${esc(title)}</summary>
       <video controls playsinline preload="none" aria-label="${esc(title)}">
         <source src="/saas/media/demos/${key}.webm" type="video/webm">
+        <source src="/saas/media/demos/${key}.mp4" type="video/mp4">
         <track kind="captions" src="/saas/media/demos/${key}.vtt" srclang="en" label="English" default>
       </video>
-      <p>${esc(summary)} ${narrated ? 'The workspace shown uses synthetic data.' : 'The recording uses synthetic data and has no audio.'}</p>
-    </details>`).join('')}</div>`;
+      <p>${esc(summary)} The recording uses synthetic data and has no audio.</p>
+    </details>`).join('')}
+    <details class="lx-recorded-tour">
+      <summary>Feature reel</summary>
+      <video controls playsinline preload="none" aria-label="Oprun feature reel">
+        <source src="/saas/oprun-reel.mp4" type="video/mp4">
+        <track kind="captions" src="/saas/media/demos/feature-reel.vtt" srclang="en" label="English" default>
+      </video>
+    </details></div>`;
 }
 
 function productShowcase() {
@@ -348,11 +355,9 @@ export function home() {
     <source media="(max-width:640px)" srcset="/saas/media/signature/earth-640.webp">
     <img src="/saas/media/signature/earth-1440.webp" width="1440" height="720" alt="" fetchpriority="high">
   </picture>
-  <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute"><defs><filter id="sp-film-background" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="table" tableValues="0.027451 0.027451 0.027451 0.1875 0.25 0.3125 0.375 0.4375 0.5 0.5625 0.625 0.6875 0.75 0.8125 0.875 0.9375 1.0"/><feFuncG type="table" tableValues="0.043137 0.043137 0.043137 0.1875 0.25 0.3125 0.375 0.4375 0.5 0.5625 0.625 0.6875 0.75 0.8125 0.875 0.9375 1.0"/><feFuncB type="table" tableValues="0.078431 0.078431 0.078431 0.1875 0.25 0.3125 0.375 0.4375 0.5 0.5625 0.625 0.6875 0.75 0.8125 0.875 0.9375 1.0"/></feComponentTransfer></filter></defs></svg>
   <div class="sp-page sp-hero__inner sp-cine">
     <div class="sp-hero__copy sp-cine__copy">
-      <p class="sp-cine__slogan">Run the world.</p>
-      <h1 class="sp-display" id="hero-title">Run your world.</h1>
+      <h1 class="sp-display" id="hero-title">Run the world.</h1>
       <p class="sp-hero__approve">You approve.</p>
       <p class="sp-lede">Manage customers, jobs and finances in one workspace. AI can help prepare drafts for review.</p>
       <div class="sp-actions">
@@ -363,13 +368,12 @@ export function home() {
       <ul class="sp-cine__proof" aria-label="How Oprun works">
         <li>Nothing sends without your approval</li>
         <li>Built for Australian service businesses</li>
-        <li>Prices in AUD, plus GST</li>
       </ul>
     </div>
     <div class="lx-hero-product">
     <div class="lx-devices lx-hero-devices" aria-label="Oprun on desktop, tablet and phone">
       <figure class="lx-laptop" data-asset-slot="product-desktop">
-        <div class="lx-laptop__screen"><img src="/saas/media/product/command-centre-desktop.webp" alt="Oprun Command Centre on a laptop: booked work, invoiced, payments and outstanding totals, a revenue chart and quick actions" width="1440" height="900" fetchpriority="high" decoding="async"></div>
+        <div class="lx-laptop__screen"><picture><source media="(max-width:700px)" srcset="/saas/media/product/command-centre-720.webp"><img src="/saas/media/product/command-centre-desktop.webp" alt="Oprun Command Centre on a laptop: booked work, invoiced, payments and outstanding totals, a revenue chart and quick actions" width="1440" height="900" fetchpriority="high" decoding="async"></picture></div>
         <div class="lx-laptop__base" aria-hidden="true"></div>
       </figure>
       <figure class="lx-tablet" data-asset-slot="product-tablet"><img src="/saas/media/product/command-centre-tablet.webp" alt="Oprun Command Centre on a tablet" width="834" height="1112" loading="lazy" decoding="async"></figure>
@@ -380,15 +384,15 @@ export function home() {
   </div>
 </section>
 
-<section class="sp-section lx-film-section" aria-labelledby="lx-film-title">
+<section class="sp-section lx-film-section" id="brand-film" aria-labelledby="lx-film-title">
   <div class="sp-page lx-film-layout">
-    <div><h2 class="sp-h2" id="lx-film-title">The Oprun film</h2><p class="sp-lede">See the Oprun brand story, or explore the working product below.</p></div>
+    <div><h2 class="sp-h2" id="lx-film-title">Run the world.</h2><p class="sp-lede">The Oprun brand film</p></div>
     <div class="sp-cine__stage">
-      <svg class="sp-cine__orbit" viewBox="0 0 640 400" aria-hidden="true" focusable="false"><defs><radialGradient id="sp-orbit-glow"><stop stop-color="#e6b455" stop-opacity=".28"/><stop offset="1" stop-color="#e6b455" stop-opacity="0"/></radialGradient><linearGradient id="sp-orbit-line"><stop stop-color="#a77a30" stop-opacity=".12"/><stop offset=".5" stop-color="#ffe2a0"/><stop offset="1" stop-color="#a77a30" stop-opacity=".12"/></linearGradient></defs><circle cx="320" cy="200" r="190" fill="url(#sp-orbit-glow)"/><g fill="none" stroke="url(#sp-orbit-line)"><circle cx="320" cy="200" r="148"/><circle cx="320" cy="200" r="174" stroke-dasharray="2 9"/><ellipse cx="320" cy="200" rx="286" ry="86" transform="rotate(-23 320 200)"/><ellipse cx="320" cy="200" rx="270" ry="105" transform="rotate(23 320 200)"/></g><g fill="#ffe2a0"><circle cx="172" cy="200" r="3"/><circle cx="468" cy="200" r="3"/><circle cx="320" cy="52" r="3"/></g></svg>
-      <div class="sp-film">
-        <video class="sp-film__video" data-src="/saas/oprun-reel.mp4" poster="/saas/media/hero-poster.webp" muted loop playsinline preload="none" aria-label="Oprun feature demonstration with synchronised process captions"></video>
-        <button class="sp-film__toggle" type="button" aria-label="Play feature film" aria-pressed="false">Play film</button><p class="sp-film__caption" aria-live="off"><span class="sp-film__number"></span><strong class="sp-film__title">The world</strong><span class="sp-film__status">Ready.</span></p>
-      </div>
+      <video class="lx-brand-film" controls playsinline preload="none" poster="/saas/media/hero-poster-960.webp" aria-label="OPRUN — Run the World">
+        <source src="/saas/media/demos/oprun-brand.webm" type="video/webm">
+        <source src="/saas/media/demos/oprun-brand.mp4" type="video/mp4">
+        <track kind="captions" src="/saas/media/demos/oprun-brand.vtt" srclang="en" label="English" default>
+      </video>
     </div>
   </div>
 </section>
@@ -506,7 +510,7 @@ ${storiesSection(true)}
 
 ${newsletter()}
 ${cta()}`;
-  return page({ path: '/', title: SITE.tagline, description: 'The AI office manager for Australian service businesses: enquiries, quotes, jobs, invoices and staff compliance in one place, with you approving what goes out.', body, scripts: ['/saas/product-guide.js?v=20261111.1', '/saas/homepage-film.js?v=20261207.central140', ...(WORKFORCE_PUBLIC.departments.length > 1 ? [`/saas/ds/workforce.js?v=${V}`] : []), ...(SHOWROOM_MODEL.publish ? [`/saas/ds/showroom.js?v=${V}`] : [])], graph: [{ '@type': 'WebSite', name: SITE.name, url: `${BASE}/` }, { '@type': 'SoftwareApplication', name: SITE.name, applicationCategory: 'BusinessApplication', operatingSystem: 'Web', offers: offers() }, faqLd(FAQ)] });
+  return page({ path: '/', title: SITE.tagline, description: 'The AI office manager for Australian service businesses: enquiries, quotes, jobs, invoices and staff compliance in one place, with you approving what goes out.', body, scripts: ['/saas/product-guide.js?v=20261111.1', ...(WORKFORCE_PUBLIC.departments.length > 1 ? [`/saas/ds/workforce.js?v=${V}`] : []), ...(SHOWROOM_MODEL.publish ? [`/saas/ds/showroom.js?v=${V}`] : [])], graph: [{ '@type': 'WebSite', name: SITE.name, url: `${BASE}/` }, { '@type': 'SoftwareApplication', name: SITE.name, applicationCategory: 'BusinessApplication', operatingSystem: 'Web', offers: offers() }, faqLd(FAQ)] });
 }
 
 function workflowDemo() {
@@ -630,7 +634,7 @@ ${cta()}`;
 
 export function industryPage(i) {
   const body = `
-<section class="sp-section sp-pagehead"><div class="sp-page sp-split">
+<section class="sp-section sp-pagehead" data-industry="${esc(i.slug)}"><div class="sp-page sp-split">
   <div><p class="sp-crumbs"><a href="/for">Industries</a> / ${esc(i.name)}</p><h1 class="sp-h1">${esc(i.title)}</h1><p class="sp-lede" style="margin-top:var(--sp-4)">${esc(i.lede)}</p>
   <div class="sp-actions" style="margin-top:var(--sp-5)"><a class="sp-btn sp-btn--primary sp-btn--lg" href="/start">Start free trial</a><a class="sp-btn sp-btn--ghost sp-btn--lg" href="/contact">Talk to us</a></div></div>
   <div class="sp-glass sp-pains lx-industry-feature" data-reveal>${industryPhoto(i.slug)}<h2 class="sp-h3">Sound familiar?</h2><ul>${i.pains.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div>

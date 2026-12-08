@@ -27,3 +27,18 @@ html[data-device="phone"] :is(p,li,dd,td,h1,h2,h3){overflow-wrap:anywhere}
   overscroll-behavior:contain;
   max-block-size:calc(100dvb - 2rem);
 }
+
+/* Shared entry and information pages stay readable over a small photographic header. */
+body:is(.legal-page, .mg-body, :has(> :is(.ap-shell, .onboard-shell, .pay-wrap, .team-join))) {
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+  --sp-page-atmosphere: linear-gradient(180deg, #080d169e 0%, var(--sp-canvas, #080d16) 20rem);
+  background: var(--sp-page-atmosphere), url('/saas/media/signature/earth-640.webp') center top / auto 22rem repeat-x,
+    var(--sp-canvas, #080d16);
+}
+html[data-theme="light"] body:is(.legal-page, .mg-body, :has(> :is(.ap-shell, .onboard-shell, .pay-wrap, .team-join))) {
+  --sp-page-atmosphere: linear-gradient(180deg, #f7f3eac9 0%, var(--sp-canvas, #f7f3ea) 20rem);
+}
+body:is(.legal-page, .mg-body, :has(> :is(.ap-shell, .onboard-shell, .pay-wrap, .team-join))) .sp-global-trust-footer {
+  padding-block-end: calc(1rem + env(safe-area-inset-bottom, 0px));
+}
