@@ -71,7 +71,9 @@
       <path class="area" d="${path} L${x(days)} ${y(0)} L${x(0)} ${y(0)} Z"/>
       <path class="line" d="${path}"/>
       ${pts.map((v, i) => (i % 5 === 0 && i < days ? `<circle class="dot" cx="${x(i)}" cy="${y(v)}" r="3.5"/>` : '')).join('')}
-      <circle class="end" cx="${x(days)}" cy="${y(pts[days])}" r="6"/></svg>`;
+      <circle class="end" cx="${x(days)}" cy="${y(pts[days])}" r="6"/>
+      ${run > 0 ? (() => { const label = money(run), bw = Math.max(64, label.length * 8.6 + 18), bx = Math.min(W - 10 - bw, x(days) - bw / 2), by = Math.max(2, y(pts[days]) - 44);
+        return `<g class="lx-callout" aria-hidden="true"><rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="28" rx="8"/><text x="${(bx + bw / 2).toFixed(1)}" y="${(by + 19).toFixed(1)}" text-anchor="middle">${esc(label)}</text></g>`; })() : ''}</svg>`;
   }
   // Invoiced value and payments received per job: always meaningful even when payments cluster on one day.
   function jobChart(jobs) {
@@ -122,7 +124,16 @@
     cacheAt = Date.now(); return cache;
   }
   const synthetic = () => (document.body.dataset.isolatedPreview === 'true' ? '<span class="lx-synthetic">Synthetic demo data</span>' : '');
-  const kpi = (href, ico, label, value, note, cls = '') => `<a class="lx-card lx-kpi ${cls}" href="${href}"><span class="lx-ico">${icon(ico)}</span><small>${esc(label)}</small><strong>${esc(value)}</strong><span>${esc(note)}</span></a>`;
+  const kpi = (href, ico, label, value, note, cls = '', delta = '') => `<a class="lx-card lx-kpi ${cls}" href="${href}"><span class="lx-ico">${icon(ico)}</span><small>${esc(label)}</small><strong>${esc(value)}</strong><span>${esc(note)}</span>${delta || ''}</a>`;
+  function paidChange(payments) {
+    const now = Date.now(), d30 = 30 * 86400000; let cur = 0, prev = 0;
+    for (const p of payments) { if (p.status !== 'paid' || !p.paid_at) continue; const age = now - new Date(p.paid_at).getTime();
+      if (age >= 0 && age < d30) cur += p.amount_cents || 0; else if (age >= d30 && age < 2 * d30) prev += p.amount_cents || 0; }
+    if (!cur && !prev) return '';
+    if (!prev) return '<em class="lx-delta up">New this period</em>';
+    const pct = Math.round(((cur - prev) / prev) * 100), dir = pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat';
+    return `<em class="lx-delta ${dir}" title="Compared with the previous 30 days">${pct > 0 ? '↑' : pct < 0 ? '↓' : '→'} ${Math.abs(pct)}% vs previous 30 days</em>`;
+  }
   const scheduleList = (d) => d.upcoming.length ? `<ul class="lx-list">${d.upcoming.map((j) => { const w = when(j.start_at), [s, c] = STATUS[j.status] || [String(j.status || '').replace(/_/g, ' '), 'info']; return `<li><time>${esc(w.time)}<small style="display:block">${esc(w.day)}</small></time><div><b>${esc(j.title)}</b><small>${esc(money(j.price_cents))}</small></div><span class="lx-tag ${c}">${esc(s)}</span></li>`; }).join('')}</ul>` : '<p class="lx-empty">No upcoming jobs are booked.</p>';
   const collection = (d) => (d.invoicedCents ? Math.round((d.paidOnInvoiced / d.invoicedCents) * 100) : 0);
 
@@ -140,7 +151,7 @@
     ${fin ? `<div class="lx-kpis">
       ${kpi('#work/jobs', 'quote', 'Booked work', money(d.booked), `${d.jobs.filter((j) => !j.invoice_issued_at).length} jobs not yet invoiced`, 'lead')}
       ${kpi('#money/invoices', 'invoice', 'Invoiced', money(d.invoicedCents), `${d.jobs.filter((j) => j.invoice_issued_at).length} invoices issued`)}
-      ${kpi('#money/payments', 'card', 'Paid, last 30 days', money(d.totals.paid_30d_cents), `${d.payments.filter((p) => p.status === 'paid').length} payments recorded`)}
+      ${kpi('#money/payments', 'card', 'Paid, last 30 days', money(d.totals.paid_30d_cents), `${d.payments.filter((p) => p.status === 'paid').length} payments recorded`, '', paidChange(d.payments))}
       ${kpi('#money/payments', 'alert', 'Outstanding', money(d.totals.unpaid_cents), d.totals.overdue_count ? `${d.totals.overdue_count} overdue` : `${d.totals.unpaid_count || 0} unpaid, none overdue`, d.totals.overdue_count ? 'alert' : '')}
     </div>` : ''}
     <div class="lx-grid three">
@@ -153,6 +164,11 @@
           <li><span><i style="background:var(--lx-bad)"></i>Outstanding</span><b>${esc(money(d.totals.unpaid_cents))}</b></li></ul></div></section>` : ''}
       <section class="lx-card lx-panel"><header><h3>Upcoming work</h3><a href="#work/bookings">Calendar</a></header>${fin ? scheduleList(d) : '<p class="lx-empty">Your jobs and schedule are in Work.</p>'}</section>
     </div>
+    ${fin && d.jobs.length ? `<section class="lx-card lx-panel"><header><h3>Recent jobs</h3><a href="#work/jobs">View all jobs</a></header>
+      <div style="overflow-x:auto"><table class="lx-table"><thead><tr><th>Job</th><th>When</th><th>Status</th><th>Value (ex GST)</th></tr></thead><tbody>
+      ${[...d.jobs].sort((a, b) => new Date(b.start_at || b.created_at || 0) - new Date(a.start_at || a.created_at || 0)).slice(0, 5).map((j) => { const [st, c] = STATUS[j.status] || [String(j.status || '').replace(/_/g, ' '), 'info'];
+        return `<tr><td><b>${esc(j.title || 'Job')}</b></td><td>${j.start_at ? esc(when(j.start_at).day) : ''}</td><td><span class="lx-tag ${c}">${esc(st)}</span></td><td><b>${esc(money(j.price_cents || 0, false))}</b></td></tr>`; }).join('')}
+      </tbody></table></div></section>` : ''}
     <div class="lx-grid">
       <section class="lx-card lx-ai" aria-label="Oprun AI"><span class="lx-orb" aria-hidden="true"></span><div>
         <h3>Oprun AI</h3><p>Ask about your jobs, quotes, customers or money. Nothing is sent without your approval.</p>
@@ -181,7 +197,7 @@
     <div class="lx-kpis">
       ${kpi('#work/quotes', 'quote', 'Booked work', money(d.booked), 'Not yet invoiced', 'lead')}
       ${kpi('#money/invoices', 'invoice', 'Invoiced', money(d.invoicedCents), `${d.jobs.filter((j) => j.invoice_issued_at).length} invoices`)}
-      ${kpi('#money/payments', 'card', 'Payments', money(d.totals.paid_30d_cents), 'Last 30 days')}
+      ${kpi('#money/payments', 'card', 'Payments', money(d.totals.paid_30d_cents), 'Last 30 days', '', paidChange(d.payments))}
       ${kpi('#money/payments', 'alert', 'Outstanding', money(d.totals.unpaid_cents), d.totals.overdue_count ? `${d.totals.overdue_count} overdue` : 'None overdue', d.totals.overdue_count ? 'alert' : '')}
     </div>
     <div class="lx-grid">

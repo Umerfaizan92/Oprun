@@ -7,16 +7,16 @@ PROJECT: Oprun (Umerfaizan92/Oprun)
 CURRENT BRANCH: claude/central191-media (not on GitHub yet)
 LATEST VERIFIED COMMIT: 4122c5a (Connect integrated receipt verification controls and qualify browser journeys)
 CURRENT PHASE: PRG-05C-C02 version 7 final bounded independent acceptance (Checkpoint 075)
-CURRENT TASK: T-282 (TESTING)
-LAST COMPLETED STEP: media handoff on D:
-FILES MODIFIED: .claude/project-memory/PROGRESS.md
+CURRENT TASK: T-284 (TESTING)
+LAST COMPLETED STEP: 47 interface films being re-recorded with the overlay
+FILES MODIFIED: .claude/project-memory/CHECKPOINTS.md; .claude/project-memory/DECISIONS.md; .claude/project-memory/ERROR_LOG.md; .claude/project-memory/PENDING_TASKS.md; .claude/project-memory/PROGRESS.md; .claude/project-memory/SESSION_HANDOVER.md; SHA256SUMS.txt; docs/design/BRAND.md; mobile/ios/Oprun/Assets.xcassets/AppIcon.appiconset/AppIcon.png; office/console.html; saas/ds/lux.css; saas/ds/lux.css.br; saas/ds/lux.css.gz; saas/ds/lux.js; saas/ds/lux.js.br; saas/ds/lux.js.gz; saas/favicon.ico; saas/index.html; saas/media/CREDITS.md; saas/media/demos/oprun-brand.mp4; saas/media/demos/oprun-brand.vtt; saas/media/demos/oprun-brand.webm; saas/media/product/command-centre-720.webp; saas/media/product/command-centre-desktop.webp; saas/media/product/command-centre-phone.webp; saas/media/product/command-centre-tablet.webp; saas/media/product/finance-desktop.webp; saas/media/product/finance-phone.webp; saas/oprun-icon-102.webp; saas/oprun-icon-192.png; saas/oprun-icon-34.webp; saas/oprun-icon-512.png; saas/oprun-icon-68.webp; saas/oprun-icon.svg; saas/oprun-logo.svg; saas/oprun-mark.svg; saas/pay.html; saas/portal-shell.js; saas/site/home.html; saas/sw.js; saas/unified-ui.css; saas/workspace.html; scripts/central166-media.test.mjs; scripts/site/templates.mjs; saas/media/brand/oprun-globe-master.mp4; saas/media/brand/oprun-globe-poster-1536.webp; saas/media/brand/oprun-globe-poster-960.webp; saas/media/brand/oprun-lockup-343.webp; saas/media/brand/oprun-lockup-686.webp; saas/media/brand/oprun-lockup.png; scripts/build-approved-brand.mjs
 TESTS PASSED: none
 TESTS FAILED: none
-UNCOMMITTED CHANGES: 1 file(s)
+UNCOMMITTED CHANGES: 51 file(s)
 KNOWN BLOCKERS: none
-NEXT EXACT ACTION: Await owner logo choice and register; then integrate media per media-reconciliation.csv on claude/central191-media
+NEXT EXACT ACTION: Engineering ownership transferred to Codex: read /home/fleet_parlour/oprun-engineering/handover/CENTRAL-208B-claude-to-codex.md
 APPROVALS REQUIRED: none
-LAST CHECKPOINT: CP-281 at 2026-12-08T14:50:47+08:00
+LAST CHECKPOINT: CP-284 at 2026-12-08T18:42:21+08:00
 <!-- handover:end -->
 
 ## Notes

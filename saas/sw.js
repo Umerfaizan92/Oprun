@@ -1,4 +1,4 @@
-const CACHE='superpro-public-20261126-10'; // MB-10: new version drops the cached old landing page
+const CACHE='superpro-public-20261208-11'; // CENTRAL-201: new version drops cached copies of the retired logo
 const PUBLIC=[
   '/saas/intro.css?v=20261123.gold',
   '/saas/support.css?v=20261123.gold',

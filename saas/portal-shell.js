@@ -70,7 +70,7 @@
     const nav = window.SuperProNav, session = window.GDS_SESSION; if (!nav || !session || !window.SuperProNavigation) return;
     if (!rail) {
       document.body.classList.add('portal-workspace'); rail = make('aside', 'portal-rail'); rail.id = 'business-navigation'; rail.setAttribute('aria-label', 'Business navigation');
-      const brand = make('a', 'portal-brand workspace-platform-brand'); brand.href = '#today/home'; brand.append((() => { const m = make('span', 'portal-mark'), i = document.createElement('img'); i.src = '/saas/oprun-icon.svg?v=20261031'; i.alt = ''; i.width = i.height = 48; i.style.cssText = 'display:block;width:100%;height:100%;border-radius:inherit'; m.append(i); return m; })(), make('span', 'platform-name', 'Oprun'));
+      const brand = make('a', 'portal-brand workspace-platform-brand'); brand.href = '#today/home'; brand.append((() => { const m = make('span', 'portal-mark'), i = document.createElement('img'); i.src = '/saas/oprun-icon.svg?v=20261208'; i.alt = ''; i.width = i.height = 48; i.style.cssText = 'display:block;width:100%;height:100%;border-radius:inherit'; m.append(i); return m; })(), make('span', 'platform-name', 'Oprun'));
       const toggle = make('button', 'business-navigation-close'); toggle.type = 'button'; toggle.append(make('span', '', '×'), make('span', 'sr-only', 'Close navigation')); toggle.firstElementChild.setAttribute('aria-hidden','true');
       const context = document.getElementById('workspace-context'); if (context) {context.append(toggle);rail.append(context);} else rail.append(toggle);
       rail.append(make('nav')); document.getElementById('workspace').append(rail);

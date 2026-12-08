@@ -76,7 +76,7 @@ body.sp-operator{--bg:var(--sp-canvas);--panel:var(--sp-surface);--panel2:var(--
 @media(prefers-reduced-motion:no-preference){
   :is(.nav-item,.nav,.primary-button,.secondary-button){transition:background-color 160ms var(--sp-ease),border-color 160ms var(--sp-ease),color 160ms var(--sp-ease),transform 160ms var(--sp-ease)}
   :is(.nav-item,.nav):hover svg{transform:translateX(2px)}
-  .sp-logo-host:hover .sp-logo{animation:sp-mark-arrive 450ms var(--sp-ease) both}
+  /* CENTRAL-201: the approved mark stays still (only the Earth inside the brand film moves). */
   .feature-card:hover .ai-ico{animation:sp-mark-arrive 350ms var(--sp-ease) both}
   @keyframes sp-mark-arrive{0%{transform:scale(.94) rotate(-4deg)}70%{transform:scale(1.04) rotate(2deg)}100%{transform:scale(1) rotate(0)}}
 }
@@ -113,7 +113,7 @@ body.sp-operator{--bg:var(--sp-canvas);--panel:var(--sp-surface);--panel2:var(--
 /* Flowstate-inspired depth and motion, rendered with the existing palette.
    No WebGL, video, fonts, animation libraries or remote assets are added. */
 .sp-motion-target{transform-origin:center;transform-box:fill-box}
-.sp-motion-enabled .sp-motion-visible:is(.sp-logo,.ai-ico){animation:sp-live-icon 6s ease-in-out 2}
+.sp-motion-enabled .sp-motion-visible.ai-ico{animation:sp-live-icon 6s ease-in-out 2}
 .sp-motion-enabled .sp-motion-visible:is(.sp-nav-icon,.nav-step svg){animation:sp-icon-breathe 5s ease-in-out 2}
 .sp-motion-enabled .sp-motion-visible.integration-logo{animation:sp-icon-breathe 6s ease-in-out 2}
 .sp-page-hidden *,.sp-page-hidden *::before,.sp-page-hidden *::after{animation-play-state:paused!important}

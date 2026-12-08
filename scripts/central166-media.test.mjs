@@ -22,12 +22,14 @@ test('live public guides play with captions and platform character proposals rem
     const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
     try {
       const page=await ctx.newPage();
+      await page.goto(server.base + '/');
+      assert.equal(await page.locator('.lx-recorded-tour').filter({hasText:'Feature reel'}).count(), 0, 'CENTRAL-201: the reel with the retired mark is not offered');
+      assert.equal(await page.locator('source[src="/saas/oprun-reel.mp4"]').count(), 0);
       for (const [url, selector, label, file] of [
         ['/', '.lx-brand-film', 'OPRUN — Run the World', 'brand'],
         ['/', '.lx-recorded-tour', 'OPRUN product overview', 'overview'],
         ['/', '.lx-recorded-tour', 'Command Centre walkthrough', 'command-centre'],
         ['/', '.lx-recorded-tour', 'Finance walkthrough', 'finance'],
-        ['/', '.lx-recorded-tour', 'Feature reel', 'feature-reel'],
         ['/saas/sign-in.html', '.signin-guide', 'Business Sign-in guide', 'sign-in'],
       ]) {
         await page.goto(server.base + url);

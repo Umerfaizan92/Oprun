@@ -307,13 +307,9 @@ function recordedProductTours() {
       </video>
       <p>${esc(summary)} The recording uses synthetic data and has no audio.</p>
     </details>`).join('')}
-    <details class="lx-recorded-tour">
-      <summary>Feature reel</summary>
-      <video controls playsinline preload="none" aria-label="Oprun feature reel">
-        <source src="/saas/oprun-reel.mp4" type="video/mp4">
-        <track kind="captions" src="/saas/media/demos/feature-reel.vtt" srclang="en" label="English" default>
-      </video>
-    </details></div>`;
+    </div>`;
+  // CENTRAL-201: the feature reel is built around the retired arrow-ring mark and is withdrawn until it is re-edited with
+  // the approved logo; saas/oprun-reel.mp4 is preserved unchanged.
 }
 
 function productShowcase() {
@@ -390,7 +386,7 @@ export function home() {
   <div class="sp-page lx-film-layout">
     <div><h2 class="sp-h2" id="lx-film-title">Run the world.</h2><p class="sp-lede">The Oprun brand film</p></div>
     <div class="sp-cine__stage">
-      <video class="lx-brand-film" controls playsinline preload="none" data-film-poster="/saas/media/hero-poster-960.webp" aria-label="OPRUN — Run the World">
+      <video class="lx-brand-film" controls playsinline preload="none" data-film-poster="/saas/media/brand/oprun-globe-poster-960.webp" aria-label="OPRUN — Run the World">
         <source src="/saas/media/demos/oprun-brand.webm" type="video/webm">
         <source src="/saas/media/demos/oprun-brand.mp4" type="video/mp4">
         <track kind="captions" src="/saas/media/demos/oprun-brand.vtt" srclang="en" label="English" default>

@@ -121,6 +121,11 @@ body.portal-workspace table tbody tr{border-color:var(--lx-line-2)!important}
 .lx-kpi small{color:var(--lx-text-2);font-weight:600;font-size:13px}
 .lx-kpi strong{font:500 clamp(24px,2.3vw,32px)/1.05 var(--lx-display);color:var(--lx-text);letter-spacing:-.01em}
 .lx-kpi span{font-size:12px;color:var(--lx-muted)}
+.lx-kpi .lx-delta{grid-column:2;justify-self:start;margin-top:4px;padding:3px 9px;border-radius:999px;font:700 11px/1.3 var(--lx-ui);font-style:normal;letter-spacing:.02em;border:1px solid var(--lx-line);color:var(--lx-text-2)}
+.lx-kpi .lx-delta.up{color:var(--lx-ok);border-color:rgba(63,207,142,.35);background:rgba(63,207,142,.08)}
+.lx-kpi .lx-delta.down{color:var(--lx-bad);border-color:rgba(240,101,106,.35);background:rgba(240,101,106,.08)}
+.lx-callout rect{fill:var(--lx-surface-2,#15110b);stroke:var(--lx-gold);stroke-opacity:.55}
+.lx-callout text{fill:var(--lx-text);font:700 13px/1 var(--lx-ui)}
 .lx-kpi.lead{background:linear-gradient(140deg,rgba(248,227,170,.20),rgba(201,154,68,.08) 55%,transparent),var(--lx-surface);border-color:rgba(226,184,98,.5)}
 .lx-kpi.alert .lx-ico{color:var(--lx-bad);background:rgba(240,101,106,.08);border-color:rgba(240,101,106,.3)}
 .lx-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px}
@@ -325,6 +330,10 @@ body.portal-workspace .view>.ai-page-heading{background-image:linear-gradient(90
 #lx-command-deck .lx-hero > div, #lx-finance-deck .lx-hero > div { max-inline-size:min(70%,42rem); }
 .lx-kpis .lx-kpi:nth-child(3) { border-color:color-mix(in srgb,var(--lx-ok) 34%,var(--lx-line)); }
 .lx-deck .lx-panel, .lx-deck .lx-kpi { min-inline-size:0; overflow-wrap:anywhere; }
+/* CENTRAL-202: panel titles and their links wrap between words, never inside one ("Financ/e"). */
+.lx-deck .lx-panel header{flex-wrap:wrap;row-gap:4px}
+.lx-deck .lx-panel header h3,.lx-deck .lx-panel header a{overflow-wrap:normal;word-break:normal}
+.lx-deck .lx-panel header a{white-space:nowrap}
 @media(max-width:980px) {
   #lx-command-deck .lx-grid.three,#lx-finance-deck .lx-grid { grid-template-columns:minmax(0,1fr); }
   #lx-command-deck .lx-grid.three > :last-child { grid-column:auto; }

@@ -4056,3 +4056,45 @@ Central accepts bounded Slice A and the exact CP078 F6 disposition. The CP078 re
 - Recovery snapshot: not requested
 - Known errors: none
 - Next exact action: Await owner logo choice and register; then integrate media per media-reconciliation.csv on claude/central191-media
+
+## CP-282 2026-12-08T17:02:13+08:00 T-284 IN_PROGRESS
+- Phase: PRG-05C-C02 version 7 final bounded independent acceptance (Checkpoint 075)
+- Task: T-284 (IN_PROGRESS)
+- Completed steps: Approved logo integrated in candidate (icons, favicon, app icon, SVG marks, lockup, poster, silent brand film, product screenshots re-captured); motion removed from mark; reel withdrawn; brand/legacy/email/media tests pass; 8 workflow films + 47 interface films recorded (old branding)
+- Incomplete steps: Full npm test (running), commit; re-record 55 films + site tours + module guides with candidate branding via c191-tools/overlay.mjs; enquiry->quote->approve and job->invoice->payment films need fresh state; encode; D: preservation; demo launch blocked by C: 2.452 GiB < 2.5 GiB; owner visual-upgrade request vs supplied mockups
+- Files modified (uncommitted at checkpoint): .claude/project-memory/DECISIONS.md; .claude/project-memory/ERROR_LOG.md; .claude/project-memory/PENDING_TASKS.md; .claude/project-memory/PROGRESS.md; docs/design/BRAND.md; mobile/ios/Oprun/Assets.xcassets/AppIcon.appiconset/AppIcon.png; office/console.html; saas/favicon.ico; saas/index.html; saas/media/CREDITS.md; saas/media/demos/oprun-brand.mp4; saas/media/demos/oprun-brand.vtt; saas/media/demos/oprun-brand.webm; saas/media/product/command-centre-720.webp; saas/media/product/command-centre-desktop.webp; saas/media/product/command-centre-phone.webp; saas/media/product/command-centre-tablet.webp; saas/media/product/finance-desktop.webp; saas/media/product/finance-phone.webp; saas/oprun-icon-102.webp; saas/oprun-icon-192.png; saas/oprun-icon-34.webp; saas/oprun-icon-512.png; saas/oprun-icon-68.webp; saas/oprun-icon.svg; saas/oprun-logo.svg; saas/oprun-mark.svg; saas/pay.html; saas/portal-shell.js; saas/site/home.html; saas/sw.js; saas/unified-ui.css; saas/workspace.html; scripts/central166-media.test.mjs; scripts/site/templates.mjs; saas/media/brand/oprun-globe-master.mp4; saas/media/brand/oprun-globe-poster-1536.webp; saas/media/brand/oprun-globe-poster-960.webp; saas/media/brand/oprun-lockup-343.webp; saas/media/brand/oprun-lockup-686.webp; saas/media/brand/oprun-lockup.png; scripts/build-approved-brand.mjs
+- Tests executed: none
+- Test results: none
+- Git branch: claude/central191-media
+- Commit: 81bd5a89 (CENTRAL-191 checkpoint: media reconciliation, branding inspection and logo candidates); branch not on remote
+- Recovery snapshot: refs/recovery/claude/central191-media/20261208T090212Z (f76b178)
+- Known errors: none
+- Next exact action: Wait for /tmp/c201/npm-test.log, commit brand work on claude/central191-media
+
+## CP-283 2026-12-08T18:00:58+08:00 T-284 IN_PROGRESS
+- Phase: PRG-05C-C02 version 7 final bounded independent acceptance (Checkpoint 075)
+- Task: T-284 (IN_PROGRESS)
+- Completed steps: Approved logo assets and site/console/workspace branding; dashboard upgrade in lux.js/lux.css (chart value callout, payments change vs previous 30 days, Recent jobs on Command Centre) verified on laptop/iPad/phone via overlay; overlay now serves every changed static file and splices bundled CSS/JS
+- Incomplete steps: Finish targeted test reruns; commit; exact-candidate qualification on clean tree; re-record 47 films + 8 workflows with overlay; encode; manifest; D: preservation; final report
+- Files modified (uncommitted at checkpoint): .claude/project-memory/CHECKPOINTS.md; .claude/project-memory/DECISIONS.md; .claude/project-memory/ERROR_LOG.md; .claude/project-memory/PENDING_TASKS.md; .claude/project-memory/PROGRESS.md; .claude/project-memory/SESSION_HANDOVER.md; docs/design/BRAND.md; mobile/ios/Oprun/Assets.xcassets/AppIcon.appiconset/AppIcon.png; office/console.html; saas/ds/lux.css; saas/ds/lux.css.br; saas/ds/lux.css.gz; saas/ds/lux.js; saas/ds/lux.js.br; saas/ds/lux.js.gz; saas/favicon.ico; saas/index.html; saas/media/CREDITS.md; saas/media/demos/oprun-brand.mp4; saas/media/demos/oprun-brand.vtt; saas/media/demos/oprun-brand.webm; saas/media/product/command-centre-720.webp; saas/media/product/command-centre-desktop.webp; saas/media/product/command-centre-phone.webp; saas/media/product/command-centre-tablet.webp; saas/media/product/finance-desktop.webp; saas/media/product/finance-phone.webp; saas/oprun-icon-102.webp; saas/oprun-icon-192.png; saas/oprun-icon-34.webp; saas/oprun-icon-512.png; saas/oprun-icon-68.webp; saas/oprun-icon.svg; saas/oprun-logo.svg; saas/oprun-mark.svg; saas/pay.html; saas/portal-shell.js; saas/site/home.html; saas/sw.js; saas/unified-ui.css; saas/workspace.html; scripts/central166-media.test.mjs; scripts/site/templates.mjs; saas/media/brand/oprun-globe-master.mp4; saas/media/brand/oprun-globe-poster-1536.webp; saas/media/brand/oprun-globe-poster-960.webp; saas/media/brand/oprun-lockup-343.webp; saas/media/brand/oprun-lockup-686.webp; saas/media/brand/oprun-lockup.png; scripts/build-approved-brand.mjs
+- Tests executed: none
+- Test results: none
+- Git branch: claude/central191-media
+- Commit: 81bd5a89 (CENTRAL-191 checkpoint: media reconciliation, branding inspection and logo candidates); branch not on remote
+- Recovery snapshot: refs/recovery/claude/central191-media/20261208T100058Z (44f4988)
+- Known errors: none
+- Next exact action: Check /tmp/c202-record.log and targeted test results, then commit branding+dashboard work
+
+## CP-284 2026-12-08T18:42:21+08:00 T-284 TESTING
+- Phase: PRG-05C-C02 version 7 final bounded independent acceptance (Checkpoint 075)
+- Task: T-284 (TESTING)
+- Completed steps: CENTRAL-201/202/205A-208B: approved golden logo across site, workspace, console, icons, favicon, iOS icon, brand film and posters; product screenshots re-captured; Feature reel withdrawn from homepage; dashboard upgrade (chart value callout, payments change vs previous 30 days, Recent jobs, panel header wrapping); 47 interface films being re-recorded with the overlay
+- Incomplete steps: Codex: exact-candidate qualification on a quiet machine; finish re-recording and encoding; 8 workflow films; manifest; D: preservation of new takes; private demo from exact candidate once C: >= 2.5 GiB
+- Files modified (uncommitted at checkpoint): .claude/project-memory/CHECKPOINTS.md; .claude/project-memory/DECISIONS.md; .claude/project-memory/ERROR_LOG.md; .claude/project-memory/PENDING_TASKS.md; .claude/project-memory/PROGRESS.md; .claude/project-memory/SESSION_HANDOVER.md; SHA256SUMS.txt; docs/design/BRAND.md; mobile/ios/Oprun/Assets.xcassets/AppIcon.appiconset/AppIcon.png; office/console.html; saas/ds/lux.css; saas/ds/lux.css.br; saas/ds/lux.css.gz; saas/ds/lux.js; saas/ds/lux.js.br; saas/ds/lux.js.gz; saas/favicon.ico; saas/index.html; saas/media/CREDITS.md; saas/media/demos/oprun-brand.mp4; saas/media/demos/oprun-brand.vtt; saas/media/demos/oprun-brand.webm; saas/media/product/command-centre-720.webp; saas/media/product/command-centre-desktop.webp; saas/media/product/command-centre-phone.webp; saas/media/product/command-centre-tablet.webp; saas/media/product/finance-desktop.webp; saas/media/product/finance-phone.webp; saas/oprun-icon-102.webp; saas/oprun-icon-192.png; saas/oprun-icon-34.webp; saas/oprun-icon-512.png; saas/oprun-icon-68.webp; saas/oprun-icon.svg; saas/oprun-logo.svg; saas/oprun-mark.svg; saas/pay.html; saas/portal-shell.js; saas/site/home.html; saas/sw.js; saas/unified-ui.css; saas/workspace.html; scripts/central166-media.test.mjs; scripts/site/templates.mjs; saas/media/brand/oprun-globe-master.mp4; saas/media/brand/oprun-globe-poster-1536.webp; saas/media/brand/oprun-globe-poster-960.webp; saas/media/brand/oprun-lockup-343.webp; saas/media/brand/oprun-lockup-686.webp; saas/media/brand/oprun-lockup.png; scripts/build-approved-brand.mjs
+- Tests executed: none
+- Test results: none
+- Git branch: claude/central191-media
+- Commit: 81bd5a89 (CENTRAL-191 checkpoint: media reconciliation, branding inspection and logo candidates); branch not on remote
+- Recovery snapshot: not requested
+- Known errors: none
+- Next exact action: Engineering ownership transferred to Codex: read /home/fleet_parlour/oprun-engineering/handover/CENTRAL-208B-claude-to-codex.md
