@@ -106,13 +106,10 @@ body.portal-workspace table tbody tr{border-color:var(--lx-line-2)!important}
 .lx-hero::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(4,6,11,.94) 0%,rgba(4,6,11,.78) 38%,rgba(4,6,11,.15) 75%,rgba(4,6,11,.35)),linear-gradient(0deg,rgba(4,6,11,.75),transparent 55%)}
 [data-theme="light"] .lx-hero::before{background:linear-gradient(90deg,rgba(250,246,238,.97) 0%,rgba(250,246,238,.86) 40%,rgba(250,246,238,.1) 78%),linear-gradient(0deg,rgba(250,246,238,.6),transparent 50%)}
 [data-theme="light"] .lx-hero{background:#F7F1E4}
-.lx-hero[data-art="earth"] img.lx-hero-img{object-fit:cover;object-position:60% 0%}
 .lx-hero h2{margin:6px 0 6px;font:500 clamp(30px,3.4vw,46px)/1.05 var(--lx-display);color:var(--lx-text)}
 .lx-hero h2 em{font-style:normal;background:var(--lx-metal);-webkit-background-clip:text;background-clip:text;color:transparent}
 .lx-hero p{margin:0;color:var(--lx-text-2);max-width:520px;font-size:15px}
 .lx-hero .lx-hero-meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
-.lx-hero .lx-credit{position:absolute;right:12px;bottom:8px;font-size:10px;color:rgba(255,255,255,.55);text-decoration:none}
-[data-theme="light"] .lx-hero .lx-credit{color:rgba(40,30,10,.55)}
 .lx-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 .lx-kpi{padding:18px 18px 16px;display:grid;grid-template-columns:44px 1fr;gap:4px 14px;align-items:center;text-decoration:none;color:inherit;transition:transform .25s var(--lx-ease),box-shadow .25s}
 .lx-kpi:hover{transform:translateY(-2px);box-shadow:var(--lx-glow)}
@@ -360,8 +357,6 @@ body.lx-console .console-header #console-title { text-wrap:balance; }
 }
 #finance-view > .fin-tabs { max-inline-size:100%; }
 
-.lx-signature-operations { position:absolute; inset:0; pointer-events:none; }
-.lx-signature-operations > img.lx-hero-img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:right 48%; }
 body.lx-console .console-header {
   background:linear-gradient(90deg,#070b14 12%,#070b14bc 59%,#070b1459),url('/saas/media/signature/central-1440.webp') right 55%/cover no-repeat !important;
 }
@@ -570,4 +565,101 @@ body.lx-console .portal-footer { padding-block-end: calc(1rem + env(safe-area-in
 }
 @media (pointer: coarse) {
   body.portal-workspace :is(.lx-seg, .fin-tabs) button { min-block-size: 44px; }
+}
+
+/* Use the existing cinematic library to give related workspace views a common scene. */
+body.portal-workspace .view:not([hidden]) > .page-heading:not(.dashboard-heading),
+html[data-theme="light"] body.portal-workspace .view:not([hidden]) > .page-heading:not(.dashboard-heading) {
+  background-image: var(--lx-module-wash), var(--lx-module-scene, url('/saas/media/earth-horizon-900.webp'));
+}
+
+body.portal-workspace :is(#jobs-view, #stock-view, #migration-view, #exports-view) {
+  --lx-module-scene: url('/saas/media/signature/central-640.webp');
+}
+
+body.portal-workspace :is(#workforce-view, #team-view, #hiring-view) {
+  --lx-module-scene: url('/saas/media/cinematic/workforce-review-720.webp');
+}
+
+body.portal-workspace :is(#comms-view, #support-view, #customers-view) {
+  --lx-module-scene: url('/saas/media/cinematic/receptionist.webp');
+}
+
+body.portal-workspace :is(#growth-view, #video-view, #approvals-view) {
+  --lx-module-scene: url('/saas/media/cinematic/ai-orb.webp');
+}
+
+body.portal-workspace .view:not([hidden]) > .page-heading:not(.dashboard-heading) {
+  gap: .6rem 1rem;
+  flex-wrap: wrap;
+}
+
+body.portal-workspace .view > .page-heading h1,
+body.lx-console .portal-topbar h1 {
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+body.lx-console .portal-toolbar > * {
+  min-inline-size: 0;
+}
+
+@media (pointer: coarse) {
+  body.lx-console .portal-toolbar .portal-button,
+  body.lx-console .portal-subtabs button,
+  body.lx-auth .auth-trust-footer a,
+  body.lx-auth .auth-form-top a {
+    min-block-size: 44px;
+  }
+}
+
+/* Sector imagery belongs to the Jobs view. */
+#jobs-view[data-lx-industry="transport"] { --lx-module-scene: url('/saas/media/signature/operations-640.webp'); }
+#jobs-view[data-lx-industry="construction"] { --lx-module-scene: url('/saas/media/industry/construction-800.webp'); }
+#jobs-view[data-lx-industry="trades"] { --lx-module-scene: url('/saas/media/industry/trades-800.webp'); }
+#jobs-view[data-lx-industry="cleaning"] { --lx-module-scene: url('/saas/media/industry/cleaning-800.webp'); }
+#jobs-view[data-lx-industry="clinic"] { --lx-module-scene: url('/saas/media/industry/clinic-800.webp'); }
+#jobs-view[data-lx-industry="hospitality"] { --lx-module-scene: url('/saas/media/industry/hospitality-800.webp'); }
+#jobs-view[data-lx-industry="retail"] { --lx-module-scene: url('/saas/media/industry/retail-800.webp'); }
+
+#lx-command-deck {
+  gap: clamp(.625rem, 1.2vw, 1rem);
+  margin-block-start: 0;
+}
+
+#lx-command-deck .lx-hero {
+  min-block-size: clamp(10rem, 15vw, 13rem);
+  padding: clamp(1rem, 2vw, 1.5rem);
+}
+
+#lx-command-deck .lx-hero img { object-position: 72% 54%; }
+#lx-command-deck .lx-hero h2 { text-wrap: balance; }
+#lx-command-deck .lx-hero-meta { margin-block-start: .65rem; }
+
+#dashboard-view > .context-section-tabs { margin-block: 0 .625rem; }
+
+body.portal-workspace .content-wrap:has(> #dashboard-view:not([hidden])) {
+  padding-block-start: .625rem;
+}
+
+@media (min-width: 761px) {
+  body.portal-workspace .app-topbar {
+    min-block-size: 0;
+    row-gap: .35rem;
+    padding-block: .4rem !important;
+  }
+}
+
+@media (max-width: 640px) {
+  #lx-command-deck .lx-hero::before {
+    background: linear-gradient(90deg, #04060bf5, #04060bb5);
+  }
+
+  html[data-theme="light"] #lx-command-deck .lx-hero::before {
+    background: linear-gradient(90deg, #faf6eef7, #faf6eec7);
+  }
+}
+
+@media (pointer: coarse) {
+  #lx-command-deck .lx-hero-meta .lx-btn { min-block-size: 44px; }
 }

@@ -1,5 +1,5 @@
 /* CENTRAL-154/156 OPRUN premium workspace layer: Command Centre and Finance decks built from the workspace's own data
-   (payments overview, finance jobs, payments, onboarding profile), industry-adaptive hero imagery, the AI orb and the
+   (payments overview, finance jobs, payments, onboarding profile), industry-adaptive jobs imagery, the AI orb and the
    pinned desktop navigation. Adds elements only; existing views, IDs, routes and controls are untouched. Read-only:
    it issues GET requests to existing endpoints and never writes. */
 (() => {
@@ -21,7 +21,7 @@
   const icon = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
   const get = async (url) => { try { const r = await fetch(url, { credentials: 'same-origin', headers: { accept: 'application/json' } }); return r.ok ? await r.json() : { forbidden: r.status === 403 }; } catch { return null; } };
 
-  // Industry-adaptive imagery: chosen from the business's own setup answers, then its job titles; Earth otherwise.
+  // The Jobs view can use an image from the business’s declared sector.
   const INDUSTRY = [
     ['transport', /truck|transport|fleet|logistic|freight|courier|haul|removal|tow/i],
     ['construction', /construct|civil|excavat|earthmov|demolit|concret|scaffold/i],
@@ -32,21 +32,18 @@
     ['retail', /retail|shop|store|boutique|ecommerce|e-commerce|fashion/i],
     ['professional', /agency|consult|account|legal|law|professional|real.?estate|property|marketing|design|finance/i],
   ];
-  const CREDIT = {
-    transport: 'Josiah Farrow', trades: 'Emmanuel Ikwuegbu', cleaning: 'Towfiqu barbhuiya', clinic: 'Benyamin Bohlouli',
-    retail: 'Clark Street Mercantile', professional: 'Vitaly Gariev', hospitality: 'Pylyp Sukhenko', construction: 'Matt Seymour',
+  const pickIndustry = (onboarding) => {
+    const profile = onboarding?.profile || {}, industry = onboarding?.industry || {};
+    const declared = [profile.business_type, profile.industry_code !== 'custom' && profile.industry_code, industry.label, industry.name]
+      .filter(Boolean).join(' ');
+    return INDUSTRY.find(([, pattern]) => pattern.test(declared))?.[0] || '';
   };
-  const pickIndustry = (onboarding, jobs) => {
-    const p = onboarding?.profile || {}, ind = onboarding?.industry || {};
-    const declared = [p.business_type, p.industry_code !== 'custom' && p.industry_code, ind.label, ind.name, ...(p.services || [])].filter(Boolean).join(' ');
-    for (const [k, re] of INDUSTRY) if (re.test(declared)) return k;
-    const titles = (jobs || []).map((j) => j.title).join(' ');
-    const score = INDUSTRY.map(([k, re]) => [k, (titles.match(new RegExp(re.source, 'gi')) || []).length]).sort((a, b) => b[1] - a[1]);
-    return score[0][1] >= 2 ? score[0][0] : 'earth';
+  const heroArt = (scene) => {
+    const [small, large] = scene === 'command'
+      ? ['signature/central-640.webp', 'signature/central-1440.webp']
+      : ['earth-horizon-900.webp', 'earth-horizon-1600.webp'];
+    return `<picture><source media="(max-width:640px)" srcset="/saas/media/${small}"><img class="lx-hero-img" alt="" decoding="async" src="/saas/media/${large}"></picture>`;
   };
-  const heroArt = (k) => k === 'earth' || k === 'transport'
-    ? '<picture class="lx-signature-operations"><source media="(max-width:640px)" srcset="/saas/media/signature/operations-640.webp"><img class="lx-hero-img" alt="" decoding="async" src="/saas/media/signature/operations-1440.webp"></picture>'
-    : `<img class="lx-hero-img" alt="" decoding="async" fetchpriority="high" src="/saas/media/industry/${k}-1400.webp" srcset="/saas/media/industry/${k}-800.webp 800w, /saas/media/industry/${k}-1400.webp 1400w, /saas/media/industry/${k}-2000.webp 2000w" sizes="(max-width: 900px) 100vw, 1200px">`;
 
   // Charts: a cumulative 30-day line of recorded payments and a collection ring.
   function revenueChart(payments) {
@@ -116,7 +113,7 @@
     const jobs = fin?.jobs || [], payments = pays?.payments || [], totals = overview?.totals || {};
     const invoiced = jobs.filter((j) => j.invoice_issued_at), sum = (a, f) => a.reduce((n, j) => n + (f(j) || 0), 0);
     cache = {
-      finance, jobs, payments, totals, industry: pickIndustry(onboarding, jobs),
+      finance, jobs, payments, totals, industry: pickIndustry(onboarding),
       booked: sum(jobs.filter((j) => !j.invoice_issued_at && j.status !== 'cancelled'), (j) => j.price_cents),
       invoicedCents: sum(invoiced, (j) => j.price_cents), paidOnInvoiced: sum(invoiced, (j) => j.paid_cents),
       upcoming: jobs.filter((j) => j.start_at && new Date(j.start_at) > Date.now() - 3600000 && j.status !== 'completed').sort((a, b) => new Date(a.start_at) - new Date(b.start_at)).slice(0, 4),
@@ -142,11 +139,10 @@
     const hour = new Date().getHours(), greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
     const fin = d.finance;
     return `
-    <div class="lx-hero" data-art="${d.industry}">${heroArt(d.industry)}
+    <div class="lx-hero">${heroArt('command')}
       <div><p class="lx-eyebrow">Command Centre</p><h2>${greet}${first && first !== 'there' ? `, <em>${esc(first)}</em>` : ''}</h2>
       <p>${esc(org || 'Your business')} at a glance: work, money and the next things that need you.</p>
       <div class="lx-hero-meta"><button type="button" class="lx-btn lx-btn-gold" data-lx-proxy="assistant">${icon('spark')}Ask AI Operations</button><button type="button" class="lx-btn lx-btn-glass" data-lx-proxy="jobs">Open job pool</button><button type="button" class="lx-btn lx-btn-glass" data-lx-proxy="workforce">AI workforce</button>${synthetic()}</div></div>
-      ${!['earth','transport'].includes(d.industry) ? `<span class="lx-credit">Photo: ${esc(CREDIT[d.industry])} / Unsplash</span>` : ''}
     </div>
     ${fin ? `<div class="lx-kpis">
       ${kpi('#work/jobs', 'quote', 'Booked work', money(d.booked), `${d.jobs.filter((j) => !j.invoice_issued_at).length} jobs not yet invoiced`, 'lead')}
@@ -179,9 +175,9 @@
     </div>`;
   }
 
-  function financeHero(d) {
+  function financeHero() {
     return `
-    <div class="lx-hero" data-art="${d.industry}">${heroArt(d.industry)}
+    <div class="lx-hero">${heroArt('finance')}
       <div><p class="lx-eyebrow">Finance</p><h2>Finance <em>Workspace</em></h2><p>Quotes, invoices, payments and business performance in one place.</p><div class="lx-hero-meta">${synthetic()}</div></div></div>
 `;
   }
@@ -243,6 +239,8 @@
     try {
       const data = await load(revision);
       if (!data || retired || revision !== scopeRevision || hash !== location.hash) return;
+      const jobsView = $('#jobs-view');
+      if (jobsView) jobsView.dataset.lxIndustry = data.industry;
       if (command && !$('#dashboard-view')?.hidden) {
         const deck = mount('dashboard-view', 'lx-command-deck', '.dashboard-heading');
         if (deck) deck.innerHTML = commandDeck(data);
@@ -257,7 +255,7 @@
           hero.id = 'lx-finance-hero';
           tabs.before(hero);
         }
-        hero.innerHTML = financeHero(data);
+        hero.innerHTML = financeHero();
         const deck = mount('finance-view', 'lx-finance-deck', '.fin-tabs');
         if (deck) deck.innerHTML = financeDeck(data);
       }
@@ -271,6 +269,7 @@
     scopeRevision++;
     retired = true;
     cache = null;
+    $('#jobs-view')?.removeAttribute('data-lx-industry');
     for (const id of ['lx-command-deck', 'lx-finance-deck', 'lx-finance-hero']) document.getElementById(id)?.remove();
   });
   addEventListener('gds:viewchange', () => void render());

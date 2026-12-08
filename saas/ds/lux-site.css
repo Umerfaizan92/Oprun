@@ -272,7 +272,7 @@ html[data-theme="light"] .sp-site .sp-pagehead .lx-industry-feature { background
 .sp-site .sp-pagehead[data-industry="cleaning"] { --lx-page-scene: url('/saas/media/industry/cleaning-800.webp'); }
 .sp-site .sp-pagehead[data-industry="clinics"] { --lx-page-scene: url('/saas/media/industry/clinic-800.webp'); }
 .sp-site .sp-pagehead[data-industry="retail"] { --lx-page-scene: url('/saas/media/industry/retail-800.webp'); }
-.sp-site .sp-pagehead[data-industry="agencies"] { --lx-page-scene: url('/saas/media/industry/professional-800.webp'); }
+.sp-site .sp-pagehead[data-industry="agencies"] { --lx-page-scene: url('/saas/media/signature/central-1440.webp'); }
 
 @media (max-width: 959px) {
   .sp-hero--cinematic .sp-cine { min-block-size: 0; padding-block: clamp(2rem, 7vw, 4rem); }
@@ -306,4 +306,32 @@ html[data-theme="light"] .sp-site .sp-pagehead .lx-industry-feature { background
   aspect-ratio: 16 / 9;
   background: #070b14;
   object-fit: contain;
+}
+
+/* Keep public hero actions readable over the route's scene in either appearance. */
+.sp-site .sp-pagehead .sp-btn--ghost {
+  background: color-mix(in srgb, var(--sp-bg) 82%, transparent);
+  color: var(--sp-text);
+  border-color: color-mix(in srgb, var(--sp-text) 35%, transparent);
+}
+
+.sp-site .sp-pagehead .sp-btn--ghost:hover {
+  background: var(--sp-bg);
+}
+
+.sp-site .sp-pagehead .sp-btn {
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  white-space: normal;
+}
+
+.sp-site .sp-pagehead[data-domain="customers"] { --lx-page-scene: url('/saas/media/signature/central-1440.webp'); }
+.sp-site .sp-pagehead[data-domain="people"] { --lx-page-scene: url('/saas/media/cinematic/workforce-review-1440.webp'); }
+.sp-site .sp-pagehead[data-domain="money"] { --lx-page-scene: url('/saas/media/earth-horizon-1600.webp'); }
+
+@media (max-width: 640px) {
+  .sp-site .sp-pagehead[data-industry="agencies"],
+  .sp-site .sp-pagehead[data-domain="customers"] { --lx-page-scene: url('/saas/media/signature/central-640.webp'); }
+  .sp-site .sp-pagehead[data-domain="people"] { --lx-page-scene: url('/saas/media/cinematic/workforce-review-720.webp'); }
+  .sp-site .sp-pagehead[data-domain="money"] { --lx-page-scene: url('/saas/media/earth-horizon-900.webp'); }
 }

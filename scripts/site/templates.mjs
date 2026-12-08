@@ -49,7 +49,7 @@ ${path === '/' ? '<link rel="preload" as="image" href="/saas/media/signature/ear
 <link rel="stylesheet" href="/saas/ds/site.css?v=${V}">
 <link rel="stylesheet" href="/saas/brand-presence.css?v=${V}">
 <link rel="stylesheet" href="/saas/ds/cinematic.css?v=20261207.central140">
-<link rel="stylesheet" href="/saas/ds/lux-site.css?v=central180">
+<link rel="stylesheet" href="/saas/ds/lux-site.css?v=central210">
 <link rel="stylesheet" href="/saas/ds/layout.css?v=20261208.185">
 <script src="/saas/ds/motion.js?v=${V}" defer></script>
 ${scripts.map((s) => `<script src="${s}" defer></script>`).join('\n')}
@@ -280,8 +280,9 @@ function showroomSection() { return SHOWROOM_MODEL.publish ? showroomMarkup(SHOW
 /* ----------------------------------------------------------------- pages */
 // CENTRAL-157: replaceable graphical asset slots. Replace a file under /saas/media with the same name and size
 // family to swap artwork without changing markup (see saas/media/SLOTS.md).
-const INDUSTRY_PHOTO = { trades: 'trades', clinics: 'clinic', retail: 'retail', agencies: 'professional', cleaning: 'cleaning' };
+const INDUSTRY_PHOTO = { trades: 'trades', clinics: 'clinic', retail: 'retail', cleaning: 'cleaning' };
 function industryPhoto(slug) {
+  if (slug === 'agencies') return '<span class="lx-industry__media" aria-hidden="true"><img src="/saas/media/signature/central-640.webp" alt="" width="640" height="320" loading="lazy" decoding="async"></span>';
   const k = INDUSTRY_PHOTO[slug];
   if (!k) return '';
   if (['trades', 'retail'].includes(k)) return `<span class="lx-industry__media" aria-hidden="true"><img src="/saas/media/cinematic/${k}.webp" alt="" width="508" height="508" loading="lazy" decoding="async"></span>`;
@@ -606,7 +607,7 @@ ${cta()}`;
 
 export function domainPage(d) {
   const body = `
-<section class="sp-section sp-pagehead"><div class="sp-page sp-split">
+<section class="sp-section sp-pagehead" data-domain="${esc(d.slug)}"><div class="sp-page sp-split">
   <div><p class="sp-crumbs"><a href="/features">Features</a> / ${esc(d.name)}</p><h1 class="sp-h1">${esc(d.title)}</h1><p class="sp-lede" style="margin-top:var(--sp-4)">${esc(d.lede)}</p>
   <div class="sp-actions" style="margin-top:var(--sp-5)"><a class="sp-btn sp-btn--primary sp-btn--lg" href="/start">Start free trial</a></div></div>
   <div class="sp-stage sp-domain-hero" aria-hidden="true" data-parallax="0.05">${icon(d.icon, 'sp-icon sp-domain-hero__icon')}</div>
