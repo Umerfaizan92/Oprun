@@ -17,6 +17,63 @@ const settle = async p => {
   // Two animation frames let both the original section controller and dock reconcile.
   await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
 };
+const primaryRoutes = [
+  { name: 'Home', view: 'dashboard', href: '#today/home' },
+  { name: 'Work', view: 'enquiries', href: '#work/enquiries' },
+  { name: 'AI', view: 'assistant', href: '#today/assistant' },
+];
+async function checkPrimaryNavigation(page) {
+  const dock = page.locator('#mobile-workspace-dock');
+  const primary = dock.locator('.signature-mobile-primary');
+  const current = async ({ name, view, href }) => {
+    await page.locator('#' + view + '-view').waitFor();
+    await settle(page);
+    assert.equal(new URL(page.url()).hash, href, name + ' opens the canonical route');
+    assert.equal(await primary.getByRole('link', { name, exact: true }).getAttribute('aria-current'), 'page');
+    assert.equal(await primary.locator('[aria-current="page"]').count(), 1);
+  };
+  assert.deepEqual(
+    await primary.locator('a, button').evaluateAll(controls => controls.map(el => [el.tagName, el.textContent.trim()])),
+    [['A', 'Home'], ['A', 'Work'], ['BUTTON', 'Call'], ['A', 'AI'], ['BUTTON', 'More']],
+  );
+  for (const { name, href } of primaryRoutes) {
+    assert.equal(await primary.getByRole('link', { name, exact: true }).getAttribute('href'), href);
+  }
+  const call = primary.getByRole('button', { name: 'Call', exact: true });
+  const more = primary.getByRole('button', { name: 'More', exact: true });
+  const dialog = page.locator('.signature-call-dialog');
+  assert.equal(await call.getAttribute('aria-haspopup'), 'dialog');
+  await call.click();
+  await dialog.waitFor();
+  await dialog.getByText('Business calling is unavailable.', { exact: false }).waitFor();
+  assert.equal(await dialog.getByRole('link').count(), 0, 'Unavailable calling offers no dial link');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => document.activeElement?.classList.contains('signature-call'));
+
+  assert.equal(await more.getAttribute('aria-controls'), 'business-navigation');
+  await more.click();
+  await page.locator('#business-navigation[aria-modal="true"]').waitFor();
+  assert.equal(await page.locator('.app-main').evaluate(el => el.inert), true);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.activeElement?.dataset.dockKey === 'menu');
+
+  const [home, work, ai] = primaryRoutes;
+  await current(home);
+  await primary.getByRole('link', { name: work.name, exact: true }).click();
+  await current(work);
+  await primary.getByRole('link', { name: ai.name, exact: true }).click();
+  await current(ai);
+  await page.goBack();
+  await current(work);
+  await page.goBack();
+  await current(home);
+  await page.goForward();
+  await current(work);
+  await primary.getByRole('link', { name: home.name, exact: true }).click();
+  await current(home);
+}
+
 try {
   browser = await chromium.launch({headless:true,...(process.env.UI_CHROMIUM_PATH ? {executablePath:process.env.UI_CHROMIUM_PATH,args:['--no-sandbox','--disable-dev-shm-usage']} : {})});
   const owner = await seedOwner(s);
@@ -33,6 +90,7 @@ try {
     assert.equal(await p.locator('#workspace-command').count(),0);
     assert.equal(await p.locator('.app-footer .sp-global-trust-footer').count(),1);
     assert.equal(await p.locator('.app-footer .workspace-trust-links a').count(),4);
+    if(width<761) await checkPrimaryNavigation(p);
     for(const group of groups) for(const item of group.items) {
       // TR-60: a merged page left the menu; its address opens the page it became, without sideways scrolling.
       if(item.merged){await p.evaluate(h=>{location.hash=h},item.path);await p.locator('#'+item.merged+'-view').waitFor({state:'visible'});await settle(p);assert.equal(await p.locator(`#business-navigation [data-nav-page="${item.view}"]`).count(),0,item.path);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),item.path+' page overflow '+width);report(item.path,width,'merged into '+item.merged);continue}
@@ -49,13 +107,37 @@ try {
       assert.equal(await dock.isVisible(),width<761,item.path+' dock breakpoint');
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),item.path+' page overflow '+width);
       if(width<761){
-        assert.equal(await p.locator('#mobile-workspace-dock > *').count(),2);
-        assert.equal(await p.locator('#mobile-workspace-dock a,.mobile-workspace-pages').count(),0);
+        assert.equal(await dock.count(), 1, 'one mobile dock');
+        assert.deepEqual(await dock.locator(':scope > *').evaluateAll(children => children.map(child => child.className)),
+          ['signature-mobile-primary', 'mobile-workspace-sections']);
+        assert.deepEqual(await dock.locator('a').evaluateAll(links => links.map(link => link.getAttribute('href'))),
+          primaryRoutes.map(route => route.href), 'only the permitted primary links appear in the dock');
+        assert.equal(await dock.locator('[data-dock-key="menu"], .mobile-workspace-pages').count(), 1, 'one More control and no legacy pages row');
+        const expectedPrimary = primaryRoutes.find(route => route.view === item.view);
+        const currentPrimary = dock.locator('.signature-mobile-primary a[aria-current="page"]');
+        assert.equal(await currentPrimary.count(), expectedPrimary ? 1 : 0);
+        if(expectedPrimary) assert.equal(await currentPrimary.getAttribute('href'), expectedPrimary.href);
         assert.equal(await p.locator('#business-navigation [data-nav-page="'+item.view+'"]').getAttribute('aria-current'),'page');
         // Owner 2026-11-12: one compact bar, sub-sections fit the width (wrap instead of sideways scrolling).
         // Owner 2026-11-14 (workspace-bars.css): nested tabs (a page's tabs plus a section's tabs) share one row that scrolls sideways.
-        const fit=await p.locator('#mobile-workspace-dock').evaluate(e=>{const s=e.querySelector('.mobile-workspace-sections'),b=[...e.querySelectorAll('button')].map(x=>x.getBoundingClientRect());const nested=e.querySelectorAll('.mobile-workspace-section-group').length>1;return {noSideways:!s||s.hidden||nested||s.scrollWidth<=s.clientWidth+1,inside:nested||b.every(r=>r.left>=-1&&r.right<=innerWidth+1),tall:b.every(r=>r.height>=44),dock:e.getBoundingClientRect().height}});
-        assert.ok(fit.noSideways&&fit.inside,item.path+' sub-sections must fit without sideways scrolling');assert.ok(fit.tall,item.path+' touch targets');assert.ok(fit.dock<=130,item.path+' compact dock height '+fit.dock);
+        const fit = await dock.evaluate(el => {
+          const sections = el.querySelector('.mobile-workspace-sections');
+          const nested = sections.querySelectorAll('.mobile-workspace-section-group').length > 1;
+          const controls = [...el.querySelectorAll('a, button')];
+          const inside = rect => rect.left >= -1 && rect.right <= innerWidth + 1;
+          return {
+            noSideways: sections.hidden || nested || sections.scrollWidth <= sections.clientWidth + 1,
+            inside: controls.every(control => (nested && sections.contains(control)) || inside(control.getBoundingClientRect())),
+            undersized: controls.flatMap(control => {
+              const { width, height } = control.getBoundingClientRect();
+              return width >= 44 && height >= 44 ? [] : [{ name: control.textContent.trim(), width, height }];
+            }),
+            dock: el.getBoundingClientRect().height,
+          };
+        });
+        assert.ok(fit.noSideways && fit.inside, item.path + ' dock controls must fit without unintended sideways scrolling');
+        assert.deepEqual(fit.undersized, [], item.path + ' touch targets must be at least 44 × 44 px');
+        assert.ok(fit.dock <= 130, item.path + ' compact dock height ' + fit.dock);
         assert.equal(await p.locator('.view:not([hidden]) .mobile-workspace-source:visible').count(),0);
         const sets=await p.locator('.mobile-workspace-section-group').count();
         for(let i=0;i<sets;i++){
