@@ -136,3 +136,15 @@ note what you did when you resolve it.
    the bucket.
 4. Point the domain at the new service. Check `/readyz`, payment webhooks (update the URLs at providers if the
    domain changed) and Reliability.
+
+## Release isolation qualification (CENTRAL-227/228)
+Render's build machine cannot provide the host boundary that `scripts/application-isolation.test.mjs` requires: loopback-only networking, no capabilities and a disk-backed `/tmp`. The build therefore accepts those tests only as signed evidence recorded inside the boundary for the exact release content.
+1. On the qualification machine, generate the key once: `node scripts/qualification/isolation-attestation.mjs keygen`. The private key stays in `~/.oprun-qualification/` with mode 600; never copy or commit it. The command prints the public trust anchor.
+2. Commit the final candidate (`npm run manifest:update` first). Then run `node scripts/qualification/isolation-attestation.mjs record <disk-backed dir>`. The tests run under `bwrap --unshare-net`. The signed `scripts/qualification/isolation-attestation.json` is written only if every declared test passes. Commit that file; it is deliberately not listed in `SHA256SUMS.txt`.
+3. In Render, go to Oprun AI → Environment and set `OPRUN_ISOLATION_ATTESTATION_PUBKEY` to the public anchor. This is a production configuration change and needs Founder release approval.
+4. `npm test` on Render verifies the following, and fails the build otherwise:
+   - every release file matches `SHA256SUMS.txt` and none is missing from it;
+   - the signature is valid under the pinned key;
+   - the payload names this manifest digest and the exact bytes of the isolation tests, the code under test, the gate, the mandatory test lists, `package.json`, `package-lock.json` and `render.yaml`.
+   Any later change to release content needs a new attestation.
+5. If the key is lost or exposed: generate a new key, record again, and replace the Render value. Evidence signed with the old key then stops being accepted.

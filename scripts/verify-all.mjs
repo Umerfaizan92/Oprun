@@ -20,6 +20,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { checkSelection, checkWebAuthnFixture, createEvidence, runQualification } from './qualification/runner.mjs';
+import { ISOLATION_TEST, sandboxPresent, verifyAttestation } from './qualification/isolation-attestation.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -266,20 +267,29 @@ await stage('suites', 'Contract tests, final validation, quality gate', async ()
     catch { source = { commit: null, tree: null }; }
     const required = fs.readFileSync('scripts/qualification/mandatory-contract-files.txt', 'utf8').trim().split('\n');
     const currentRequired = fs.readFileSync('scripts/qualification/current-mandatory-contract-files.txt', 'utf8').trim().split('\n');
+    let runTests = tests, isolation = { mode: 'executed' };
     try {
       checkSelection(currentRequired, required, ROOT);
       checkSelection(tests, [...currentRequired,...supplementalRequired], ROOT);
       checkWebAuthnFixture(ROOT);
+      // The isolation contract tests need a host boundary Render's build machine lacks. Outside that boundary they
+      // are accepted only through an attestation recorded inside it for this exact manifest; otherwise this fails.
+      if (!sandboxPresent()) {
+        const attestation = verifyAttestation(ROOT);
+        runTests = tests.filter((t) => t !== ISOLATION_TEST);
+        isolation = { mode: 'attested', manifest_sha256: attestation.manifest_sha256, recorded_commit: attestation.commit, tests: attestation.passed_tests.length };
+        console.log(`  ${ISOLATION_TEST}: no isolation boundary here; ${attestation.passed_tests.length} isolation tests verified by attestation for manifest ${attestation.manifest_sha256.slice(0, 16)} (recorded at ${attestation.commit.slice(0, 12)})`);
+      }
     } catch (error) {
-      const outcome = error.message.startsWith('Mandatory contract files omitted') ? 'omitted-tests' : 'missing-prerequisite';
+      const outcome = error.message.startsWith('Mandatory contract files omitted') ? 'omitted-tests' : error.message.includes('isolation attestation') || error.message.includes('SHA256SUMS') ? 'isolation-unqualified' : 'missing-prerequisite';
       fs.writeFileSync(path.join(evidence, 'result.json'), JSON.stringify({
         ...source, outcome, node: process.version, selected: tests, required: [...new Set([...currentRequired,...supplementalRequired])], historicalRequired: required, error: error.message,
       }, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
       throw new Error(`Contract qualification ${outcome}: ${error.message}\nEvidence: ${evidence}`);
     }
     const result = await runQualification({
-      args: ['--test', '--test-concurrency=1', ...tests], cwd: ROOT, env: testEnv,
-      evidence, timeoutMs: 1800000, selected: tests, metadata: { ...source, required: [...new Set([...currentRequired,...supplementalRequired])], historicalRequired: required },
+      args: ['--test', '--test-concurrency=1', ...runTests], cwd: ROOT, env: testEnv,
+      evidence, timeoutMs: 1800000, selected: runTests, metadata: { ...source, isolation, required: [...new Set([...currentRequired,...supplementalRequired])], historicalRequired: required },
     });
     console.log(`  Contract evidence: ${evidence}`);
     if (result.outcome !== 'passed') {

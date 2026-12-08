@@ -69,6 +69,7 @@ scripts/inf01-backup-monitoring.test.mjs
 scripts/inf02-reliability.test.mjs
 scripts/integration-security.test.mjs
 scripts/integration-tenant.test.mjs
+scripts/isolation-attestation.test.mjs
 scripts/job-lifecycle.test.mjs
 scripts/job-queue.test.mjs
 scripts/lead-sources.test.mjs
