@@ -4098,3 +4098,17 @@ Central accepts bounded Slice A and the exact CP078 F6 disposition. The CP078 re
 - Recovery snapshot: not requested
 - Known errors: none
 - Next exact action: Engineering ownership transferred to Codex: read /home/fleet_parlour/oprun-engineering/handover/CENTRAL-208B-claude-to-codex.md
+
+## CP-285 2026-12-08T21:37:12+08:00 T-284 TESTING
+- Phase: PRG-05C-C02 version 7 final bounded independent acceptance (Checkpoint 075)
+- Task: T-284 (TESTING)
+- Completed steps: CENTRAL-226: Claude took over from Codex at d378191d; branch claude/central226-final; live production is a691cf5e (389 commits behind)
+- Incomplete steps: Founder: Render build gate for application-isolation; approved production snapshot for restore rehearsal; graphical acceptance; WSL compaction for C: space
+- Files modified (uncommitted at checkpoint): none
+- Tests executed: npm test on d378191d (unsandboxed): 72/73 checks, 183/184 contract files, 778/783 tests; scripts/application-isolation.test.mjs in bwrap (no network, disk-backed /tmp): 4/4
+- Test results: Qualified when the isolation tests run in their required sandbox; unsandboxed they refuse by design (tmpfs /tmp, network present)
+- Git branch: claude/central226-final
+- Commit: d378191d (Prepare offline release recovery checks and prevent console tab clipping); branch not on remote
+- Recovery snapshot: not requested
+- Known errors: none
+- Next exact action: Await Founder decisions listed in the CENTRAL-226 report
