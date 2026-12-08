@@ -4028,3 +4028,17 @@ Central accepts bounded Slice A and the exact CP078 F6 disposition. The CP078 re
 - Recovery snapshot: none (working tree is clean; nothing unfinished to save)
 - Known errors: none
 - Next exact action: Owner decides c02 mixed-order rule; bisect 4122c5a..be55e033 for the other failures; no push/merge/deploy without approval
+
+## CP-280 2026-12-08T11:28:15+08:00 T-282 TESTING
+- Phase: PRG-05C-C02 version 7 final bounded independent acceptance (Checkpoint 075)
+- Task: T-282 (TESTING)
+- Completed steps: CENTRAL-175: c02 mixed-order test reconciled through bindC02ServiceBooking (security requirement kept); 16 stale functional files reconciled to approved runtime rules (55dd5fe1); comms timing fixed (9bb16b1e); sandboxed integrated qualification 183/184; six module videos recorded and preserved on D:
+- Incomplete steps: Localization: reviewed translations for 8 locales (265 keys, includes OD-CONSENT-01 consent wording); Render build runs npm test unsandboxed (application-isolation gate); separate billing per order not implemented (single anchor per order); owner graphical acceptance; snapshot /var/data before any rollback
+- Files modified (uncommitted at checkpoint): .claude/project-memory/PROGRESS.md
+- Tests executed: none
+- Test results: none
+- Git branch: codex/central172-targeted
+- Commit: 9bb16b1e (CENTRAL-175: wait for the scheduled campaign send instead of a fixed delay); branch not on remote
+- Recovery snapshot: not requested
+- Known errors: none
+- Next exact action: Owner review of RC 9bb16b1e, demo and module videos; supply reviewed locale translations; no push/merge/deploy without owner approval

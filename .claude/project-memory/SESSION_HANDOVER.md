@@ -8,15 +8,15 @@ CURRENT BRANCH: codex/central172-targeted (not on GitHub yet)
 LATEST VERIFIED COMMIT: 4122c5a (Connect integrated receipt verification controls and qualify browser journeys)
 CURRENT PHASE: PRG-05C-C02 version 7 final bounded independent acceptance (Checkpoint 075)
 CURRENT TASK: T-282 (TESTING)
-LAST COMPLETED STEP: private demo relaunched https://pp40nplq-38171.auc1.devtunnels.ms
-FILES MODIFIED: none
+LAST COMPLETED STEP: six module videos recorded and preserved on D:
+FILES MODIFIED: .claude/project-memory/PROGRESS.md
 TESTS PASSED: none
 TESTS FAILED: none
-UNCOMMITTED CHANGES: none
+UNCOMMITTED CHANGES: 1 file(s)
 KNOWN BLOCKERS: none
-NEXT EXACT ACTION: Owner decides c02 mixed-order rule; bisect 4122c5a..be55e033 for the other failures; no push/merge/deploy without approval
+NEXT EXACT ACTION: Owner review of RC 9bb16b1e, demo and module videos; supply reviewed locale translations; no push/merge/deploy without owner approval
 APPROVALS REQUIRED: none
-LAST CHECKPOINT: CP-279 at 2026-12-08T10:07:23+08:00
+LAST CHECKPOINT: CP-280 at 2026-12-08T11:28:15+08:00
 <!-- handover:end -->
 
 ## Notes
