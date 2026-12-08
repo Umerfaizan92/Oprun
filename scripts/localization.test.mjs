@@ -57,3 +57,31 @@ test('language preferences enforce session identity, active membership, schema a
   assert.equal((await call('alice','a',{locale:'hi'})).status,403,'revoked membership cannot write');
   assert.equal(db.prepare("SELECT locale FROM user_locale_preferences WHERE user_id='alice' AND organisation_id='a'").get().locale,'ur');
 });
+
+test('production preferences allow source languages and retain saved draft preferences without applying them', async t => {
+  const db = createDb(':memory:'), at = new Date().toISOString();
+  db.prepare('INSERT INTO organisations(id,name,slug,created_at,updated_at) VALUES(?,?,?,?,?)').run('org','Org','org',at,at);
+  db.prepare('INSERT INTO users(id,email,full_name,password_hash,password_salt,created_at,updated_at) VALUES(?,?,?,?,?,?,?)').run('user','test@example.test','Test','x','x',at,at);
+  db.prepare('INSERT INTO memberships(organisation_id,user_id,role,created_at) VALUES(?,?,?,?)').run('org','user','worker',at);
+  const app = express();
+  app.use(express.json());
+  const auth = (req,res,next) => { req.saas = { organisation_id: 'org', user_id: 'user' }; next(); };
+  installLocalization(app, { db, requireSaasUser: auth, reviewedOnly: true });
+  db.prepare('INSERT INTO user_locale_preferences(organisation_id,user_id,locale,updated_at) VALUES(?,?,?,?)').run('org','user','ur',at);
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  t.after(() => { server.close(); db.close(); });
+  const url = `http://127.0.0.1:${server.address().port}/api/saas/preferences/language`;
+  const get = async () => (await fetch(url)).json();
+  const put = locale => fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ locale }) });
+  const current = await get();
+  assert.equal(current.locale, 'en-AU');
+  assert.equal(current.direction, 'ltr');
+  assert.equal(current.updated_at, null);
+  assert.ok(current.locales.some(row => row.code === 'en-AU'));
+  assert.ok(current.locales.every(row => row.code.split('-')[0] === 'en'));
+  assert.equal((await put('ur')).status, 400);
+  assert.equal(db.prepare('SELECT locale FROM user_locale_preferences').get().locale, 'ur');
+  assert.equal((await put('EN-au')).status, 200);
+  assert.equal(db.prepare('SELECT locale FROM user_locale_preferences').get().locale, 'en-AU');
+});

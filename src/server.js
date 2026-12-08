@@ -6379,7 +6379,7 @@ app.get('/api/saas/referrals',requireSaasUser,requireSaasRole('owner','admin','s
 
 installDiagnosticsRoute(app,{db,env,storage:storagePlan,requireAdmin,startedAt:startedAtMs});
 const webPush=installWebPush(app,{db,env,requireSaasUser});
-installLocalization(app,{db,requireSaasUser});
+installLocalization(app,{db,requireSaasUser,reviewedOnly:env.NODE_ENV==='production'});
 const notifications=installNotifications(app,{db,env,requireSaasUser,push:webPush,smsEnv:org=>tenantTransports.environment(org,{})});
 // T-074: built-in video and voice meetings. Rooms and signalling here; media goes browser to browser.
 installMeetings(app,{db,env,requireSaasUser,saasAudit,notifications});

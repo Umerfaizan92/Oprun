@@ -1,7 +1,12 @@
 import { z } from 'zod';
-import { canonicalLocale, localeCatalogue, localeDirection } from '../saas/locale-catalog.js';
+import { DICTIONARY_REVIEW, canonicalLocale, localeCatalogue, localeDirection } from '../saas/locale-catalog.js';
 
-export function installLocalization(app, { db, requireSaasUser }) {
+export function installLocalization(app, { db, requireSaasUser, reviewedOnly = false }) {
+  const permittedLocale = value => {
+    const locale = canonicalLocale(value);
+    if (!locale || (reviewedOnly && DICTIONARY_REVIEW[locale.split('-')[0]] !== 'source')) return null;
+    return locale;
+  };
   db.exec(`CREATE TABLE IF NOT EXISTS user_locale_preferences (
     organisation_id TEXT NOT NULL REFERENCES organisations(id) ON DELETE CASCADE,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -20,15 +25,16 @@ export function installLocalization(app, { db, requireSaasUser }) {
   };
   const payload = req => {
     const pref = get.get(req.saas.organisation_id, req.saas.user_id);
-    const locale = canonicalLocale(pref?.locale) || 'en-AU';
-    return { ok: true, locale, direction: localeDirection(locale), updated_at: pref?.updated_at || null, locales: localeCatalogue(locale), translation_status: 'partial', voice_language_status: 'provider-dependent' };
+    const savedLocale = permittedLocale(pref?.locale);
+    const locale = savedLocale || 'en-AU';
+    return { ok: true, locale, direction: localeDirection(locale), updated_at: savedLocale ? pref.updated_at : null, locales: localeCatalogue(locale).filter(row => permittedLocale(row.code)), translation_status: 'partial', voice_language_status: 'provider-dependent' };
   };
   app.get('/api/saas/preferences/language', requireSaasUser, scope, (req, res) => res.json(payload(req)));
-  const schema = z.object({ locale: z.string().max(40).refine(v => Boolean(canonicalLocale(v))) }).strict();
+  const schema = z.object({ locale: z.string().max(40).refine(v => Boolean(permittedLocale(v))) }).strict();
   app.put('/api/saas/preferences/language', requireSaasUser, scope, (req, res) => {
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'Choose a listed language. Other preference fields are not accepted.' });
-    set.run(req.saas.organisation_id, req.saas.user_id, canonicalLocale(parsed.data.locale), new Date().toISOString());
+    set.run(req.saas.organisation_id, req.saas.user_id, permittedLocale(parsed.data.locale), new Date().toISOString());
     res.json(payload(req));
   });
 }
