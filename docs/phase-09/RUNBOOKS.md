@@ -153,6 +153,21 @@ Render's build machine cannot provide the host boundary that `scripts/applicatio
    The release content must also be unchanged after the run. There is no option to sign without a run.
 6. The trust anchor must come only from the Render service environment. The build refuses if any release file names `OPRUN_ISOLATION_ATTESTATION_PUBKEY`, other than the gate, its test and this runbook. That covers `render.yaml` `envVars`, `package.json` scripts, `.npmrc` and `.env` files, so a repository change cannot supply its own key.
 
+### Independent gate: the dashboard build command (outside the candidate)
+A candidate controls its own code, so it could try to edit or skip the gate. Two values live only in the Render service environment: the trust anchor and `OPRUN_GATE_SUMS`. The second is the pinned SHA-256 of the gate files, printed by `isolation-attestation.mjs pins`. The build command is a dashboard setting; this service is not managed by a Blueprint. It runs the pinned gate before any candidate code, including the `npm ci` lifecycle scripts:
+
+```
+echo "$OPRUN_GATE_SUMS" | tr ";" "\n" | sha256sum -c --strict --quiet - && node scripts/qualification/isolation-attestation.mjs verify && npm ci --include=dev && echo "$OPRUN_GATE_SUMS" | tr ";" "\n" | sha256sum -c --strict --quiet - && node scripts/verify-all.mjs
+```
+
+- The first `sha256sum` refuses a missing, edited or removed gate file, or an unset pin.
+- `verify` checks the signed evidence using only Node built-ins, before any dependency or candidate module is loaded.
+- The second `sha256sum` catches gate files that the install scripts may have changed.
+- `verify-all.mjs` is run directly, so an edited `npm test` script cannot replace it.
+- The gate files are also bound into the signed evidence. The build refuses if a release file names either environment value.
+- The pin changes only when a gate file changes. A new pin is reviewed and set at release approval.
+- A copy of the verifier kept outside the repository (`release-verify.mjs` in the Founder's preservation folder) repeats every check against a candidate before approval. The candidate cannot alter that copy.
+
 ### Qualification key custody, recovery and rotation
 - **Custody:** the private key exists only at `~/.oprun-qualification/isolation-ed25519.pem` on the qualification machine (WSL user `fleet_parlour`), with directory mode 700 and file mode 600. It is outside every Git working tree, and never appears in commits, bundles, reports, evidence archives, chat or the D: preservation copies. Only the public anchor is distributed.
 - **Recovery is rotation, by design.** The key has no copies, so there is nothing to recover and nothing to leak. If the machine or the key is lost:

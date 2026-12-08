@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { BOUND_FILES, ISOLATION_TEST, TRUST_ENV, anchorMentions, checkAttestation } from './qualification/isolation-attestation.mjs';
+import { BOUND_FILES, GATE_ENV, GATE_FILES, ISOLATION_TEST, TRUST_ENV, anchorMentions, checkAttestation } from './qualification/isolation-attestation.mjs';
 
 const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const titles = ['first isolation property', 'second isolation property'];
@@ -93,4 +93,11 @@ test('the repository cannot supply its own trust anchor', (t) => {
   write('package.json', `{"scripts":{"test":"${TRUST_ENV}=x node scripts/verify-all.mjs"}}`);
   write('.npmrc', `${TRUST_ENV}=x`);
   assert.deepEqual(anchorMentions(root).sort(), ['.npmrc', 'package.json', 'render.yaml']);
+  write('render.yaml', 'services: []\n'); write('package.json', '{}'); fs.rmSync(path.join(root, '.npmrc'));
+  write('.env', `${GATE_ENV}=forged`);
+  assert.deepEqual(anchorMentions(root), ['.env']);
+});
+
+test('every gate file is also bound into the signed evidence', () => {
+  for (const file of GATE_FILES) assert.ok(BOUND_FILES.includes(file), file);
 });

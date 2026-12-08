@@ -72,13 +72,21 @@ export function manifestDigest(root) {
 // Files whose exact bytes the evidence names in addition to the manifest digest: the mandatory test sources, the code under
 // test, the gate itself and the build configuration. Each one is also covered by SHA256SUMS.txt.
 export const BOUND_FILES = [
-  ISOLATION_TEST, 'src/application-isolation.js', 'scripts/qualification/isolation-attestation.mjs', 'scripts/verify-all.mjs',
+  ISOLATION_TEST, 'src/application-isolation.js', 'scripts/qualification/isolation-attestation.mjs', 'scripts/verify-all.mjs', 'scripts/test-server.mjs',
   'scripts/qualification/runner.mjs', 'scripts/qualification/mandatory-contract-files.txt',
   'scripts/qualification/current-mandatory-contract-files.txt', 'scripts/qualification/exec08-mandatory-contract-files.txt',
   'package.json', 'package-lock.json', 'render.yaml',
 ];
 // The trust anchor lives outside the repository (Render service environment), so a commit cannot replace it.
 export const TRUST_ENV = 'OPRUN_ISOLATION_ATTESTATION_PUBKEY';
+// Pinned SHA-256 sums of GATE_FILES, also held only in the Render service environment; the dashboard build command checks
+// them before and after dependency installation, before any candidate code runs.
+export const GATE_ENV = 'OPRUN_GATE_SUMS';
+export const GATE_FILES = [
+  'scripts/verify-all.mjs', 'scripts/test-server.mjs', 'scripts/qualification/runner.mjs', 'scripts/qualification/isolation-attestation.mjs',
+  'scripts/qualification/mandatory-contract-files.txt', 'scripts/qualification/current-mandatory-contract-files.txt',
+  'scripts/qualification/exec08-mandatory-contract-files.txt',
+];
 export const DEFAULT_KEY = path.join(os.homedir(), '.oprun-qualification', 'isolation-ed25519.pem');
 
 const keyId = (publicKey) => sha256(publicKey.export({ type: 'spki', format: 'der' })).slice(0, 32);
@@ -131,14 +139,14 @@ export function anchorMentions(root) {
   const listed = text.split(/\r?\n/).filter((l) => l.trim()).map((l) => l.replace(/^[a-f0-9]{64}\s+\*?/i, ''));
   const candidates = [...listed, '.npmrc', '.env', '.env.local', '.env.production', '.yarnrc', '.yarnrc.yml'];
   return [...new Set(candidates)].filter((f) => !ANCHOR_MENTIONS_ALLOWED.has(f) && fs.existsSync(path.join(root, f)) &&
-    fs.statSync(path.join(root, f)).isFile() && fs.readFileSync(path.join(root, f)).includes(TRUST_ENV));
+    fs.statSync(path.join(root, f)).isFile() && [TRUST_ENV, GATE_ENV].some((name) => fs.readFileSync(path.join(root, f)).includes(name)));
 }
 
 /** Throws unless a trusted, signed attestation exists for exactly this release content. */
 export function verifyAttestation(root, { trust = process.env[TRUST_ENV] } = {}) {
   trustedKey(trust);
   const mentions = anchorMentions(root);
-  if (mentions.length) throw new Error(`the trust anchor ${TRUST_ENV} must come only from the service environment, but release files name it: ${mentions.slice(0, 5).join(', ')}`);
+  if (mentions.length) throw new Error(`${TRUST_ENV} and ${GATE_ENV} must come only from the service environment, but release files name them: ${mentions.slice(0, 5).join(', ')}`);
   const file = path.join(root, ATTESTATION);
   if (!fs.existsSync(file)) throw new Error(`no isolation attestation (${ATTESTATION}); record it in the isolation boundary for this candidate`);
   let envelope;
@@ -157,6 +165,7 @@ function keygen(keyFile = DEFAULT_KEY) {
 }
 
 function record(root, scratch, keyFile = process.env.OPRUN_QUALIFICATION_KEY || DEFAULT_KEY) {
+  if (process.getuid() === 0) throw new Error('Record as an ordinary user, not root.');
   if (!scratch) throw new Error('Provide a disk-backed scratch directory for the sandbox /tmp.');
   const stat = fs.statSync(keyFile);
   if ((stat.mode & 0o077) !== 0 || stat.uid !== process.getuid()) throw new Error('The qualification key must be owned by this user with mode 600.');
@@ -170,7 +179,6 @@ function record(root, scratch, keyFile = process.env.OPRUN_QUALIFICATION_KEY || 
   const files = readBoundFiles(root);
   const missing = BOUND_FILES.filter((f) => !files[f]);
   if (missing.length) throw new Error(`Bound files are missing: ${missing.join(', ')}`);
-  if (process.getuid() === 0) throw new Error('Record as an ordinary user, not root.');
   const tmp = fs.mkdtempSync(path.join(path.resolve(scratch), 'isolation-tmp-'));
   if (!DISK_TYPES.includes(fs.statfsSync(tmp).type)) throw new Error('The scratch directory is not on a disk-backed file system.');
   // bwrap as an ordinary user: new network namespace (loopback only), no capabilities, /tmp bound to the scratch disk.
@@ -218,8 +226,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = process.cwd();
   try {
     if (process.argv[2] === 'keygen') keygen(process.argv[3]);
+    else if (process.argv[2] === 'pins') console.log(GATE_FILES.map((f) => `${sha256(fs.readFileSync(path.join(root, f)))}  ${f}`).join(';'));
     else if (process.argv[2] === 'record') record(root, process.argv[3]);
     else if (process.argv[2] === 'verify') { const a = verifyAttestation(root); console.log(`Isolation attestation valid: ${a.passed_tests.length} tests, signed for ${a.commit}, manifest ${a.manifest_sha256.slice(0, 12)}.`); }
-    else throw new Error('Usage: isolation-attestation.mjs keygen [key file] | record <scratch dir> | verify');
+    else throw new Error('Usage: isolation-attestation.mjs keygen [key file] | record <scratch dir> | verify | pins');
   } catch (e) { console.error('Isolation attestation: ' + e.message); process.exit(1); }
 }
