@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const ISOLATION_TEST = 'scripts/application-isolation.test.mjs';
 export const ATTESTATION = 'scripts/qualification/isolation-attestation.json';
@@ -123,9 +123,22 @@ export function readBoundFiles(root) {
   return Object.fromEntries(BOUND_FILES.map((f) => [f, fs.existsSync(path.join(root, f)) ? fs.readFileSync(path.join(root, f)) : null]));
 }
 
+// Files allowed to name the trust anchor variable. Any other release file naming it (render.yaml envVars, package.json
+// scripts, .npmrc, .env files, code) could make the repository supply its own key, so the build refuses.
+export const ANCHOR_MENTIONS_ALLOWED = new Set(['scripts/qualification/isolation-attestation.mjs', 'scripts/isolation-attestation.test.mjs', 'docs/phase-09/RUNBOOKS.md']);
+export function anchorMentions(root) {
+  const text = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
+  const listed = text.split(/\r?\n/).filter((l) => l.trim()).map((l) => l.replace(/^[a-f0-9]{64}\s+\*?/i, ''));
+  const candidates = [...listed, '.npmrc', '.env', '.env.local', '.env.production', '.yarnrc', '.yarnrc.yml'];
+  return [...new Set(candidates)].filter((f) => !ANCHOR_MENTIONS_ALLOWED.has(f) && fs.existsSync(path.join(root, f)) &&
+    fs.statSync(path.join(root, f)).isFile() && fs.readFileSync(path.join(root, f)).includes(TRUST_ENV));
+}
+
 /** Throws unless a trusted, signed attestation exists for exactly this release content. */
 export function verifyAttestation(root, { trust = process.env[TRUST_ENV] } = {}) {
   trustedKey(trust);
+  const mentions = anchorMentions(root);
+  if (mentions.length) throw new Error(`the trust anchor ${TRUST_ENV} must come only from the service environment, but release files name it: ${mentions.slice(0, 5).join(', ')}`);
   const file = path.join(root, ATTESTATION);
   if (!fs.existsSync(file)) throw new Error(`no isolation attestation (${ATTESTATION}); record it in the isolation boundary for this candidate`);
   let envelope;
@@ -152,22 +165,39 @@ function record(root, scratch, keyFile = process.env.OPRUN_QUALIFICATION_KEY || 
     .split('\n').filter((l) => l.trim() && !l.endsWith(ATTESTATION));
   if (dirty.length) throw new Error('Commit the candidate first: the working tree has changes.');
   const digest = manifestDigest(root);
+  const mentions = anchorMentions(root);
+  if (mentions.length) throw new Error(`Release files name ${TRUST_ENV}: ${mentions.join(', ')}`);
   const files = readBoundFiles(root);
   const missing = BOUND_FILES.filter((f) => !files[f]);
   if (missing.length) throw new Error(`Bound files are missing: ${missing.join(', ')}`);
+  if (process.getuid() === 0) throw new Error('Record as an ordinary user, not root.');
   const tmp = fs.mkdtempSync(path.join(path.resolve(scratch), 'isolation-tmp-'));
   if (!DISK_TYPES.includes(fs.statfsSync(tmp).type)) throw new Error('The scratch directory is not on a disk-backed file system.');
   // bwrap as an ordinary user: new network namespace (loopback only), no capabilities, /tmp bound to the scratch disk.
-  const r = spawnSync('bwrap', ['--unshare-net', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--bind', tmp, '/tmp',
+  const boundary = (...cmd) => spawnSync('bwrap', ['--unshare-net', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--bind', tmp, '/tmp',
     '--chdir', root, '--clearenv', '--setenv', 'PATH', '/usr/bin:/bin', '--setenv', 'NODE_ENV', 'test', '--setenv', 'SUPERPRO_SKIP_DOTENV', '1',
-    '--', process.execPath, '--test', '--test-concurrency=1', '--test-reporter=tap', ISOLATION_TEST], { encoding: 'utf8', maxBuffer: 64 << 20 });
-  fs.rmSync(tmp, { recursive: true, force: true });
+    '--', process.execPath, ...cmd], { encoding: 'utf8', maxBuffer: 64 << 20 });
+  let r, probe;
+  try {
+    // Independent proof that the boundary holds, before and in addition to the tests' own startup refusal.
+    probe = boundary('--input-type=module', '-e', `import('${pathToFileURL(fileURLToPath(import.meta.url)).href}').then((m) => process.exit(m.sandboxPresent() ? 0 : 3))`);
+    if (probe.status !== 0) throw new Error('The isolation boundary could not be established (bwrap probe failed); no attestation written.');
+    r = boundary('--test', '--test-concurrency=1', '--test-reporter=tap', ISOLATION_TEST);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   const tap = (r.stdout || '') + (r.stderr || '');
   const passedTests = [...tap.matchAll(/^ok \d+ - (.+)$/gm)].map((m) => m[1].trim());
   const failed = [...tap.matchAll(/^not ok \d+ - /gm)].length;
-  if (r.status !== 0 || failed || JSON.stringify([...passedTests].sort()) !== JSON.stringify(declaredTests(files[ISOLATION_TEST].toString('utf8')))) {
+  const declared = declaredTests(files[ISOLATION_TEST].toString('utf8'));
+  const summary = (k) => Number(tap.match(new RegExp(`^# ${k} (\\d+)$`, 'm'))?.[1] ?? NaN);
+  if (r.status !== 0 || failed || !declared.length || JSON.stringify([...passedTests].sort()) !== JSON.stringify(declared) ||
+      summary('pass') !== declared.length || ['fail', 'cancelled', 'skipped', 'todo'].some((k) => summary(k) !== 0)) {
     process.stdout.write(tap.split('\n').slice(-40).join('\n') + '\n');
     throw new Error('Isolation tests did not all pass in the boundary; no attestation written.');
+  }
+  // Nothing may change between the checks and the run.
+  const after = readBoundFiles(root);
+  if (manifestDigest(root) !== digest || BOUND_FILES.some((f) => !after[f] || !after[f].equals(files[f]))) {
+    throw new Error('Release content changed during qualification; no attestation written.');
   }
   const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim();
   const payload = JSON.stringify({

@@ -2,7 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { BOUND_FILES, ISOLATION_TEST, checkAttestation } from './qualification/isolation-attestation.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { BOUND_FILES, ISOLATION_TEST, TRUST_ENV, anchorMentions, checkAttestation } from './qualification/isolation-attestation.mjs';
 
 const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const titles = ['first isolation property', 'second isolation property'];
@@ -73,4 +76,21 @@ test('rejects signed evidence that does not show every declared test passing in 
   assert.throws(() => checkAttestation(envelope(payload({ failed: 1 }), keys), opts), /every declared isolation test/);
   assert.throws(() => checkAttestation(envelope(payload({ boundary: { network: 'host', capabilities: 'none', tmp: 'disk-backed' } }), keys), opts), /required boundary/);
   assert.throws(() => checkAttestation(envelope(payload({ recorded_at: new Date(Date.now() + 3600e3).toISOString() }), keys), opts), /recording time/);
+});
+
+test('the repository cannot supply its own trust anchor', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'anchor-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const write = (f, body) => { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), body); };
+  const listed = ['render.yaml', 'package.json', 'docs/phase-09/RUNBOOKS.md', 'scripts/qualification/isolation-attestation.mjs'];
+  write('SHA256SUMS.txt', listed.map((f) => `${'0'.repeat(64)}  ${f}`).join('\n') + '\n');
+  write('render.yaml', 'services: []\n');
+  write('package.json', '{"scripts":{"test":"node scripts/verify-all.mjs"}}');
+  write('docs/phase-09/RUNBOOKS.md', `set ${TRUST_ENV} in Render`);
+  write('scripts/qualification/isolation-attestation.mjs', `export const TRUST_ENV = '${TRUST_ENV}';`);
+  assert.deepEqual(anchorMentions(root), []);
+  write('render.yaml', `envVars:\n  - key: ${TRUST_ENV}\n    value: attacker\n`);
+  write('package.json', `{"scripts":{"test":"${TRUST_ENV}=x node scripts/verify-all.mjs"}}`);
+  write('.npmrc', `${TRUST_ENV}=x`);
+  assert.deepEqual(anchorMentions(root).sort(), ['.npmrc', 'package.json', 'render.yaml']);
 });

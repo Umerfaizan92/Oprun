@@ -147,4 +147,18 @@ Render's build machine cannot provide the host boundary that `scripts/applicatio
    - the signature is valid under the pinned key;
    - the payload names this manifest digest and the exact bytes of the isolation tests, the code under test, the gate, the mandatory test lists, `package.json`, `package-lock.json` and `render.yaml`.
    Any later change to release content needs a new attestation.
-5. If the key is lost or exposed: generate a new key, record again, and replace the Render value. Evidence signed with the old key then stops being accepted.
+5. Signing happens only inside `record`, and only after both of these hold:
+   - an independent `bwrap` probe proves the boundary;
+   - the TAP output shows every declared isolation test passing (no failures, skips, todos or cancellations).
+   The release content must also be unchanged after the run. There is no option to sign without a run.
+6. The trust anchor must come only from the Render service environment. The build refuses if any release file names `OPRUN_ISOLATION_ATTESTATION_PUBKEY`, other than the gate, its test and this runbook. That covers `render.yaml` `envVars`, `package.json` scripts, `.npmrc` and `.env` files, so a repository change cannot supply its own key.
+
+### Qualification key custody, recovery and rotation
+- **Custody:** the private key exists only at `~/.oprun-qualification/isolation-ed25519.pem` on the qualification machine (WSL user `fleet_parlour`), with directory mode 700 and file mode 600. It is outside every Git working tree, and never appears in commits, bundles, reports, evidence archives, chat or the D: preservation copies. Only the public anchor is distributed.
+- **Recovery is rotation, by design.** The key has no copies, so there is nothing to recover and nothing to leak. If the machine or the key is lost:
+  1. Run `keygen` on the new qualification machine.
+  2. Record the attestation again for the candidate and commit it.
+  3. At release approval, replace the Render `OPRUN_ISOLATION_ATTESTATION_PUBKEY` value.
+  No previously released build is affected, because the anchor is checked only at build time.
+- **Exposure or scheduled rotation:** do the same three steps, then delete the old key file (`shred -u`). Once the Render value changes, evidence signed with the old key is no longer accepted.
+- **Audit:** each attestation records the key id (the SHA-256 prefix of the public key). `isolation-attestation.mjs verify` prints the signed commit and manifest.
