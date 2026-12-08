@@ -1,4 +1,4 @@
-.workforce-review { margin-block: 16px; padding: 0; overflow: hidden; }
+.workforce-review, .module-guide-library { margin-block: 16px; padding: 0; overflow: hidden; }
 .workforce-review-hero {
   padding: clamp(18px, 4vw, 44px);
   color: #fff9ed;

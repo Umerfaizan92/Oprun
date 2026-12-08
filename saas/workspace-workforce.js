@@ -136,11 +136,12 @@ window.addEventListener('superpro:context-invalidated', () => {
   profiles?.replaceChildren();
 });
 
-function createVideo(label, source, captionsSource) {
+function createVideo(label, source, captionsSource, poster) {
   const video = document.createElement('video');
   video.controls = true;
   video.playsInline = true;
   video.preload = 'none';
+  if (poster) video.poster = poster;
   video.setAttribute('aria-label', label);
   for (const [url, type] of [[source, 'video/webm'], [source + '&format=mp4', 'video/mp4']]) {
     const candidate = document.createElement('source');
@@ -213,7 +214,7 @@ function updateModuleGuides() {
       if (!disclosure.open) return active?.pause();
       if (active) return;
       const source = '/api/saas/demo-module-guide?module=' + key;
-      const player = createVideo(title + ' walkthrough', source, source + '&format=vtt');
+      const player = createVideo(title + ' walkthrough', source, source + '&format=vtt', source + '&format=webp');
       player.addEventListener('error', () => {
         player.replaceWith(element('p', 'This walkthrough is currently unavailable.'));
       }, { once: true });

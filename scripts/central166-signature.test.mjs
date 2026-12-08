@@ -16,7 +16,12 @@ test('Signature homepage videos and live workspace overview controls', {timeout:
   for (const [route] of PUBLIC_ROUTES) {
     const r=await server.call('GET',route);
     assert.equal(r.status,200,route);
-    assert.match(r.text,/lux-site\.css\?v=signature166b/,route);
+    const css = r.text.match(/href="([^"]+)"[^>]*data-bundle="\d+ stylesheets"/)?.[1]
+      || r.text.match(/href="([^"]*lux-site\.css[^"]*)"/)?.[1];
+    assert.ok(css,route+' includes the signature stylesheet or its bundle');
+    const style=await server.call('GET',css);
+    assert.equal(style.status,200,css);
+    assert.match(style.text,/\.sp-hero--cinematic/,route);
   }
   const owner=await seedOwner(server,{email:'signature-review@example.test'});
   const out=process.env.OPRUN_CENTRAL166_OUTPUT;

@@ -27,6 +27,7 @@ test('exact successor inventory distinguishes the strict-only readiness from app
     'get /api/saas/pipeline/booking-sites',
     'post /api/saas/pipeline/bookings/:id/reschedule',
     'get /api/public/isolation-readiness',
+    'get /api/saas/demo-module-guide',
     'get /api/saas/billing/receipt-recipient',
     'post /api/saas/billing/receipt-recipient',
     'get /api/operator/billing/receipt-recipient-verification/:id',

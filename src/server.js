@@ -2925,7 +2925,7 @@ const canReviewModuleGuides = req => req.saas.role === 'owner' && env.NODE_ENV !
   typeof globalThis.__oprunDemoFence?.counts === 'function';
 app.get('/api/saas/demo-module-guide', requireSaasUser, (req, res) => {
   const { module, format = 'webm' } = req.query;
-  if (!canReviewModuleGuides(req) || !demoModuleGuides.has(module) || !['webm', 'mp4', 'vtt'].includes(format)) {
+  if (!canReviewModuleGuides(req) || !demoModuleGuides.has(module) || !['webm', 'mp4', 'vtt', 'webp'].includes(format)) {
     return res.sendStatus(404);
   }
   if (format === 'vtt') res.type('text/vtt');

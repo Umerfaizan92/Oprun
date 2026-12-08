@@ -30,7 +30,7 @@ export function page({ path, title, seoTitle = null, description, body, graph = 
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${BASE}${path}">
 <meta name="theme-color" content="#070B14">
-<script src="/saas/ds/appearance.js?v=${V}"></script>
+${path === '/' ? '<link rel="preload" as="image" href="/saas/media/signature/earth-640.webp" media="(max-width:640px)" fetchpriority="high"><link rel="preload" as="image" href="/saas/media/signature/earth-1440.avif" type="image/avif" media="(min-width:641px)" fetchpriority="high">\n' : ''}<script src="/saas/ds/appearance.js?v=${V}"></script>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="${esc(SITE.name)}">
 <meta property="og:title" content="${esc(fullTitle)}">
@@ -42,7 +42,7 @@ export function page({ path, title, seoTitle = null, description, body, graph = 
 <link rel="icon" href="/saas/oprun-icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/saas/oprun-icon-192.png">
 <link rel="manifest" href="/saas/manifest.webmanifest">
-${path === '/' ? '<link rel="preload" as="image" href="/saas/media/signature/earth-640.webp" media="(max-width:640px)" fetchpriority="high"><link rel="preload" as="image" href="/saas/media/signature/earth-1440.avif" type="image/avif" media="(min-width:641px)" fetchpriority="high">\n' : ''}<link rel="preload" href="/saas/fonts/bodoni-moda-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/saas/fonts/bodoni-moda-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/saas/fonts/manrope-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/saas/ds/tokens.css?v=${V}">
 <link rel="stylesheet" href="/saas/ds/components.css?v=${V}">
@@ -50,7 +50,7 @@ ${path === '/' ? '<link rel="preload" as="image" href="/saas/media/signature/ear
 <link rel="stylesheet" href="/saas/brand-presence.css?v=${V}">
 <link rel="stylesheet" href="/saas/ds/cinematic.css?v=20261207.central140">
 <link rel="stylesheet" href="/saas/ds/lux-site.css?v=central180">
-<link rel="stylesheet" href="/saas/ds/layout.css?v=central180b">
+<link rel="stylesheet" href="/saas/ds/layout.css?v=20261208.185">
 <script src="/saas/ds/motion.js?v=${V}" defer></script>
 ${scripts.map((s) => `<script src="${s}" defer></script>`).join('\n')}
 <script src="/saas/ds/site.js?v=${V}.180" defer></script>
