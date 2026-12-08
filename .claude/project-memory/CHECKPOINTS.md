@@ -4014,3 +4014,17 @@ Central accepts bounded Slice A and the exact CP078 F6 disposition. The CP078 re
 - Recovery snapshot: not requested
 - Known errors: none
 - Next exact action: On owner confirmation: memory:task complete T-282; stop with launcher PID and devtunnel delete when finished
+
+## CP-279 2026-12-08T10:07:23+08:00 T-282 TESTING
+- Phase: PRG-05C-C02 version 7 final bounded independent acceptance (Checkpoint 075)
+- Task: T-282 (TESTING)
+- Completed steps: CENTRAL-173: preserved CENTRAL-172 work+evidence+21 recordings to D:\OPRUN-Preserve (sha256 verified); freed /tmp and C: (npm-cache relocated to D:); RC commit fff2a0d6 local only (tour/dialog sequencing, font/media caching for relay, layout stamp); private demo relaunched https://pp40nplq-38171.auc1.devtunnels.ms
+- Incomplete steps: Pre-existing failures on be55e033: c02-foundation (mixed order service anchor vs 74b78ab6), comms, console-page-merge, eng05, localization, platform-pay, receptionist-internal/routing/telnyx, runtime-security, workspace-context, mobile-workspace, exec06-receipt-recipient, central166-signature; env-only: application-isolation (needs disk /tmp), demo-profile
+- Files modified (uncommitted at checkpoint): none
+- Tests executed: none
+- Test results: none
+- Git branch: codex/central172-targeted
+- Commit: fff2a0d6 (CENTRAL-173 release candidate: Codex CENTRAL-172 corrections plus relay caching); branch not on remote
+- Recovery snapshot: none (working tree is clean; nothing unfinished to save)
+- Known errors: none
+- Next exact action: Owner decides c02 mixed-order rule; bisect 4122c5a..be55e033 for the other failures; no push/merge/deploy without approval
