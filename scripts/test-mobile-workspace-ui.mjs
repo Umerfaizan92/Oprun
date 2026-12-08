@@ -9,8 +9,9 @@ const ctx = {window:{}};
 vm.runInNewContext(fs.readFileSync(new URL('../saas/workspace-nav.js',import.meta.url),'utf8'),ctx);
 const groups = JSON.parse(JSON.stringify(ctx.window.SuperProNav.DOMAINS));
 const results = [], errors = [];
+const captureScreenshots = !process.argv.includes('--no-screenshots');
 const s = await startServer(); let browser;
-fs.mkdirSync('qa/visual/mobile-workspace',{recursive:true});
+if (captureScreenshots) fs.mkdirSync('qa/visual/mobile-workspace',{recursive:true});
 const report = (route,width,detail) => results.push({route,width,detail,result:'PASS'});
 const settle = async p => {
   await p.waitForFunction(() => ![...document.querySelectorAll('.view:not([hidden]) p')].some(e=>e.getClientRects().length && /^Loading/.test(e.textContent.trim())));
@@ -197,7 +198,7 @@ try {
         }
       }
       report(item.path,width,'Route, permissions-filtered current area, layout and footer');
-      if(['dashboard','onboarding','integrations','finance','mail'].includes(item.view))await p.screenshot({path:`qa/visual/mobile-workspace/${item.view}-${width}.png`,fullPage:true});
+      if(captureScreenshots && ['dashboard','onboarding','integrations','finance','mail'].includes(item.view))await p.screenshot({path:`qa/visual/mobile-workspace/${item.view}-${width}.png`,fullPage:true});
     }
     // Real persistent form state survives section switches and a deep-link reload restores the section.
     await p.goto(s.base+'/saas/workspace.html#money/ledger?section=costs');await settle(p);
@@ -211,7 +212,7 @@ try {
       const panel=await p.locator('#gds-copilot .copilot-panel').boundingBox(),dock=await p.locator('#mobile-workspace-dock').boundingBox();assert.ok(panel.y+panel.height<=dock.y,'AI panel clears dock');
       await p.locator('[data-copilot-close]').click();
       await p.locator('#mobile-workspace-dock [data-dock-key=menu]').click();await p.locator('.mobile-workspace-actions [data-dock-key=chat]').click();await p.locator('#gds-staff-chat .sc-panel').waitFor();
-      await p.screenshot({path:`qa/visual/mobile-workspace/chat-${width}.png`,fullPage:true});
+      if(captureScreenshots) await p.screenshot({path:`qa/visual/mobile-workspace/chat-${width}.png`,fullPage:true});
     }
     report('money/ledger',width,'Unsaved form retained; section deep link reload');
     await context.close();
