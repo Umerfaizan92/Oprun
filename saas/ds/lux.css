@@ -573,7 +573,7 @@ html[data-theme="light"] body.portal-workspace .view:not([hidden]) > .page-headi
   background-image: var(--lx-module-wash), var(--lx-module-scene, url('/saas/media/earth-horizon-900.webp'));
 }
 
-body.portal-workspace :is(#jobs-view, #stock-view, #migration-view, #exports-view) {
+body.portal-workspace :where(#jobs-view, #stock-view, #migration-view, #exports-view) {
   --lx-module-scene: url('/saas/media/signature/central-640.webp');
 }
 
