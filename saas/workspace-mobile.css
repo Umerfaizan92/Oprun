@@ -65,16 +65,10 @@ body.portal-workspace .navigation-signout{display:flex;align-items:center;justif
 
 @media(prefers-reduced-motion:reduce){.mobile-workspace-sections{scroll-behavior:auto}.mobile-workspace-item:active{transform:none}}
 
-/* Owner request 2026-11-12: same bottom bar, smaller, and every sub-section fits the screen width (no sideways scroll).
-   Items share the row; extra sections wrap to a second row instead of scrolling left/right. */
+/* Compact phone controls. The contextual rail retains its single-row layout. */
 @media(max-width:760px){
  body.portal-workspace .mobile-workspace-dock{gap:4px;padding:4px 6px max(4px,env(safe-area-inset-bottom))}
- body.portal-workspace .mobile-workspace-sections{flex-wrap:wrap;align-content:flex-start;gap:3px;overflow-x:hidden;overflow-y:auto;max-height:112px;scrollbar-width:none}
- body.portal-workspace .mobile-workspace-sections::-webkit-scrollbar{display:none}
- body.portal-workspace .mobile-workspace-section-group{flex:1 1 100%;flex-wrap:wrap;gap:3px;min-width:0}
- body.portal-workspace .mobile-workspace-section-group+.mobile-workspace-section-group{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:3px}
  body.portal-workspace .mobile-workspace-item{flex:1 1 0;min-width:0;max-width:none;min-height:48px;gap:2px;padding:3px 2px;border-radius:10px;font-size:10.5px}
- body.portal-workspace .mobile-workspace-section-group .mobile-workspace-item{flex-basis:calc(25% - 3px)}
  body.portal-workspace .mobile-workspace-label{max-width:100%;font-size:10.5px;line-height:1.2;overflow-wrap:normal;word-break:normal;hyphens:auto;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
  body.portal-workspace .mobile-workspace-icon{width:24px;height:22px;border-radius:7px}
  body.portal-workspace .mobile-workspace-icon svg{width:16px;height:16px}
@@ -82,7 +76,6 @@ body.portal-workspace .navigation-signout{display:flex;align-items:center;justif
  body.portal-workspace .mobile-workspace-badge{top:1px;right:1px;min-width:15px;font-size:9px}
  body.portal-workspace .mobile-workspace-actions .mobile-workspace-item{min-height:48px}
 }
-@media(max-width:360px){body.portal-workspace .mobile-workspace-section-group .mobile-workspace-item{flex-basis:calc(33.33% - 3px)}}
 
 /* Keep personal appearance reachable beside the compact mobile actions. */
 @media (max-width:760px) {
@@ -107,15 +100,13 @@ body.portal-workspace .navigation-signout{display:flex;align-items:center;justif
   .signature-mobile-primary .signature-call { flex-grow: 1.18; background: var(--brand); color: var(--brand-ink, #111); font-weight: 750; }
   .signature-mobile-primary .signature-call[aria-current] { background: var(--brand); color: var(--brand-ink, #111); border-color: currentColor; }
   .signature-mobile-primary .signature-call:focus-visible { outline-color: currentColor; }
-  .mobile-workspace-sections { max-block-size: min(60px, 16dvh); }
   .mobile-workspace-section-group + .mobile-workspace-section-group { border-inline-start: 0; padding-inline-start: 0; }
 }
 
 /* CENTRAL-139: keep the existing role-filtered dock, with usable short-screen scrolling. */
 @media(max-width:760px){
  body.portal-workspace .signature-mobile-primary{min-width:0;flex-shrink:0}
- body.portal-workspace .mobile-workspace-sections{min-block-size:0;scrollbar-width:thin;overscroll-behavior-y:contain}
- body.portal-workspace .mobile-workspace-sections::-webkit-scrollbar{display:block;width:4px}
+ body.portal-workspace .mobile-workspace-sections{min-block-size:0;scrollbar-width:thin}
  body.portal-workspace .mobile-workspace-item:focus-visible{outline-offset:-3px}
  body.portal-workspace .mobile-workspace-dock{box-shadow:0 -8px 24px #0002}
 }

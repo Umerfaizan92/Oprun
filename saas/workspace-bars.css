@@ -185,10 +185,10 @@ html body #workspace .cc-group .cc-more>summary{cursor:pointer;padding:6px 2px;f
 }
 html[data-theme="light"] body #workspace .cc-group .cc-tile-icon{background:color-mix(in srgb,var(--sp-gold-600) 8%,transparent)}
 
-/* Nested tabs (a page's tabs plus a section's own tabs) share ONE row that scrolls sideways (owner request).
+/* Contextual navigation shares one row. Overflow scrolls within the row.
    The outer group's current page shows as an outlined icon; only the innermost current tab is the gold pill. */
 @media (max-width:760px){
-  html body.portal-workspace .mobile-workspace-dock .mobile-workspace-sections{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;align-items:center;gap:0}
+  html body.portal-workspace .mobile-workspace-dock .mobile-workspace-sections:not([hidden]){display:flex!important;flex-direction:row;align-items:center;gap:0}
   html body.portal-workspace .mobile-workspace-dock .mobile-workspace-section-group{flex:0 0 auto!important;min-width:0!important;width:auto!important;border:0!important;margin:0!important;padding:0!important}
   html body.portal-workspace .mobile-workspace-dock .mobile-workspace-section-group:only-child{flex:1 0 auto!important;min-width:100%!important}
   html body.portal-workspace .mobile-workspace-dock .mobile-workspace-section-group+.mobile-workspace-section-group{padding-left:6px!important;margin-left:6px!important;border-left:1px solid var(--line,rgba(255,255,255,.12))!important}
@@ -207,8 +207,4 @@ html[data-theme="light"] body #workspace .cc-group .cc-tile-icon{background:colo
   /* Many tabs (for example the seven inbox folders): icons share the width down to a 44px touch target. */
   html body.portal-workspace .mobile-workspace-dock .mobile-workspace-section-group:only-child{gap:1px!important}
   html body.portal-workspace .mobile-workspace-dock .mobile-workspace-section-group:only-child .mobile-workspace-item:not([aria-current]){flex:0 1 46px!important;min-width:44px!important}
-}
-@media (max-width:760px){
-  /* Eight or more tabs (for example the email folders) wrap onto a second row instead of scrolling sideways. */
-  html body.portal-workspace .mobile-workspace-dock .mobile-workspace-section-group:only-child:has(> :nth-child(8)){display:flex!important;flex-wrap:wrap!important;row-gap:4px!important}
 }

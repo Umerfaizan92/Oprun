@@ -137,9 +137,6 @@ html body.portal-workspace .view :is(section,article,form,div)[id]{scroll-margin
   html body.portal-workspace .mobile-workspace-dock{background:linear-gradient(180deg,rgba(15,21,34,.82),rgba(7,11,20,.94));border-top:1px solid var(--rf-edge);backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%);box-shadow:0 -18px 40px -24px rgba(0,0,0,.8)}
   html[data-theme="light"] body.portal-workspace .mobile-workspace-dock{background:rgba(255,255,255,.92);box-shadow:0 -12px 30px -22px rgba(12,20,36,.35)}
   html body.portal-workspace .mobile-workspace-dock .mobile-workspace-item[aria-current]{background:var(--rf-gold)!important;color:var(--sp-on-gold,#17120A)!important;box-shadow:0 8px 20px -12px color-mix(in srgb,var(--sp-gold-400) 80%,transparent)}
-  html body.portal-workspace .mobile-workspace-dock .mobile-workspace-section-group:only-child .mobile-workspace-item[aria-current]{min-width:min(118px,34vw)!important;flex:0 1 auto!important}
-  /* Six or more tabs wrap onto a second row so the current tab keeps its name and nothing scrolls sideways. */
-  html body.portal-workspace .mobile-workspace-dock .mobile-workspace-section-group:only-child:has(> :nth-child(6)){display:flex!important;flex-wrap:wrap!important;row-gap:4px!important}
   html body.portal-workspace .mobile-dock-announce{position:fixed;left:50%;bottom:calc(var(--mobile-workspace-dock-height,72px) + 12px);transform:translate(-50%,8px);z-index:90;padding:8px 16px;border-radius:999px;font-weight:800;font-size:.9rem;color:var(--sp-on-gold,#17120A);background:var(--rf-gold);box-shadow:0 12px 30px -12px rgba(0,0,0,.7);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
   html body.portal-workspace .mobile-dock-announce.is-shown{opacity:1;transform:translate(-50%,0)}
 }

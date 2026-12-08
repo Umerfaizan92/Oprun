@@ -22,6 +22,18 @@ const primaryRoutes = [
   { name: 'Work', view: 'enquiries', href: '#work/enquiries' },
   { name: 'AI', view: 'assistant', href: '#today/assistant' },
 ];
+async function openBusinessNavigation(page, width) {
+  if (width >= 761 && await page.locator('body').getAttribute('data-lux-rail') === 'pinned') {
+    const rail = page.locator('#business-navigation');
+    await rail.waitFor({ state: 'visible' });
+    assert.ok(await rail.evaluate(el => {
+      const { left, right } = el.getBoundingClientRect();
+      return !el.inert && left >= -1 && right <= innerWidth + 1;
+    }), 'Pinned navigation is available within the desktop viewport');
+    return;
+  }
+  await page.locator(width < 761 ? '#mobile-workspace-dock [data-dock-key=menu]' : '.navigation-business-trigger').click();
+}
 async function checkPrimaryNavigation(page) {
   const dock = page.locator('#mobile-workspace-dock');
   const primary = dock.locator('.signature-mobile-primary');
@@ -77,7 +89,7 @@ async function checkPrimaryNavigation(page) {
 try {
   browser = await chromium.launch({headless:true,...(process.env.UI_CHROMIUM_PATH ? {executablePath:process.env.UI_CHROMIUM_PATH,args:['--no-sandbox','--disable-dev-shm-usage']} : {})});
   const owner = await seedOwner(s);
-  for (const width of [390,1440]) {
+  for (const width of [320,390,1440]) {
     const context=await ownerContext(browser,s,owner,{viewport:{width,height:844},reducedMotion:'reduce',...(width<761?{isMobile:true,hasTouch:true}:{})});
     const p=await context.newPage();p.setDefaultTimeout(12000);
     p.on('pageerror',e=>errors.push({width,error:e.message}));
@@ -94,14 +106,14 @@ try {
     for(const group of groups) for(const item of group.items) {
       // TR-60: a merged page left the menu; its address opens the page it became, without sideways scrolling.
       if(item.merged){await p.evaluate(h=>{location.hash=h},item.path);await p.locator('#'+item.merged+'-view').waitFor({state:'visible'});await settle(p);assert.equal(await p.locator(`#business-navigation [data-nav-page="${item.view}"]`).count(),0,item.path);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),item.path+' page overflow '+width);report(item.path,width,'merged into '+item.merged);continue}
-      await p.locator(width<761?'#mobile-workspace-dock [data-dock-key=menu]':'.navigation-business-trigger').click();
+      await openBusinessNavigation(p,width);
       const link=p.locator(`#business-navigation [data-nav-page="${item.view}"]`);
       // TR-21: merged pages are listed under their main page once it is open.
       const home=await link.evaluate(e=>e.closest('.navigation-group').querySelector('[data-nav-group]').dataset.navGroup);
       const toggle=p.locator(`[data-nav-group="${home}"]`);
       if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
       const parent=await link.evaluate(e=>e.closest('.navigation-subpages')?.dataset.navParent||'');
-      if(parent&&!await link.isVisible()){await p.locator(`#business-navigation [data-nav-page="${parent}"]`).click();await p.locator('#'+parent+'-view').waitFor();await settle(p);await p.locator(width<761?'#mobile-workspace-dock [data-dock-key=menu]':'.navigation-business-trigger').click();if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();}
+      if(parent&&!await link.isVisible()){await p.locator(`#business-navigation [data-nav-page="${parent}"]`).click();await p.locator('#'+parent+'-view').waitFor();await settle(p);await openBusinessNavigation(p,width);if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();}
       await link.click();await p.locator('#'+item.view+'-view').waitFor();await settle(p);
       const dock=p.locator('#mobile-workspace-dock');
       assert.equal(await dock.isVisible(),width<761,item.path+' dock breakpoint');
@@ -118,26 +130,40 @@ try {
         assert.equal(await currentPrimary.count(), expectedPrimary ? 1 : 0);
         if(expectedPrimary) assert.equal(await currentPrimary.getAttribute('href'), expectedPrimary.href);
         assert.equal(await p.locator('#business-navigation [data-nav-page="'+item.view+'"]').getAttribute('aria-current'),'page');
-        // Owner 2026-11-12: one compact bar, sub-sections fit the width (wrap instead of sideways scrolling).
-        // Owner 2026-11-14 (workspace-bars.css): nested tabs (a page's tabs plus a section's tabs) share one row that scrolls sideways.
         const fit = await dock.evaluate(el => {
           const sections = el.querySelector('.mobile-workspace-sections');
-          const nested = sections.querySelectorAll('.mobile-workspace-section-group').length > 1;
-          const controls = [...el.querySelectorAll('a, button')];
-          const inside = rect => rect.left >= -1 && rect.right <= innerWidth + 1;
+          const primary = [...el.querySelectorAll('.signature-mobile-primary :is(a, button)')];
+          const contextual = [...sections.querySelectorAll('a, button')];
+          const within = (rect, left, right) => rect.left >= left - 1 && rect.right <= right + 1;
+          const row = sections.getBoundingClientRect();
+          const scrollLeft = sections.scrollLeft;
+          const scrollable = getComputedStyle(sections).overflowX === 'auto';
+          const unreachable = contextual.flatMap(control => {
+            if (!within(control.getBoundingClientRect(), row.left, row.right) && scrollable) {
+              control.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+            }
+            return within(control.getBoundingClientRect(), row.left, row.right) ? [] : [control.textContent.trim()];
+          });
+          sections.scrollLeft = scrollLeft;
           return {
-            noSideways: sections.hidden || nested || sections.scrollWidth <= sections.clientWidth + 1,
-            inside: controls.every(control => (nested && sections.contains(control)) || inside(control.getBoundingClientRect())),
-            undersized: controls.flatMap(control => {
+            primaryInside: primary.every(control => within(control.getBoundingClientRect(), 0, innerWidth)),
+            rowInside: sections.hidden || within(row, 0, innerWidth),
+            rows: new Set(contextual.map(control => Math.round(control.getBoundingClientRect().top))).size,
+            unreachable,
+            undersized: [...primary, ...contextual].flatMap(control => {
               const { width, height } = control.getBoundingClientRect();
               return width >= 44 && height >= 44 ? [] : [{ name: control.textContent.trim(), width, height }];
             }),
             dock: el.getBoundingClientRect().height,
           };
         });
-        assert.ok(fit.noSideways && fit.inside, item.path + ' dock controls must fit without unintended sideways scrolling');
+        assert.ok(fit.primaryInside && fit.rowInside, item.path + ' navigation fits the viewport');
+        assert.ok(fit.rows <= 1, item.path + ' contextual navigation stays in one row');
+        if (item.path === 'work/archive') assert.equal(fit.rows, 1, 'Archive retains its contextual row');
+        assert.deepEqual(fit.unreachable, [], item.path + ' contextual controls must be reachable inside the row');
         assert.deepEqual(fit.undersized, [], item.path + ' touch targets must be at least 44 × 44 px');
-        assert.ok(fit.dock <= 130, item.path + ' compact dock height ' + fit.dock);
+        assert.ok(fit.dock <= 130, item.path+' compact dock height '+fit.dock);
+        results.push({ route: item.path, width, detail: 'Dock geometry', dockHeight: fit.dock, result: 'PASS' });
         assert.equal(await p.locator('.view:not([hidden]) .mobile-workspace-source:visible').count(),0);
         const sets=await p.locator('.mobile-workspace-section-group').count();
         for(let i=0;i<sets;i++){
@@ -185,13 +211,13 @@ try {
       const panel=await p.locator('#gds-copilot .copilot-panel').boundingBox(),dock=await p.locator('#mobile-workspace-dock').boundingBox();assert.ok(panel.y+panel.height<=dock.y,'AI panel clears dock');
       await p.locator('[data-copilot-close]').click();
       await p.locator('#mobile-workspace-dock [data-dock-key=menu]').click();await p.locator('.mobile-workspace-actions [data-dock-key=chat]').click();await p.locator('#gds-staff-chat .sc-panel').waitFor();
-      await p.screenshot({path:'qa/visual/mobile-workspace/chat-390.png',fullPage:true});
+      await p.screenshot({path:`qa/visual/mobile-workspace/chat-${width}.png`,fullPage:true});
     }
     report('money/ledger',width,'Unsaved form retained; section deep link reload');
     await context.close();
   }
   assert.deepEqual(errors,[],'No browser runtime errors');
   fs.writeFileSync('qa/reports/mobile-workspace.json',JSON.stringify({base:process.env.GIT_BASE_SHA||'41600c6',results,errors},null,2)+'\n');
-  console.log(`PASS: ${results.length} route/section/layout checks across ${groups.flatMap(g=>g.items).length} business pages at 390px and 1440px`);
+  console.log(`PASS: ${results.length} route/section/layout checks across ${groups.flatMap(g=>g.items).length} business pages at 320px, 390px and 1440px`);
 }catch(error){fs.writeFileSync('qa/reports/mobile-workspace.json',JSON.stringify({results,errors,failure:error.stack},null,2)+'\n');throw error}
 finally{await browser?.close();await s.stop()}
