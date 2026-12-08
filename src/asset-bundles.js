@@ -88,13 +88,19 @@ export function createAssetBundler({ root, enabled = process.env.ASSET_BUNDLES !
   // A stamp of every file the page uses, so edits are picked up without a restart outside production.
   const stamp = (pageFile) => { const html = fs.readFileSync(path.join(root, pageFile), 'utf8'); let s = fs.statSync(path.join(root, pageFile)).mtimeMs; for (const m of html.matchAll(/(?:href|src)="([^"]+)"/g)) { const f = localFile(pageFile, m[1]); if (f) s += fs.statSync(path.join(root, f)).mtimeMs; } return s; };
 
+  async function html(pageFile) {
+    if (!enabled) return null;
+    const cached = pages.get(pageFile);
+    const st = production && cached ? cached.stamp : stamp(pageFile);
+    if (!cached || cached.stamp !== st) pages.set(pageFile, { stamp: st, html: await transform(pageFile) });
+    return pages.get(pageFile).html;
+  }
   function page(pageFile) {
     return async (req, res, next) => {
-      if (!enabled) return next();
       try {
-        const cached = pages.get(pageFile), st = production && cached ? cached.stamp : stamp(pageFile);
-        if (!cached || cached.stamp !== st) pages.set(pageFile, { stamp: st, html: await transform(pageFile) });
-        res.set('Cache-Control', 'no-cache').type('html').send(pages.get(pageFile).html);
+        const bundled = await html(pageFile);
+        if (!bundled) return next();
+        res.set('Cache-Control', 'no-cache').type('html').send(bundled);
       } catch (e) { log.warn?.('[bundles] serving the page unbundled:', String(e.message || e).slice(0, 160)); next(); }
     };
   }
@@ -103,5 +109,5 @@ export function createAssetBundler({ root, enabled = process.env.ASSET_BUNDLES !
     if (!b) return res.status(404).type('text').send('Not found');
     res.set('Cache-Control', 'public, max-age=31536000, immutable').type(b.type === 'css' ? 'text/css' : 'application/javascript').send(b.body);
   }
-  return { page, asset, transform, bundles };
+  return { page, html, asset, transform, bundles };
 }

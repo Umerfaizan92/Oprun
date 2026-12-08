@@ -1152,7 +1152,8 @@ app.use(
 // Keep the public the business pages available by their explicit file routes.
 // Phase 03: preserve Claude's redesigned public website and clean routes.
 installMobileAssociations(app, env);
-installPublicSite(app, { env, siteRoot });
+const assetBundles=createAssetBundler({root:siteRoot,production:env.NODE_ENV==='production',enabled:env.ASSET_BUNDLES!=='0'});
+installPublicSite(app, { env, siteRoot, bundleHomepage: () => assetBundles.html('saas/site/home.html') });
 app.get('/healthz', (req, res) => res.status(200).json({ ok: true, service: 'oprun-ai', time: new Date().toISOString() }));
 
 app.get('/favicon.ico', (req,res)=>res.sendFile(path.join(siteRoot,'saas','favicon.ico'),{maxAge:'7d'}));
@@ -1195,7 +1196,6 @@ for(const f of ['trust-center','privacy','terms','complaints','subprocessors','p
 // slow relay does not revalidate every image on each page. Scripts, styles and pages keep the stamp-only rule.
 const stampedAssetCache=res=>{const p=res.req?.path||'';if((res.req?.query?.v&&/\.(?:js|css|svg|png|jpg|webp|woff2?)$/i.test(p))||/^\/(?:fonts|media)\/[^?]+\.(?:woff2?|webp|avif|png|jpe?g|svg)$/i.test(p))res.setHeader('Cache-Control','public, max-age=300, stale-while-revalidate=3600')};
 // TR-72: the workspace and console pages are served with their many small files joined into a few bundles.
-const assetBundles=createAssetBundler({root:siteRoot,production:env.NODE_ENV==='production',enabled:env.ASSET_BUNDLES!=='0'});
 app.get('/saas/__b/:file',assetBundles.asset);
 app.get(['/saas/workspace.html','/saas/workspace'],assetBundles.page('saas/workspace.html'));
 app.get(['/office/','/office/index.html'],assetBundles.page('office/console.html'));

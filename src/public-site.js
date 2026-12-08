@@ -12,7 +12,7 @@ export const PUBLIC_ROUTES = [
   ['/help', 'help.html', 0.7], ['/contact', 'contact.html', 0.6], ['/install', 'install.html', 0.7], ['/account-deletion', 'account-deletion.html', 0.6]
 ];
 
-export function installPublicSite(app, { env, siteRoot }) {
+export function installPublicSite(app, { env, siteRoot, bundleHomepage }) {
   const dir = path.join(siteRoot, 'saas', 'site');
   const baseUrl = (req) => (env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
   const cache = new Map();
@@ -23,8 +23,14 @@ export function installPublicSite(app, { env, siteRoot }) {
     return html;
   };
   for (const [route, file] of PUBLIC_ROUTES) {
-    app.get(route === '/' ? '/' : [route, route + '/'], (req, res, next) => {
-      let html; try { html = read(file); } catch { return next(); }
+    app.get(route === '/' ? '/' : [route, route + '/'], async (req, res, next) => {
+      let html;
+      if (route === '/' && bundleHomepage) {
+        try { html = await bundleHomepage(); } catch { /* serve the original page if bundling fails */ }
+      }
+      if (!html) {
+        try { html = read(file); } catch { return next(); }
+      }
       res.set('cache-control', 'public, max-age=300').type('html').send(html.replaceAll('__PUBLIC_BASE_URL__', baseUrl(req)));
     });
   }
