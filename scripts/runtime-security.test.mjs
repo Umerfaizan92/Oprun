@@ -10,11 +10,12 @@ import {createDb} from '../src/db.js';
 
 test('theme initialization runs with multiple controls and no icon',()=>{
  const source=readFileSync(new URL('../saas/app.js',import.meta.url),'utf8');
- const section=source.slice(source.indexOf('function setTheme('),source.indexOf('function closeSidebar('));
+ // The appearance preference (system, light or dark) is declared before setTheme and resolved before the dialog is built.
+ const section=source.slice(source.indexOf('const appearanceModes'),source.indexOf('const appearanceDialog'));
  for(const hasIcons of [true,false]){
   const controls=[{addEventListener(){}},{addEventListener(){}}];
   const icons=hasIcons?[{setAttribute(){}},{setAttribute(){}}]:[];
-  const context={document:{documentElement:{dataset:{}}},localStorage:{getItem(){return null},setItem(){}},window:{matchMedia(){return {matches:false,addEventListener(){}}}},$(){return null},$$(s){return s.includes('use')?icons:controls}};
+  const context={document:{documentElement:{dataset:{}}},localStorage:{getItem(){return null},setItem(){}},window:{matchMedia(){return {matches:true,addEventListener(){}}}},$(){return null},$$(s){return s.includes('use')?icons:controls}};
   vm.runInNewContext(section,context);
   assert.equal(context.document.documentElement.dataset.theme,'dark');
  }

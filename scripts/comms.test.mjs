@@ -137,60 +137,40 @@ test('website contact form creates an enquiry and an inbox conversation, records
   assert.equal((await fetch(`${s.base}/api/public/contact/no-such-business`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'X Y', email: 'x@y.example.test', message: 'Hello there' }) })).status, 404);
 });
 
-test('voice: routed per number, assistant with business context, transcript, fallback to transfer, voicemail, apology, duplicates', async (t) => {
+test('voice: routed per number, STRICT consent (no capture), transfer or apology, duplicates, tenant isolation', async (t) => {
   const { s, mock, owner, O, hook, sql, stop } = await setup(); t.after(stop);
   const rp = await O('PUT', '/api/saas/receptionist-profile', { greeting: 'Thanks for calling Harbour Plumbing, how can I help?', knowledge: 'We clear blocked drains and repair hot water systems in Fremantle and Cottesloe.', hours: '24/7', timezone: 'Australia/Perth', revision: 0 });
   assert.equal(rp.status, 200, rp.text);
   const cmd = (id, action) => mock.calls.filter((c) => c.path === `/telnyx/calls/${id}/actions/${action}`);
-  // 1. Normal call: answered, transcription and assistant start together, transcript saved, call log in the inbox.
+  // OD-CONSENT-01 STRICT / OD-VOICE-02 (661726d4): without reviewed consent wording for the caller's language there is no
+  // transcription, AI assistant or recording. Calls are still answered per number, duplicates ignored, refusals recorded,
+  // and the caller always gets a transfer (open hours) or the apology, never silence.
+  const capture = (id) => ['transcription_start', 'ai_assistant_start', 'record_start', 'streaming_start'].flatMap((a) => cmd(id, a));
   let id = 'call-' + crypto.randomUUID();
   const evId = await hook('call.initiated', { call_control_id: id, call_session_id: 'sess-1', direction: 'incoming', from: '+61412000999', to: '+61861110000' });
   assert.equal(cmd(id, 'answer').length, 1, 'answered');
   await hook('call.initiated', { call_control_id: id, direction: 'incoming', from: '+61412000999', to: '+61861110000' }, evId);
   assert.equal(cmd(id, 'answer').length, 1, 'a repeated webhook is ignored');
   await hook('call.answered', { call_control_id: id, from: '+61412000999', to: '+61861110000' });
-  assert.equal(cmd(id, 'transcription_start').length, 1);
-  const start = cmd(id, 'ai_assistant_start')[0]; assert.ok(start, 'assistant started');
-  assert.match(start.body.assistant.instructions, /Harbour Plumbing/); assert.match(start.body.assistant.instructions, /blocked drains/);
-  assert.equal(start.body.interruption_settings.enable, true); assert.match(start.body.greeting, /transcribed/);
-  await hook('call.transcription', { call_control_id: id, transcription_data: { transcript: 'I need my blocked drain cleared tomorrow', is_final: true } });
-  await hook('call.transcription', { call_control_id: id, transcription_data: { transcript: 'partial', is_final: false } });
-  await hook('call.hangup', { call_control_id: id, call_session_id: 'sess-1', hangup_cause: 'normal_clearing', start_time: new Date(Date.now() - 60000).toISOString(), end_time: new Date().toISOString() });
-  let log = sql("SELECT m.body,m.summary FROM comms_messages m JOIN comms_threads t ON t.id=m.thread_id WHERE t.organisation_id=? AND t.channel='voice'", owner.org);
-  assert.equal(log.length, 1, 'one call log, not two'); assert.match(log[0].body, /Caller: I need my blocked drain cleared tomorrow/); assert.doesNotMatch(log[0].body, /partial/);
-  // 2. Assistant fails: the caller is transferred to the business's transfer number (open hours), never left in silence.
+  assert.deepEqual(capture(id), [], 'no transcription, assistant or recording');
+  assert.equal(sql('SELECT organisation_id,policy FROM voice_consent_refusals WHERE call_control_id=?', id)[0]?.organisation_id, owner.org);
+  const sorry = cmd(id, 'speak').find((c) => /Sorry/.test(c.body.payload)); assert.ok(sorry, 'no transfer number: apology spoken');
+  await hook('call.speak.ended', { call_control_id: id, client_state: sorry.body.client_state });
+  assert.equal(cmd(id, 'hangup').length, 1, 'then hung up');
+  // With a transfer number (open hours) the caller is transferred instead; the number is masked in the dashboard.
   await O('PUT', '/api/saas/comms/voice/settings', { mode: 'assistant', transfer_number: '0412 777 888', recording_notice: true });
-  mock.failFor.add('ai_assistant_start');
   id = 'call-' + crypto.randomUUID();
   await hook('call.initiated', { call_control_id: id, direction: 'incoming', from: '+61412000111', to: '+61861110000' });
   await hook('call.answered', { call_control_id: id });
-  assert.equal(cmd(id, 'transfer')[0]?.body.to, '+61412777888');
+  assert.equal(cmd(id, 'transfer')[0]?.body.to, '+61412777888'); assert.deepEqual(capture(id), []);
   const v = (await O('GET', '/api/saas/comms/voice')).json;
   assert.equal(v.settings.transfer_number, '••• 888', 'the transfer number is never shown in full');
-  assert.ok(v.calls.find((c) => c.call_control_id === id).failures.some((f) => f.step === 'ai_assistant_start'));
-  // 3. Voicemail mode: greeting, then recording after the greeting, recording link and owner notified.
-  mock.failFor.clear();
+  // Voicemail mode records nothing under STRICT: the caller hears the apology rather than a recording beep.
   await O('PUT', '/api/saas/comms/voice/settings', { mode: 'voicemail', recording_notice: false, voicemail_greeting: 'You have reached Harbour Plumbing. Leave a message after the tone.' });
   id = 'call-' + crypto.randomUUID();
   await hook('call.initiated', { call_control_id: id, direction: 'incoming', from: '+61412000222', to: '+61861110000' });
   await hook('call.answered', { call_control_id: id });
-  const greet = cmd(id, 'speak')[0]; assert.match(greet.body.payload, /Leave a message/);
-  await hook('call.speak.ended', { call_control_id: id, client_state: greet.body.client_state });
-  assert.equal(cmd(id, 'record_start')[0].body.play_beep, true);
-  await hook('call.recording.saved', { call_control_id: id, recording_urls: { mp3: 'https://recordings.example.test/vm.mp3' } });
-  await hook('call.hangup', { call_control_id: id, hangup_cause: 'normal_clearing' });
-  log = sql("SELECT m.body FROM comms_messages m JOIN comms_threads t ON t.id=m.thread_id WHERE t.organisation_id=? AND t.contact_address='+61412000222'", owner.org);
-  assert.match(log[0].body, /^Voicemail/); assert.match(log[0].body, /vm\.mp3/);
-  assert.ok(sql("SELECT COUNT(*) n FROM user_notifications WHERE organisation_id=? AND kind='voicemail'", owner.org)[0].n >= 1);
-  // 4. Everything fails: apology, then hang up.
-  mock.failFor.add('record_start');
-  id = 'call-' + crypto.randomUUID();
-  await hook('call.initiated', { call_control_id: id, direction: 'incoming', from: '+61412000333', to: '+61861110000' });
-  await hook('call.answered', { call_control_id: id });
-  await hook('call.speak.ended', { call_control_id: id, client_state: cmd(id, 'speak')[0].body.client_state });
-  const apology = cmd(id, 'speak').find((c) => /Sorry/.test(c.body.payload)); assert.ok(apology, 'apology spoken');
-  await hook('call.speak.ended', { call_control_id: id, client_state: apology.body.client_state });
-  assert.equal(cmd(id, 'hangup').length, 1, 'then hung up');
+  assert.deepEqual(capture(id), []); assert.ok(cmd(id, 'speak').some((c) => /Sorry/.test(c.body.payload)));
   // 5. Unknown number: rejected, not answered by a generic assistant.
   id = 'call-' + crypto.randomUUID();
   await hook('call.initiated', { call_control_id: id, direction: 'incoming', from: '+61412000444', to: '+61899999999' });

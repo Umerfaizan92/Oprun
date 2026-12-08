@@ -55,7 +55,10 @@ test('receipt recipient requires exact owner proposal and individual confirmatio
   }
 });
 
-test('pinned browser exposes owner proposal, confirmation and revocation at desktop and mobile widths', {timeout:120000}, async t => {
+// OD-RR-07 / EXEC-08: a sole owner can never propose or approve themselves. The browser offers only the independent
+// verification request; the full officer approval, confirmation and revocation journey is exercised end to end in
+// central143-browser.test.mjs.
+test('pinned browser refuses sole-owner self-proposal and offers independent verification at desktop and mobile widths', {timeout:120000}, async t => {
   const { chromium } = await import('playwright');
   const { startServer } = await import('./test-server.mjs');
   const { ownerContext, seedOwner } = await import('./visual/session.mjs');
@@ -70,13 +73,12 @@ test('pinned browser exposes owner proposal, confirmation and revocation at desk
     const owner = await seedOwner(server,{ email:`owner-${width}@example.test` });
     const status = await server.call('GET',url,{ cookie:owner.cookie });
     assert.equal(status.status,200,status.text);
-    assert.ok(status.json.candidates.some(row => row.user_id === owner.uid));
+    assert.equal(status.json.candidates.some(row => row.user_id === owner.uid),false,'never a self-candidate');
     const ctx = await ownerContext(browser,server,owner,{ viewport:{ width,height } });
     try {
       const page = await ctx.newPage();
       await page.goto(server.base+'/saas/workspace.html#setup/plans');
       const panel = page.locator('#receipt-recipient-panel');
-      const proposed = panel.locator('[data-recipient-action=propose]');
       const tab = page.locator('[aria-controls=receipt-recipient-panel]:visible');
       await tab.waitFor();
       await page.evaluate(() => {
@@ -84,14 +86,12 @@ test('pinned browser exposes owner proposal, confirmation and revocation at desk
         document.querySelector('[data-tour-skip]')?.click();
       });
       await tab.click();
-      await proposed.click();
-      await panel.locator('[data-recipient-action=confirm]').click();
-      await panel.getByText('An authorised billing recipient is active.').waitFor();
+      await panel.getByRole('button',{name:'Request independent verification'}).waitFor();
+      assert.equal(await panel.locator('[data-recipient-action=propose]').count(),0,'no self-proposal control');
+      assert.equal(await panel.locator('[data-recipient-action=confirm]').count(),0,'nothing to confirm before approval');
       if (process.env.OPRUN_EXEC06_SCREENSHOTS) {
         await page.screenshot({ path: process.env.OPRUN_EXEC06_SCREENSHOTS + '/recipient-' + width + '.png' });
       }
-      await panel.locator('[data-recipient-action=revoke]').click();
-      await panel.getByText('No billing receipt recipient is authorised.').waitFor();
     } finally {
       await ctx.close();
     }

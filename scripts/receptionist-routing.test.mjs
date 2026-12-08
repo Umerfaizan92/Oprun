@@ -25,48 +25,29 @@ function rig({ live = true, env = {}, failStream = false } = {}) {
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test('live receptionist: the call is streamed to the worker with a call token; no Telnyx assistant is started', async () => {
-  const r = rig();
-  await r.ev('call.initiated'); await r.ev('call.answered');
-  const start = r.calls.find((c) => c.path.endsWith('/streaming_start'));
-  assert.ok(start, 'stream started'); assert.equal(start.body.stream_url, 'wss://voice.example.test/stream?token=tok-org-1-cc-1');
-  assert.equal(start.body.stream_bidirectional_codec, 'PCMU');
-  assert.equal(r.stage().stage, 'streaming');
-  // The worker loads the call in time (call-context marks it live): no fallback.
-  r.db.prepare("UPDATE voice_calls SET stage='streaming_live' WHERE call_control_id='cc-1'").run();
-  await wait(250);
-  assert.ok(!r.calls.some((c) => c.path.endsWith('/ai_assistant_start')));
-});
-
-test('worker does not load the call in time: the Telnyx assistant takes over', async () => {
-  const r = rig();
-  await r.ev('call.initiated'); await r.ev('call.answered');
-  await wait(300);
-  assert.ok(r.calls.some((c) => c.path.endsWith('/ai_assistant_start')), 'fallback assistant');
-  assert.match(r.stage().failures_json, /worker_timeout/);
-});
-
-test('stream cannot start, or drops mid-call: fallback; without an assistant: transfer or voicemail', async () => {
-  const a = rig({ failStream: true });
-  await a.ev('call.initiated'); await a.ev('call.answered');
-  assert.ok(a.calls.some((c) => c.path.endsWith('/ai_assistant_start'))); assert.match(a.stage().failures_json, /streaming_start/);
-  const b = rig();
-  await b.ev('call.initiated'); await b.ev('call.answered');
-  b.db.prepare("UPDATE voice_calls SET stage='streaming_live' WHERE call_control_id='cc-1'").run();
-  await b.ev('streaming.failed', { failure_reason: 'worker closed' });
-  assert.ok(b.calls.some((c) => c.path.endsWith('/ai_assistant_start')), 'dropped worker -> assistant'); assert.match(b.stage().failures_json, /stream_ended/);
-  const c = rig({ env: { TELNYX_AI_ASSISTANT_ID: '' } });
-  await c.ev('call.initiated'); await c.ev('call.answered'); await wait(300);
-  assert.ok(c.calls.some((x) => x.path.endsWith('/speak')), 'voicemail greeting when no assistant and no transfer');
-  assert.equal(c.stage().stage, 'voicemail_greeting');
-});
-
-test('not live, or the feature switch off: the existing path is used unchanged', async () => {
-  for (const r of [rig({ live: false }), rig({ env: { RECEPTIONIST_ENABLED: '0' } }), rig({ env: { VOICE_WORKER_WSS_URL: 'http://insecure.example' } })]) {
-    await r.ev('call.initiated'); await r.ev('call.answered');
-    assert.ok(!r.calls.some((c) => c.path.endsWith('/streaming_start')));
-    assert.ok(r.calls.some((c) => c.path.endsWith('/ai_assistant_start')));
+// OD-CONSENT-01 STRICT / OD-VOICE-02 (661726d4): until reviewed consent wording exists for the caller's language, no call
+// is streamed to the voice worker or handed to a Telnyx AI assistant, whatever the receptionist or feature settings.
+// A scoped refusal is recorded and the caller is still never left in silence: transfer when open, otherwise apology.
+test('STRICT consent: no stream or AI assistant for live, failing or switched-off receptionists; refusal recorded', async () => {
+  for (const r of [rig(), rig({ failStream: true }), rig({ live: false }), rig({ env: { RECEPTIONIST_ENABLED: '0' } }),
+    rig({ env: { VOICE_WORKER_WSS_URL: 'http://insecure.example' } }), rig({ env: { TELNYX_AI_ASSISTANT_ID: '' } })]) {
+    await r.ev('call.initiated'); await r.ev('call.answered'); await wait(300);
+    assert.ok(!r.calls.some((c) => /\/(streaming_start|ai_assistant_start|transcription_start|record_start)$/.test(c.path)), 'no capture path');
+    const refusal = r.db.prepare("SELECT organisation_id,policy,reason FROM voice_consent_refusals WHERE call_control_id='cc-1'").get();
+    assert.deepEqual({ ...refusal }, { organisation_id: 'org-1', policy: 'OD-CONSENT-01', reason: 'reviewed_selected_language_consent_unavailable' });
+    assert.equal(r.stage().stage, 'apology', 'no transfer number: the caller hears the apology');
+    assert.ok(r.calls.some((c) => c.path === '/calls/cc-1/actions/speak'), 'the caller is never left in silence');
   }
+});
+
+test('STRICT consent: an open business with a transfer number is transferred, not captured', async () => {
+  const r = rig();
+  r.db.prepare("INSERT INTO voice_settings(owner_key,mode,transfer_number) VALUES ('org-1','assistant','+61400000009')").run();
+  await r.ev('call.initiated'); await r.ev('call.answered');
+  const t = r.calls.find((c) => c.path === '/calls/cc-1/actions/transfer');
+  assert.ok(t, 'transferred'); assert.equal(t.body.to, '+61400000009'); assert.equal(t.body.from, '+61862891786');
+  assert.equal(r.stage().route, 'transfer');
+  assert.ok(!r.calls.some((c) => /\/(streaming_start|ai_assistant_start|record_start)$/.test(c.path)));
 });
 
 test('warm transfer: dial, whisper, press 1 bridges; no answer tries the next person, then reports failure (T-132)', async () => {

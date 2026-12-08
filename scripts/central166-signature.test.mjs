@@ -45,7 +45,9 @@ test('Signature homepage videos and live workspace overview controls', {timeout:
       await page.locator('.lx-hero-devices img').first().waitFor();
       assert.ok(await page.locator('.lx-hero-devices img').first().evaluate(img=>img.complete&&img.naturalWidth>0));
       assert.equal(await page.locator('html').getAttribute('data-theme'),colorScheme);
-      assert.equal(await page.locator('.sp-film__video').getAttribute('src'),null);
+      // be55e033 retired the homepage film element; no video may download on homepage load.
+      assert.equal(await page.locator('video:not([preload="none"])').count(),0,'every homepage video waits for the visitor');
+      assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').some(e=>/\.(mp4|webm)(\?|$)/.test(e.name))),false);
       await snap(page,'homepage',width,colorScheme);
       await page.getByRole('link',{name:'Watch a walkthrough'}).click();
       assert.match(page.url(),/#product$/);

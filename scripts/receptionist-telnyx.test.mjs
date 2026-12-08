@@ -106,13 +106,16 @@ function voiceSetup() {
   return { d, voice, sent };
 }
 
-test('a call on the business account is answered and run with that business key and assistant only', async () => {
+// OD-CONSENT-01 STRICT (661726d4): no AI assistant starts without reviewed consent wording; the call is still controlled
+// only with the business's own key.
+test('a call on the business account is answered and handled with that business key only, without an assistant', async () => {
   const { voice, sent } = voiceSetup();
   await voice.handle({ id: 'e1', event_type: 'call.initiated', payload: { call_control_id: 'cc1', direction: 'incoming', to: NUM, from: '+61404946656' } }, { tenantOrg: ORG });
   await voice.handle({ id: 'e2', event_type: 'call.answered', payload: { call_control_id: 'cc1' } }, { tenantOrg: ORG });
   assert.ok(sent.length >= 2);
   assert.ok(sent.every((x) => x.auth === 'Bearer ' + KEY), 'never the platform key');
-  assert.equal(sent.find((x) => x.path.endsWith('/ai_assistant_start')).body.assistant.id, 'assistant-tenant');
+  assert.ok(sent.some((x) => x.path.endsWith('/actions/answer')), 'answered on the business account');
+  assert.ok(!sent.some((x) => /\/(ai_assistant_start|transcription_start|record_start|streaming_start)$/.test(x.path)), 'no capture under STRICT');
   assert.equal(voice.call('cc1').organisation_id, ORG);
 });
 

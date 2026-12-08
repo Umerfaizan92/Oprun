@@ -94,7 +94,7 @@ test('internal voice API: auth, isolation, idempotency, and the customer, enquir
   r = await api('POST', 'call-ended', { body: { idempotency_key: 'end-cc-1', transcript: [{ speaker: 'caller', text: 'Hi' }, { speaker: 'agent', text: 'Hello' }] } });
   assert.equal(r.status, 200);
   const vc = sql("SELECT * FROM voice_calls WHERE call_control_id='cc-1'")[0];
-  assert.equal(vc.latency_p50_ms, 640); assert.match(vc.transcript, /Caller: Hi\nReceptionist: Hello/); assert.equal(vc.outcome, 'message_taken');
+  assert.equal(vc.latency_p50_ms, 640); assert.equal(vc.transcript, '', 'STRICT (661726d4): a worker transcript is not stored without reviewed consent'); assert.equal(vc.outcome, 'message_taken');
   assert.equal((await tool('take_message', { message: 'late' }, 99)).status, 401, 'tools stop at call end');
   // R-08: the call is filed once in the Unibox on the caller's voice thread, linked to the customer and enquiry.
   let filed; for (let i = 0; i < 40 && !(filed = sql("SELECT thread_id,summary_json FROM voice_calls WHERE call_control_id='cc-1'")[0]).thread_id; i++) await new Promise((res) => setTimeout(res, 100));

@@ -26,12 +26,24 @@ test('the pay link is private and stable', () => {
 });
 test('when the first provider fails, the next one is tried automatically', async () => {
   const calls = [];
+  const { db, pay } = setup(async (url) => { calls.push(String(url)); if (String(url).includes('paypal')) return json(500, { error: 'down' }); return json(200, {}); });
+  configure(db, 'paypal', true, { client_id: 'client', client_secret: 'secret', mode: 'sandbox' }, 0);
+  configure(db, 'zeller', true, { payment_link_url: 'https://pay.zeller.test/abc' }, 1);
+  const r = await pay.start(inv, 'tok', 'auto');
+  assert.equal(r.ok, true); assert.equal(r.provider, 'zeller'); assert.equal(r.tried[0].provider, 'paypal');
+  assert.equal(db.prepare(`SELECT COUNT(*) c FROM platform_pay_attempts WHERE status='failed'`).get().c >= 1, true);
+});
+// db239b49: a failed Stripe or Square checkout may still exist at the provider, so it is held as uncertain
+// and no second provider is opened for the same invoice (no duplicate payment pages).
+test('a failed guarded provider is held as uncertain and never fails over', async () => {
+  const calls = [];
   const { db, pay } = setup(async (url) => { calls.push(String(url)); if (String(url).includes('stripe.com')) return json(500, { error: { message: 'down' } }); return json(200, {}); });
   configure(db, 'stripe', true, { secret_key: 'sk_test_' + 'a'.repeat(20), webhook_secret: 'whsec_' + 'a'.repeat(20) }, 0);
   configure(db, 'zeller', true, { payment_link_url: 'https://pay.zeller.test/abc' }, 1);
   const r = await pay.start(inv, 'tok', 'auto');
-  assert.equal(r.ok, true); assert.equal(r.provider, 'zeller'); assert.equal(r.tried[0].provider, 'stripe');
-  assert.equal(db.prepare(`SELECT COUNT(*) c FROM platform_pay_attempts WHERE status='failed'`).get().c >= 1, true);
+  assert.equal(r.ok, false); assert.equal(r.uncertain, true);
+  assert.equal(calls.some((u) => !u.includes('stripe.com')), false, 'no other provider is called');
+  assert.deepEqual(await pay.start(inv, 'tok', 'zeller'), { ok: false, uncertain: true }, 'the hold blocks a second checkout');
 });
 test('Stripe is asked for the exact invoice total in AUD, falling back to card only if direct debit is not enabled', async () => {
   const bodies = [];

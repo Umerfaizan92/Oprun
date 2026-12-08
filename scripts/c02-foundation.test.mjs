@@ -15,7 +15,7 @@ import { countC02Stock, moveC02Stock, mutateC02ProductLine } from '../src/c02-st
 import { verifyAuditChain } from '../src/db.js';
 import { executeC02Remedy } from '../src/c02-remedy.js';
 import { resolveC02BillingAnchor } from '../src/c02-billing-anchor.js';
-import { confirmC02Order, recordC02ServiceFulfilment } from '../src/c02-commercial.js';
+import { bindC02ServiceBooking, confirmC02Order, recordC02ServiceFulfilment } from '../src/c02-commercial.js';
 import { resolveC02Attribution } from '../src/c02-attribution.js';
 
 const configure = db => {
@@ -308,7 +308,16 @@ test('C02 guarded commands commit or roll back evidence, holdings and receipts t
     VALUES ('completed-service',?,'Installation','2030-01-01','customer','2030-01-02','now','now')`).run(org);
   db.prepare(`INSERT INTO tenant_documents (id,organisation_id,kind,customer_id,title,status,source_id,work_order_id,created_by,created_at,updated_at)
     VALUES ('service-booking',?,'booking','customer','Installation','completed','multi-quote','completed-service',?,'now','now')`).run(org, actor);
-  db.prepare("UPDATE c02_orders SET booking_id='service-booking' WHERE organisation_id=? AND id='multi'").run(org);
+  // Owner-approved mixed product-and-service order (CENTRAL-175): the service is fulfilled independently only through
+  // the authorised bind_service command, which records the exact service billing anchor (74b78ab6). A bare booking
+  // reference is not a billing relationship: fulfilment before binding is refused.
+  assert.equal(run('fulfil_service', service, randomUUID(), context => recordC02ServiceFulfilment(db, context, service)).body.code, 'C02_SERVICE_EVIDENCE_REQUIRED');
+  const bind = { orderId: 'multi', bookingId: 'service-booking', expectedRevision: service.expectedRevision };
+  const bound = run('confirm', bind, randomUUID(), context => bindC02ServiceBooking(db, context, bind));
+  assert.deepEqual(bound.body, { order_id: 'multi', booking_id: 'service-booking', work_order_id: 'completed-service', revision: bind.expectedRevision + 1 });
+  assert.equal(run('confirm', { ...bind, expectedRevision: bound.body.revision }, randomUUID(), context => bindC02ServiceBooking(db, context, { ...bind, expectedRevision: bound.body.revision })).body.code, 'C02_SERVICE_EVIDENCE_REQUIRED', 'a second binding is refused');
+  assert.equal(db.prepare("SELECT SUM(held_atoms) FROM c02_reservations WHERE line_id LIKE 'multi-%'").pluck().get(), 1000000, 'binding leaves product reservations intact');
+  service.expectedRevision = bound.body.revision;
   const evidenceKey = randomUUID();
   const record = () => run('fulfil_service', service, evidenceKey, context => recordC02ServiceFulfilment(db, context, service));
   const recorded = record();
@@ -331,9 +340,11 @@ test('C02 guarded commands commit or roll back evidence, holdings and receipts t
   assert.throws(() => assign.run('job', 'product_fulfilment', org, 'a'), /Frozen C02 order/);
   assert.throws(() => assign.run('job', 'product_fulfilment', org, 'b'), /classification/);
   assert.throws(() => assign.run('job', 'service', org, 'b'), /classification/);
-  assign.run('job', 'service', org, 'multi');
-  assert.deepEqual(resolveC02BillingAnchor(db, org, 'job'), { order_id: 'multi', customer_id: 'customer', kind: 'service' });
-  assert.equal(resolveC02BillingAnchor(db, 'foreign-fixture', 'job'), null);
+  // 'multi' already carries the service anchor written by bind_service; it can never be reassigned.
+  assert.throws(() => assign.run('job', 'service', org, 'multi'), /Frozen C02 order/);
+  assert.deepEqual(resolveC02BillingAnchor(db, org, 'completed-service'), { order_id: 'multi', customer_id: 'customer', kind: 'service' });
+  assert.equal(resolveC02BillingAnchor(db, org, 'job'), null);
+  assert.equal(resolveC02BillingAnchor(db, 'foreign-fixture', 'completed-service'), null);
   assert.throws(() => assign.run('job', 'product_fulfilment', org, 'multi'), /Frozen C02 order|classification/);
   assert.throws(() => assign.run(null, null, org, 'multi'), /Frozen C02 order/);
   assert.equal(verifyAuditChain(db, org).ok, true);

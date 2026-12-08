@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { get } from 'node:http';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -111,7 +111,12 @@ for (const provider of ['stripe','square']) {
     const path='/api/webhooks/payments/platform-'+provider;
     let handle;
     pay.install({get(){},post(route,...handlers){if(route===path)handle=handlers.at(-1);},put(){}},{requireAdmin(){}});
-    for(const id of ['one','two'])db.prepare("INSERT INTO platform_pay_attempts VALUES (?,'invoice',?,?,'created',NULL,'now')").run(id,provider,id);
+    const credentialVersion=createHash('sha256').update(JSON.stringify({v:config})).digest('hex');
+    for(const id of ['one','two']){
+      db.prepare("INSERT INTO platform_pay_attempts VALUES (?,'invoice',?,?,'created',NULL,'now')").run(id,provider,id);
+      // db239b49: settlement needs the tenant and credential binding written when the checkout was created.
+      db.prepare('INSERT INTO platform_pay_attempt_bindings VALUES (?,?,?)').run(id,'org',credentialVersion);
+    }
     const send=async(id,amount=1200)=>{
       const body=provider==='stripe'?{livemode:false,type:'checkout.session.completed',data:{object:{
         id,client_reference_id:'invoice',payment_intent:'payment-'+id,payment_status:'paid',currency:'aud',amount_total:amount,

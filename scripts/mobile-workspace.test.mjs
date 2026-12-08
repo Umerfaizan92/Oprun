@@ -37,8 +37,13 @@ test('all 62 pages keep main navigation in the sidebar and only one sub-section 
       await f.activate(item.view);
       const dock=f.w.document.getElementById('mobile-workspace-dock');assert.equal(dock.hidden,false);
       assert.equal(dock.tagName,'NAV');assert.equal(dock.children.length,2);
-      assert.equal(dock.firstElementChild.dataset.dockKey,'menu');
-      assert.equal(dock.querySelectorAll('a,.mobile-workspace-pages').length,0);
+      // Signature mobile navigation (133c8256): the first row is Home, Work, Call, AI and the Menu ("More") control;
+      // the second is the single sub-section bar. Only that primary row may contain page links.
+      assert.ok(dock.firstElementChild.classList.contains('signature-mobile-primary'));
+      assert.equal(dock.firstElementChild.lastElementChild.dataset.dockKey,'menu');
+      assert.equal(dock.querySelectorAll('[data-dock-key=menu]').length,1);
+      assert.ok(dock.children[1].classList.contains('mobile-workspace-sections'));
+      assert.equal(dock.querySelectorAll('.mobile-workspace-sections a,.mobile-workspace-pages').length,0);
       assert.equal(dock.querySelectorAll('[data-dock-key=ask],[data-dock-key=chat]').length,0);
       assert.ok(f.w.document.querySelector(`#business-navigation [data-nav-page="${item.view}"]`),'main page remains in sidebar');
       assert.equal(nav.resolve(item.path,'owner'),item.view);for(const alias of item.alias||[])assert.equal(nav.resolve(alias,'owner'),item.view);count++;
@@ -48,7 +53,8 @@ test('all 62 pages keep main navigation in the sidebar and only one sub-section 
     await f.activate('dashboard');
     f.w.SuperProNav.render(f.w.document.querySelector('.workspace-nav'),'employee');await f.flush();
     assert.equal(f.w.document.querySelector('#business-navigation [data-nav-page=finance]'),null);
-    assert.equal(f.w.document.querySelector('#mobile-workspace-dock a'),null);
+    // Only pages this employee may open appear in the Signature dock (dashboard.read grants Home only).
+    assert.deepEqual([...f.w.document.querySelectorAll('#mobile-workspace-dock a')].map(a=>a.dataset.dockKey),['primary-dashboard']);
     assert.equal(nav.resolve('money/ledger','employee'),null);
   }finally{f.close()}
 });
