@@ -2912,7 +2912,21 @@ app.get('/api/saas/live-activity',requireSaasUser,(req,res)=>{const rows=db.prep
 
 const enableC03Register=env.NODE_ENV==='test' && process.connected && typeof process.send==='function' &&
   /^[a-f0-9]{64}$/.test(env.OPRUN_TEST_READINESS||'') && env.OPRUN_TEST_C03_REGISTER==='1';
+const demoModuleGuides = new Set(['approvals', 'assistant', 'customers', 'growth', 'inbox', 'jobs']);
+const canReviewModuleGuides = req => req.saas.role === 'owner' && env.NODE_ENV !== 'production' &&
+  env.SUPERPRO_ISOLATED_PREVIEW === '1' && env.OPRUN_DEMO_PROFILE === '1' &&
+  typeof globalThis.__oprunDemoFence?.counts === 'function';
+app.get('/api/saas/demo-module-guide', requireSaasUser, (req, res) => {
+  const { module, format = 'webm' } = req.query;
+  if (!canReviewModuleGuides(req) || !demoModuleGuides.has(module) || !['webm', 'mp4', 'vtt'].includes(format)) {
+    return res.sendStatus(404);
+  }
+  if (format === 'vtt') res.type('text/vtt');
+  return res.set('Cache-Control', 'private, no-store')
+    .sendFile(path.join(__dirname, 'agents', 'media', 'module-guides', module + '.' + format));
+});
 app.get('/api/saas/me',requireSaasUser,(req,res)=>res.json({ok:true,
+  ...(canReviewModuleGuides(req) ? { demo_module_guides: true } : {}),
   ...(enableC03Register && req.saas.role==='owner' ? {c03_owner_register:true} : {}),workspace_activation_views:workspaceActivation.navigation(req),modules_off:moduleRules.stateOf(req.saas.organisation_id).off_views,access:staffAccess.snapshot(req),channel_access:channelOperations.memberAccess(req),user:{id:req.saas.user_id,platform_owner:founderIdentity.isFounder(req),role_title:db.prepare("SELECT role_title FROM workers WHERE organisation_id=? AND user_id=? AND status!='archived' ORDER BY updated_at DESC LIMIT 1").get(req.saas.organisation_id,req.saas.user_id)?.role_title||'',email:req.saas.email,phone:req.saas.phone,full_name:req.saas.full_name,role:req.saas.role,mfa_enabled:Boolean(req.saas.mfa_enabled),email_verified:Boolean(req.saas.email_verified),phone_verified:Boolean(req.saas.phone_verified)},organisation:{id:req.saas.organisation_id,pipeline_stages:onboardingProposal.pipelineStages(req.saas.organisation_id),timezone:req.saas.organisation_timezone||'Australia/Perth',name:req.saas.organisation_name,slug:req.saas.slug,abn:req.saas.abn,business_identifier_type:req.saas.business_identifier_type,business_identifier:req.saas.business_identifier,legal_name:req.saas.legal_name,abn_status:req.saas.abn_status,country:req.saas.country||'AU',verification_level:req.saas.verification_level||'business_verified',address:{unit:req.saas.address_unit||'',street_number:req.saas.address_street_number||'',street_name:req.saas.address_street_name||'',suburb:req.saas.address_suburb||'',state:req.saas.address_state||'',postcode:req.saas.address_postcode||'',formatted:req.saas.address_formatted||'',source:req.saas.address_source||''}},subscription_lifecycle:req.subscription_lifecycle}));
 // System branding is public; tenant branding is visible only to a signed-in member.
 const defaultSaasBranding=Object.freeze({

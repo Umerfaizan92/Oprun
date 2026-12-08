@@ -192,3 +192,46 @@ window.addEventListener('superpro:context-invalidated', () => {
   if (walkthrough) walkthrough.open = false;
   videoHost?.replaceChildren();
 });
+
+
+const moduleGuides = document.getElementById('manual-module-guides');
+const moduleGuideList = moduleGuides?.querySelector('[data-module-guide-list]');
+function updateModuleGuides() {
+  if (!moduleGuides) return;
+  const allowed = window.GDS_SESSION?.demo_module_guides === true;
+  moduleGuides.hidden = !allowed;
+  if (!allowed || moduleGuideList.childElementCount) return;
+  for (const [key, title] of [
+    ['customers', 'Customers'], ['jobs', 'Jobs'], ['inbox', 'Inbox'],
+    ['assistant', 'AI Assistant'], ['approvals', 'Approvals'], ['growth', 'Growth'],
+  ]) {
+    const disclosure = element('details');
+    disclosure.className = 'workforce-roster';
+    disclosure.append(element('summary', title));
+    disclosure.addEventListener('toggle', () => {
+      const active = disclosure.querySelector('video');
+      if (!disclosure.open) return active?.pause();
+      if (active) return;
+      const source = '/api/saas/demo-module-guide?module=' + key;
+      const player = createVideo(title + ' walkthrough', source, source + '&format=vtt');
+      player.addEventListener('error', () => {
+        player.replaceWith(element('p', 'This walkthrough is currently unavailable.'));
+      }, { once: true });
+      disclosure.append(player);
+    });
+    moduleGuideList.append(disclosure);
+  }
+}
+window.addEventListener('superpro:workspace-ready', updateModuleGuides);
+window.addEventListener('superpro:context-invalidated', () => {
+  if (!moduleGuideList) return;
+  moduleGuideList.replaceChildren();
+  moduleGuides.hidden = true;
+});
+window.addEventListener('gds:viewchange', event => {
+  if (event.detail.view === 'manual') updateModuleGuides();
+  else if (moduleGuideList) {
+    for (const disclosure of moduleGuideList.querySelectorAll('details[open]')) disclosure.open = false;
+  }
+});
+updateModuleGuides();
