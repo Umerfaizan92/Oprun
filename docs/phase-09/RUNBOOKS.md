@@ -31,6 +31,26 @@ note what you did when you resolve it.
    the last good deploy > Rollback.
 3. Check `/readyz` and run the checks in Reliability. Mark the approval done.
 
+## Production release recovery rehearsal
+
+1. Record the current Render deploy ID and commit, confirm its build artifact is still available, and record the effective
+   database path and its persistent disk mount. A Render deploy rollback selects the previous executable and leaves the
+   database and mounted disk at their current state.
+2. Read the approved snapshot and its companion manifest into an access-restricted, offline environment with private
+   temporary storage. From the candidate checkout, run:
+   `node scripts/verify-release-snapshot.mjs <snapshot.sqlite.gz> <snapshot.manifest.json> <live-commit> <previous-live-checkout>/src/db.js`.
+   Verify the input snapshot timestamp and the previous checkout's commit against the release record. Retain only the
+   verification result. The command checks the snapshot and opens a temporary copy with the candidate and previous
+   database code. Run it without production credentials.
+3. Keep the three recovery actions distinct. For an executable-only incident, use the approved Render rollback in
+   section 2 and check readiness. For data damage, use the separately approved restore in section 3, preserve the
+   pre-restore database and its journal set together, and restore a verified copy while writers are stopped.
+   Confirm that the restored copy is at the configured database path and that stale journals from the old database
+   cannot be replayed against it. Reconcile provider events and writes made after the chosen restore point.
+4. For persistent-storage loss, separately verify restore of the required uploads from their approved backup. Avoid a
+   whole-disk snapshot restore as a database recovery shortcut. Confirm that the restored files and database references
+   agree before reopening traffic.
+
 ## 3. Database restore (corruption, bad import, mistaken change)
 1. Stop the damage: if a bad import or automation is running, use the automation emergency pause
    (Operations > AI automations).

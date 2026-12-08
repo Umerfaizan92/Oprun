@@ -141,6 +141,18 @@ dialog.portal-modal{height:fit-content!important}
 /* Light theme: gold text needs the darker shade for contrast. */
 html[data-theme="light"] :is(.as-done,.as-blocked,.as-p-high,.as-tabs .portal-button.is-active,.tm-busy,.ex-warning .ex-level,.as-evidence a){color:var(--sp-gold-700,#7a5a12)}
 /* TR-33: merged pages show their member pages as tabs. */
+/* Keep section names visible when the rail leaves less room for the console header. */
+#console-tabs {
+  flex-wrap: wrap !important;
+  overflow: visible !important;
+  align-items: stretch;
+}
+#console-tabs > :is(button, a) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .console-pages[hidden]{display:none!important}
 .console-pages{display:flex;flex-wrap:wrap;gap:6px;padding:10px 16px 0}
 .console-pages .portal-button{min-height:36px;padding:0 12px;text-decoration:none;font-size:13px}
