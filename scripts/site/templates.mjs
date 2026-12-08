@@ -42,7 +42,7 @@ export function page({ path, title, seoTitle = null, description, body, graph = 
 <link rel="icon" href="/saas/oprun-icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/saas/oprun-icon-192.png">
 <link rel="manifest" href="/saas/manifest.webmanifest">
-${path === '/' ? '<link rel="preload" as="image" href="/saas/media/signature/earth-640.webp" media="(max-width:640px)" fetchpriority="high"><link rel="preload" as="image" href="/saas/media/signature/earth-1440.webp" media="(min-width:641px)" fetchpriority="high">\n' : ''}<link rel="preload" href="/saas/fonts/bodoni-moda-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+${path === '/' ? '<link rel="preload" as="image" href="/saas/media/signature/earth-640.webp" media="(max-width:640px)" fetchpriority="high"><link rel="preload" as="image" href="/saas/media/signature/earth-1440.avif" type="image/avif" media="(min-width:641px)" fetchpriority="high">\n' : ''}<link rel="preload" href="/saas/fonts/bodoni-moda-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/saas/fonts/manrope-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/saas/ds/tokens.css?v=${V}">
 <link rel="stylesheet" href="/saas/ds/components.css?v=${V}">
@@ -50,7 +50,7 @@ ${path === '/' ? '<link rel="preload" as="image" href="/saas/media/signature/ear
 <link rel="stylesheet" href="/saas/brand-presence.css?v=${V}">
 <link rel="stylesheet" href="/saas/ds/cinematic.css?v=20261207.central140">
 <link rel="stylesheet" href="/saas/ds/lux-site.css?v=central180">
-<link rel="stylesheet" href="/saas/ds/layout.css?v=central180">
+<link rel="stylesheet" href="/saas/ds/layout.css?v=central180b">
 <script src="/saas/ds/motion.js?v=${V}" defer></script>
 ${scripts.map((s) => `<script src="${s}" defer></script>`).join('\n')}
 <script src="/saas/ds/site.js?v=${V}.180" defer></script>
@@ -354,6 +354,7 @@ export function home() {
   <div class="sp-cine__sky" aria-hidden="true"></div>
   <picture class="lx-signature-earth" aria-hidden="true">
     <source media="(max-width:640px)" srcset="/saas/media/signature/earth-640.webp">
+    <source media="(min-width:641px)" type="image/avif" srcset="/saas/media/signature/earth-1440.avif">
     <img src="/saas/media/signature/earth-1440.webp" width="1440" height="720" alt="" fetchpriority="high">
   </picture>
   <div class="sp-page sp-hero__inner sp-cine">

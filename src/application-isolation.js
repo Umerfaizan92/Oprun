@@ -171,7 +171,7 @@ export function assertApplicationStorage(databasePath, uploadRoot) {
 }
 
 function assetExists(root, pathname) {
-  if (!staticAsset.test(pathname) && !demoMedia.test(pathname)) return false;
+  if (!staticAsset.test(pathname) && !demoMedia.test(pathname) && pathname !== '/saas/media/signature/earth-1440.avif') return false;
   try {
     const filename = path.join(root, pathname);
     return fs.realpathSync(filename) === filename && fs.statSync(filename).isFile();

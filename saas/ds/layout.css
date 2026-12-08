@@ -58,6 +58,15 @@ body {
   --oprun-focus-ring: #b47716;
 }
 html[data-theme="dark"] body { --oprun-focus-ring: #edc575; }
+html[data-theme="light"] body {
+  --oprun-glass-control: color-mix(in srgb, var(--lx-surface, #fffdf7) 88%, transparent);
+}
+html[data-theme="light"] .sp-hero--cinematic .sp-hero__approve {
+  background: none;
+  color: #75500e;
+  -webkit-text-fill-color: currentColor;
+}
+
 
 :is(.sp-site, .lx-auth, .portal-workspace, .lx-console)
   :is(.sp-btn--ghost, .icon-button, .portal-button, .secondary-button) {
