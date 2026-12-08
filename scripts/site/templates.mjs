@@ -49,10 +49,11 @@ ${path === '/' ? '<link rel="preload" as="image" href="/saas/media/signature/ear
 <link rel="stylesheet" href="/saas/ds/site.css?v=${V}">
 <link rel="stylesheet" href="/saas/brand-presence.css?v=${V}">
 <link rel="stylesheet" href="/saas/ds/cinematic.css?v=20261207.central140">
-<link rel="stylesheet" href="/saas/ds/lux-site.css?v=signature166b.171">
+<link rel="stylesheet" href="/saas/ds/lux-site.css?v=central180">
+<link rel="stylesheet" href="/saas/ds/layout.css?v=central180">
 <script src="/saas/ds/motion.js?v=${V}" defer></script>
 ${scripts.map((s) => `<script src="${s}" defer></script>`).join('\n')}
-<script src="/saas/ds/site.js?v=${V}" defer></script>
+<script src="/saas/ds/site.js?v=${V}.180" defer></script>
 ${ld({ '@context': 'https://schema.org', '@graph': [ORG, ...graph] })}
 </head>
 <body class="sp-site ${bodyClass}">
@@ -373,7 +374,7 @@ export function home() {
     <div class="lx-hero-product">
     <div class="lx-devices lx-hero-devices" aria-label="Oprun on desktop, tablet and phone">
       <figure class="lx-laptop" data-asset-slot="product-desktop">
-        <div class="lx-laptop__screen"><picture><source media="(max-width:700px)" srcset="/saas/media/product/command-centre-720.webp"><img src="/saas/media/product/command-centre-desktop.webp" alt="Oprun Command Centre on a laptop: booked work, invoiced, payments and outstanding totals, a revenue chart and quick actions" width="1440" height="900" fetchpriority="high" decoding="async"></picture></div>
+        <div class="lx-laptop__screen"><picture><source media="(max-width:700px)" srcset="/saas/media/product/command-centre-720.webp"><img src="/saas/media/product/command-centre-desktop.webp" alt="Oprun Command Centre on a laptop: booked work, invoiced, payments and outstanding totals, a revenue chart and quick actions" width="1440" height="900" srcset="/saas/media/product/command-centre-720.webp 720w, /saas/media/product/command-centre-desktop.webp 1440w" sizes="(max-width:1100px) 48vw, 640px" decoding="async"></picture></div>
         <div class="lx-laptop__base" aria-hidden="true"></div>
       </figure>
       <figure class="lx-tablet" data-asset-slot="product-tablet"><img src="/saas/media/product/command-centre-tablet.webp" alt="Oprun Command Centre on a tablet" width="834" height="1112" loading="lazy" decoding="async"></figure>
@@ -388,7 +389,7 @@ export function home() {
   <div class="sp-page lx-film-layout">
     <div><h2 class="sp-h2" id="lx-film-title">Run the world.</h2><p class="sp-lede">The Oprun brand film</p></div>
     <div class="sp-cine__stage">
-      <video class="lx-brand-film" controls playsinline preload="none" poster="/saas/media/hero-poster-960.webp" aria-label="OPRUN — Run the World">
+      <video class="lx-brand-film" controls playsinline preload="none" data-film-poster="/saas/media/hero-poster-960.webp" aria-label="OPRUN — Run the World">
         <source src="/saas/media/demos/oprun-brand.webm" type="video/webm">
         <source src="/saas/media/demos/oprun-brand.mp4" type="video/mp4">
         <track kind="captions" src="/saas/media/demos/oprun-brand.vtt" srclang="en" label="English" default>

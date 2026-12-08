@@ -1201,6 +1201,13 @@ app.get(['/saas/workspace.html','/saas/workspace'],assetBundles.page('saas/works
 app.get(['/office/','/office/index.html'],assetBundles.page('office/console.html'));
 // MB-12: retired duplicate icon names redirect to the brand library (old installs and links keep working).
 for(const [from,to] of Object.entries(BRAND.retired))app.get(from,(req,res)=>res.redirect(301,to));
+if (env.SUPERPRO_ISOLATED_PREVIEW === '1') {
+  const previewSignIn = fs.readFileSync(path.join(siteRoot, 'saas', 'sign-in.html'), 'utf8')
+    .replace('<!-- preview-data-note -->', '<p id="preview-data-note" class="portal-note" data-tone="warn" role="note">Synthetic preview. Accounts and records may reset when the site restarts.</p>');
+  app.get(['/saas/sign-in.html', '/saas/sign-in'], (req, res) => {
+    res.set('Cache-Control', 'private, no-store').type('html').send(previewSignIn);
+  });
+}
 app.use('/saas', express.static(path.join(siteRoot, 'saas'), { extensions: ['html'], setHeaders: stampedAssetCache }));
 app.get('/api/public/preview-status',(req,res)=>res.json({ok:true,isolated_preview:env.SUPERPRO_ISOLATED_PREVIEW==='1',storage:env.SUPERPRO_ISOLATED_PREVIEW==='1'?'temporary_test_data_only':'normal',version:'20.0.0-preview'}));
 app.get(['/office/','/office/index.html'],(req,res)=>res.sendFile(path.join(siteRoot,'office','console.html')));

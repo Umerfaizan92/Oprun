@@ -50,3 +50,46 @@ html:has(body[data-auth-page="login"]) {
 body[data-auth-page="login"] .auth-form-side :is(input, textarea, select):focus {
   scroll-margin-block: 1rem;
 }
+
+/* Shared surface and interaction treatments connect public, member and operator pages. */
+body {
+  --oprun-glass-control: color-mix(in srgb, var(--lx-surface, var(--sp-surface, #10151f)) 84%, transparent);
+  --oprun-keyline: color-mix(in srgb, currentColor 16%, transparent);
+  --oprun-focus-ring: #b47716;
+}
+html[data-theme="dark"] body { --oprun-focus-ring: #edc575; }
+
+:is(.sp-site, .lx-auth, .portal-workspace, .lx-console)
+  :is(.sp-btn--ghost, .icon-button, .portal-button, .secondary-button) {
+  background-color: var(--oprun-glass-control);
+  border-color: var(--oprun-keyline);
+}
+
+:is(.sp-site, .lx-auth, .portal-workspace, .lx-console)
+  :is(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--oprun-focus-ring);
+  outline-offset: 3px;
+}
+
+:is(.sp-site, .lx-auth, .portal-workspace, .lx-console)
+  :is(button, a) svg {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (hover: hover) {
+  :is(.sp-site, .lx-auth, .portal-workspace, .lx-console)
+    :is(.sp-btn--ghost, .icon-button, .portal-button, .secondary-button):not(:disabled):hover {
+    border-color: color-mix(in srgb, var(--oprun-focus-ring) 58%, transparent);
+  }
+}
+
+body[data-auth-page="login"] #preview-data-note {
+  margin: 0 0 1rem;
+  padding: .65rem .8rem;
+  border: 1px solid var(--oprun-keyline);
+  border-radius: .65rem;
+  color: inherit;
+  background: var(--oprun-glass-control);
+  font-size: .875rem;
+}

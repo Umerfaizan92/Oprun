@@ -179,7 +179,7 @@
 // Test site only: accounts and records live in temporary storage and are erased whenever the site restarts, so say so
 // before anyone signs in or registers. Never shown on oprun.ai.
 (()=>{
-  const form=document.getElementById('login-form')||document.getElementById('register-form');if(!form)return;
+  const form=document.getElementById('login-form')||document.getElementById('register-form');if(!form||document.getElementById('preview-data-note'))return;
   fetch('/api/public/preview-status').then(r=>r.ok?r.json():null).then(d=>{
     if(!d?.isolated_preview||document.getElementById('preview-data-note'))return;
     const n=document.createElement('p');n.id='preview-data-note';n.className='portal-note';n.dataset.tone='warn';n.setAttribute('role','note');

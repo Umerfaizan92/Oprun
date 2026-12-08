@@ -249,3 +249,19 @@
     }
   });
 })();
+
+// The manually played film is below the hero. Load its still as it approaches the viewport.
+const filmPoster = document.querySelector('[data-film-poster]');
+if (filmPoster) {
+  const loadPoster = () => { filmPoster.poster = filmPoster.dataset.filmPoster; };
+  if ('IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      loadPoster();
+    }, { rootMargin: '160px' });
+    observer.observe(filmPoster);
+  } else {
+    loadPoster();
+  }
+}
