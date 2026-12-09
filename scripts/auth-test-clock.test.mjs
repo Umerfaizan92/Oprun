@@ -45,3 +45,9 @@ test('the test clock cannot be enabled outside NODE_ENV=test', async () => {
   const file = clockFile(); fs.writeFileSync(file, String(T0));
   await assert.rejects(() => startServer({ NODE_ENV: 'production', OPRUN_TEST_CLOCK_FILE: file }), 'production start with a test clock is refused');
 });
+
+test('while the clock file does not exist, the server uses real time', async () => {
+  const file = clockFile(); // never written
+  const s = await startServer({ OPRUN_TEST_CLOCK_FILE: file });
+  try { assert.equal((await s.call('GET', '/api/health')).status < 500, true); } finally { await s.stop(); }
+});

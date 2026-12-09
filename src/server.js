@@ -2347,11 +2347,11 @@ const base32Alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 function base32Encode(buffer){let bits=0,value=0,out='';for(const byte of buffer){value=(value<<8)|byte;bits+=8;while(bits>=5){out+=base32Alphabet[(value>>>(bits-5))&31];bits-=5}}if(bits>0)out+=base32Alphabet[(value<<(5-bits))&31];return out}
 function base32Decode(input){let bits=0,value=0,bytes=[];for(const char of input.replace(/=+$/,'').toUpperCase()){const index=base32Alphabet.indexOf(char);if(index<0)continue;value=(value<<5)|index;bits+=5;if(bits>=8){bytes.push((value>>>(bits-8))&255);bits-=8}}return Buffer.from(bytes)}
 // CENTRAL-275: deterministic authenticator clock for release gates. A single file holds the current time in milliseconds and
-// is shared by the gate fixture and this server. It is honoured only when NODE_ENV is exactly 'test'; in any other mode
+// is shared by the gate fixture and this server; while the file does not exist the real time is used. It is honoured only when NODE_ENV is exactly 'test'; in any other mode
 // (production included) setting it stops startup, so it can never change authentication in a live service.
 const authClockFile=String(env.OPRUN_TEST_CLOCK_FILE||'').trim();
 if(authClockFile&&env.NODE_ENV!=='test')throw new Error('OPRUN_TEST_CLOCK_FILE is a test-only control and cannot be set outside NODE_ENV=test.');
-function authNow(){if(!authClockFile)return Date.now();const t=Number(fs.readFileSync(authClockFile,'utf8').trim());if(!Number.isSafeInteger(t)||t<=0)throw new Error('The test clock file does not hold a valid time.');return t}
+function authNow(){if(!authClockFile)return Date.now();let raw;try{raw=fs.readFileSync(authClockFile,'utf8')}catch(e){if(e.code==='ENOENT')return Date.now();throw e}const t=Number(raw.trim());if(!Number.isSafeInteger(t)||t<=0)throw new Error('The test clock file does not hold a valid time.');return t}
 function totp(secret,time=Date.now()){const counter=Math.floor(time/30000),buf=Buffer.alloc(8);buf.writeBigUInt64BE(BigInt(counter));const digest=crypto.createHmac('sha1',base32Decode(secret)).update(buf).digest(),offset=digest[digest.length-1]&15,code=((digest.readUInt32BE(offset)&0x7fffffff)%1000000).toString().padStart(6,'0');return code}
 function validTotp(secret,code){return [-1,0,1].some(step=>{const expected=totp(secret,authNow()+step*30000);return code.length===expected.length&&crypto.timingSafeEqual(Buffer.from(code),Buffer.from(expected))})}
 // CENTRAL-273: an authenticator code is consumed once per authenticator and matched 30-second step, whatever the
