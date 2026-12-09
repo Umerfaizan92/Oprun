@@ -123,6 +123,8 @@ export function createReferrals({ db, secret, baseUrl = () => '', velocityPerDay
     try {
       const identity = identityByCode(code);
       if (!identity) return { ok: false, reason: 'unknown_code' };
+      // CENTRAL-271: synthetic test workspaces never create referral attributions or rewards.
+      try { if (db.prepare(`SELECT 1 FROM organisation_test_mode WHERE organisation_id=?`).get(organisationId)) return { ok: false, reason: 'test_workspace' }; } catch {}
       const at = now(), id = crypto.randomUUID();
       const reject = (reason) => {
         db.prepare(`INSERT OR IGNORE INTO referral_attributions(id,referred_organisation_id,referred_user_id,code_used,channel,status,reason,created_at) VALUES (?,?,?,?,?,'rejected',?,?)`).run(id, organisationId, userId, identity.code, channel, reason, at);

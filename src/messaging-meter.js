@@ -1,17 +1,31 @@
-// CENTRAL-269: email and SMS sends pass through the server-side usage ledger.
+// CENTRAL-269/271: the outbound provider boundary.
+import crypto from 'node:crypto';
 //
-// Every outbound provider call goes through fetch, so one wrapper meters all senders (requests, scheduled jobs and
-// background sweeps alike) without changing each caller. Funding is decided by the credential actually used: OPRUN's own
-// keys mean OPRUN pays; any other key belongs to a subscriber's connected provider and never touches OPRUN allowances.
-// Only an explicitly activated messaging budget can stop a send (none is configured). A metering fault never blocks a send.
+// Every outbound provider call goes through fetch (there is no SMTP transport in this code), so one wrapper covers
+// requests, queued jobs and background sweeps without changing each caller:
+// 1. Accounting: email, SMS, WhatsApp and voice-call sends, and any other call made with an OPRUN platform key, are
+//    recorded in the usage ledger. Funding follows the credential used: OPRUN keys mean OPRUN pays; a subscriber's own
+//    connected provider never touches OPRUN allowances. OPRUN-funded spending that cannot be recorded is refused.
+// 2. Synthetic recipients: a send addressed only to reserved test destinations (example.com/.net/.org, .test, .invalid,
+//    .example; +1 NANP 555-0100..0199) is answered locally and clearly marked simulated. It never reaches a provider.
+// 3. Test workspaces: while the current request or job belongs to a classified test workspace, nothing leaves the
+//    server except simulated sends to synthetic recipients.
 import { aiUsageContext, getAiMeter } from './ai-usage.js';
+import { isTestOrganisation, isSyntheticEmail, isSyntheticPhone } from './test-mode.js';
 
 const RULES = [
   { re: /^https:\/\/api\.resend\.com\/emails(\/batch)?\/?$/, operation: 'email', provider: 'resend' },
   { re: /^https:\/\/gmail\.googleapis\.com\/gmail\/v1\/users\/[^/]+\/messages\/send$/, operation: 'email', provider: 'gmail' },
   { re: /^https:\/\/api\.telnyx\.com\/v2\/messages\/?$/, operation: 'sms', provider: 'telnyx' },
-  { re: /^https:\/\/api\.telnyx\.com\/v2\/verifications\/(sms|call)\/?$/, operation: 'sms', provider: 'telnyx-verify' },
+  { re: /^https:\/\/api\.telnyx\.com\/v2\/verifications\/sms\/?$/, operation: 'sms', provider: 'telnyx-verify' },
+  { re: /^https:\/\/api\.telnyx\.com\/v2\/verifications\/call\/?$/, operation: 'call', provider: 'telnyx-verify' },
+  { re: /^https:\/\/api\.telnyx\.com\/v2\/calls\/?$/, operation: 'call', provider: 'telnyx' },
+  { re: /^https:\/\/graph\.facebook\.com\/v[\d.]+\/[^/]+\/messages\/?$/, operation: 'whatsapp', provider: 'whatsapp' },
 ];
+const PLATFORM_KEY_NAMES = ['RESEND_API_KEY', 'RESEND_OUTBOUND_API_KEY', 'TELNYX_API_KEY', 'WHATSAPP_ACCESS_TOKEN', 'META_ACCESS_TOKEN',
+  'AI_PROVIDER_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_AI_API_KEY', 'AI_TTS_API_KEY', 'AI_CHECKER_API_KEY'];
+// Payments are accounted by the payment ledger; chat completions are metered by the AI shim.
+const NOT_CATCH_ALL = [/^https:\/\/api\.stripe\.com\//, /^https:\/\/api-m\.(sandbox\.)?paypal\.com\//, /\/chat\/completions\/?$/];
 
 export function classifyMessagingRequest(url, method = 'GET') {
   if (String(method).toUpperCase() !== 'POST') return null;
@@ -19,35 +33,67 @@ export function classifyMessagingRequest(url, method = 'GET') {
   return RULES.find((r) => r.re.test(u)) || null;
 }
 
-function bearer(headers) {
+function credentialOf(url, headers) {
+  const out = [];
   try {
     const h = headers instanceof Headers ? headers : new Headers(headers || {});
-    return (h.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
-  } catch { return ''; }
+    for (const n of ['authorization', 'x-api-key', 'x-goog-api-key', 'xi-api-key', 'api-key']) { const v = h.get(n); if (v) out.push(v.replace(/^Bearer\s+/i, '').trim()); }
+  } catch {}
+  try { const k = new URL(url).searchParams.get('key') || new URL(url).searchParams.get('access_token'); if (k) out.push(k); } catch {}
+  return out;
 }
 
-export function installMessagingMeter({ env = process.env, log = () => {} } = {}) {
+// Recipients of a send, from the provider's request body.
+export function recipientsOf(rule, bodyText) {
+  if (!rule) return [];
+  let b; try { b = JSON.parse(String(bodyText || '')); } catch { return null; }
+  const list = (v) => (Array.isArray(v) ? v : v == null ? [] : [v]).flatMap((x) => String(x).split(',')).map((x) => x.replace(/^.*<([^>]+)>.*$/, '$1').trim()).filter(Boolean);
+  if (rule.provider === 'gmail') {
+    let raw = ''; try { raw = Buffer.from(String(b.raw || ''), 'base64url').toString('utf8'); } catch {}
+    const head = raw.split(/\r?\n\r?\n/)[0] || '';
+    return ['to', 'cc', 'bcc'].flatMap((n) => (head.match(new RegExp(`^${n}:\\s*(.+)$`, 'gim')) || []).flatMap((l) => list(l.replace(/^[a-z]+:\s*/i, ''))));
+  }
+  if (Array.isArray(b)) return b.flatMap((m) => [...list(m.to), ...list(m.cc), ...list(m.bcc)]);
+  return [...list(b.to), ...list(b.cc), ...list(b.bcc), ...list(b.phone_number)];
+}
+const synthetic = (r) => (r.includes('@') ? isSyntheticEmail(r) : isSyntheticPhone(r));
+const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'x-oprun-simulated': '1' } });
+
+export function installMessagingMeter({ env = process.env, db = null, log = () => {} } = {}) {
   if (globalThis.fetch?.__oprunMessagingMeter) return;
   const original = globalThis.fetch;
-  const platformKeys = () => new Set([env.RESEND_API_KEY, env.RESEND_OUTBOUND_API_KEY, env.TELNYX_API_KEY].map((v) => String(v || '').trim()).filter(Boolean));
+  const platformKeys = () => new Set(PLATFORM_KEY_NAMES.map((n) => String(env[n] || '').trim()).filter((v) => v.length >= 8));
   const metered = async function meteredFetch(input, init = {}) {
     const url = typeof input === 'string' ? input : input?.url || String(input);
-    const rule = classifyMessagingRequest(url, init?.method || input?.method || 'GET');
-    const meter = getAiMeter();
-    if (!rule || !meter) return original(input, init);
-    const key = bearer(init?.headers || input?.headers);
-    const funding = key && platformKeys().has(key) ? 'oprun' : 'subscriber';
+    const method = init?.method || input?.method || 'GET';
     const store = aiUsageContext.getStore() || {};
-    let handle = null;
+    const org = store.organisation_id !== undefined ? store.organisation_id : store.req?.saas?.organisation_id || null;
+    const rule = classifyMessagingRequest(url, method);
+    const testOrg = db && org ? isTestOrganisation(db, org) : false;
+    if (rule) {
+      const recips = recipientsOf(rule, typeof init?.body === 'string' ? init.body : null);
+      if (recips && recips.length && recips.every(synthetic)) return json(200, { id: 'simulated-' + crypto.randomUUID(), simulated: true, note: 'Synthetic test recipient: nothing was sent.' });
+      if (testOrg) return json(403, { simulated: true, error: 'Test workspaces can only message synthetic test recipients.' });
+    } else if (testOrg) {
+      return json(403, { simulated: true, error: 'Test workspaces do not call external providers.' });
+    }
+    const keys = platformKeys(), used = credentialOf(url, init?.headers || input?.headers);
+    const oprunKey = used.some((k) => keys.has(k));
+    const catchAll = !rule && oprunKey && !NOT_CATCH_ALL.some((re) => re.test(String(url).split('?')[0]));
+    const meter = getAiMeter();
+    if ((!rule && !catchAll) || !meter) return original(input, init);
+    const funding = oprunKey ? 'oprun' : 'subscriber';
+    let handle = null, provider = rule ? rule.provider : (() => { try { return new URL(url).hostname; } catch { return 'unknown'; } })();
     try {
-      handle = meter.reserve({ req: store.req, organisation_id: store.organisation_id, actor: store.actor, source: (store.source ? store.source + ':' : '') + rule.provider }, { operation: rule.operation, funding });
+      handle = meter.reserve({ req: store.req, organisation_id: org, actor: store.actor, source: (store.source ? store.source + ':' : '') + provider }, { operation: rule ? rule.operation : 'unclassified', funding, provider });
     } catch (e) {
-      if (e?.code === 'ai_usage_limit') return new Response(JSON.stringify({ error: e.message }), { status: 429, headers: { 'content-type': 'application/json' } });
-      log('messaging-meter: reservation not recorded', e?.message);
+      if (e?.code === 'ai_usage_limit') return json(429, { error: e.message });
+      log('outbound usage not recorded', e?.message);
+      if (funding === 'oprun') return json(503, { error: 'OPRUN-funded spending could not be recorded, so the request was not sent.' });
     }
     try {
       const res = await original(input, init);
-      try { if (handle) (res.ok ? meter.commit(handle, { provider: rule.provider }) : meter.release(handle, 'HTTP ' + res.status)); } catch {}
+      try { if (handle) (res.ok ? meter.commit(handle, { provider }) : meter.release(handle, 'HTTP ' + res.status)); } catch {}
       return res;
     } catch (e) {
       try { if (handle) meter.release(handle, e); } catch {}

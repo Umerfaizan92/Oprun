@@ -47,6 +47,8 @@ export function createBillingOps({ db, env, lifecycle, entitlements, audit = (e)
     const extra = prorations ? prorations.lines(org) : [];
     const lines = [...linesFor(org), ...extra.map((l) => ({ description: l.description, cents: l.cents }))], subtotal = lines.reduce((n, l) => n + l.cents, 0);
     if (subtotal <= 0) return null;
+    // CENTRAL-271: synthetic test workspaces are never invoiced.
+    try { if (db.prepare(`SELECT 1 FROM organisation_test_mode WHERE organisation_id=?`).get(org)) return null; } catch {}
     const id = crypto.randomUUID();
     db.prepare(`INSERT INTO platform_invoices (id,organisation_id,number,period_start,period_end,lines_json,subtotal_cents,gst_cents,total_cents,note,due_at,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
       .run(id, org, nextNumber(), iso(start), iso(end), JSON.stringify(lines), subtotal, gstOf(subtotal), subtotal + gstOf(subtotal), note, iso(new Date(start.getTime() + 7 * DAY)), iso());

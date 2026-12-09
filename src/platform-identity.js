@@ -471,6 +471,8 @@ export function createPlatformIdentity({
   const individualFounder = () => db.prepare("SELECT id,email,name,status FROM platform_users WHERE role='founder' ORDER BY created_at LIMIT 1").get();
   const sharedKeyRetired = () => setting("shared_key_human_login") === "retired" && env.OPERATOR_SHARED_KEY_BREAK_GLASS !== "1";
   const isIndividualFounder = (req) => req.platform?.role === "founder" && req.platform.id !== "founder" && !req.get("x-admin-key");
+  // Individual Founder plus a fresh authenticator code (each code accepted once). Used by Founder-only controls elsewhere.
+  const founderStepUp = (req) => { if (!isIndividualFounder(req)) return null; const u = db.prepare("SELECT * FROM platform_users WHERE id=? AND role='founder' AND status='active'").get(req.platform.id); return u && freshCode(u.id, vault.decryptBundle(u.totp_secret).secret, req.body?.code) ? u : null; };
   const checkPassword = (u, password) => { const a = Buffer.from(hashPassword(String(password || ""), u?.salt || "missing-user-placeholder")), b = Buffer.from(u?.password_hash || "0".repeat(128)); return Boolean(u) && a.length === b.length && crypto.timingSafeEqual(a, b); };
 
   function installFounderIdentity(app, { limiter }) {
@@ -747,5 +749,5 @@ export function createPlatformIdentity({
       } catch { res.status(401).json({ ok: false, error: "Passkey sign-in could not be verified." }); }
     });
   }
-  return { identity, receiptPrincipal, permit, can, log, install, installFounderIdentity, installAccess, sharedKeyRetired };
+  return { identity, receiptPrincipal, permit, can, log, install, installFounderIdentity, installAccess, sharedKeyRetired, founderStepUp, isIndividualFounder };
 }

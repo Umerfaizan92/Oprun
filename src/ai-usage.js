@@ -30,9 +30,11 @@ export class AiUsageLimitError extends Error {
 }
 
 export const ACTORS = ['member', 'ai_agent', 'automation', 'scheduled_job', 'platform_staff', 'founder', 'platform', 'public', 'system'];
-export const OPERATIONS = ['text', 'image', 'video', 'voice', 'sms', 'email', 'other'];
-export const MESSAGING = new Set(['sms', 'email']);
-const AI_ONLY = "operation NOT IN ('sms','email')";
+export const OPERATIONS = ['text', 'image', 'video', 'voice', 'sms', 'email', 'whatsapp', 'call', 'unclassified', 'other'];
+// Sends, calls and unclassified OPRUN-keyed provider calls are accounted separately and never use the AI allowance.
+export const MESSAGING = new Set(['sms', 'email', 'whatsapp', 'call', 'unclassified']);
+const NON_AI_SQL = "('sms','email','whatsapp','call','unclassified')";
+const AI_ONLY = `operation NOT IN ${NON_AI_SQL}`;
 
 // Weeks start Monday 00:00 UTC; months are calendar months in UTC (the existing monthly allowance rule).
 export function periodKeys(date = new Date()) {
@@ -70,6 +72,26 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
       'Historical rule: weekly = one fifth of the monthly allowance. Quantities await Founder approval and are not enforced.', at0, at0);
   }
 
+  // CENTRAL-271: cost rates (microcents per unit) per service and provider. Values come only from approved commercial evidence;
+  // none is seeded. A proposed rate is never applied; only the Founder can activate one.
+  db.exec(`CREATE TABLE IF NOT EXISTS ai_usage_rates(id TEXT PRIMARY KEY,operation TEXT NOT NULL,provider TEXT NOT NULL DEFAULT '*',unit TEXT NOT NULL DEFAULT 'call',microcents_per_unit INTEGER NOT NULL,status TEXT NOT NULL CHECK(status IN ('proposed','active','disabled')),source TEXT NOT NULL,set_by TEXT,approved_by TEXT,approved_at TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,UNIQUE(operation,provider))`);
+  let pendingEstimate = 0;
+  const rateFor = (op, provider) => (provider && db.prepare(`SELECT microcents_per_unit r FROM ai_usage_rates WHERE operation=? AND provider=? AND status='active'`).get(op, provider)?.r) || db.prepare(`SELECT microcents_per_unit r FROM ai_usage_rates WHERE operation=? AND provider='*' AND status='active'`).get(op)?.r || 0;
+  const isTestOrg = (org) => { if (!org) return false; try { return Boolean(db.prepare(`SELECT 1 FROM organisation_test_mode WHERE organisation_id=?`).get(org)); } catch { return false; } };
+  function setRate({ operation, provider = '*', unit = 'call', microcents_per_unit, status = 'proposed', source }, actor) {
+    if (!OPERATIONS.includes(operation)) return { ok: false, status: 400, error: 'Unknown service.' };
+    if (!['active', 'proposed', 'disabled'].includes(status)) return { ok: false, status: 400, error: 'Unknown rate status.' };
+    const r = Number(microcents_per_unit);
+    if (!Number.isInteger(r) || r < 0) return { ok: false, status: 400, error: 'The rate must be a whole number of microcents.' };
+    if (!String(source || '').trim()) return { ok: false, status: 400, error: 'Name the approved evidence for this rate.' };
+    if (status === 'active' && (actor?.role !== 'founder' || actor?.id === 'founder' || actor?.individual_founder === false)) return { ok: false, status: 403, error: 'Only the Founder, signed in individually, can activate a rate.' };
+    const now = new Date().toISOString();
+    db.prepare(`INSERT INTO ai_usage_rates(id,operation,provider,unit,microcents_per_unit,status,source,set_by,approved_by,approved_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(operation,provider) DO UPDATE SET unit=excluded.unit,microcents_per_unit=excluded.microcents_per_unit,status=excluded.status,source=excluded.source,set_by=excluded.set_by,approved_by=excluded.approved_by,approved_at=excluded.approved_at,updated_at=excluded.updated_at`)
+      .run(crypto.randomUUID(), operation, String(provider || '*'), String(unit).slice(0, 40), r, status, String(source).slice(0, 200), actor?.id || null, status === 'active' ? actor.id : null, status === 'active' ? now : null, now, now);
+    log(actor?.id || 'unknown', 'ai_usage.rate.' + status, operation, String(provider || '*'));
+    return { ok: true };
+  }
   const budget = (scope, id, operation = 'text') => db.prepare(`SELECT * FROM ai_usage_budgets WHERE scope=? AND scope_id=? AND operation=? AND status='active'`).get(scope, id, operation);
   const count = (where, ...args) => db.prepare(`SELECT COALESCE(SUM(units),0) n FROM ai_usage_ledger WHERE counted=1 AND funding='oprun' AND status IN ('reserved','committed') AND ${where}`).get(...args).n;
   const costSum = (where, ...args) => db.prepare(`SELECT COALESCE(SUM(cost_estimate_microcents),0) n FROM ai_usage_ledger WHERE funding='oprun' AND status IN ('reserved','committed') AND ${where}`).get(...args).n;
@@ -78,7 +100,7 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
     if (!b) return;
     if (b.weekly_units != null && weekUsed + units > b.weekly_units) throw new AiUsageLimitError(`${label} weekly AI allowance (${b.weekly_units.toLocaleString('en-AU')}) has been used. It resets on Monday.`, { scope: b.scope, period: 'week' });
     if (b.monthly_units != null && monthUsed + units > b.monthly_units) throw new AiUsageLimitError(`${label} monthly AI allowance (${b.monthly_units.toLocaleString('en-AU')}) has been used.`, { scope: b.scope, period: 'month' });
-    if (b.monthly_cost_ceiling_cents != null && monthCost >= b.monthly_cost_ceiling_cents * 1e6) throw new AiUsageLimitError(`${label} monthly AI cost ceiling has been reached.`, { scope: b.scope, period: 'month', cost: true });
+    if (b.monthly_cost_ceiling_cents != null && (monthCost >= b.monthly_cost_ceiling_cents * 1e6 || monthCost + pendingEstimate > b.monthly_cost_ceiling_cents * 1e6)) throw new AiUsageLimitError(`${label} monthly AI cost ceiling has been reached.`, { scope: b.scope, period: 'month', cost: true });
   }
 
   function resolve(ctx = {}) {
@@ -90,11 +112,16 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
   }
 
   // Returns a reservation handle; throws AiUsageLimitError when an enforced allowance would be exceeded.
-  function reserve(ctx = {}, { operation = 'text', units = 1, funding = 'oprun', idempotencyKey = null } = {}) {
+  function reserve(ctx = {}, { operation = 'text', units = 1, funding = 'oprun', idempotencyKey = null, provider = null } = {}) {
     const c = resolve(ctx), p = periodKeys(), now = new Date().toISOString(), op = OPERATIONS.includes(operation) ? operation : 'other';
     // Messaging (email, SMS) is accounted separately: it never consumes the AI allowance, and only an explicit messaging budget can limit it.
     const msg = MESSAGING.has(op), OF = msg ? `operation='${op}'` : AI_ONLY;
     const cnt = (w, ...a) => count(OF + ' AND ' + w, ...a), cst = (w, ...a) => costSum(OF + ' AND ' + w, ...a);
+    // Synthetic test workspaces never reach a paid provider.
+    if (isTestOrg(c.org) || isTestOrg(c.subject)) throw new AiUsageLimitError('Test workspace: this service is simulated and no provider is called.', { test_mode: true });
+    // Cost weighting: an active, Founder-approved rate prices the reservation so cost ceilings apply before spending.
+    const estimate = funding === 'oprun' ? units * rateFor(op, provider) : 0;
+    pendingEstimate = estimate;
     const run = db.transaction(() => {
       if (idempotencyKey) {
         const prior = db.prepare(`SELECT id,status FROM ai_usage_ledger WHERE idempotency_key=?`).get(String(idempotencyKey));
@@ -132,6 +159,7 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
       }
       db.prepare(`INSERT INTO ai_usage_ledger(id,idempotency_key,organisation_id,subject_organisation_id,user_id,platform_user_id,actor_kind,source,operation,funding,units,counted,status,usage_event_id,owns_usage_event,period_week,period_month,created_at)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'reserved',?,?,?,?,?)`).run(id, idempotencyKey ? String(idempotencyKey) : null, c.org, c.subject, c.user, c.platformUser, c.actor, c.source, op, funding, units, counted, usageEvent, owns, p.week, p.month, now);
+      if (estimate) db.prepare(`UPDATE ai_usage_ledger SET cost_estimate_microcents=? WHERE id=?`).run(estimate, id);
       return { id, duplicate: false };
     });
     try { return run.immediate(); }
@@ -145,7 +173,7 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
 
   function commit(handle, { provider = null, model = null, costMicrocents = null } = {}) {
     if (!handle || handle.duplicate) return;
-    db.prepare(`UPDATE ai_usage_ledger SET status='committed',provider=?,model=?,cost_estimate_microcents=?,settled_at=? WHERE id=? AND status='reserved'`).run(provider, model, costMicrocents, new Date().toISOString(), handle.id);
+    db.prepare(`UPDATE ai_usage_ledger SET status='committed',provider=?,model=?,cost_estimate_microcents=COALESCE(?,cost_estimate_microcents),settled_at=? WHERE id=? AND status='reserved'`).run(provider, model, costMicrocents, new Date().toISOString(), handle.id);
   }
 
   // A failed provider call releases the reservation and refunds the allowance it took.
@@ -183,7 +211,7 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
       by_member: byMember.map((m) => ({ ...m, cap: caps.find((c) => c.scope_id === org + ':' + m.user_id) || null })),
       member_caps: caps.map((c) => ({ user_id: c.scope_id.split(':')[1], weekly_units: c.weekly_units, monthly_units: c.monthly_units, status: c.status })),
       subscriber_funded_calls: db.prepare(`SELECT COUNT(*) n FROM ai_usage_ledger WHERE organisation_id=? AND period_month=? AND funding='subscriber'`).get(org, p.month).n,
-      messaging: db.prepare(`SELECT operation,funding,COUNT(*) sends,SUM(CASE WHEN status='released' THEN 1 ELSE 0 END) failed FROM ai_usage_ledger WHERE organisation_id=? AND period_month=? AND operation IN ('sms','email') GROUP BY operation,funding`).all(org, p.month),
+      messaging: db.prepare(`SELECT operation,funding,COUNT(*) sends,SUM(CASE WHEN status='released' THEN 1 ELSE 0 END) failed FROM ai_usage_ledger WHERE organisation_id=? AND period_month=? AND operation IN ${NON_AI_SQL} GROUP BY operation,funding`).all(org, p.month),
       additional_paid_usage: 'disabled',
     };
   }
@@ -215,6 +243,12 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
       by_operation: db.prepare(`SELECT operation,funding,COUNT(*) calls,SUM(CASE WHEN status='released' THEN 1 ELSE 0 END) failed,SUM(CASE WHEN counted=1 THEN units ELSE 0 END) counted_units,SUM(COALESCE(cost_estimate_microcents,0)) cost_microcents FROM ai_usage_ledger WHERE period_month=? GROUP BY operation,funding ORDER BY operation`).all(p.month),
       recent_failures: db.prepare(`SELECT l.created_at,l.organisation_id,COALESCE(o.display_name,o.name) business,l.operation,l.source,l.error FROM ai_usage_ledger l LEFT JOIN organisations o ON o.id=l.organisation_id WHERE l.status='released' ORDER BY l.created_at DESC LIMIT 25`).all(),
       anomalies: anomalies(p),
+      remaining: db.prepare(`SELECT DISTINCT organisation_id FROM ai_usage_ledger WHERE organisation_id IS NOT NULL AND period_month=?`).all(p.month).map(({ organisation_id }) => {
+        const r = entitlements ? entitlements.check(organisation_id, 'ai', { add: 0 }) : null;
+        return { organisation_id, month_limit: r?.limit ?? null, month_used: r?.used ?? null, month_remaining: r && r.limit >= 0 ? Math.max(0, r.limit - (r.used ?? 0)) : null };
+      }),
+      by_member: db.prepare(`SELECT l.organisation_id,COALESCE(o.display_name,o.name) business,l.user_id,COALESCE(u.full_name,u.email) name,SUM(CASE WHEN l.period_week=? AND l.counted=1 THEN l.units ELSE 0 END) week_units,SUM(CASE WHEN l.counted=1 THEN l.units ELSE 0 END) month_units,SUM(COALESCE(l.cost_estimate_microcents,0)) cost_microcents FROM ai_usage_ledger l LEFT JOIN organisations o ON o.id=l.organisation_id LEFT JOIN users u ON u.id=l.user_id WHERE l.period_month=? AND l.user_id IS NOT NULL AND ${AI_ONLY} GROUP BY l.organisation_id,l.user_id ORDER BY month_units DESC LIMIT 50`).all(p.week, p.month),
+      rates: db.prepare(`SELECT operation,provider,unit,microcents_per_unit,status,source,approved_by,approved_at FROM ai_usage_rates ORDER BY operation,provider`).all(),
       margin: { status: 'unverified', minimum_operating_margin: MINIMUM_OPERATING_MARGIN, reason: 'No verified provider rates or attributable operating costs are recorded, so the margin cannot be calculated or claimed.' },
     };
   }
@@ -251,5 +285,5 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
     return { ok: true };
   }
 
-  return { reserve, commit, release, reconcile, summary, platformSummary, setMemberCap, setPlatformBudget, periodKeys };
+  return { reserve, commit, release, reconcile, summary, platformSummary, setMemberCap, setPlatformBudget, setRate, periodKeys };
 }

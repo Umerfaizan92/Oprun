@@ -111,6 +111,7 @@ import { installStudioLibrary } from './studio-library.js';
 import { installStudioCaptions } from './studio-captions.js';
 import { createEntitlements, RULES as ENTITLEMENT_RULES } from './entitlements.js';
 import { installMessagingMeter } from './messaging-meter.js';
+import { installTestMode, installTestModeGuards } from './test-mode.js';
 import { createAiUsage, setAiMeter, aiUsageContext, withAiUsage } from './ai-usage.js';
 import { commercialSummary, planName } from './commercial-config.js';
 import { createReferrals } from './referrals.js';
@@ -2336,7 +2337,7 @@ const addons=createAddons({db});
 const entitlements=createEntitlements({db,getNotify:()=>notifications,getExtras:addons.extras,policy:subscriptionPolicy});
 app.use('/api/saas',entitlements.gate(requireSaasUser));
 const aiUsage=createAiUsage({db,entitlements,rules:ENTITLEMENT_RULES,log:(actor,action,section,entity)=>appendAuditLog(db,{organisation_id:/^[0-9a-f-]{36}$/.test(String(section))?section:null,user_id:actor||null,user_name:null,user_role:null,action,module:'ai_usage',entity_type:'ai_usage',entity_id:entity||null,metadata:{scope:String(section)}})});
-setAiMeter(aiUsage);installMessagingMeter({env,log:(...m)=>console.warn('[messaging-meter]',...m)});
+setAiMeter(aiUsage);installMessagingMeter({env,db,log:(...m)=>console.warn('[messaging-meter]',...m)});
 // CENTRAL-264: individual referral identities and attribution. Links are signed with a server secret (never stored).
 const referrals=createReferrals({db,secret:String(env.REFERRAL_LINK_SECRET||env.SESSION_SECRET||env.SAAS_SESSION_SECRET||crypto.randomBytes(32).toString('hex')),baseUrl:()=>env.PUBLIC_BASE_URL||''});
 if(env.NODE_ENV!=='test')setInterval(()=>{try{aiUsage.reconcile()}catch(e){console.warn('[ai-usage] reconcile:',e.message)}},15*60*1000).unref();
@@ -3251,12 +3252,12 @@ app.post('/api/saas/mfa/setup',requireSaasUser,async(req,res)=>{
   let qr_svg=null;try{qr_svg=await QRCode.toString(otpauth_uri,{type:'svg',margin:1,width:200})}catch{}
   res.json({ok:true,secret,otpauth_uri,qr_svg});
 });
-app.post('/api/saas/mfa/verify',requireSaasUser,(req,res)=>{const parsed=z.object({code:z.string().trim().regex(/^\d{6}$/)}).safeParse(req.body),user=db.prepare(`SELECT mfa_secret FROM users WHERE id=?`).get(req.saas.user_id);if(!parsed.success||!user?.mfa_secret||!validTotp(user.mfa_secret,parsed.data.code))return res.status(400).json({ok:false,error:'That code is not right. Open your authenticator app and enter the current 6-digit code.'});db.prepare(`UPDATE users SET mfa_enabled=1,updated_at=? WHERE id=?`).run(new Date().toISOString(),req.saas.user_id);saasAudit(req,'security.mfa_enabled','user',req.saas.user_id,{});res.json({ok:true,mfa_enabled:true})});
+app.post('/api/saas/mfa/verify',requireSaasUser,(req,res)=>{const parsed=z.object({code:z.string().trim().regex(/^\d{6}$/)}).safeParse(req.body),user=db.prepare(`SELECT mfa_secret FROM users WHERE id=?`).get(req.saas.user_id);if(!parsed.success||!user?.mfa_secret||!consumeTotp('saas-mfa-verify',req.saas.user_id,user.mfa_secret,parsed.data.code))return res.status(400).json({ok:false,error:'That code is not right. Open your authenticator app and enter the current 6-digit code.'});db.prepare(`UPDATE users SET mfa_enabled=1,updated_at=? WHERE id=?`).run(new Date().toISOString(),req.saas.user_id);saasAudit(req,'security.mfa_enabled','user',req.saas.user_id,{});res.json({ok:true,mfa_enabled:true})});
 app.post('/api/saas/mfa/disable',requireSaasUser,(req,res)=>{
   const parsed=z.object({password:z.string().min(1).max(200),code:z.string().trim().regex(/^\d{6}$/)}).safeParse(req.body),user=db.prepare(`SELECT * FROM users WHERE id=?`).get(req.saas.user_id);
   if(!parsed.success||!user)return res.status(400).json({ok:false,error:'Enter your password and the current 6-digit code.'});
   const supplied=passwordHash(parsed.data.password,user.password_salt),stored=user.password_hash,ok=supplied.length===stored.length&&crypto.timingSafeEqual(Buffer.from(supplied),Buffer.from(stored));
-  if(!ok||!user.mfa_secret||!validTotp(user.mfa_secret,parsed.data.code))return res.status(401).json({ok:false,error:'The password or code is not right.'});
+  if(!ok||!user.mfa_secret||!consumeTotp('saas-mfa-disable',user.id,user.mfa_secret,parsed.data.code))return res.status(401).json({ok:false,error:'The password or code is not right.'});
   db.prepare(`UPDATE users SET mfa_enabled=0,mfa_secret=NULL,updated_at=? WHERE id=?`).run(new Date().toISOString(),user.id);saasAudit(req,'security.mfa_disabled','user',user.id,{});res.json({ok:true,mfa_enabled:false});
 });
 
@@ -6550,6 +6551,8 @@ app.post('/api/operator/referrals/:id/clear-review',platformIdentity.identity,pl
 // ceiling is limited to the Founder inside setPlatformBudget (proposals can be recorded by billing editors).
 app.get('/api/operator/ai-usage',platformIdentity.identity,platformIdentity.permit('billing'),(req,res)=>res.json({ok:true,...aiUsage.platformSummary(),commercial:commercialSummary()}));
 app.put('/api/operator/ai-usage/budgets',platformIdentity.identity,platformIdentity.permit('billing','edit'),(req,res)=>{const r=aiUsage.setPlatformBudget(req.body||{},req.platform);res.status(r.ok?200:r.status).json(r)});
+app.put('/api/operator/ai-usage/rates',platformIdentity.identity,platformIdentity.permit('billing','edit'),(req,res)=>{const r=aiUsage.setRate(req.body||{},{...req.platform,individual_founder:platformIdentity.isIndividualFounder(req)});res.status(r.ok?200:r.status).json(r)});
+installTestMode(app,{db,env,platformIdentity,hashPassword:passwordHash});
 app.get('/api/operator/commercial',platformIdentity.identity,platformIdentity.permit('billing'),(req,res)=>res.json({ok:true,...commercialSummary()}));
 installOperatorConsole(app,{db,env,platform:platformIdentity,policy:subscriptionPolicy,requireSaasUser,requireSaasRole,saasAudit,entitlements});
 // Phase 04: founder revenue, storage and backups, AI usage, compliance and configuration (read-only).
@@ -6797,6 +6800,8 @@ function reportListening() {
     `TikTok OAuth status: http://localhost:${port}/api/tiktok/status`
   );
 }
+// CENTRAL-271: re-apply the test-workspace guards once every module has created its tables.
+installTestModeGuards(db);
 if (testListener) {
   testListener.on('request', app);
   reportListening();

@@ -64,6 +64,11 @@
       fill('#ai-operations', r.by_operation || [], (o) => [o.operation, paid(o.funding), o.calls, o.failed, o.counted_units, o.cost_microcents ? 'A$' + (o.cost_microcents / 1e8).toFixed(2) : 'Unverified']);
       fill('#ai-organisations', r.by_organisation || [], (o) => [o.business || o.organisation_id, o.week_units, o.month_units]);
       fill('#ai-budgets', r.budgets || [], (b) => [`${b.scope} ${b.scope_id}`, b.operation, b.weekly_units, b.monthly_units, b.status]);
+      const money = (m) => (m ? 'A$' + (m / 1e8).toFixed(2) : '—'), dash = (v) => (v == null ? '—' : v);
+      const biz = Object.fromEntries((r.by_organisation || []).map((o) => [o.organisation_id, o.business || o.organisation_id]));
+      fill('#ai-remaining', r.remaining || [], (o) => [biz[o.organisation_id] || o.organisation_id, dash(o.month_used), dash(o.month_limit), dash(o.month_remaining)]);
+      fill('#ai-members', r.by_member || [], (m) => [m.name || 'Former member', m.business || m.organisation_id, m.week_units, m.month_units, money(m.cost_microcents)]);
+      fill('#ai-rates', r.rates || [], (x) => [x.operation, x.provider, (x.microcents_per_unit / 1e6).toFixed(4) + ' cents per ' + x.unit, x.status, x.source]);
       fill('#ai-actors', r.by_actor || [], (a) => [a.actor_kind, a.source, a.calls, a.units]);
       $('#ai-anomalies').replaceChildren(...((r.anomalies || []).length ? r.anomalies.map((a) => li(a.kind === 'weekly_spike' ? `${a.organisation_id}: ${a.week_units} this week against a recent average of ${a.prior_weekly_average}` : `${a.organisation_id}: ${a.failed} of ${a.calls} calls failed this week`)) : [li('No anomalies this week.')]));
       $('#ai-failure-summary').textContent = `${r.released_failures} released this month; ${r.open_reservations} still open.`;
