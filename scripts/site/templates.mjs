@@ -49,8 +49,8 @@ ${path === '/' ? '<link rel="preload" as="image" href="/saas/media/signature/ear
 <link rel="stylesheet" href="/saas/ds/site.css?v=${V}">
 <link rel="stylesheet" href="/saas/brand-presence.css?v=${V}">
 <link rel="stylesheet" href="/saas/ds/cinematic.css?v=20261207.central140">
-<link rel="stylesheet" href="/saas/ds/lux-site.css?v=central210">
-<link rel="stylesheet" href="/saas/ds/layout.css?v=20261208.185">
+<link rel="stylesheet" href="/saas/ds/lux-site.css?v=central256">
+<link rel="stylesheet" href="/saas/ds/layout.css?v=20261209.256">
 <script src="/saas/ds/motion.js?v=${V}" defer></script>
 ${scripts.map((s) => `<script src="${s}" defer></script>`).join('\n')}
 <script src="/saas/ds/site.js?v=${V}.180" defer></script>

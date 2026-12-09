@@ -798,8 +798,11 @@
       }
     } catch (e) {
       if (seq === sequence) {
-        host.replaceChildren(panel("Action unavailable", e.message));
-        notify(e.message);
+        // One visible message: the panel is announced as an alert, so the status line is cleared (CENTRAL-256).
+        const failure = panel("Action unavailable", e.message);
+        failure.setAttribute("role", "alert");
+        host.replaceChildren(failure);
+        notify("");
       }
     }
   }

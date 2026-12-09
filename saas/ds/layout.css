@@ -118,3 +118,43 @@ body[data-auth-page="login"] #preview-data-note {
 html body.portal-workspace .content-wrap{padding-block-start:clamp(.5rem,1vw,.875rem)}
 html body.portal-workspace .content-wrap > .view:not([hidden]) > * + *{margin-block-start:clamp(.625rem,1vw,.875rem)}
 html body.portal-workspace .content-wrap > .view:not([hidden]) :is(.two-column-layout,.form-grid){gap:clamp(.625rem,1vw,1rem)}
+
+/* Light-mode consistency (CENTRAL-256). The operator rail stays dark in Light, so its wordmark stays ivory. The business
+   sign-in scene is one continuous ivory canvas with a soft earth glow instead of dark bands beside the panel. */
+html[data-theme="light"] body.lx-console .portal-rail .portal-brand,
+html[data-theme="light"] body.lx-console .portal-rail .portal-brand > span:last-child{color:#F6F1E7!important;-webkit-text-fill-color:#F6F1E7}
+html[data-theme="light"] body.lx-auth::before{background:linear-gradient(180deg,rgba(248,243,233,.95) 0%,rgba(239,230,210,.82) 68%,rgba(239,230,210,.6) 100%),url("/saas/media/earth-horizon-1600.webp") center 112%/max(1600px,150vw) auto no-repeat,#F6F1E7}
+body.lx-auth .auth-form-top .back-link > b{margin-inline-start:.3em}
+body.auth-page.lx-auth[data-auth-page]{overflow-x:clip}
+body.auth-page.lx-auth[data-auth-page] .auth-layout::before{inset-inline:calc(50% - 50vw)}
+html[data-theme="light"] body.lx-auth{--lx-auth-wash:linear-gradient(90deg,#f7f3ebf7 1%,#f7f3ebd9 50%,#f7f3ebf0 100%)}
+#pending-verification:not([hidden]){display:grid;justify-items:start;gap:4px}#pending-verification > small{display:block}
+
+/* Oprun Central on phones (CENTRAL-256): a compact header band so the page content starts in the first screen. */
+@media (max-width:760px){
+  html body.lx-console .console-header{padding:10px 12px!important;margin-bottom:10px;border-radius:16px}
+  html body.lx-console .console-header .portal-topbar{display:grid!important;gap:8px;padding:0!important;min-height:0}
+  html body.lx-console .console-header .portal-topbar > div:first-child{display:grid;gap:1px;min-width:0}
+  html body.lx-console .console-header .central-label{font-size:10px;letter-spacing:.24em}
+  html body.lx-console .console-header .central-label img{width:16px;height:16px}
+  html body.lx-console .console-header #console-role{font-size:11px;line-height:1.2}
+  html body.lx-console .console-header h1{font-size:1.25rem!important;line-height:1.15;margin:0}
+  html body.lx-console .console-header .portal-toolbar{display:flex;flex-wrap:wrap;gap:6px;margin:0}
+  html body.lx-console .console-header .portal-search{flex:1 1 100%;min-height:44px}
+  html body.lx-console .console-header .portal-toolbar .portal-button{flex:1 1 auto;min-height:44px;padding-inline:10px;font-size:12.5px}
+  html body.lx-console .console-header .portal-toolbar #console-theme{flex:0 0 44px}
+}
+
+/* Legal and trust pages in Light mode (CENTRAL-256): they now follow the visitor's appearance, so body copy,
+   headings, contents and links use the light ink scale instead of the dark-mode pale tints. */
+html[data-theme="light"] body.legal-page .legal-shell :is(p,li,td,th,dd,dt,small,figcaption,label){color:#2A3242!important;-webkit-text-fill-color:#2A3242}
+html[data-theme="light"] body.legal-page .legal-shell :is(h1,h2,h3,h4,strong,b){color:#14161C!important;-webkit-text-fill-color:#14161C;background-image:none}
+html[data-theme="light"] body.legal-page .legal-shell :is(a,summary,.kicker){color:#7A5A12!important;-webkit-text-fill-color:#7A5A12}
+html[data-theme="light"] body.legal-page .legal-shell :is(details,section,table,.card,article){border-color:rgba(20,22,28,.14)}
+html[data-theme="light"] body.legal-page .legal-shell :is(.trust-card,.control-row){background:#FBF8F1!important;border:1px solid rgba(20,22,28,.12)!important;box-shadow:0 10px 28px -18px rgba(20,22,28,.35)}
+html[data-theme="light"] body.legal-page .legal-shell .trust-badge{color:#7A5A12!important;-webkit-text-fill-color:#7A5A12;background:rgba(201,161,74,.16)!important}
+@media (max-width:760px){
+  html body.lx-console .console-header .portal-toolbar{overflow:visible!important;flex-wrap:wrap!important}
+  html body.lx-console .console-header .portal-toolbar .portal-button{flex:1 1 0!important;min-width:0;padding-inline:6px;white-space:nowrap}
+  html body.lx-console .console-header .portal-toolbar #console-theme{flex:0 0 44px!important;width:44px}
+}
