@@ -234,7 +234,7 @@ html body.portal-workspace .content-wrap > .view:not([hidden]) :is(td,th){border
 }
 
 /* Mobile top bar: the OPRUN mark leads the compact business selector (CENTRAL-251). Decorative text, empty alt. */
-@media (max-width:1023px){
+@media not all and (min-width:1024px){
   html body.portal-workspace .app-topbar .workspace-mobile-identity .navigation-identity-name{display:grid;line-height:1.15;font-size:.8125rem;font-weight:600}
   html body.portal-workspace .app-topbar .workspace-mobile-identity .navigation-identity-name::before{
     content:"OPRUN" / "";display:block;font:600 .9375rem/1.1 var(--lx-display,serif);letter-spacing:.24em;
