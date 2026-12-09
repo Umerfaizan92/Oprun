@@ -28,7 +28,7 @@ try {
     for(let i=0;i<20;i++){await page.keyboard.press('Tab');if(await operator.evaluate(a=>a===document.activeElement)){reached=true;break;}}
     assert.ok(reached,'operator entry must be keyboard reachable');
     await Promise.all([page.waitForURL(s.base+'/saas/operator-sign-in.html'),operator.press('Enter')]);
-    assert.ok(await page.getByRole('heading',{name:'Platform operator sign-in',exact:true}).isVisible());
+    assert.ok(await page.getByRole('heading',{name:'OPRUN CENTRAL sign-in',exact:true}).isVisible());
     assert.equal(await page.locator('#operator-form input[name=key]').getAttribute('required'),'');
     await page.getByRole('link',{name:'Business and staff sign-in',exact:false}).click();
     await page.waitForURL(s.base+'/saas/sign-in.html');

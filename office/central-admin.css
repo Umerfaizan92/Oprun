@@ -1,0 +1,30 @@
+/* CENTRAL-269 OPRUN CENTRAL administration pages. Uses the console tokens; no motion. */
+.central-admin{min-height:100vh;background:var(--lx-bg,var(--bg,#0a0d15));color:var(--lx-ink,var(--ink,#f4efe6))}
+.central-admin-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;padding:16px clamp(16px,4vw,40px);border-bottom:1px solid var(--lx-line,rgba(212,175,55,.22))}
+.central-admin-brand{display:inline-flex;align-items:center;gap:10px;font-weight:600;letter-spacing:.08em;color:inherit;text-decoration:none}
+.central-admin-nav{display:flex;flex-wrap:wrap;gap:6px 18px}
+.central-admin-nav a{color:inherit;opacity:.78;text-decoration:none;padding:6px 0;border-bottom:2px solid transparent}
+.central-admin-nav a[aria-current=page],.central-admin-nav a:hover{opacity:1;border-bottom-color:var(--lx-gold,#c9a227)}
+.central-admin-main{max-width:1120px;margin:0 auto;padding:clamp(20px,4vw,44px) clamp(16px,4vw,40px) 64px}
+.central-admin-main h1{font-size:clamp(1.6rem,3.4vw,2.4rem);margin:4px 0 10px}
+.central-lede{max-width:70ch;opacity:.86;margin:0 0 18px}
+.central-grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+.central-card{margin:0 0 18px;padding:clamp(16px,3vw,24px);border:1px solid var(--lx-line,rgba(212,175,55,.22));border-radius:18px;background:var(--lx-panel,rgba(255,255,255,.03))}
+.central-card h2{font-size:1.15rem;margin:0 0 10px}
+.central-form{display:grid;gap:12px;max-width:560px;margin:12px 0}
+.central-form label{display:grid;gap:6px;font-size:.92rem}
+.central-form input,.central-form select,.central-form textarea{min-height:44px;padding:10px 12px;border-radius:12px;border:1px solid var(--lx-line,rgba(212,175,55,.3));background:transparent;color:inherit;font:inherit}
+.central-note{opacity:.78;font-size:.9rem;margin:8px 0}
+.central-message:empty{display:none}
+.central-message{padding:10px 14px;border-radius:12px;border:1px solid var(--lx-line,rgba(212,175,55,.3))}
+.central-message[data-tone=error]{border-color:#c0574f}
+.central-list{list-style:none;padding:0;margin:8px 0;display:grid;gap:8px}
+.central-list li{padding:10px 12px;border-radius:12px;background:var(--lx-panel-2,rgba(255,255,255,.04));overflow-wrap:anywhere}
+.central-qr svg{width:min(220px,70vw);height:auto;background:#fff;padding:8px;border-radius:12px}
+.central-codes{white-space:pre-wrap;padding:12px;border-radius:12px;border:1px dashed var(--lx-line,rgba(212,175,55,.4))}
+.central-link{overflow-wrap:anywhere}
+.central-table-wrap{overflow-x:auto}
+.central-table-wrap table{width:100%;border-collapse:collapse;font-size:.92rem}
+.central-table-wrap th,.central-table-wrap td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--lx-line,rgba(212,175,55,.16));white-space:nowrap}
+html[data-theme=light] .central-admin{background:var(--lx-bg,#f7f3ea);color:var(--lx-ink,#1b1a17)}
+html[data-theme=light] .central-qr svg{box-shadow:0 0 0 1px rgba(0,0,0,.08)}

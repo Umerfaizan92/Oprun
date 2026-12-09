@@ -15,7 +15,7 @@
 // - Exhausted allowances only stop new AI work: records, exports and every non-AI feature keep working.
 import crypto from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { WEEKLY_SHARE_OF_MONTHLY } from './commercial-config.js';
+import { WEEKLY_SHARE_OF_MONTHLY, MINIMUM_OPERATING_MARGIN } from './commercial-config.js';
 
 export const aiUsageContext = new AsyncLocalStorage();
 let meter = null;
@@ -31,6 +31,8 @@ export class AiUsageLimitError extends Error {
 
 export const ACTORS = ['member', 'ai_agent', 'automation', 'scheduled_job', 'platform_staff', 'founder', 'platform', 'public', 'system'];
 export const OPERATIONS = ['text', 'image', 'video', 'voice', 'sms', 'email', 'other'];
+export const MESSAGING = new Set(['sms', 'email']);
+const AI_ONLY = "operation NOT IN ('sms','email')";
 
 // Weeks start Monday 00:00 UTC; months are calendar months in UTC (the existing monthly allowance rule).
 export function periodKeys(date = new Date()) {
@@ -90,6 +92,9 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
   // Returns a reservation handle; throws AiUsageLimitError when an enforced allowance would be exceeded.
   function reserve(ctx = {}, { operation = 'text', units = 1, funding = 'oprun', idempotencyKey = null } = {}) {
     const c = resolve(ctx), p = periodKeys(), now = new Date().toISOString(), op = OPERATIONS.includes(operation) ? operation : 'other';
+    // Messaging (email, SMS) is accounted separately: it never consumes the AI allowance, and only an explicit messaging budget can limit it.
+    const msg = MESSAGING.has(op), OF = msg ? `operation='${op}'` : AI_ONLY;
+    const cnt = (w, ...a) => count(OF + ' AND ' + w, ...a), cst = (w, ...a) => costSum(OF + ' AND ' + w, ...a);
     const run = db.transaction(() => {
       if (idempotencyKey) {
         const prior = db.prepare(`SELECT id,status FROM ai_usage_ledger WHERE idempotency_key=?`).get(String(idempotencyKey));
@@ -100,30 +105,30 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
       let counted = 1, usageEvent = null, owns = 0;
       if (funding === 'subscriber') counted = 0; // the subscriber's own provider account pays; OPRUN allowance untouched
       else if (c.org) {
-        const linked = c.counted_event_id || ctx.counted_event_id;
+        const linked = msg ? null : (c.counted_event_id || ctx.counted_event_id);
         if (linked) {
           usageEvent = linked;
           counted = db.prepare(`SELECT 1 FROM ai_usage_ledger WHERE usage_event_id=? AND counted=1 AND status!='released'`).get(linked) ? 0 : 1;
         }
-        if (!linked && entitlements) {
+        if (!msg && !linked && entitlements) {
           const r = entitlements.check(c.org, 'ai', { add: units });
           if (!r.ok) throw new AiUsageLimitError(r.error, { scope: 'organisation', period: 'month', locked: Boolean(r.locked) });
         }
         if (counted) {
           const plan = entitlements?.planOf?.(c.org)?.plan_id;
-          const wk = count('organisation_id=? AND period_week=?', c.org, p.week), mo = count('organisation_id=? AND period_month=?', c.org, p.month), cost = costSum('organisation_id=? AND period_month=?', c.org, p.month);
+          const wk = cnt('organisation_id=? AND period_week=?', c.org, p.week), mo = cnt('organisation_id=? AND period_month=?', c.org, p.month), cost = cst('organisation_id=? AND period_month=?', c.org, p.month);
           if (plan) enforce(budget('plan', plan, op), 'Your plan\'s', wk, mo, units, cost);
           enforce(budget('organisation', c.org, op), 'Your business\'s', wk, mo, units, cost);
-          if (c.user) enforce(budget('member', c.org + ':' + c.user, op), 'Your', count('organisation_id=? AND user_id=? AND period_week=?', c.org, c.user, p.week), count('organisation_id=? AND user_id=? AND period_month=?', c.org, c.user, p.month), units, 0);
+          if (c.user) enforce(budget('member', c.org + ':' + c.user, op), 'Your', cnt('organisation_id=? AND user_id=? AND period_week=?', c.org, c.user, p.week), cnt('organisation_id=? AND user_id=? AND period_month=?', c.org, c.user, p.month), units, 0);
         }
-        if (!linked) {
+        if (!msg && !linked) {
           usageEvent = crypto.randomUUID(); owns = 1;
           for (let i = 0; i < units; i++) db.prepare(`INSERT INTO usage_events (id,organisation_id,kind,created_at) VALUES (?,?,?,?)`).run(i ? crypto.randomUUID() : usageEvent, c.org, 'ai', now);
         }
       } else {
         // OPRUN's own operations (platform services, staff tools, public guide): OPRUN budgets, never a subscriber's.
-        if (c.platformUser) enforce(budget('platform_staff', c.platformUser, op), 'Your OPRUN staff', count('platform_user_id=? AND period_week=?', c.platformUser, p.week), count('platform_user_id=? AND period_month=?', c.platformUser, p.month), units, 0);
-        enforce(budget('platform', 'oprun', op), 'The OPRUN platform', count('organisation_id IS NULL AND period_week=?', p.week), count('organisation_id IS NULL AND period_month=?', p.month), units, costSum('organisation_id IS NULL AND period_month=?', p.month));
+        if (c.platformUser) enforce(budget('platform_staff', c.platformUser, op), 'Your OPRUN staff', cnt('platform_user_id=? AND period_week=?', c.platformUser, p.week), cnt('platform_user_id=? AND period_month=?', c.platformUser, p.month), units, 0);
+        enforce(budget('platform', 'oprun', op), 'The OPRUN platform', cnt('organisation_id IS NULL AND period_week=?', p.week), cnt('organisation_id IS NULL AND period_month=?', p.month), units, cst('organisation_id IS NULL AND period_month=?', p.month));
       }
       db.prepare(`INSERT INTO ai_usage_ledger(id,idempotency_key,organisation_id,subject_organisation_id,user_id,platform_user_id,actor_kind,source,operation,funding,units,counted,status,usage_event_id,owns_usage_event,period_week,period_month,created_at)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'reserved',?,?,?,?,?)`).run(id, idempotencyKey ? String(idempotencyKey) : null, c.org, c.subject, c.user, c.platformUser, c.actor, c.source, op, funding, units, counted, usageEvent, owns, p.week, p.month, now);
@@ -173,13 +178,28 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
     return {
       period: { week_starting: p.week, month: p.month, week_resets: 'Monday 00:00 UTC', month_resets: '1st of the month 00:00 UTC' },
       month: { used: monthLimit?.used ?? entitlements?.used?.(org, 'ai') ?? null, limit: monthLimit?.limit ?? null, remaining: monthLimit && monthLimit.limit >= 0 ? Math.max(0, monthLimit.limit - (monthLimit.used ?? 0)) : null },
-      week: { used: count('organisation_id=? AND period_week=?', org, p.week), budget: weekly?.weekly_units ?? null, budget_status: weekly?.status || 'none', enforced: weekly?.status === 'active' || Boolean(orgBudget?.weekly_units != null) },
+      week: { used: count(AI_ONLY + ' AND organisation_id=? AND period_week=?', org, p.week), budget: weekly?.weekly_units ?? null, budget_status: weekly?.status || 'none', enforced: weekly?.status === 'active' || Boolean(orgBudget?.weekly_units != null) },
       by_source: bySource,
       by_member: byMember.map((m) => ({ ...m, cap: caps.find((c) => c.scope_id === org + ':' + m.user_id) || null })),
       member_caps: caps.map((c) => ({ user_id: c.scope_id.split(':')[1], weekly_units: c.weekly_units, monthly_units: c.monthly_units, status: c.status })),
       subscriber_funded_calls: db.prepare(`SELECT COUNT(*) n FROM ai_usage_ledger WHERE organisation_id=? AND period_month=? AND funding='subscriber'`).get(org, p.month).n,
+      messaging: db.prepare(`SELECT operation,funding,COUNT(*) sends,SUM(CASE WHEN status='released' THEN 1 ELSE 0 END) failed FROM ai_usage_ledger WHERE organisation_id=? AND period_month=? AND operation IN ('sms','email') GROUP BY operation,funding`).all(org, p.month),
       additional_paid_usage: 'disabled',
     };
+  }
+
+  // Unusual usage for OPRUN CENTRAL review: this week far above the organisation's recent weekly average, or a high failure rate.
+  function anomalies(p) {
+    const weeks = db.prepare(`SELECT organisation_id,period_week,SUM(CASE WHEN counted=1 THEN units ELSE 0 END) u,COUNT(*) calls,SUM(CASE WHEN status='released' THEN 1 ELSE 0 END) failed FROM ai_usage_ledger WHERE organisation_id IS NOT NULL AND ${AI_ONLY} AND created_at>=? GROUP BY organisation_id,period_week`).all(new Date(Date.now() - 35 * 86400000).toISOString());
+    const out = [], byOrg = new Map();
+    for (const w of weeks) (byOrg.get(w.organisation_id) || byOrg.set(w.organisation_id, []).get(w.organisation_id)).push(w);
+    for (const [org, list] of byOrg) {
+      const cur = list.find((w) => w.period_week === p.week), prior = list.filter((w) => w.period_week !== p.week);
+      const avg = prior.length ? prior.reduce((a, w) => a + w.u, 0) / prior.length : 0;
+      if (cur && cur.u >= Math.max(50, avg * 3)) out.push({ organisation_id: org, kind: 'weekly_spike', week_units: cur.u, prior_weekly_average: Math.round(avg) });
+      if (cur && cur.calls >= 20 && cur.failed / cur.calls > 0.25) out.push({ organisation_id: org, kind: 'high_failure_rate', calls: cur.calls, failed: cur.failed });
+    }
+    return out;
   }
 
   function platformSummary() {
@@ -192,6 +212,10 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
       open_reservations: db.prepare(`SELECT COUNT(*) n FROM ai_usage_ledger WHERE status='reserved'`).get().n,
       budgets: db.prepare(`SELECT scope,scope_id,operation,weekly_units,monthly_units,monthly_cost_ceiling_cents,status,set_by,approved_by,approved_at,note FROM ai_usage_budgets ORDER BY scope,scope_id`).all(),
       cost_basis: 'Provider costs are recorded only when a verified rate is configured; none is configured, so cost columns are 0 and unverified.',
+      by_operation: db.prepare(`SELECT operation,funding,COUNT(*) calls,SUM(CASE WHEN status='released' THEN 1 ELSE 0 END) failed,SUM(CASE WHEN counted=1 THEN units ELSE 0 END) counted_units,SUM(COALESCE(cost_estimate_microcents,0)) cost_microcents FROM ai_usage_ledger WHERE period_month=? GROUP BY operation,funding ORDER BY operation`).all(p.month),
+      recent_failures: db.prepare(`SELECT l.created_at,l.organisation_id,COALESCE(o.display_name,o.name) business,l.operation,l.source,l.error FROM ai_usage_ledger l LEFT JOIN organisations o ON o.id=l.organisation_id WHERE l.status='released' ORDER BY l.created_at DESC LIMIT 25`).all(),
+      anomalies: anomalies(p),
+      margin: { status: 'unverified', minimum_operating_margin: MINIMUM_OPERATING_MARGIN, reason: 'No verified provider rates or attributable operating costs are recorded, so the margin cannot be calculated or claimed.' },
     };
   }
 

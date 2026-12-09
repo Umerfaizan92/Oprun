@@ -110,6 +110,7 @@ import { installReelMaker } from './reel-maker.js';
 import { installStudioLibrary } from './studio-library.js';
 import { installStudioCaptions } from './studio-captions.js';
 import { createEntitlements, RULES as ENTITLEMENT_RULES } from './entitlements.js';
+import { installMessagingMeter } from './messaging-meter.js';
 import { createAiUsage, setAiMeter, aiUsageContext, withAiUsage } from './ai-usage.js';
 import { commercialSummary, planName } from './commercial-config.js';
 import { createReferrals } from './referrals.js';
@@ -2335,7 +2336,7 @@ const addons=createAddons({db});
 const entitlements=createEntitlements({db,getNotify:()=>notifications,getExtras:addons.extras,policy:subscriptionPolicy});
 app.use('/api/saas',entitlements.gate(requireSaasUser));
 const aiUsage=createAiUsage({db,entitlements,rules:ENTITLEMENT_RULES,log:(actor,action,section,entity)=>appendAuditLog(db,{organisation_id:/^[0-9a-f-]{36}$/.test(String(section))?section:null,user_id:actor||null,user_name:null,user_role:null,action,module:'ai_usage',entity_type:'ai_usage',entity_id:entity||null,metadata:{scope:String(section)}})});
-setAiMeter(aiUsage);
+setAiMeter(aiUsage);installMessagingMeter({env,log:(...m)=>console.warn('[messaging-meter]',...m)});
 // CENTRAL-264: individual referral identities and attribution. Links are signed with a server secret (never stored).
 const referrals=createReferrals({db,secret:String(env.REFERRAL_LINK_SECRET||env.SESSION_SECRET||env.SAAS_SESSION_SECRET||crypto.randomBytes(32).toString('hex')),baseUrl:()=>env.PUBLIC_BASE_URL||''});
 if(env.NODE_ENV!=='test')setInterval(()=>{try{aiUsage.reconcile()}catch(e){console.warn('[ai-usage] reconcile:',e.message)}},15*60*1000).unref();
@@ -2344,6 +2345,13 @@ function base32Encode(buffer){let bits=0,value=0,out='';for(const byte of buffer
 function base32Decode(input){let bits=0,value=0,bytes=[];for(const char of input.replace(/=+$/,'').toUpperCase()){const index=base32Alphabet.indexOf(char);if(index<0)continue;value=(value<<5)|index;bits+=5;if(bits>=8){bytes.push((value>>>(bits-8))&255);bits-=8}}return Buffer.from(bytes)}
 function totp(secret,time=Date.now()){const counter=Math.floor(time/30000),buf=Buffer.alloc(8);buf.writeBigUInt64BE(BigInt(counter));const digest=crypto.createHmac('sha1',base32Decode(secret)).update(buf).digest(),offset=digest[digest.length-1]&15,code=((digest.readUInt32BE(offset)&0x7fffffff)%1000000).toString().padStart(6,'0');return code}
 function validTotp(secret,code){return [-1,0,1].some(step=>{const expected=totp(secret,Date.now()+step*30000);return code.length===expected.length&&crypto.timingSafeEqual(Buffer.from(code),Buffer.from(expected))})}
+// CENTRAL-269: a sign-in code is consumed atomically and accepted once (primary key insert); codes expire with their 30-second step (+/-1).
+db.exec(`CREATE TABLE IF NOT EXISTS auth_totp_used(scope TEXT NOT NULL,subject TEXT NOT NULL,code_hash TEXT NOT NULL,used_at TEXT NOT NULL,PRIMARY KEY(scope,subject,code_hash))`);
+function consumeTotp(scope,subject,secret,code){
+  code=String(code||'');if(!/^\d{6}$/.test(code)||!secret||!validTotp(String(secret),code))return false;
+  const now=Date.now();db.prepare(`DELETE FROM auth_totp_used WHERE used_at<?`).run(new Date(now-120000).toISOString());
+  return db.prepare(`INSERT OR IGNORE INTO auth_totp_used(scope,subject,code_hash,used_at) VALUES (?,?,?,?)`).run(scope,String(subject),sha256(String(subject)+':'+code),new Date(now).toISOString()).changes===1;
+}
 
 const operatorLoginLimiter=rateLimit({windowMs:15*60*1000,limit:12,standardHeaders:true,legacyHeaders:false,message:{ok:false,error:'Too many sign-in attempts. Try again later.'}});
 app.post('/api/operator/login',operatorLoginLimiter,(req,res)=>{
@@ -2355,7 +2363,7 @@ app.post('/api/operator/login',operatorLoginLimiter,(req,res)=>{
   if(operatorMfaEnforced(env)&&!String(env.OPERATOR_TOTP_SECRET||'').trim())return res.status(503).json({ok:false,error:'Founder sign-in needs an authenticator. Set OPERATOR_TOTP_SECRET in the server settings (REQUIRE_OPERATOR_MFA is on).'});
   if(operatorMfaRequired()){
     if(!/^\d{6}$/.test(code))return res.status(401).json({ok:false,code_required:true,error:'Enter the 6-digit code from your authenticator app.'});
-    if(!validTotp(String(env.OPERATOR_TOTP_SECRET).trim(),code))return res.status(401).json({ok:false,code_required:true,error:'That code is not right. Check the time on your phone and try the next code.'});
+    if(!consumeTotp('operator-shared','env',String(env.OPERATOR_TOTP_SECRET).trim(),code))return res.status(401).json({ok:false,code_required:true,error:'That code is not right. Check the time on your phone and try the next code.'});
     return res.json({ok:true,mfa:true,token:operatorSessionIssue(),expires_in:OPERATOR_SESSION_MS/1000});
   }
   res.json({ok:true,mfa:false,token:operatorSessionIssue(),note:'Add OPERATOR_TOTP_SECRET to require an authenticator code for the operator console.'});
@@ -2801,7 +2809,7 @@ app.post('/api/saas/login',authLimiter,(req,res)=>{
   const holdsOwnerAccess=Boolean(db.prepare(`SELECT 1 FROM memberships WHERE user_id=? AND lower(role)='owner' LIMIT 1`).get(user.id));
   if(!user.email_verified||((user.phone||holdsOwnerAccess)&&!user.phone_verified))return res.status(403).json({ok:false,error:'This account has not completed email and mobile verification.'});
   if(!db.prepare(`SELECT 1 FROM memberships WHERE user_id=? AND status='active' LIMIT 1`).get(user.id))return res.status(403).json({ok:false,error:'Your access to this workspace is not active. Contact the workspace owner.'});
-  if(user.mfa_enabled&&!parsed.data.mfa_code)return res.status(401).json({ok:false,error:'MFA code required.',mfa_required:true});if(user.mfa_enabled&&!validTotp(user.mfa_secret,parsed.data.mfa_code))return res.status(401).json({ok:false,error:'Invalid MFA code.'});
+  if(user.mfa_enabled&&!parsed.data.mfa_code)return res.status(401).json({ok:false,error:'MFA code required.',mfa_required:true});if(user.mfa_enabled&&!consumeTotp('saas-login',user.id,user.mfa_secret,parsed.data.mfa_code))return res.status(401).json({ok:false,error:'Invalid MFA code.'});
   db.prepare(`UPDATE users SET failed_login_attempts=0,locked_until=NULL,last_login_at=?,updated_at=? WHERE id=?`).run(now.toISOString(),now.toISOString(),user.id);setSession(res,user.id,req);res.json({ok:true});
 });
 
@@ -6491,7 +6499,7 @@ const paymentsApi=installPayments(app,{db,env,runtime:integrationRuntime,custome
 // Team accounts: owner-managed staff invitations, member revocation and invitation acceptance.
 staffAccess.install(app,{requireSaasUser,requireSaasRole,channelAccess:req=>channelOperations.memberAccess(req)});
 founderIdentity.install(app,{requireAdmin,requireSaasUser,requireSaasRole});
-installTeamAccounts(app,{db,requireSaasUser,requireSaasRole,authLimiter,passwordHash,validTotp,saasAudit,env,sendVerification:payload=>sendSaasVerificationEmail(env,payload)});
+installTeamAccounts(app,{db,requireSaasUser,requireSaasRole,authLimiter,passwordHash,validTotp:(secret,code)=>consumeTotp('team-invite',sha256(String(secret)),secret,code),saasAudit,env,sendVerification:payload=>sendSaasVerificationEmail(env,payload)});
 
 /*
 |--------------------------------------------------------------------------
@@ -6533,7 +6541,7 @@ if (!isolation) {
 }
 
 platformIdentity.install(app,{limiter:operatorLoginLimiter});
-platformIdentity.installFounderIdentity(app,{limiter:operatorLoginLimiter});
+platformIdentity.installFounderIdentity(app,{limiter:operatorLoginLimiter});platformIdentity.installAccess(app,{limiter:operatorLoginLimiter});
 // CENTRAL-264: referral oversight in OPRUN CENTRAL. No payouts exist; reversals and review decisions are audited.
 app.get('/api/operator/referrals',platformIdentity.identity,platformIdentity.permit('marketing'),(req,res)=>res.json({ok:true,...referrals.oversight()}));
 app.post('/api/operator/referrals/:id/reverse',platformIdentity.identity,platformIdentity.permit('billing','edit'),(req,res)=>{const r=referrals.reverse(String(req.params.id),String(req.body?.reason||''),req.platform.id);res.status(r.ok?200:r.status).json(r)});

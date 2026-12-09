@@ -42,7 +42,7 @@ test('Founder enrols an individual account and retires shared-key human sign-in;
     assert.equal((await s.call('POST', '/api/operator/founder-identity/confirm', { headers: key, body: { code: '000000' } })).status, 401);
     const conf = await s.call('POST', '/api/operator/founder-identity/confirm', { headers: key, body: { code: totp(en.json.secret) } });
     assert.equal(conf.status, 200); assert.equal(conf.json.recovery_codes.length, 10);
-    const li = await login(s, totp(en.json.secret));
+    const li = await login(s, totp(en.json.secret, Date.now() - 30000)); // the current code was spent confirming
     assert.equal(li.status, 200);
     const ses = sessionOf(li);
     const me = await s.call('GET', '/api/operator/me', { headers: ses });
@@ -68,7 +68,7 @@ test('a lost authenticator is recovered with a single-use code, old sessions end
   const s = await startServer();
   try {
     const { conf, en } = await enrolled(s);
-    const ses = sessionOf(await login(s, totp(en.json.secret)));
+    const ses = sessionOf(await login(s, totp(en.json.secret, Date.now() - 30000))); // the current code was spent confirming
     const body = (recovery_code) => ({ body: { email: 'founder@oprun.example', password: 'a-long-founder-passphrase', recovery_code } });
     assert.equal((await s.call('POST', '/api/operator/recover', body('AAAAA-BBBBB-CCCCC-DDDDD'))).status, 401);
     const rec = await s.call('POST', '/api/operator/recover', body(conf.json.recovery_codes[0]));
@@ -78,8 +78,9 @@ test('a lost authenticator is recovered with a single-use code, old sessions end
     const done = await s.call('POST', '/api/operator/recover/confirm', { body: { email: 'founder@oprun.example', password: 'a-long-founder-passphrase', code: unusedCode(rec.json.secret, used) } });
     assert.equal(done.status, 200);
     assert.equal((await s.call('GET', '/api/operator/me', { headers: ses })).status, 401, 'earlier sessions were revoked');
-    const ses2 = sessionOf(await login(s, totp(rec.json.secret)));
+    const ses2 = sessionOf(await login(s, unusedCode(rec.json.secret, used)));
     assert.equal((await s.call('POST', '/api/operator/founder-identity/retire-shared-key', { headers: ses2, body: { code: unusedCode(rec.json.secret, used) } })).status, 200);
+    await new Promise((r) => setTimeout(r, 30000 - (Date.now() % 30000) + 1000)); // all three accepted steps are spent; wait for a new one
     const back = await s.call('POST', '/api/operator/founder-identity/reinstate-shared-key', { headers: ses2, body: { code: unusedCode(rec.json.secret, used) } });
     assert.equal(back.status, 200, 'rollback: the Founder can reopen shared-key sign-in');
     assert.notEqual((await fetch(s.base + '/api/operator/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: s.adminKey }) })).status, 410);

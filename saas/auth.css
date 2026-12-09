@@ -5,3 +5,6 @@
 .delivery-status-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.delivery-status-grid>div{padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2)}.delivery-status-grid b,.delivery-status-grid span{display:block}.delivery-status-grid b{font-size:12px}.delivery-status-grid span{margin-top:3px;color:var(--muted);font-size:12px}.delivery-status-grid>div.good{border-color:rgba(100,215,161,.24);background:var(--green-soft)}.delivery-status-grid>div.good span{color:var(--green)}.delivery-status-grid>div.error{border-color:rgba(255,130,122,.22);background:rgba(255,130,122,.07)}.delivery-status-grid>div.error span{color:var(--red)}
 .recovered-email-card strong{display:block;margin:10px 0 4px;color:var(--brand-2);font-size:18px;word-break:break-all}
 @media(max-width:650px){.delivery-status-grid{grid-template-columns:1fr}.recovery-links{justify-content:flex-start}}
+
+/* CENTRAL-269: inner spacing for the OPRUN CENTRAL sign-in panel (dark and light). */
+body.lx-auth[data-auth-page=operator] #operator-form{padding:clamp(16px,3vw,22px);border-radius:16px}
