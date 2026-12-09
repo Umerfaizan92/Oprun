@@ -167,6 +167,9 @@ const isolation = applicationIsolation();
 assertIsolatedPreview(env);
 const testReadiness = env.PORT === '0' && process.connected &&
   typeof process.send === 'function' && /^[a-f0-9]{64}$/.test(env.OPRUN_TEST_READINESS || '');
+// A test-only server belongs to the harness that started it: when that harness ends abruptly (a timeout or a killed run)
+// the IPC channel closes, so the server exits instead of lingering and starving later runs (CENTRAL-261).
+if (testReadiness) process.once('disconnect', () => process.exit(0));
 const testListener = testReadiness ? createServer() : null;
 if (testListener) {
   await new Promise((resolve, reject) => {

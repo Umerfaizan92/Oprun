@@ -77,7 +77,7 @@ try{
       await screenshot(page,'compact-terms-'+width);await dialog.locator('#legal-agree').check();await dialog.getByRole('button',{name:'I agree and continue'}).click();await dialog.waitFor({state:'hidden'});
       if(width===390){const d=createDb(dbPath);try{d.prepare('DELETE FROM legal_acceptances').run()}finally{d.close()}}
     }
-    await page.setViewportSize({width:1440,height:900});if(!await page.locator('#logout').isVisible())await page.locator((await page.viewportSize()).width<=760?'[data-dock-key=menu]':'.navigation-business-trigger').click();assert.ok(await page.locator('#logout').isVisible());
+    await page.setViewportSize({width:1440,height:900});await page.locator('#logout:visible, .navigation-business-trigger:visible').first().waitFor();/* the pinned or drawer navigation settles after the media-query change */if(!await page.locator('#logout').isVisible())await page.locator((await page.viewportSize()).width<=760?'[data-dock-key=menu]':'.navigation-business-trigger').click();assert.ok(await page.locator('#logout').isVisible());
   });
   // Dismiss first-run notices in this throwaway workspace; no production records are touched.
   await page.evaluate(()=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close());document.querySelector('[data-tour-skip]')?.click()});
@@ -197,16 +197,18 @@ try{
   });
   await check('seven groups plus Setup preserve nested submenu pages and selected state',async()=>{
     const rail=page.locator('#business-navigation'); assert.equal(await rail.locator('[data-domain]').count(),8); assert.equal(await rail.locator('.navigation-page').count(),58); // +1: Website section (T-147), +1 Phone (T-183); -4 merged pages (TR-60)
-    await page.locator('.navigation-business-trigger').click();
+    await page.locator('#logout:visible, .navigation-business-trigger:visible').first().waitFor();if(await page.locator('.navigation-business-trigger').isVisible())await page.locator('.navigation-business-trigger').click(); // desktop keeps a pinned rail (CENTRAL-159); narrower windows open the drawer
     await rail.locator('[data-domain=people]').click(); await rail.locator('[data-nav-page=team]').click(); await page.locator('#team-view').waitFor({state:'visible'});
     assert.equal(await rail.locator('[data-nav-page=team]').getAttribute('aria-current'),'page'); assert.equal(await page.locator('.portal-subtabs [data-jump]').count(),0);
   });
   await check('nested navigation supports keyboard and a mobile drawer',async()=>{
+    await page.setViewportSize({width:980,height:900}); await page.locator('.navigation-business-trigger').waitFor({state:'visible'}); // the drawer exists below the pinned-rail width
     await page.locator('.navigation-business-trigger').focus(); await page.keyboard.press('Enter');
     assert.equal(await page.locator('#business-navigation').getAttribute('data-drawer'),'true');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#business-navigation').getAttribute('data-drawer'),'false');
     assert.equal(await page.locator('.navigation-business-trigger').evaluate(e=>e===document.activeElement),true);
+    await page.setViewportSize({width:1440,height:900}); await page.locator('#logout').waitFor({state:'visible'});
     const touch=await browser.newContext({serviceWorkers:'block',hasTouch:true,isMobile:true,viewport:{width:390,height:844},storageState:await context.storageState()});try{const p=await touch.newPage();await p.goto(base+'/saas/workspace.html');await p.locator('#workspace').waitFor({state:'visible'});await p.locator('#mobile-workspace-dock [data-dock-key=menu]').tap();await p.locator('#business-navigation [data-domain=setup]').tap();{const m=p.locator('[data-nav-page=manual]');if(!await m.isVisible()){await p.locator('[data-nav-page=support]').tap();await p.locator('#support-view').waitFor({state:'visible'});await p.locator('#mobile-workspace-dock [data-dock-key=menu]').tap();if(await p.locator('#business-navigation [data-domain=setup]').getAttribute('aria-expanded')!=='true')await p.locator('#business-navigation [data-domain=setup]').tap();}await m.tap();}await p.locator('#manual-view').waitFor({state:'visible'});assert.equal(await p.locator('#business-navigation').getAttribute('data-drawer'),'false');assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}finally{await touch.close()}
   });
   await check('live update notice stays clear of the folded rail on phones and tablets',async()=>{
@@ -252,12 +254,20 @@ try{
         await assertTheme(manual);
         await themePage.emulateMedia({colorScheme});
         await assertTheme(colorScheme);
-        const toggle=themePage.locator('.theme-toggle:visible').first();
-        await toggle.focus();
-        await toggle.press('Enter');
-        const dialog=themePage.locator('dialog.workspace-appearance');
-        await dialog.locator(`input[value="${manual}"]`).check();
-        await dialog.getByRole('button',{name:'Done',exact:true}).click();
+        // Wide windows show the Light / Dark / System segmented control (CENTRAL-238); narrower ones open the appearance dialog.
+        const segmented=themePage.locator('.app-topbar .appearance-segmented:visible');
+        if(await segmented.count()){
+          const option=segmented.locator(`[role=radio][data-appearance="${manual}"]`);
+          await option.focus();await option.press('Enter');
+          assert.equal(await option.getAttribute('aria-checked'),'true');
+        } else {
+          const toggle=themePage.locator('.theme-toggle:visible').first();
+          await toggle.focus();
+          await toggle.press('Enter');
+          const dialog=themePage.locator('dialog.workspace-appearance');
+          await dialog.locator(`input[value="${manual}"]`).check();
+          await dialog.getByRole('button',{name:'Done',exact:true}).click();
+        }
         await assertTheme(manual);
         await themePage.reload();
         await themePage.locator('#workspace').waitFor({state:'visible'});
@@ -463,7 +473,7 @@ try{
   await check('founder API requests succeed across all sections',async()=>assert.deepEqual(failedFounderRequests,[]));
   await check('only the independently verified founder sees the workspace operator shortcut',async()=>{
     const me=await (await context.request.get(base+'/api/saas/me')).json();assert.equal(me.user.platform_owner,true);
-    const account=await context.newPage();try{await account.goto(base+'/saas/workspace.html');await account.locator('#workspace').waitFor({state:'visible'});await account.locator('.navigation-business-trigger').click();assert.ok(await account.locator('#workspace-operator-link').isVisible());assert.equal(await account.locator('#workspace-operator-link').getAttribute('href'),'operator-sign-in.html')}finally{await account.close()}
+    const account=await context.newPage();try{await account.goto(base+'/saas/workspace.html');await account.locator('#workspace').waitFor({state:'visible'});await account.locator('#logout:visible, .navigation-business-trigger:visible').first().waitFor();if(await account.locator('.navigation-business-trigger').isVisible())await account.locator('.navigation-business-trigger').click();assert.ok(await account.locator('#workspace-operator-link').isVisible());assert.equal(await account.locator('#workspace-operator-link').getAttribute('href'),'operator-sign-in.html')}finally{await account.close()}
   });
   await check('no browser JavaScript exceptions',async()=>assert.deepEqual(errors,[]));
   console.log(`UI CHECKS PASSED: ${results.length}`);
