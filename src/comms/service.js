@@ -5,6 +5,7 @@ import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import { serviceWorkOrderPredicate } from '../c02-billing-anchor.js';
 import { nextMarketingWindow } from '../country-rules.js';
 import { resendOutboundKey } from '../resend-outbound.js';
+import { bindWorkspace } from '../ai-usage.js';
 import { mediaToken } from '../media-link.js';
 import { platformBrand, renderEmail } from '../email-templates.js';
 import crypto from 'node:crypto';
@@ -34,7 +35,7 @@ export function migrateComms(db) {
   `);
 }
 
-export function createCommsService({ db, env = {}, fetchImpl = globalThis.fetch, transportEnv = () => env, dispatch, pipeline, profileOf, notify = () => {}, emit = () => {}, aiReply = null, aiAvailable = () => false, engineRef = { current: null }, publicBase = () => '', log = console }) {
+export function createCommsService({ db, env = {}, fetchImpl = (...a) => globalThis.fetch(...a), transportEnv = () => env, dispatch, pipeline, profileOf, notify = () => {}, emit = () => {}, aiReply = null, aiAvailable = () => false, engineRef = { current: null }, publicBase = () => '', log = console }) {
   migrateComms(db);
   // T-178: a campaign sent to several channels at once is one draft per channel sharing a group id.
   try { if (!db.prepare('PRAGMA table_info(comms_campaigns)').all().some((c) => c.name === 'group_id')) db.exec('ALTER TABLE comms_campaigns ADD COLUMN group_id TEXT'); } catch { /* table created by migrateComms */ }
@@ -399,7 +400,8 @@ export function createCommsService({ db, env = {}, fetchImpl = globalThis.fetch,
       const first = String(r.name || '').split(' ')[0] || 'there';
       const text = String(c.body).replace(/\{first_name\}/g, first);
       try {
-        const pid = c.channel === 'email' ? await sendEmail(owner, b, c, r, text) : await sendSms(owner, b, c, r, text);
+        // CENTRAL-273: the campaign's own workspace is bound before the provider is called.
+        const pid = await bindWorkspace(db, isPlatform(owner) ? null : owner, { actor: 'scheduled_job', source: 'campaign.' + c.channel }, () => (c.channel === 'email' ? sendEmail(owner, b, c, r, text) : sendSms(owner, b, c, r, text)));
         db.prepare("UPDATE comms_campaign_recipients SET status='sent',provider_id=?,sent_at=? WHERE campaign_id=? AND address=?").run(pid, iso(), c.id, r.address);
         if (pid) db.prepare("INSERT OR IGNORE INTO communication_deliveries(id,organisation_id,user_id,channel,recipient,provider,provider_id,status,category,subject,created_at) VALUES (?,?,?,?,?,?,?,'accepted','marketing',?,?)").run(uid(), isPlatform(owner) ? 'platform' : owner, null, c.channel, r.address, c.channel === 'email' ? 'resend' : 'telnyx', pid, c.subject || c.name, iso());
       } catch (e) {

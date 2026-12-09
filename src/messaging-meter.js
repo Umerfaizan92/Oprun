@@ -11,7 +11,8 @@ import crypto from 'node:crypto';
 // 3. Test workspaces: while the current request or job belongs to a classified test workspace, nothing leaves the
 //    server except simulated sends to synthetic recipients.
 import { aiUsageContext, getAiMeter } from './ai-usage.js';
-import { isTestOrganisation, isSyntheticEmail, isSyntheticPhone } from './test-mode.js';
+import { isSyntheticEmail, isSyntheticPhone } from './test-mode.js';
+import { classifyWorkspace } from './workspace-class.js';
 
 const RULES = [
   { re: /^https:\/\/api\.resend\.com\/emails(\/batch)?\/?$/, operation: 'email', provider: 'resend' },
@@ -69,7 +70,12 @@ export function installMessagingMeter({ env = process.env, db = null, log = () =
     const store = aiUsageContext.getStore() || {};
     const org = store.organisation_id !== undefined ? store.organisation_id : store.req?.saas?.organisation_id || null;
     const rule = classifyMessagingRequest(url, method);
-    const testOrg = db && org ? isTestOrganisation(db, org) : false;
+    // CENTRAL-273: classification is fail-closed. A bound workspace carries its class; otherwise it is read here.
+    let testOrg = false;
+    if (org) {
+      if (store.workspace_bound && store.organisation_id === org && store.workspace_class) testOrg = store.workspace_class === 'test';
+      else if (db) { try { testOrg = classifyWorkspace(db, org) === 'test'; } catch { return json(503, { error: 'Workspace classification could not be read, so nothing was sent.' }); } }
+    }
     if (rule) {
       const recips = recipientsOf(rule, typeof init?.body === 'string' ? init.body : null);
       if (recips && recips.length && recips.every(synthetic)) return json(200, { id: 'simulated-' + crypto.randomUUID(), simulated: true, note: 'Synthetic test recipient: nothing was sent.' });
@@ -79,9 +85,11 @@ export function installMessagingMeter({ env = process.env, db = null, log = () =
     }
     const keys = platformKeys(), used = credentialOf(url, init?.headers || input?.headers);
     const oprunKey = used.some((k) => keys.has(k));
-    const catchAll = !rule && oprunKey && !NOT_CATCH_ALL.some((re) => re.test(String(url).split('?')[0]));
+    const catchAll = !rule && oprunKey && !store.metered_dispatch && !NOT_CATCH_ALL.some((re) => re.test(String(url).split('?')[0]));
     const meter = getAiMeter();
-    if ((!rule && !catchAll) || !meter) return original(input, init);
+    if (!rule && !catchAll) return original(input, init);
+    // OPRUN-funded spending needs the meter; without it nothing is sent. Subscriber-owned providers are not blocked.
+    if (!meter) return oprunKey ? json(503, { error: 'OPRUN-funded spending cannot be recorded right now, so the request was not sent.' }) : original(input, init);
     const funding = oprunKey ? 'oprun' : 'subscriber';
     let handle = null, provider = rule ? rule.provider : (() => { try { return new URL(url).hostname; } catch { return 'unknown'; } })();
     try {

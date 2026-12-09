@@ -4,6 +4,12 @@
 // None of this touches any business's own customers, invoices or payments.
 import crypto from 'node:crypto';
 import { appendAuditLog } from '../db.js';
+import { ensureTestModeTable, classifyWorkspace } from '../workspace-class.js';
+
+// CENTRAL-273: synthetic test workspaces never count as subscribers, never enter dunning, never change plans and never
+// appear in revenue reporting.
+const REAL = "organisation_id NOT IN (SELECT organisation_id FROM organisation_test_mode)";
+const REAL_S = "s.organisation_id NOT IN (SELECT organisation_id FROM organisation_test_mode)";
 
 const DAY = 86400000;
 const iso = (t = Date.now()) => new Date(t).toISOString();
@@ -26,17 +32,19 @@ export function createPlatformFinance({ db, engineRef = { current: null }, notif
   const now = () => iso(clock());
   const audit = (org, actor, action, metadata) => appendAuditLog(db, { organisation_id: org, user_id: null, user_name: actor ? `operator:${actor}` : 'Platform billing', user_role: 'operator', action, module: 'billing', entity_type: 'subscription', entity_id: org, metadata });
   const E = (status, error) => ({ ok: false, status, error });
+  ensureTestModeTable(db);
+  const testWorkspace = (org) => classifyWorkspace(db, org) === 'test';
 
   // ---------------- plans and price changes ----------------
   function plans() {
-    return db.prepare('SELECT id,name,monthly_fee_cents,setup_fee_cents,currency,active,(SELECT COUNT(*) FROM organisation_subscriptions s WHERE s.plan_id=p.id AND s.status IN (\'active\',\'trialing\')) subscribers FROM subscription_plans p ORDER BY monthly_fee_cents').all()
+    return db.prepare('SELECT id,name,monthly_fee_cents,setup_fee_cents,currency,active,(SELECT COUNT(*) FROM organisation_subscriptions s WHERE s.plan_id=p.id AND s.status IN (\'active\',\'trialing\') AND ' + REAL_S + ') subscribers FROM subscription_plans p ORDER BY monthly_fee_cents').all()
       .map((p) => ({ ...p, history: db.prepare('SELECT monthly_fee_cents,effective_from,change_id FROM plan_price_history WHERE plan_id=? ORDER BY effective_from DESC LIMIT 12').all(p.id), pending: db.prepare("SELECT id,to_cents,effective_from,status,reason FROM plan_price_changes WHERE plan_id=? AND status IN ('pending_approval','approved') ORDER BY effective_from").all(p.id) }));
   }
   function proposePrice({ plan_id, to_cents, effective_from, reason }, actor) {
     const p = db.prepare('SELECT * FROM subscription_plans WHERE id=?').get(plan_id); if (!p) return E(404, 'Plan not found.');
     if (to_cents === p.monthly_fee_cents) return E(400, 'That is the current price.');
     const eff = String(effective_from).slice(0, 10), minEff = iso(clock() + PRICE_POLICY.increase_notice_days * DAY).slice(0, 10);
-    const subs = db.prepare("SELECT COUNT(*) n FROM organisation_subscriptions WHERE plan_id=? AND status IN ('active','trialing')").get(plan_id).n;
+    const subs = db.prepare("SELECT COUNT(*) n FROM organisation_subscriptions WHERE plan_id=? AND status IN ('active','trialing') AND " + REAL).get(plan_id).n;
     if (to_cents > p.monthly_fee_cents && subs && eff < minEff) return E(400, `Price increases need ${PRICE_POLICY.increase_notice_days} days' notice to existing subscribers. Choose ${minEff} or later.`);
     if (eff < iso(clock()).slice(0, 10)) return E(400, 'Choose today or a future date.');
     if (db.prepare("SELECT 1 FROM plan_price_changes WHERE plan_id=? AND status IN ('pending_approval','approved')").get(plan_id)) return E(409, 'This plan already has a price change waiting. Cancel or finish it first.');
@@ -51,7 +59,7 @@ export function createPlatformFinance({ db, engineRef = { current: null }, notif
   function priceProposal(id) {
     const c = db.prepare('SELECT * FROM plan_price_changes WHERE id=?').get(id); if (!c) return null;
     const p = db.prepare('SELECT name FROM subscription_plans WHERE id=?').get(c.plan_id);
-    return { change_id: c.id, plan_id: c.plan_id, plan: p?.name || c.plan_id, from_cents: c.from_cents, to_cents: c.to_cents, effective_from: c.effective_from, subscribers: db.prepare("SELECT COUNT(*) n FROM organisation_subscriptions WHERE plan_id=? AND status IN ('active','trialing')").get(c.plan_id).n, reason: c.reason, notice_days: PRICE_POLICY.increase_notice_days };
+    return { change_id: c.id, plan_id: c.plan_id, plan: p?.name || c.plan_id, from_cents: c.from_cents, to_cents: c.to_cents, effective_from: c.effective_from, subscribers: db.prepare("SELECT COUNT(*) n FROM organisation_subscriptions WHERE plan_id=? AND status IN ('active','trialing') AND " + REAL).get(c.plan_id).n, reason: c.reason, notice_days: PRICE_POLICY.increase_notice_days };
   }
   function approvePrice(p, approver) {
     const c = db.prepare('SELECT * FROM plan_price_changes WHERE id=?').get(p.change_id);
@@ -73,7 +81,7 @@ export function createPlatformFinance({ db, engineRef = { current: null }, notif
     for (const c of db.prepare("SELECT c.* FROM plan_price_changes c JOIN automation_runs a ON a.id=c.run_id WHERE c.status='pending_approval' AND a.status IN ('rejected','expired','failed')").all()) db.prepare("UPDATE plan_price_changes SET status='rejected',updated_at=? WHERE id=?").run(now(), c.id);
     for (const c of db.prepare("SELECT * FROM plan_price_changes WHERE status='approved'").all()) {
       if (!c.notified_at) {
-        for (const s of db.prepare("SELECT organisation_id FROM organisation_subscriptions WHERE plan_id=? AND status IN ('active','trialing')").all(c.plan_id)) {
+        for (const s of db.prepare("SELECT organisation_id FROM organisation_subscriptions WHERE plan_id=? AND status IN ('active','trialing') AND " + REAL).all(c.plan_id)) {
           try { await notify?.notifyRoles?.(s.organisation_id, ['owner'], { kind: 'plan_price_change', title: `Your plan price changes on ${c.effective_from}`, body: `Your Oprun plan moves from ${money(c.from_cents)} to ${money(c.to_cents)} a month (plus GST) for billing periods starting on or after ${c.effective_from}. You can change or cancel your plan before then in Plans & Usage.`, link: '#setup/plans', dedupe: `price:${c.id}` }); } catch { /* best effort */ }
         }
         db.prepare('UPDATE plan_price_changes SET notified_at=?,updated_at=? WHERE id=?').run(now(), now(), c.id); notified++;
@@ -104,6 +112,7 @@ export function createPlatformFinance({ db, engineRef = { current: null }, notif
     return { ok: true, from: { id: s.plan_id, name: s.name, monthly_fee_cents: s.fee }, to, kind, status: s.status, proration_cents: proration, proration_gst_cents: Math.round(proration * 0.1), effective_at: effective, explanation: kind === 'upgrade' ? (proration ? `You get the new plan now and pay ${money(proration)} plus GST for the rest of this month on your next invoice.` : 'You get the new plan now.') : (s.status === 'active' ? `Your plan changes on ${effective.slice(0, 10)}, the start of your next billing month. Nothing is refunded for the current month.` : 'Your plan changes now.') };
   }
   async function requestChange(org, toPlan, actor) {
+    if (testWorkspace(org)) return E(403, 'Test workspaces cannot change plans or be billed.');
     const q = quoteChange(org, toPlan); if (!q.ok) return q;
     if (db.prepare("SELECT 1 FROM subscription_change_requests WHERE organisation_id=? AND status='scheduled'").get(org)) return E(409, 'A plan change is already scheduled. Cancel it first.');
     const id = crypto.randomUUID(), immediate = q.effective_at <= now();
@@ -120,7 +129,7 @@ export function createPlatformFinance({ db, engineRef = { current: null }, notif
   function cancelChange(org, id) { const r = db.prepare("UPDATE subscription_change_requests SET status='cancelled',updated_at=? WHERE id=? AND organisation_id=? AND status='scheduled'").run(now(), id, org); return r.changes ? { ok: true } : E(404, 'No scheduled change to cancel.'); }
   async function applyDueChanges() {
     let n = 0;
-    for (const c of db.prepare("SELECT * FROM subscription_change_requests WHERE status='scheduled' AND effective_at<=?").all(now())) { const from = db.prepare('SELECT name FROM subscription_plans WHERE id=?').get(c.from_plan); await applyChange(c.organisation_id, c.id, { to: { id: c.to_plan }, from: { name: from?.name || c.from_plan } }); n++; }
+    for (const c of db.prepare("SELECT * FROM subscription_change_requests WHERE status='scheduled' AND effective_at<=? AND " + REAL).all(now())) { const from = db.prepare('SELECT name FROM subscription_plans WHERE id=?').get(c.from_plan); await applyChange(c.organisation_id, c.id, { to: { id: c.to_plan }, from: { name: from?.name || c.from_plan } }); n++; }
     return n;
   }
   // Billing ops adds these to the next monthly invoice (one line per upgrade), then marks them invoiced.
@@ -131,19 +140,19 @@ export function createPlatformFinance({ db, engineRef = { current: null }, notif
   // ---------------- renewals, trials and payment failures ----------------
   function renewals() {
     const t = clock(), next = iso(nextMonthStart(t)).slice(0, 10);
-    const active = db.prepare("SELECT s.organisation_id,COALESCE(o.display_name,o.name) business,p.name plan,p.monthly_fee_cents,s.payment_status FROM organisation_subscriptions s JOIN organisations o ON o.id=s.organisation_id JOIN subscription_plans p ON p.id=s.plan_id WHERE s.status='active' ORDER BY business").all();
-    const trials = db.prepare("SELECT s.organisation_id,COALESCE(o.display_name,o.name) business,p.name plan,s.trial_ends_at FROM organisation_subscriptions s JOIN organisations o ON o.id=s.organisation_id JOIN subscription_plans p ON p.id=s.plan_id WHERE s.status='trialing' AND s.trial_ends_at IS NOT NULL AND s.trial_ends_at<=? ORDER BY s.trial_ends_at").all(iso(t + 14 * DAY));
-    const scheduled = db.prepare("SELECT c.*,COALESCE(o.display_name,o.name) business FROM subscription_change_requests c JOIN organisations o ON o.id=c.organisation_id WHERE c.status='scheduled' ORDER BY c.effective_at").all();
+    const active = db.prepare("SELECT s.organisation_id,COALESCE(o.display_name,o.name) business,p.name plan,p.monthly_fee_cents,s.payment_status FROM organisation_subscriptions s JOIN organisations o ON o.id=s.organisation_id JOIN subscription_plans p ON p.id=s.plan_id WHERE s.status='active' AND " + REAL_S + " ORDER BY business").all();
+    const trials = db.prepare("SELECT s.organisation_id,COALESCE(o.display_name,o.name) business,p.name plan,s.trial_ends_at FROM organisation_subscriptions s JOIN organisations o ON o.id=s.organisation_id JOIN subscription_plans p ON p.id=s.plan_id WHERE s.status='trialing' AND s.trial_ends_at IS NOT NULL AND s.trial_ends_at<=? AND " + REAL_S + " ORDER BY s.trial_ends_at").all(iso(t + 14 * DAY));
+    const scheduled = db.prepare("SELECT c.*,COALESCE(o.display_name,o.name) business FROM subscription_change_requests c JOIN organisations o ON o.id=c.organisation_id WHERE c.status='scheduled' AND c." + REAL + " ORDER BY c.effective_at").all();
     return { next_renewal: next, renewing: active.map((a) => ({ ...a, renews_on: next })), renewing_total_cents: active.reduce((s, a) => s + a.monthly_fee_cents, 0), trials_ending: trials.map((x) => ({ ...x, days_left: Math.ceil((Date.parse(x.trial_ends_at) - t) / DAY) })), scheduled_changes: scheduled };
   }
   // Opens a case for each failed subscription payment or overdue platform invoice and steps it through reminders.
   function scanDunning() {
     const t = clock(); let opened = 0;
     const open = (org, invoiceId, reason) => { if (db.prepare("SELECT 1 FROM platform_dunning WHERE organisation_id=? AND COALESCE(invoice_id,'')=COALESCE(?,'') AND status='open'").get(org, invoiceId)) return; db.prepare("INSERT INTO platform_dunning (id,organisation_id,invoice_id,reason,opened_at,step,next_action_at) VALUES (?,?,?,?,?,0,?)").run(crypto.randomUUID(), org, invoiceId, reason, iso(t), iso(t)); opened++; };
-    for (const s of db.prepare("SELECT organisation_id FROM organisation_subscriptions WHERE payment_status='failed' AND status IN ('active','trialing','past_due')").all()) open(s.organisation_id, null, 'Subscription payment failed');
+    for (const s of db.prepare("SELECT organisation_id FROM organisation_subscriptions WHERE payment_status='failed' AND status IN ('active','trialing','past_due') AND " + REAL).all()) open(s.organisation_id, null, 'Subscription payment failed');
     for (const i of db.prepare("SELECT id,organisation_id,number FROM platform_invoices WHERE status='sent' AND due_at<?").all(iso(t))) open(i.organisation_id, i.id, `Invoice ${i.number} is overdue`);
     // Close cases that have been paid.
-    for (const c of db.prepare("SELECT d.id,d.organisation_id,d.invoice_id FROM platform_dunning d WHERE d.status='open'").all()) {
+    for (const c of db.prepare("SELECT d.id,d.organisation_id,d.invoice_id FROM platform_dunning d WHERE d.status='open' AND d." + REAL).all()) {
       const paid = c.invoice_id ? db.prepare("SELECT status FROM platform_invoices WHERE id=?").get(c.invoice_id)?.status === 'paid' : db.prepare("SELECT payment_status FROM organisation_subscriptions WHERE organisation_id=?").get(c.organisation_id)?.payment_status === 'paid';
       if (paid) db.prepare("UPDATE platform_dunning SET status='resolved',resolved_at=?,resolution='Paid' WHERE id=?").run(iso(t), c.id);
     }
@@ -151,7 +160,7 @@ export function createPlatformFinance({ db, engineRef = { current: null }, notif
   }
   async function runDunning() {
     scanDunning(); const t = clock(), steps = PRICE_POLICY.dunning_steps_days; let reminded = 0;
-    for (const c of db.prepare("SELECT * FROM platform_dunning WHERE status='open' AND next_action_at<=?").all(iso(t))) {
+    for (const c of db.prepare("SELECT * FROM platform_dunning WHERE status='open' AND next_action_at<=? AND " + REAL).all(iso(t))) {
       const step = c.step;
       try { await notify?.notifyRoles?.(c.organisation_id, ['owner'], { kind: 'subscription_payment_problem', title: 'Your Oprun payment needs attention', body: `${c.reason}. Update your payment details or pay the invoice in Plans & Usage to keep full access.`, link: '#setup/plans', dedupe: `dunning:${c.id}:${step}` }); reminded++; } catch { /* best effort */ }
       const nextStep = step + 1;
@@ -161,7 +170,7 @@ export function createPlatformFinance({ db, engineRef = { current: null }, notif
   }
   function dunning() {
     scanDunning();
-    return db.prepare("SELECT d.*,COALESCE(o.display_name,o.name) business,i.number invoice_number,i.total_cents FROM platform_dunning d JOIN organisations o ON o.id=d.organisation_id LEFT JOIN platform_invoices i ON i.id=d.invoice_id ORDER BY d.status='open' DESC, d.opened_at DESC LIMIT 200").all()
+    return db.prepare("SELECT d.*,COALESCE(o.display_name,o.name) business,i.number invoice_number,i.total_cents FROM platform_dunning d JOIN organisations o ON o.id=d.organisation_id LEFT JOIN platform_invoices i ON i.id=d.invoice_id WHERE d." + REAL + " ORDER BY d.status='open' DESC, d.opened_at DESC LIMIT 200").all()
       .map((d) => ({ ...d, days_open: Math.floor((clock() - Date.parse(d.opened_at)) / DAY), restrict_suggested: d.status === 'open' && clock() - Date.parse(d.opened_at) >= PRICE_POLICY.restrict_after_days * DAY }));
   }
   function resolveDunning(id, actor, resolution) {
@@ -175,17 +184,17 @@ export function createPlatformFinance({ db, engineRef = { current: null }, notif
     const t = clock(), out = [];
     for (let i = months - 1; i >= 0; i--) {
       const d = new Date(t), s = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1), e = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i + 1, 1);
-      const paid = db.prepare("SELECT COALESCE(SUM(subtotal_cents),0) ex, COALESCE(SUM(gst_cents),0) gst, COUNT(*) n FROM platform_invoices WHERE status='paid' AND paid_at>=? AND paid_at<?").get(iso(s), iso(e));
-      const invoiced = db.prepare("SELECT COALESCE(SUM(total_cents),0) c FROM platform_invoices WHERE status IN ('sent','paid') AND period_start>=? AND period_start<?").get(iso(s), iso(e)).c;
-      const ups = db.prepare("SELECT COUNT(*) n FROM subscription_change_requests WHERE kind='upgrade' AND status='applied' AND created_at>=? AND created_at<?").get(iso(s), iso(e)).n;
-      const downs = db.prepare("SELECT COUNT(*) n FROM subscription_change_requests WHERE kind='downgrade' AND status='applied' AND updated_at>=? AND updated_at<?").get(iso(s), iso(e)).n;
-      const newSubs = db.prepare("SELECT COUNT(*) n FROM audit_logs WHERE action IN ('subscription.payment_received','billing.invoice_paid') AND created_at>=? AND created_at<?").get(iso(s), iso(e)).n;
+      const paid = db.prepare("SELECT COALESCE(SUM(subtotal_cents),0) ex, COALESCE(SUM(gst_cents),0) gst, COUNT(*) n FROM platform_invoices WHERE status='paid' AND paid_at>=? AND paid_at<? AND " + REAL).get(iso(s), iso(e));
+      const invoiced = db.prepare("SELECT COALESCE(SUM(total_cents),0) c FROM platform_invoices WHERE status IN ('sent','paid') AND period_start>=? AND period_start<? AND " + REAL).get(iso(s), iso(e)).c;
+      const ups = db.prepare("SELECT COUNT(*) n FROM subscription_change_requests WHERE kind='upgrade' AND status='applied' AND created_at>=? AND created_at<? AND " + REAL).get(iso(s), iso(e)).n;
+      const downs = db.prepare("SELECT COUNT(*) n FROM subscription_change_requests WHERE kind='downgrade' AND status='applied' AND updated_at>=? AND updated_at<? AND " + REAL).get(iso(s), iso(e)).n;
+      const newSubs = db.prepare("SELECT COUNT(*) n FROM audit_logs WHERE action IN ('subscription.payment_received','billing.invoice_paid') AND created_at>=? AND created_at<? AND (organisation_id IS NULL OR " + REAL + ")").get(iso(s), iso(e)).n;
       out.push({ month: iso(s).slice(0, 7), collected_ex_gst_cents: paid.ex, gst_collected_cents: paid.gst, invoices_paid: paid.n, invoiced_cents: invoiced, upgrades: ups, downgrades: downs, payments_recorded: newSubs });
     }
-    const mrr = db.prepare("SELECT COALESCE(SUM(p.monthly_fee_cents),0) c FROM organisation_subscriptions s JOIN subscription_plans p ON p.id=s.plan_id WHERE s.status='active'").get().c;
-    const outstanding = db.prepare("SELECT COALESCE(SUM(total_cents),0) c, COUNT(*) n FROM platform_invoices WHERE status='sent'").get();
-    const failed = db.prepare("SELECT COUNT(*) n FROM organisation_subscriptions WHERE payment_status='failed'").get().n;
-    const cancelled = db.prepare("SELECT COUNT(*) n FROM organisation_subscriptions WHERE status IN ('cancelled','canceled')").get().n;
+    const mrr = db.prepare("SELECT COALESCE(SUM(p.monthly_fee_cents),0) c FROM organisation_subscriptions s JOIN subscription_plans p ON p.id=s.plan_id WHERE s.status='active' AND " + REAL_S).get().c;
+    const outstanding = db.prepare("SELECT COALESCE(SUM(total_cents),0) c, COUNT(*) n FROM platform_invoices WHERE status='sent' AND " + REAL).get();
+    const failed = db.prepare("SELECT COUNT(*) n FROM organisation_subscriptions WHERE payment_status='failed' AND " + REAL).get().n;
+    const cancelled = db.prepare("SELECT COUNT(*) n FROM organisation_subscriptions WHERE status IN ('cancelled','canceled') AND " + REAL).get().n;
     return { mrr_cents: mrr, arr_cents: mrr * 12, outstanding_cents: outstanding.c, outstanding_invoices: outstanding.n, failed_payments: failed, cancelled_subscriptions: cancelled, months: out, note: 'From Oprun platform invoices and subscriptions (before add-ons and complimentary access). Money received by card is confirmed by Stripe; compare with your Stripe reports before relying on it.' };
   }
 

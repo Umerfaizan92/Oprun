@@ -6,7 +6,7 @@ import dotenv from 'dotenv';
 const here = path.dirname(fileURLToPath(import.meta.url));
 if (process.env.SUPERPRO_SKIP_DOTENV !== '1') dotenv.config({ path: path.resolve(here, '..', '.env') });
 
-import { aiUsageContext, getAiMeter } from './ai-usage.js';
+import { aiUsageContext, getAiMeter, aiMeterRequired } from './ai-usage.js';
 const env = process.env;
 
 // Treat deployment placeholders as missing. A literal value such as
@@ -297,17 +297,35 @@ function answerLooksComplete(text){
 
 // Phase 09: the reliability monitor counts AI successes and failures through this hook (no prompt or answer text).
 export const aiOutcomeHooks = new Set();
+// CENTRAL-273: every billable provider attempt (first call, repair, fallback, direct) is reserved separately, before
+// it is made, against the exact provider host. Funding follows the key: an OPRUN platform key is always OPRUN-funded.
+const PLATFORM_AI_KEY_NAMES = ['AI_PROVIDER_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_AI_API_KEY', 'AI_CHECKER_API_KEY', 'AI_TTS_API_KEY'];
+const platformAiKey = (key) => { const k = String(key || '').trim(); return k.length >= 8 && PLATFORM_AI_KEY_NAMES.some((n) => String(env[n] || '').trim() === k); };
+const providerHost = (base) => { try { return new URL(base).hostname.toLowerCase(); } catch { return 'unknown'; } };
+const meterUnavailable = () => Object.assign(new Error('OPRUN-funded AI cannot be recorded right now, so nothing was sent.'), { code: 'ai_meter_unavailable', status: 503 });
+async function billedAttempt(billing, base, key, call) {
+  const meter = getAiMeter(), funding = platformAiKey(key) ? 'oprun' : (billing?.funding || 'oprun');
+  if (!meter) { if (funding === 'oprun' && aiMeterRequired()) throw meterUnavailable(); return call(); }
+  const ctx = billing?.ctx || aiUsageContext.getStore() || {};
+  const h = meter.reserve({ ...ctx, source: (ctx.source || 'ai') + ':attempt' }, { operation: 'text', funding, provider: providerHost(base), attempt: true });
+  try { const r = await call(); meter.commit(h); return r; } catch (e) { meter.release(h, e); throw e; }
+}
+
 export async function generateAiText(args = {}) {
   if (applicationIsolation()) throw isolationBlocked();
   const t0 = Date.now();
-  // CENTRAL-263: every OPRUN-funded provider call is metered and enforced before it is made (src/ai-usage.js).
-  // usage: { organisation_id, user_id, actor, source, funding, idempotency_key } overrides the request context.
-  const meter = getAiMeter(), usage = args.usage || {};
-  const handle = meter && resolveAiProviderConfig() ? meter.reserve({ ...(aiUsageContext.getStore() || {}), ...usage }, { operation: 'text', funding: usage.funding === 'subscriber' ? 'subscriber' : 'oprun', idempotencyKey: usage.idempotency_key || null }) : null;
-  try { const r = await generateAiTextInner(args); meter?.commit(handle, { provider: r?.provider, model: r?.model }); for (const h of aiOutcomeHooks) { try { h({ ok: true, ms: Date.now() - t0, provider: r?.provider }); } catch { /* ignore */ } } return r; }
+  // CENTRAL-263/273: the logical request takes one allowance unit before anything is sent; each provider attempt is
+  // then reserved for its cost. usage: { organisation_id, user_id, actor, source, funding, idempotency_key }.
+  const meter = getAiMeter(), usage = args.usage || {}, cfg = resolveAiProviderConfig();
+  const ctx = { ...(aiUsageContext.getStore() || {}), ...usage }, funding = usage.funding === 'subscriber' ? 'subscriber' : 'oprun';
+  if (cfg && !meter && funding === 'oprun' && aiMeterRequired()) throw meterUnavailable();
+  const handle = meter && cfg ? meter.reserve(ctx, { operation: 'text', funding, idempotencyKey: usage.idempotency_key || null, provider: providerHost(cfg.base), costed: false }) : null;
+  // A repeated idempotency key never dispatches the provider a second time.
+  if (handle?.duplicate) throw Object.assign(new Error('This request was already made, so it was not sent again.'), { code: 'ai_usage_duplicate', status: 409 });
+  try { const r = await generateAiTextInner({ ...args, billing: { ctx, funding } }); meter?.commit(handle, { provider: r?.provider, model: r?.model }); for (const h of aiOutcomeHooks) { try { h({ ok: true, ms: Date.now() - t0, provider: r?.provider }); } catch { /* ignore */ } } return r; }
   catch (e) { meter?.release(handle, e); for (const h of aiOutcomeHooks) { try { h({ ok: false, ms: Date.now() - t0, error: String(e?.message || e).slice(0, 120) }); } catch { /* ignore */ } } throw e; }
 }
-async function generateAiTextInner({ messages=[], system='', conversation_id=null, remember_conversation=true, thinking_level='medium', max_output_tokens=900, ensure_complete=false, signal, allowFallback=true }={}) {
+async function generateAiTextInner({ messages=[], system='', conversation_id=null, remember_conversation=true, thinking_level='medium', max_output_tokens=900, ensure_complete=false, signal, allowFallback=true, billing=null }={}) {
   const primary = resolveAiProviderConfig();
   if (!primary) throw new Error('AI provider is not configured. Add a Gemini API key for free-first mode, or configure another AI provider.');
   const prepared = system ? [{role:'system',content:String(system)}, ...messages] : messages;
@@ -319,14 +337,14 @@ async function generateAiTextInner({ messages=[], system='', conversation_id=nul
   const options={thinking_level,max_output_tokens,signal};
 
   const finish=async(provider,providerName,source)=>{
-    let text=await callProvider(provider.base,provider.key,provider.model,prepared,id,options);
+    let text=await billedAttempt(billing,provider.base,provider.key,()=>callProvider(provider.base,provider.key,provider.model,prepared,id,options));
     if(ensure_complete&&!answerLooksComplete(text)){
       const repair=[
         ...prepared,
         {role:'assistant',content:text},
         {role:'user',content:'Your previous answer was cut off. Rewrite the complete answer from the beginning in the same requested language and format. Keep it concise, finish every sentence, do not mention truncation, and do not add unrelated information.'}
       ];
-      text=await callProvider(provider.base,provider.key,provider.model,repair,id,{signal,thinking_level:'minimal',max_output_tokens:Math.max(2048,Number(max_output_tokens||0))});
+      text=await billedAttempt(billing,provider.base,provider.key,()=>callProvider(provider.base,provider.key,provider.model,repair,id,{signal,thinking_level:'minimal',max_output_tokens:Math.max(2048,Number(max_output_tokens||0))}));
       if(!answerLooksComplete(text))throw new Error('AI provider returned an incomplete answer twice.');
     }
     if(remember_conversation)remember(id,String(currentUser),text);
@@ -336,6 +354,7 @@ async function generateAiTextInner({ messages=[], system='', conversation_id=nul
   try {
     return await finish(primary,aiProviderStatus().provider,primary.source);
   } catch (primaryError) {
+    if(primaryError?.code==='ai_usage_limit'||primaryError?.code==='ai_meter_unavailable')throw primaryError;
     const secondary=allowFallback && !signal?.aborted && secondaryConfig(primary);
     if(!secondary)throw primaryError;
     return await finish(secondary,'secondary','secondary-fallback');
@@ -370,28 +389,34 @@ globalThis.fetch = async function superProFetch(input, init={}) {
   const currentUser = [...body.messages].reverse().find(m=>m?.role==='user')?.content || '';
   // CENTRAL-263: legacy /chat/completions callers are metered like generateAiText; a limit returns 429 to the caller.
   const meter = getAiMeter();
+  const billing = { ctx: { ...(aiUsageContext.getStore() || {}), source: 'chat-completions' }, funding: keyFromRequest && !platformAiKey(keyFromRequest) ? 'subscriber' : 'oprun' };
+  const refuse = (e) => new Response(JSON.stringify({ error: { message: e.message, code: e.code } }), { status: e.code === 'ai_usage_limit' ? 429 : 503, headers: { 'content-type': 'application/json' } });
+  if (!meter && billing.funding === 'oprun' && aiMeterRequired()) return refuse(meterUnavailable());
   let handle = null;
   if (meter) {
-    try { handle = meter.reserve({ ...(aiUsageContext.getStore() || {}), source: 'chat-completions' }, { operation: 'text', funding: 'oprun' }); }
-    catch (e) { if (e?.code === 'ai_usage_limit') return new Response(JSON.stringify({ error: { message: e.message, code: 'ai_usage_limit' } }), { status: 429, headers: { 'content-type': 'application/json' } }); throw e; }
+    try { handle = meter.reserve(billing.ctx, { operation: 'text', funding: billing.funding, provider: providerHost(primary.base), costed: false }); }
+    catch (e) { if (e?.code === 'ai_usage_limit') return refuse(e); throw e; }
   }
   const settle = (ok, info) => { if (ok) meter?.commit(handle, info); else meter?.release(handle, info); };
+  const stopped = (e) => e?.code === 'ai_usage_limit' || e?.code === 'ai_meter_unavailable';
 
   try {
-    const text = await callProvider(primary.base, primary.key, primary.model, body.messages, id);
+    const text = await billedAttempt(billing, primary.base, primary.key, () => callProvider(primary.base, primary.key, primary.model, body.messages, id));
     remember(id, String(currentUser), text);
     settle(true, { provider: 'primary', model: primary.model });
     return syntheticChatResponse(text, 'primary', primary.model);
   } catch (primaryError) {
+    if (stopped(primaryError)) { settle(false, primaryError); return refuse(primaryError); }
     const secondary = secondaryConfig(primary);
     if (secondary) {
       try {
-        const text = await callProvider(secondary.base, secondary.key, secondary.model, body.messages, id);
+        const text = await billedAttempt(billing, secondary.base, secondary.key, () => callProvider(secondary.base, secondary.key, secondary.model, body.messages, id));
         remember(id, String(currentUser), text);
         console.warn('[OPRUN] Primary provider unavailable; secondary provider completed the answer.');
         settle(true, { provider: 'secondary', model: secondary.model });
         return syntheticChatResponse(text, 'secondary', secondary.model);
       } catch (secondaryError) {
+        if (stopped(secondaryError)) { settle(false, secondaryError); return refuse(secondaryError); }
         console.warn('[OPRUN] Both configured AI providers were unavailable:', primaryError.message, '|', secondaryError.message);
       }
     } else {
@@ -402,7 +427,7 @@ globalThis.fetch = async function superProFetch(input, init={}) {
       return new Response(JSON.stringify({error:{message:'Free AI provider is temporarily unavailable.',code:'ai_provider_unavailable'}}),{status:503,headers:{'content-type':'application/json'}});
     }
     // In paid/custom mode preserve compatibility for legacy callers (the direct call stays metered by this reservation).
-    try { const r = await nativeFetch(input, init); settle(r.ok, r.ok ? { provider: 'direct', model: primary.model } : 'HTTP ' + r.status); return r; }
-    catch (e) { settle(false, e); throw e; }
+    try { const r = await billedAttempt(billing, url, keyFromRequest, async () => { const x = await nativeFetch(input, init); if (!x.ok) throw Object.assign(new Error('HTTP ' + x.status), { response: x }); return x; }); settle(true, { provider: 'direct', model: primary.model }); return r; }
+    catch (e) { settle(false, e); if (stopped(e)) return refuse(e); if (e?.response) return e.response; throw e; }
   }
 };

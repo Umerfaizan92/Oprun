@@ -1,20 +1,100 @@
-// CENTRAL-271: server-enforced synthetic test workspaces on the production service.
+// CENTRAL-271/273: server-enforced synthetic test workspaces on the production service.
 //
 // A test workspace is a separate organisation the individual Founder creates on purpose. It is never an existing
 // customer. The boundaries are enforced by the database and the outbound provider boundary, not by each feature:
-// - the database refuses provider credentials, invoices and payment intake for a test workspace, and refuses any real
-//   contact detail (email, phone) in its records, so scheduled sweeps can only ever reach synthetic recipients;
-// - test accounts cannot join a real workspace, and real accounts cannot join a test workspace;
-// - the outbound boundary (messaging-meter.js) answers sends to synthetic recipients locally and blocks every other
-//   provider call made for a test workspace; the usage meter refuses AI work for it; billing and referrals skip it.
+// - the database refuses provider and payment credentials, invoices, payment intake and other genuine financial
+//   records for a test workspace, and refuses any real recipient (email, phone, contact address) in its records, so
+//   scheduled sweeps that run without a workspace context can still only ever reach synthetic recipients;
+// - test accounts cannot join a real workspace, real accounts cannot join a test workspace, and a revoked test
+//   account cannot be re-enabled;
+// - the outbound provider boundary (messaging-meter.js) answers sends to synthetic recipients locally and blocks every
+//   other provider call made for a test workspace; the usage meter refuses AI work for it; billing, finance reporting,
+//   dunning and referrals exclude it.
 // The Founder controls are off unless OPRUN_PRODUCTION_TEST_MODE=1 is set, and each change needs a fresh code.
+// Cleanup deletes only tables named in an explicit, reviewed manifest; it refuses when the live schema holds rows for
+// the workspace anywhere else, verifies the result (rows and files), and keeps the classification until it has.
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { ensureTestModeTable, classifyWorkspace, TEST_DOMAIN, WorkspaceClassificationError } from './workspace-class.js';
+
+export { ensureTestModeTable, classifyWorkspace, WorkspaceClassificationError } from './workspace-class.js';
 
 const EMAIL_SQL = (c) => `(${c} IS NULL OR ${c}='' OR lower(${c}) LIKE '%@example.com' OR lower(${c}) LIKE '%@example.net' OR lower(${c}) LIKE '%@example.org' OR lower(${c}) LIKE '%.test' OR lower(${c}) LIKE '%.invalid' OR lower(${c}) LIKE '%.example')`;
 const DIGITS = (c) => `replace(replace(replace(replace(replace(replace(${c},'+',''),' ',''),'-',''),'(',''),')',''),'.','')`;
 const PHONE_SQL = (c) => `(${c} IS NULL OR ${c}='' OR (${DIGITS(c)} LIKE '1___55501__' AND length(${DIGITS(c)})=11))`;
-const TEST_DOMAIN = 'oprun-test.invalid';
+const ANY_SQL = (c) => `(${EMAIL_SQL(c)} OR ${PHONE_SQL(c)})`;
 const IN_TEST = (expr) => `EXISTS (SELECT 1 FROM organisation_test_mode WHERE organisation_id=${expr})`;
+
+// Columns that hold a recipient whose kind (email or phone) depends on the channel. Reviewed against the live schema.
+const RECIPIENT_COLUMNS = {
+  comms_threads: ['contact_address'], comms_channels: ['address'], communication_deliveries: ['recipient'],
+  lifecycle_emails: ['recipient'], payment_notices: ['recipient'], operator_followups: ['sent_to'],
+  voice_calls: ['to_number'], tenant_receptionist_profiles: ['transfer_destination'], voice_consent_refusals: ['transfer_number'],
+};
+// Tables keyed by owner_key (the workspace id, or 'platform') that hold recipients.
+const OWNER_RECIPIENT_COLUMNS = { comms_campaign_recipients: ['address'], marketing_consents: ['address'], marketing_suppressions: ['address'] };
+// Provider, payment and financial records a test workspace may never hold.
+const REFUSED_TABLES = [
+  'organisation_integrations', 'organisation_oauth_apps', 'integration_oauth_sessions', 'integration_tenant_receipt_events',
+  'payment_settings', 'saved_cards', 'saved_card_customers', 'billing_authorisations', 'payment_events',
+  'platform_invoices', 'platform_payment_intake', 'platform_checkout_holds', 'platform_dunning', 'platform_pay_attempt_bindings',
+  'platform_pay_stable_bindings', 'platform_payment_review_cases', 'platform_receipt_recipient_authorisations',
+  'fin_stripe_refund_attempts', 'fin_stripe_refund_lifecycle', 'fin_stripe_refund_totals', 'fin_stripe_refund_discrepancies',
+  'complimentary_grants', 'complimentary_grant_events', 'organisation_addons', 'subscription_change_requests',
+  'referral_codes', 'referral_identities', 'calling_provider', 'receptionist_provider', 'receptionist_numbers',
+  'receptionist_port_orders', 'webphone_accounts', 'zoom_accounts', 'ai_video_providers', 'website_domains', 'push_subscriptions',
+];
+
+// Cleanup manifest: every workspace-scoped table reviewed for CENTRAL-273. Retained: the organisation row, its
+// classification and the hash-chained audit and governance records.
+const RETAINED = new Set(['organisations', 'organisation_test_mode', 'audit_logs', 'governance_ledger']);
+const CLEANUP_ORG_TABLES = `account_deletion_requests activity_access ai_threads ai_usage_ledger ai_verification_runs ai_video_jobs ai_video_projects
+ ai_video_providers ai_video_requests ai_voices appointments automation_marks automation_outputs automation_rules automation_runs automation_workflows
+ background_jobs billing_authorisations business_reminder_settings calling_provider channel_access channel_campaigns channel_drafts channel_items
+ channel_sync_state comms_channels comms_message_schedule comms_messages comms_thread_meta comms_threads communication_deliveries communication_settings
+ complimentary_grant_events complimentary_grants customer_link_settings customer_links document_attachments fin_bank_lines fin_category_memory fin_flags
+ fin_imports fin_lines fin_refunds fin_sequences fin_settings fin_stripe_refund_attempts fin_stripe_refund_discrepancies fin_stripe_refund_lifecycle
+ fin_stripe_refund_totals finance_overheads growth_calendar growth_plans growth_profiles hiring_ads hiring_applicants hiring_documents
+ hiring_invitation_sends hiring_roles integration_oauth_sessions integration_tenant_receipt_events job_media_reasons job_offers job_payments job_photos
+ lead_attributions lead_link_days lead_links legacy_command_receipts legal_acceptances lifecycle_emails meeting_attendance meeting_transcript meetings
+ memberships notification_preferences onboarding_consents onboarding_profiles onboarding_proposals onboarding_sessions operator_followups
+ operator_reminders organisation_addons organisation_finance_entries organisation_integrations organisation_oauth_apps organisation_subscriptions
+ payment_events payment_notices payment_settings platform_checkout_holds platform_dunning platform_invoices platform_pay_attempt_bindings
+ platform_pay_stable_bindings platform_payment_intake platform_payment_review_cases platform_receipt_recipient_authorisations policy_acknowledgements
+ privacy_governance push_subscriptions receptionist_blocklist receptionist_config receptionist_duplicate_candidates receptionist_followups
+ receptionist_knowledge receptionist_numbers receptionist_port_orders receptionist_provider receptionist_slot_holds receptionist_tool_calls reel_jobs
+ referral_codes referral_identities regulatory_source_snapshots reminder_log saved_card_customers saved_cards search_visibility_snapshots
+ security_notifications seo_ai_log seo_cluster_reports seo_content seo_metrics seo_profiles staff_access_policies staff_availability
+ staff_chat_messages staff_chat_receipts staff_presence stock_items stock_moves studio_asset_metadata studio_asset_shares studio_exports
+ studio_project_versions studio_projects studio_publish_handoffs studio_transcriptions subscription_change_requests support_access_requests
+ support_case_events support_cases team_account_invites tenant_customer_reviews tenant_customers tenant_documents tenant_media
+ tenant_receptionist_profiles tenant_service_requests usage_events user_locale_preferences user_notifications video_render_jobs voice_calls
+ voice_consent_refusals webphone_accounts webphone_users website_domains website_email_setups website_generation_runs website_link_snapshots
+ website_listings website_redirects website_transfers website_visit_counts website_wizard work_orders worker_compliance_requirements
+ worker_onboarding_events worker_onboarding_invites workers workspace_activation_revisions workspace_approval_events workspace_approvals
+ workspace_configuration_revisions workspace_templates zoom_accounts zoom_meetings`.split(/\s+/).filter(Boolean);
+const CLEANUP_OWNER_TABLES = `comms_campaign_recipients comms_campaigns marketing_consents marketing_suppressions seo_audits seo_cwv seo_drafts seo_ga_rows
+ seo_gbp seo_google_checks seo_google_links seo_gsc_rows seo_inspections seo_keyword_inputs seo_keywords seo_plans seo_reports seo_reviews seo_site_pages
+ seo_sites voice_settings`.split(/\s+/).filter(Boolean);
+// Indirect records (no organisation_id of their own), deleted before their parents. [table, where-clause on the org id]
+const CLEANUP_INDIRECT = [
+  ['ai_thread_messages', 'thread_id IN (SELECT id FROM ai_threads WHERE organisation_id=?)'],
+  ['automation_workflow_versions', 'workflow_id IN (SELECT id FROM automation_workflows WHERE organisation_id=?)'],
+  ['team_invite_verifications', 'invite_id IN (SELECT id FROM team_account_invites WHERE organisation_id=?)'],
+  ['support_case_attachments', 'case_id IN (SELECT id FROM support_cases WHERE organisation_id=?)'],
+  ['worker_documents', 'worker_id IN (SELECT id FROM workers WHERE organisation_id=?)'],
+  ['worker_skills', 'worker_id IN (SELECT id FROM workers WHERE organisation_id=?)'],
+  ['seo_page_versions', 'page_id IN (SELECT id FROM seo_site_pages WHERE owner_key=?)'],
+  ['platform_pay_attempts', 'invoice_id IN (SELECT id FROM platform_invoices WHERE organisation_id=?)'],
+  ['referral_events', 'referred_organisation_id=?'],
+];
+// Indirect records a test workspace should never have; any present stops cleanup for review.
+const MUST_BE_EMPTY = [['platform_receipt_verification_entitlements', 'org=?'], ['referral_attributions', 'referred_organisation_id=?']];
+// Per-workspace upload directories (relative to the upload root) and per-worker directories.
+const ORG_DIRS = ['studio', 'studio-variants', 'document-files', 'branding', 'call-recordings', 'job-evidence'];
+// File tables whose storage path is not derivable from the workspace: rows present stop cleanup for review.
+const UNMAPPED_FILE_TABLES = [['support_case_attachments', 'case_id IN (SELECT id FROM support_cases WHERE organisation_id=?)'], ['job_photos', 'organisation_id=?'], ['hiring_documents', 'organisation_id=?'], ['ai_video_jobs', 'organisation_id=? AND file_path IS NOT NULL']];
 
 export function isSyntheticEmail(v) {
   const e = String(v || '').trim().toLowerCase();
@@ -24,51 +104,150 @@ export function isSyntheticPhone(v) {
   const d = String(v || '').replace(/[\s+().-]/g, '');
   return /^1\d{3}55501\d{2}$/.test(d);
 }
-export function isTestOrganisation(db, org) {
-  if (!org) return false;
-  try { return Boolean(db.prepare('SELECT 1 FROM organisation_test_mode WHERE organisation_id=?').get(String(org))); } catch { return false; }
-}
+// Throws WorkspaceClassificationError when the classification cannot be read.
+export function isTestOrganisation(db, org) { return classifyWorkspace(db, org) === 'test'; }
 
 const q = (n) => '"' + String(n).replace(/"/g, '""') + '"';
 const columns = (db, t) => db.prepare(`PRAGMA table_info(${q(t)})`).all();
+const tableNames = (db) => db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'`).all().map((r) => r.name);
 
-// Creates the classification table and the guard triggers. Safe to run on every start: with no test workspace the
-// triggers never fire. Call it after the other tables exist.
+// Creates the classification table and the guard triggers. Safe on every start: with no test workspace the triggers
+// never fire. Call it again after the other tables exist.
 export function installTestModeGuards(db) {
-  db.exec(`CREATE TABLE IF NOT EXISTS organisation_test_mode(organisation_id TEXT PRIMARY KEY,created_by TEXT NOT NULL,purpose TEXT,created_at TEXT NOT NULL)`);
-  const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name<>'organisation_test_mode'`).all().map((r) => r.name);
+  ensureTestModeTable(db);
+  const tables = tableNames(db).filter((t) => t !== 'organisation_test_mode');
   const made = [];
   const trigger = (name, sql) => { db.exec(`DROP TRIGGER IF EXISTS ${q(name)}`); db.exec(sql); made.push(name); };
   for (const t of tables) {
     const cols = columns(db, t), names = cols.map((c) => c.name);
-    if (!names.includes('organisation_id')) continue;
-    const refuseAll = ['organisation_integrations', 'channel_connections', 'organisation_oauth_apps', 'integration_oauth_sessions', 'platform_pay_credential_aliases', 'platform_invoices', 'platform_payment_intake'].includes(t);
+    const scope = names.includes('organisation_id') ? 'organisation_id' : names.includes('owner_key') ? 'owner_key' : null;
+    if (!scope) continue;
     for (const ev of ['INSERT', 'UPDATE']) {
-      if (refuseAll) {
-        trigger(`tm_${t}_${ev.toLowerCase()}_refuse`, `CREATE TRIGGER ${q(`tm_${t}_${ev.toLowerCase()}_refuse`)} BEFORE ${ev} ON ${q(t)} WHEN ${IN_TEST('NEW.organisation_id')} BEGIN SELECT RAISE(ABORT,'Test workspaces cannot hold provider credentials, invoices or payments.'); END`);
+      const tag = `tm_${t}_${ev.toLowerCase()}`;
+      if (scope === 'organisation_id' && REFUSED_TABLES.includes(t)) {
+        trigger(tag + '_refuse', `CREATE TRIGGER ${q(tag + '_refuse')} BEFORE ${ev} ON ${q(t)} WHEN ${IN_TEST('NEW.organisation_id')} BEGIN SELECT RAISE(ABORT,'Test workspaces cannot hold provider or payment credentials, invoices, payments or other financial records.'); END`);
         continue;
       }
-      const contact = cols.filter((c) => /^(email|phone|mobile)$|_(email|phone|mobile)$/i.test(c.name) && /^(TEXT|)$/i.test(String(c.type || '').trim()));
-      if (!contact.length) continue;
-      const ok = contact.map((c) => (/email$/i.test(c.name) ? EMAIL_SQL('NEW.' + q(c.name)) : PHONE_SQL('NEW.' + q(c.name)))).join(' AND ');
-      trigger(`tm_${t}_${ev.toLowerCase()}_contact`, `CREATE TRIGGER ${q(`tm_${t}_${ev.toLowerCase()}_contact`)} BEFORE ${ev} ON ${q(t)} WHEN ${IN_TEST('NEW.organisation_id')} AND NOT (${ok}) BEGIN SELECT RAISE(ABORT,'Test workspaces can only hold synthetic contact details.'); END`);
+      const typed = scope === 'organisation_id' ? cols.filter((c) => /^(email|phone|mobile)$|_(email|phone|mobile)$/i.test(c.name) && /^(TEXT|)$/i.test(String(c.type || '').trim())) : [];
+      const mixed = ((scope === 'organisation_id' ? RECIPIENT_COLUMNS : OWNER_RECIPIENT_COLUMNS)[t] || []).filter((c) => names.includes(c));
+      const checks = [...typed.map((c) => (/email$/i.test(c.name) ? EMAIL_SQL('NEW.' + q(c.name)) : PHONE_SQL('NEW.' + q(c.name)))), ...mixed.map((c) => ANY_SQL('NEW.' + q(c)))];
+      if (!checks.length) continue;
+      trigger(tag + '_contact', `CREATE TRIGGER ${q(tag + '_contact')} BEFORE ${ev} ON ${q(t)} WHEN ${IN_TEST('NEW.' + scope)} AND NOT (${checks.join(' AND ')}) BEGIN SELECT RAISE(ABORT,'Test workspaces can only hold synthetic contact details.'); END`);
     }
   }
   if (tables.includes('memberships') && tables.includes('users')) {
     trigger('tm_memberships_insert', `CREATE TRIGGER "tm_memberships_insert" BEFORE INSERT ON memberships WHEN
       (${IN_TEST('NEW.organisation_id')} AND NOT EXISTS (SELECT 1 FROM users WHERE id=NEW.user_id AND lower(email) LIKE '%@${TEST_DOMAIN}'))
       OR (NOT ${IN_TEST('NEW.organisation_id')} AND EXISTS (SELECT 1 FROM users WHERE id=NEW.user_id AND lower(email) LIKE '%@${TEST_DOMAIN}'))
-      BEGIN SELECT RAISE(ABORT,'Test accounts and real accounts cannot share a workspace.'); END`);
-    trigger('tm_memberships_update', `CREATE TRIGGER "tm_memberships_update" BEFORE UPDATE OF organisation_id,user_id ON memberships BEGIN SELECT RAISE(ABORT,'Move people between workspaces by invitation.') WHERE ${IN_TEST('NEW.organisation_id')} OR ${IN_TEST('OLD.organisation_id')}; END`);
+      OR EXISTS (SELECT 1 FROM organisation_test_mode WHERE organisation_id=NEW.organisation_id AND revoked_at IS NOT NULL)
+      BEGIN SELECT RAISE(ABORT,'Test accounts and real accounts cannot share a workspace, and a revoked test workspace takes no members.'); END`);
+    const reenable = columns(db, 'memberships').some((c) => c.name === 'status') ? `OR (EXISTS (SELECT 1 FROM organisation_test_mode WHERE organisation_id=NEW.organisation_id AND revoked_at IS NOT NULL) AND NEW.status IS NOT OLD.status AND NEW.status='active')` : '';
+    trigger('tm_memberships_update', `CREATE TRIGGER "tm_memberships_update" BEFORE UPDATE ON memberships WHEN
+      ((NEW.organisation_id IS NOT OLD.organisation_id OR NEW.user_id IS NOT OLD.user_id) AND (${IN_TEST('NEW.organisation_id')} OR ${IN_TEST('OLD.organisation_id')})) ${reenable}
+      BEGIN SELECT RAISE(ABORT,'A revoked test membership cannot be moved or re-enabled.'); END`);
     trigger('tm_users_email', `CREATE TRIGGER "tm_users_email" BEFORE UPDATE OF email ON users WHEN
       (lower(OLD.email) LIKE '%@${TEST_DOMAIN}' AND lower(NEW.email) NOT LIKE '%@${TEST_DOMAIN}')
       OR (lower(OLD.email) NOT LIKE '%@${TEST_DOMAIN}' AND lower(NEW.email) LIKE '%@${TEST_DOMAIN}')
       BEGIN SELECT RAISE(ABORT,'Test accounts keep their synthetic address.'); END`);
+    if (columns(db, 'users').some((c) => c.name === 'status')) {
+      trigger('tm_users_reactivate', `CREATE TRIGGER "tm_users_reactivate" BEFORE UPDATE OF status,password_hash ON users WHEN lower(OLD.email) LIKE '%@${TEST_DOMAIN}'
+        AND OLD.status<>'active' AND EXISTS (SELECT 1 FROM organisation_test_mode t JOIN memberships m ON m.organisation_id=t.organisation_id WHERE m.user_id=OLD.id AND t.revoked_at IS NOT NULL)
+        BEGIN SELECT RAISE(ABORT,'A revoked test account cannot sign in again.'); END`);
+    }
   }
   return made;
 }
 
-export function installTestMode(app, { db, env = process.env, platformIdentity, hashPassword }) {
+// Explicit, verified cleanup. Returns { ok, rows_removed, files_removed } or { ok:false, status, error }.
+export function cleanupTestWorkspace(db, org, { uploadRoot = null } = {}) {
+  ensureTestModeTable(db);
+  const t = db.prepare('SELECT * FROM organisation_test_mode WHERE organisation_id=?').get(String(org));
+  if (!t) return { ok: false, status: 404, error: 'Not a test workspace.' };
+  if (!t.revoked_at) return { ok: false, status: 409, error: 'Revoke access first, so nothing new is created while cleanup runs.' };
+  const live = tableNames(db), has = (x) => live.includes(x);
+  const count = (table, where, ...a) => (has(table) ? db.prepare(`SELECT COUNT(*) n FROM ${q(table)} WHERE ${where}`).get(...a).n : 0);
+  const blockers = [];
+  const known = new Set([...CLEANUP_ORG_TABLES, ...RETAINED]);
+  for (const name of live) {
+    const cols = columns(db, name).map((c) => c.name);
+    if (cols.includes('organisation_id') && !known.has(name) && count(name, 'organisation_id=?', t.organisation_id)) blockers.push(`unreviewed table ${name}`);
+    if (cols.includes('owner_key') && !CLEANUP_OWNER_TABLES.includes(name) && count(name, 'owner_key=?', t.organisation_id)) blockers.push(`unreviewed table ${name}`);
+  }
+  for (const [table, where] of MUST_BE_EMPTY) if (count(table, where, t.organisation_id)) blockers.push(`unexpected ${table} records`);
+  for (const [table, where] of UNMAPPED_FILE_TABLES) if (count(table, where, t.organisation_id)) blockers.push(`files in ${table} need review`);
+  if (count('background_jobs', "organisation_id=? AND status='running'", t.organisation_id)) blockers.push('a background job is still running');
+  const users = has('memberships') ? db.prepare('SELECT user_id FROM memberships WHERE organisation_id=?').all(t.organisation_id).map((r) => r.user_id) : [];
+  const shared = users.filter((u) => db.prepare('SELECT 1 FROM memberships WHERE user_id=? AND organisation_id<>?').get(u, t.organisation_id));
+  const notSynthetic = users.filter((u) => !db.prepare(`SELECT 1 FROM users WHERE id=? AND lower(email) LIKE ?`).get(u, '%@' + TEST_DOMAIN));
+  if (shared.length || notSynthetic.length) blockers.push('a member is not an isolated synthetic test account');
+  if (blockers.length) {
+    db.prepare(`UPDATE organisation_test_mode SET cleanup_state='blocked',cleanup_note=? WHERE organisation_id=?`).run(blockers.join('; ').slice(0, 500), t.organisation_id);
+    return { ok: false, status: 409, error: 'Cleanup stopped for review: ' + blockers.join('; ') + '. The workspace stays classified as a test workspace.' };
+  }
+  const workerDirs = has('workers') ? db.prepare('SELECT id FROM workers WHERE organisation_id=?').all(t.organisation_id).map((r) => path.join('workforce', String(r.id).replace(/[^A-Za-z0-9-]/g, ''))) : [];
+  let rows = 0;
+  const guard = `${IN_TEST('?')}`;
+  db.transaction(() => {
+    db.pragma('defer_foreign_keys = ON');
+    if (!db.prepare(`SELECT ${guard} ok`).get(t.organisation_id).ok) throw new Error('classification changed');
+    for (const [table, where] of CLEANUP_INDIRECT) if (has(table)) rows += db.prepare(`DELETE FROM ${q(table)} WHERE ${where}`).run(t.organisation_id).changes;
+    for (const table of ['user_sessions', 'account_recovery_challenges', 'platform_announcement_deliveries', 'platform_announcement_reads', 'verification_delivery_log'])
+      if (has(table)) for (const u of users) rows += db.prepare(`DELETE FROM ${q(table)} WHERE user_id=?`).run(u).changes;
+    for (const table of CLEANUP_OWNER_TABLES) if (has(table)) rows += db.prepare(`DELETE FROM ${q(table)} WHERE owner_key=? AND ${guard}`).run(t.organisation_id, t.organisation_id).changes;
+    for (const table of CLEANUP_ORG_TABLES) if (has(table)) rows += db.prepare(`DELETE FROM ${q(table)} WHERE organisation_id=? AND ${guard}`).run(t.organisation_id, t.organisation_id).changes;
+    for (const u of users) rows += db.prepare(`DELETE FROM users WHERE id=? AND lower(email) LIKE ? AND NOT EXISTS (SELECT 1 FROM memberships WHERE user_id=?)`).run(u, '%@' + TEST_DOMAIN, u).changes;
+    // Verify inside the transaction: nothing outside the retained records still refers to the workspace.
+    const left = [];
+    for (const name of tableNames(db)) {
+      if (RETAINED.has(name)) continue;
+      const cols = columns(db, name).map((c) => c.name);
+      if (cols.includes('organisation_id') && db.prepare(`SELECT COUNT(*) n FROM ${q(name)} WHERE organisation_id=?`).get(t.organisation_id).n) left.push(name);
+      if (cols.includes('owner_key') && db.prepare(`SELECT COUNT(*) n FROM ${q(name)} WHERE owner_key=?`).get(t.organisation_id).n) left.push(name);
+    }
+    for (const u of users) if (db.prepare('SELECT 1 FROM users WHERE id=?').get(u)) left.push('users');
+    if (left.length) throw Object.assign(new Error('Records remain in ' + [...new Set(left)].join(', ')), { verify: true });
+  })();
+  // Files, after the records are gone. Each path is resolved inside the upload root before removal.
+  let files = 0; const fileErrors = [];
+  if (uploadRoot) {
+    const root = path.resolve(uploadRoot), safe = String(t.organisation_id).replace(/[^a-zA-Z0-9-]/g, '');
+    const dirs = [...(safe ? ORG_DIRS.map((d) => path.join(d, safe)) : []), ...workerDirs];
+    for (const rel of dirs) {
+      const abs = path.resolve(root, rel);
+      if (!abs.startsWith(root + path.sep) || abs === root) { fileErrors.push(rel); continue; }
+      try { if (fs.existsSync(abs)) { fs.rmSync(abs, { recursive: true, force: true }); files++; } if (fs.existsSync(abs)) fileErrors.push(rel); } catch { fileErrors.push(rel); }
+    }
+  }
+  const verified = !fileErrors.length;
+  db.prepare(`UPDATE organisation_test_mode SET cleanup_state=?,cleanup_note=?,cleaned_at=? WHERE organisation_id=?`)
+    .run(verified ? 'cleaned' : 'files_pending', verified ? null : 'Files not removed: ' + fileErrors.join(', ').slice(0, 400), verified ? new Date().toISOString() : null, t.organisation_id);
+  return { ok: verified, status: verified ? 200 : 500, rows_removed: rows, file_directories_removed: files, ...(verified ? {} : { error: 'Records were removed but some files were not. The workspace stays classified as a test workspace.' }) };
+}
+
+// Ends sessions and disables every account of the workspace for good (the triggers stop re-enabling them).
+export function revokeTestWorkspace(db, org) {
+  ensureTestModeTable(db);
+  const t = db.prepare('SELECT * FROM organisation_test_mode WHERE organisation_id=?').get(String(org));
+  if (!t) return { ok: false, status: 404, error: 'Not a test workspace.' };
+  const at = new Date().toISOString();
+  let sessions = 0, accounts = 0;
+  db.transaction(() => {
+    db.prepare('UPDATE organisation_test_mode SET revoked_at=COALESCE(revoked_at,?) WHERE organisation_id=?').run(at, t.organisation_id);
+    const users = db.prepare('SELECT user_id FROM memberships WHERE organisation_id=?').all(t.organisation_id).map((r) => r.user_id);
+    const ucols = columns(db, 'users').map((c) => c.name), mcols = columns(db, 'memberships').map((c) => c.name);
+    for (const u of users) {
+      const synthetic = db.prepare('SELECT 1 FROM users WHERE id=? AND lower(email) LIKE ?').get(u, '%@' + TEST_DOMAIN);
+      if (!synthetic) continue; // never touches a genuine account
+      sessions += db.prepare('DELETE FROM user_sessions WHERE user_id=?').run(u).changes;
+      const sets = [`password_hash=?`, ...(ucols.includes('status') ? [`status='disabled'`] : []), ...(ucols.includes('mfa_secret') ? ['mfa_secret=NULL'] : [])];
+      accounts += db.prepare(`UPDATE users SET ${sets.join(',')} WHERE id=?`).run('revoked:' + crypto.randomBytes(24).toString('hex'), u).changes;
+    }
+    if (mcols.includes('status')) db.prepare(`UPDATE memberships SET status='revoked' WHERE organisation_id=?`).run(t.organisation_id);
+  })();
+  return { ok: true, sessions_ended: sessions, accounts_disabled: accounts };
+}
+
+export function installTestMode(app, { db, env = process.env, platformIdentity, hashPassword, uploadRoot = null }) {
   installTestModeGuards(db);
   const enabled = () => env.OPRUN_PRODUCTION_TEST_MODE === '1';
   const gate = (req, res, next) => {
@@ -77,11 +256,11 @@ export function installTestMode(app, { db, env = process.env, platformIdentity, 
     next();
   };
   const stepUp = (req, res) => { const u = platformIdentity.founderStepUp(req); if (!u) res.status(401).json({ ok: false, error: 'Enter a current code from your authenticator.' }); return u; };
-  const testOrg = (id) => db.prepare(`SELECT t.organisation_id id,t.purpose,t.created_at,o.name FROM organisation_test_mode t LEFT JOIN organisations o ON o.id=t.organisation_id WHERE t.organisation_id=?`).get(String(id));
+  const testOrg = (id) => db.prepare(`SELECT organisation_id id FROM organisation_test_mode WHERE organisation_id=?`).get(String(id));
 
   app.get('/api/operator/test-mode', platformIdentity.identity, gate, (_req, res) => {
-    const rows = db.prepare(`SELECT t.organisation_id id,o.name,t.purpose,t.created_at,(SELECT COUNT(*) FROM memberships m WHERE m.organisation_id=t.organisation_id) members FROM organisation_test_mode t LEFT JOIN organisations o ON o.id=t.organisation_id ORDER BY t.created_at DESC`).all();
-    res.json({ ok: true, enabled: true, workspaces: rows, rules: ['Synthetic recipients only (example.com, .test, .invalid; +1 555-01xx numbers).', 'No provider credentials, invoices, payments, referral rewards or AI provider calls.', 'Test and real accounts never share a workspace.'] });
+    const rows = db.prepare(`SELECT t.organisation_id id,o.name,t.purpose,t.created_at,t.revoked_at,t.cleanup_state,t.cleanup_note,(SELECT COUNT(*) FROM memberships m WHERE m.organisation_id=t.organisation_id) members FROM organisation_test_mode t LEFT JOIN organisations o ON o.id=t.organisation_id ORDER BY t.created_at DESC`).all();
+    res.json({ ok: true, enabled: true, workspaces: rows, rules: ['Synthetic recipients only (example.com, .test, .invalid; +1 555-01xx numbers).', 'No provider or payment credentials, invoices, payments, referral rewards or AI provider calls.', 'Test and real accounts never share a workspace; revoked test accounts cannot sign in again.'] });
   });
 
   app.post('/api/operator/test-mode/workspaces', platformIdentity.identity, gate, (req, res) => {
@@ -104,25 +283,18 @@ export function installTestMode(app, { db, env = process.env, platformIdentity, 
   app.post('/api/operator/test-mode/workspaces/:id/revoke', platformIdentity.identity, gate, (req, res) => {
     const t = testOrg(req.params.id); if (!t) return res.status(404).json({ ok: false, error: 'Not a test workspace.' });
     const f = stepUp(req, res); if (!f) return;
-    const n = db.prepare(`DELETE FROM user_sessions WHERE user_id IN (SELECT user_id FROM memberships WHERE organisation_id=?)`).run(t.id).changes;
+    const r = revokeTestWorkspace(db, t.id);
     platformIdentity.log(f.id, 'test_mode.access_revoked', 'platform', t.id);
-    res.json({ ok: true, sessions_ended: n });
+    res.json(r);
   });
 
   app.post('/api/operator/test-mode/workspaces/:id/cleanup', platformIdentity.identity, gate, (req, res) => {
     const t = testOrg(req.params.id); if (!t) return res.status(404).json({ ok: false, error: 'Not a test workspace.' });
     const f = stepUp(req, res); if (!f) return;
-    const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('organisation_test_mode','organisations','platform_audit')`).all().map((r) => r.name).filter((n) => columns(db, n).some((c) => c.name === 'organisation_id'));
-    let rows = 0;
-    db.transaction(() => {
-      db.pragma('defer_foreign_keys = ON');
-      const users = db.prepare(`SELECT user_id FROM memberships WHERE organisation_id=?`).all(t.id).map((r) => r.user_id);
-      for (const n of tables) rows += db.prepare(`DELETE FROM ${q(n)} WHERE organisation_id=?`).run(t.id).changes;
-      rows += db.prepare(`DELETE FROM organisations WHERE id=?`).run(t.id).changes;
-      for (const u of users) rows += db.prepare(`DELETE FROM users WHERE id=? AND lower(email) LIKE ? AND NOT EXISTS (SELECT 1 FROM memberships WHERE user_id=?)`).run(u, '%@' + TEST_DOMAIN, u).changes;
-      db.prepare(`DELETE FROM organisation_test_mode WHERE organisation_id=?`).run(t.id);
-    })();
-    platformIdentity.log(f.id, 'test_mode.workspace_removed', 'platform', t.id);
-    res.json({ ok: true, rows_removed: rows });
+    let r;
+    try { r = cleanupTestWorkspace(db, t.id, { uploadRoot }); }
+    catch (e) { r = { ok: false, status: 409, error: (e.verify ? 'Cleanup could not be verified and was undone: ' : 'Cleanup failed and was undone: ') + String(e.message).slice(0, 200) }; }
+    platformIdentity.log(f.id, r.ok ? 'test_mode.workspace_cleaned' : 'test_mode.cleanup_stopped', 'platform', t.id);
+    res.status(r.ok ? 200 : r.status).json(r);
   });
 }

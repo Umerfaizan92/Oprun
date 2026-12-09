@@ -1,4 +1,4 @@
-import { withAiUsage } from './ai-usage.js';
+import { withAiUsage, bindWorkspace } from './ai-usage.js';
 import { applicationIsolation, isolationBlocked } from './application-isolation.js';
 // Durable background jobs in the existing database: retries with back-off, idempotency keys, leases so a crashed
 // run is picked up again, a dead-letter state after the last attempt, and counts the Founder Console can show.
@@ -9,7 +9,12 @@ const iso = (ms = Date.now()) => new Date(ms).toISOString();
 const RECEIPT_JOB = 'platform.receipt_deliver';
 const STATUSES = ['queued', 'running', 'succeeded', 'failed', 'dead', 'cancelled'];
 
-export function createJobQueue({ db, log = console, workerId = 'w-' + crypto.randomBytes(4).toString('hex'), clock = () => Date.now() } = {}) {
+// CENTRAL-273: with platformJobs set (the server does), tenant jobs run bound to their own workspace, a job without a
+// workspace runs only if its type is an explicitly listed platform-global job, and a payload that names a different
+// workspace than the job is refused. Refused jobs fail and retry, then move to dead letters; nothing is sent.
+export function createJobQueue({ db, log = console, workerId = 'w-' + crypto.randomBytes(4).toString('hex'), clock = () => Date.now(), platformJobs = null } = {}) {
+  const platformGlobal = platformJobs ? new Set(platformJobs) : null;
+  const payloadWorkspace = (p) => { const v = p?.organisation_id ?? p?.organisationId ?? p?.owner; return v === undefined ? undefined : v === 'platform' || v === null ? null : String(v); };
   db.exec(`CREATE TABLE IF NOT EXISTS background_jobs(
     id TEXT PRIMARY KEY,
     type TEXT NOT NULL,
@@ -114,7 +119,14 @@ export function createJobQueue({ db, log = console, workerId = 'w-' + crypto.ran
     const h = handlers.get(job.type);
     let payload = {}; try { payload = JSON.parse(job.payload_json); } catch { /* treated as empty */ }
     try {
-      const result = await withTimeout(withAiUsage({ organisation_id: job.organisation_id || null, actor: 'scheduled_job', source: 'job:' + job.type, req: null }, () => Promise.resolve().then(() => h.handler(payload, { job, organisationId: job.organisation_id }))), h.timeoutMs);
+      const ctx = { actor: 'scheduled_job', source: 'job:' + job.type, req: null };
+      if (platformGlobal) {
+        if (!job.organisation_id && !platformGlobal.has(job.type)) throw new Error('A tenant job without a workspace was refused.');
+        const named = payloadWorkspace(payload);
+        if (named !== undefined && named !== (job.organisation_id || null)) throw new Error('The job payload names a different workspace, so the job was refused.');
+      }
+      const run = (fn) => (platformGlobal ? bindWorkspace(db, job.organisation_id || null, ctx, fn) : withAiUsage({ organisation_id: job.organisation_id || null, ...ctx }, fn));
+      const result = await withTimeout(run(() => Promise.resolve().then(() => h.handler(payload, { job, organisationId: job.organisation_id }))), h.timeoutMs);
       const now = iso(clock());
       db.prepare(`UPDATE background_jobs SET status='succeeded',result_json=?,last_error=NULL,locked_by=NULL,locked_until=NULL,finished_at=?,updated_at=? WHERE id=?`).run(JSON.stringify(result ?? null).slice(0, 4000), now, now, job.id);
       return { id: job.id, status: 'succeeded' };

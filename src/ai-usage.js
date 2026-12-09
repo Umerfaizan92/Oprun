@@ -16,13 +16,30 @@
 import crypto from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { WEEKLY_SHARE_OF_MONTHLY, MINIMUM_OPERATING_MARGIN } from './commercial-config.js';
+import { classifyWorkspace, ensureTestModeTable, PLATFORM_OWNERS, WorkspaceClassificationError } from './workspace-class.js';
 
 export const aiUsageContext = new AsyncLocalStorage();
 let meter = null;
-export const setAiMeter = (m) => { meter = m; };
+// CENTRAL-273: once a meter has been installed (the server does so at start), OPRUN-funded provider calls are refused
+// whenever it is unavailable. OPRUN_REQUIRE_AI_METER=1 requires it from the first call.
+let meterRequired = false;
+export const setAiMeter = (m) => { meter = m; if (m) meterRequired = true; };
+export const aiMeterRequired = () => meterRequired || process.env.OPRUN_REQUIRE_AI_METER === '1';
 export const getAiMeter = () => meter;
 export function withAiUsage(ctx, fn) { return aiUsageContext.run({ ...(aiUsageContext.getStore() || {}), ...ctx }, fn); }
 // A route that has already counted this request against the organisation allowance links later provider calls to it.
+// A call site that has already reserved its provider call marks the dispatch so the outbound boundary does not record it twice.
+export function withMeteredDispatch(fn) { return aiUsageContext.run({ ...(aiUsageContext.getStore() || {}), metered_dispatch: true }, fn); }
+// CENTRAL-273: tenant-specific work runs inside an explicit workspace binding. The workspace is classified first
+// (unreadable classification refuses the work), and a binding that disagrees with an enclosing one is refused.
+export function bindWorkspace(db, org, ctx, fn) {
+  const store = aiUsageContext.getStore() || {};
+  const o = org === null || org === undefined || org === '' || PLATFORM_OWNERS.has(String(org)) ? null : String(org);
+  const enclosing = store.workspace_bound ? (store.organisation_id ?? null) : store.req?.saas?.organisation_id ? String(store.req.saas.organisation_id) : undefined;
+  if (enclosing !== undefined && enclosing !== o) throw new WorkspaceClassificationError('This work belongs to a different workspace than the one it is running for, so it was refused.', { bound: enclosing, requested: o });
+  const workspace_class = classifyWorkspace(db, o);
+  return aiUsageContext.run({ ...store, ...ctx, organisation_id: o, workspace_bound: true, workspace_class }, fn);
+}
 export function markAiRequestCounted(eventId) { const s = aiUsageContext.getStore(); if (s) s.counted_event_id = eventId; }
 
 export class AiUsageLimitError extends Error {
@@ -43,7 +60,7 @@ export function periodKeys(date = new Date()) {
   return { week: monday.toISOString().slice(0, 10), month: d.toISOString().slice(0, 7), monthStart: d.toISOString().slice(0, 7) + '-01T00:00:00.000Z', weekStart: monday.toISOString() };
 }
 
-export function createAiUsage({ db, entitlements = null, rules = {}, log = () => {} }) {
+export function createAiUsage({ db, entitlements = null, rules = {}, log = () => {}, requireApprovedRates = false }) {
   db.exec(`CREATE TABLE IF NOT EXISTS ai_usage_ledger(
       id TEXT PRIMARY KEY, idempotency_key TEXT UNIQUE, organisation_id TEXT, subject_organisation_id TEXT, user_id TEXT,
       platform_user_id TEXT, actor_kind TEXT NOT NULL, source TEXT NOT NULL, operation TEXT NOT NULL DEFAULT 'text',
@@ -72,25 +89,55 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
       'Historical rule: weekly = one fifth of the monthly allowance. Quantities await Founder approval and are not enforced.', at0, at0);
   }
 
-  // CENTRAL-271: cost rates (microcents per unit) per service and provider. Values come only from approved commercial evidence;
-  // none is seeded. A proposed rate is never applied; only the Founder can activate one.
-  db.exec(`CREATE TABLE IF NOT EXISTS ai_usage_rates(id TEXT PRIMARY KEY,operation TEXT NOT NULL,provider TEXT NOT NULL DEFAULT '*',unit TEXT NOT NULL DEFAULT 'call',microcents_per_unit INTEGER NOT NULL,status TEXT NOT NULL CHECK(status IN ('proposed','active','disabled')),source TEXT NOT NULL,set_by TEXT,approved_by TEXT,approved_at TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,UNIQUE(operation,provider))`);
-  let pendingEstimate = 0;
-  const rateFor = (op, provider) => (provider && db.prepare(`SELECT microcents_per_unit r FROM ai_usage_rates WHERE operation=? AND provider=? AND status='active'`).get(op, provider)?.r) || db.prepare(`SELECT microcents_per_unit r FROM ai_usage_rates WHERE operation=? AND provider='*' AND status='active'`).get(op)?.r || 0;
-  const isTestOrg = (org) => { if (!org) return false; try { return Boolean(db.prepare(`SELECT 1 FROM organisation_test_mode WHERE organisation_id=?`).get(org)); } catch { return false; } };
-  function setRate({ operation, provider = '*', unit = 'call', microcents_per_unit, status = 'proposed', source }, actor) {
-    if (!OPERATIONS.includes(operation)) return { ok: false, status: 400, error: 'Unknown service.' };
-    if (!['active', 'proposed', 'disabled'].includes(status)) return { ok: false, status: 400, error: 'Unknown rate status.' };
-    const r = Number(microcents_per_unit);
-    if (!Number.isInteger(r) || r < 0) return { ok: false, status: 400, error: 'The rate must be a whole number of microcents.' };
-    if (!String(source || '').trim()) return { ok: false, status: 400, error: 'Name the approved evidence for this rate.' };
-    if (status === 'active' && (actor?.role !== 'founder' || actor?.id === 'founder' || actor?.individual_founder === false)) return { ok: false, status: 403, error: 'Only the Founder, signed in individually, can activate a rate.' };
+  // CENTRAL-271/273: cost rates (microcents per unit) per service and exact provider. Values come only from approved
+  // commercial evidence; none is seeded. Proposals live in their own table and never change an active rate. Only the
+  // Founder, signed in individually, activates or disables a rate. There is no wildcard and no implicit zero: a call
+  // with no active rate for its exact provider is recorded as 'unrated' (cost unknown), refused wherever a cost ceiling
+  // applies, and refused outright when approved rates are required. A zero rate needs an explicit zero-cost approval.
+  db.exec(`CREATE TABLE IF NOT EXISTS ai_usage_rates(id TEXT PRIMARY KEY,operation TEXT NOT NULL,provider TEXT NOT NULL,unit TEXT NOT NULL DEFAULT 'call',microcents_per_unit INTEGER NOT NULL,status TEXT NOT NULL CHECK(status IN ('proposed','active','disabled')),source TEXT NOT NULL,set_by TEXT,approved_by TEXT,approved_at TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,UNIQUE(operation,provider));
+    CREATE TABLE IF NOT EXISTS ai_usage_rate_proposals(id TEXT PRIMARY KEY,operation TEXT NOT NULL,provider TEXT NOT NULL,unit TEXT NOT NULL DEFAULT 'call',microcents_per_unit INTEGER NOT NULL,zero_cost_policy INTEGER NOT NULL DEFAULT 0,source TEXT NOT NULL,proposed_by TEXT,status TEXT NOT NULL CHECK(status IN ('proposed','activated','withdrawn')),decided_by TEXT,decided_at TEXT,created_at TEXT NOT NULL);`);
+  for (const col of ['rate_basis TEXT', 'rate_id TEXT']) { try { db.exec(`ALTER TABLE ai_usage_ledger ADD COLUMN ${col}`); } catch { /* already present */ } }
+  let pendingEstimate = 0, pendingUnrated = false;
+  const rateFor = (op, provider) => (provider ? db.prepare(`SELECT id,microcents_per_unit r FROM ai_usage_rates WHERE operation=? AND provider=? AND status='active'`).get(op, String(provider)) : null) || null;
+  ensureTestModeTable(db);
+  const isTestOrg = (org) => { try { return classifyWorkspace(db, org) === 'test'; } catch { throw new AiUsageLimitError('Workspace classification is unavailable, so no provider is called.', { classification: 'unreadable' }); } };
+  const individualFounder = (a) => a?.role === 'founder' && a?.id && a.id !== 'founder' && a.individual_founder !== false;
+  function setRate(body = {}, actor) {
+    const { operation, provider, unit = 'call', microcents_per_unit, status = 'proposed', source, proposal_id, zero_cost_policy = false } = body || {};
+    if (status === 'proposed') {
+      if (!OPERATIONS.includes(operation)) return { ok: false, status: 400, error: 'Unknown service.' };
+      if (!String(provider || '').trim() || String(provider).trim() === '*') return { ok: false, status: 400, error: 'Name the exact provider. Wildcard rates are not used.' };
+      const r = Number(microcents_per_unit);
+      if (!Number.isInteger(r) || r < 0) return { ok: false, status: 400, error: 'The rate must be a whole number of microcents.' };
+      if (!String(source || '').trim()) return { ok: false, status: 400, error: 'Name the approved evidence for this rate.' };
+      const id = crypto.randomUUID();
+      db.prepare(`INSERT INTO ai_usage_rate_proposals(id,operation,provider,unit,microcents_per_unit,zero_cost_policy,source,proposed_by,status,created_at) VALUES (?,?,?,?,?,?,?,?,'proposed',?)`)
+        .run(id, operation, String(provider).trim(), String(unit).slice(0, 40), r, zero_cost_policy === true ? 1 : 0, String(source).slice(0, 200), actor?.id || null, new Date().toISOString());
+      log(actor?.id || 'unknown', 'ai_usage.rate.proposed', operation, String(provider).trim());
+      return { ok: true, proposal_id: id };
+    }
+    if (!individualFounder(actor)) return { ok: false, status: 403, error: 'Only the Founder, signed in individually, can activate or disable a rate.' };
     const now = new Date().toISOString();
-    db.prepare(`INSERT INTO ai_usage_rates(id,operation,provider,unit,microcents_per_unit,status,source,set_by,approved_by,approved_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
-      ON CONFLICT(operation,provider) DO UPDATE SET unit=excluded.unit,microcents_per_unit=excluded.microcents_per_unit,status=excluded.status,source=excluded.source,set_by=excluded.set_by,approved_by=excluded.approved_by,approved_at=excluded.approved_at,updated_at=excluded.updated_at`)
-      .run(crypto.randomUUID(), operation, String(provider || '*'), String(unit).slice(0, 40), r, status, String(source).slice(0, 200), actor?.id || null, status === 'active' ? actor.id : null, status === 'active' ? now : null, now, now);
-    log(actor?.id || 'unknown', 'ai_usage.rate.' + status, operation, String(provider || '*'));
-    return { ok: true };
+    if (status === 'active') {
+      const pr = db.prepare(`SELECT * FROM ai_usage_rate_proposals WHERE id=? AND status='proposed'`).get(String(proposal_id || ''));
+      if (!pr) return { ok: false, status: 404, error: 'Choose a pending proposal to activate.' };
+      if (pr.microcents_per_unit === 0 && !(pr.zero_cost_policy && zero_cost_policy === true)) return { ok: false, status: 400, error: 'A zero rate needs an explicitly approved zero-cost policy.' };
+      db.transaction(() => {
+        db.prepare(`INSERT INTO ai_usage_rates(id,operation,provider,unit,microcents_per_unit,status,source,set_by,approved_by,approved_at,created_at,updated_at) VALUES (?,?,?,?,?,'active',?,?,?,?,?,?)
+          ON CONFLICT(operation,provider) DO UPDATE SET unit=excluded.unit,microcents_per_unit=excluded.microcents_per_unit,status='active',source=excluded.source,set_by=excluded.set_by,approved_by=excluded.approved_by,approved_at=excluded.approved_at,updated_at=excluded.updated_at`)
+          .run(crypto.randomUUID(), pr.operation, pr.provider, pr.unit, pr.microcents_per_unit, pr.source, pr.proposed_by, actor.id, now, now, now);
+        db.prepare(`UPDATE ai_usage_rate_proposals SET status='activated',decided_by=?,decided_at=? WHERE id=?`).run(actor.id, now, pr.id);
+      }).immediate();
+      log(actor.id, 'ai_usage.rate.active', pr.operation, pr.provider);
+      return { ok: true };
+    }
+    if (status === 'disabled') {
+      const n = db.prepare(`UPDATE ai_usage_rates SET status='disabled',approved_by=?,approved_at=?,updated_at=? WHERE operation=? AND provider=?`).run(actor.id, now, now, String(operation || ''), String(provider || '')).changes;
+      if (!n) return { ok: false, status: 404, error: 'No such rate.' };
+      log(actor.id, 'ai_usage.rate.disabled', operation, provider);
+      return { ok: true };
+    }
+    return { ok: false, status: 400, error: 'Unknown rate status.' };
   }
   const budget = (scope, id, operation = 'text') => db.prepare(`SELECT * FROM ai_usage_budgets WHERE scope=? AND scope_id=? AND operation=? AND status='active'`).get(scope, id, operation);
   const count = (where, ...args) => db.prepare(`SELECT COALESCE(SUM(units),0) n FROM ai_usage_ledger WHERE counted=1 AND funding='oprun' AND status IN ('reserved','committed') AND ${where}`).get(...args).n;
@@ -100,6 +147,7 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
     if (!b) return;
     if (b.weekly_units != null && weekUsed + units > b.weekly_units) throw new AiUsageLimitError(`${label} weekly AI allowance (${b.weekly_units.toLocaleString('en-AU')}) has been used. It resets on Monday.`, { scope: b.scope, period: 'week' });
     if (b.monthly_units != null && monthUsed + units > b.monthly_units) throw new AiUsageLimitError(`${label} monthly AI allowance (${b.monthly_units.toLocaleString('en-AU')}) has been used.`, { scope: b.scope, period: 'month' });
+    if (b.monthly_cost_ceiling_cents != null && pendingUnrated) throw new AiUsageLimitError(`${label} monthly cost ceiling applies, and this provider has no approved rate, so the cost cannot be bounded. Nothing was sent.`, { scope: b.scope, period: 'month', cost: true, rate_required: true });
     if (b.monthly_cost_ceiling_cents != null && (monthCost >= b.monthly_cost_ceiling_cents * 1e6 || monthCost + pendingEstimate > b.monthly_cost_ceiling_cents * 1e6)) throw new AiUsageLimitError(`${label} monthly AI cost ceiling has been reached.`, { scope: b.scope, period: 'month', cost: true });
   }
 
@@ -112,7 +160,7 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
   }
 
   // Returns a reservation handle; throws AiUsageLimitError when an enforced allowance would be exceeded.
-  function reserve(ctx = {}, { operation = 'text', units = 1, funding = 'oprun', idempotencyKey = null, provider = null } = {}) {
+  function reserve(ctx = {}, { operation = 'text', units = 1, funding = 'oprun', idempotencyKey = null, provider = null, attempt = false, costed = true } = {}) {
     const c = resolve(ctx), p = periodKeys(), now = new Date().toISOString(), op = OPERATIONS.includes(operation) ? operation : 'other';
     // Messaging (email, SMS) is accounted separately: it never consumes the AI allowance, and only an explicit messaging budget can limit it.
     const msg = MESSAGING.has(op), OF = msg ? `operation='${op}'` : AI_ONLY;
@@ -120,8 +168,14 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
     // Synthetic test workspaces never reach a paid provider.
     if (isTestOrg(c.org) || isTestOrg(c.subject)) throw new AiUsageLimitError('Test workspace: this service is simulated and no provider is called.', { test_mode: true });
     // Cost weighting: an active, Founder-approved rate prices the reservation so cost ceilings apply before spending.
-    const estimate = funding === 'oprun' ? units * rateFor(op, provider) : 0;
-    pendingEstimate = estimate;
+    // attempt: one billable provider call (cost only, no allowance unit). costed=false: the allowance unit of a logical
+    // request whose provider calls are reserved separately as attempts.
+    const rate = funding === 'oprun' && costed ? rateFor(op, provider) : null;
+    const basis = funding !== 'oprun' ? 'subscriber' : !costed ? 'allowance' : rate ? (rate.r === 0 ? 'zero_policy' : 'approved') : 'unrated';
+    if (basis === 'unrated' && requireApprovedRates) throw new AiUsageLimitError(`No approved rate is active for ${op} through ${provider || 'an unnamed provider'}, so nothing was sent.`, { rate_required: true });
+    const estimate = rate ? units * rate.r : null;
+    pendingEstimate = estimate || 0; pendingUnrated = basis === 'unrated';
+    const u = attempt ? 0 : units;
     const run = db.transaction(() => {
       if (idempotencyKey) {
         const prior = db.prepare(`SELECT id,status FROM ai_usage_ledger WHERE idempotency_key=?`).get(String(idempotencyKey));
@@ -129,7 +183,7 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
         if (prior) db.prepare(`UPDATE ai_usage_ledger SET idempotency_key=NULL WHERE id=?`).run(prior.id); // a failed attempt may be retried
       }
       const id = crypto.randomUUID();
-      let counted = 1, usageEvent = null, owns = 0;
+      let counted = attempt ? 0 : 1, usageEvent = null, owns = 0;
       if (funding === 'subscriber') counted = 0; // the subscriber's own provider account pays; OPRUN allowance untouched
       else if (c.org) {
         const linked = msg ? null : (c.counted_event_id || ctx.counted_event_id);
@@ -137,29 +191,28 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
           usageEvent = linked;
           counted = db.prepare(`SELECT 1 FROM ai_usage_ledger WHERE usage_event_id=? AND counted=1 AND status!='released'`).get(linked) ? 0 : 1;
         }
-        if (!msg && !linked && entitlements) {
+        if (!attempt && !msg && !linked && entitlements) {
           const r = entitlements.check(c.org, 'ai', { add: units });
           if (!r.ok) throw new AiUsageLimitError(r.error, { scope: 'organisation', period: 'month', locked: Boolean(r.locked) });
         }
-        if (counted) {
+        if (counted || (attempt && funding === 'oprun')) {
           const plan = entitlements?.planOf?.(c.org)?.plan_id;
           const wk = cnt('organisation_id=? AND period_week=?', c.org, p.week), mo = cnt('organisation_id=? AND period_month=?', c.org, p.month), cost = cst('organisation_id=? AND period_month=?', c.org, p.month);
-          if (plan) enforce(budget('plan', plan, op), 'Your plan\'s', wk, mo, units, cost);
-          enforce(budget('organisation', c.org, op), 'Your business\'s', wk, mo, units, cost);
-          if (c.user) enforce(budget('member', c.org + ':' + c.user, op), 'Your', cnt('organisation_id=? AND user_id=? AND period_week=?', c.org, c.user, p.week), cnt('organisation_id=? AND user_id=? AND period_month=?', c.org, c.user, p.month), units, 0);
+          if (plan) enforce(budget('plan', plan, op), 'Your plan\'s', wk, mo, u, cost);
+          enforce(budget('organisation', c.org, op), 'Your business\'s', wk, mo, u, cost);
+          if (c.user) enforce(budget('member', c.org + ':' + c.user, op), 'Your', cnt('organisation_id=? AND user_id=? AND period_week=?', c.org, c.user, p.week), cnt('organisation_id=? AND user_id=? AND period_month=?', c.org, c.user, p.month), u, 0);
         }
-        if (!msg && !linked) {
+        if (!attempt && !msg && !linked) {
           usageEvent = crypto.randomUUID(); owns = 1;
           for (let i = 0; i < units; i++) db.prepare(`INSERT INTO usage_events (id,organisation_id,kind,created_at) VALUES (?,?,?,?)`).run(i ? crypto.randomUUID() : usageEvent, c.org, 'ai', now);
         }
       } else {
         // OPRUN's own operations (platform services, staff tools, public guide): OPRUN budgets, never a subscriber's.
-        if (c.platformUser) enforce(budget('platform_staff', c.platformUser, op), 'Your OPRUN staff', cnt('platform_user_id=? AND period_week=?', c.platformUser, p.week), cnt('platform_user_id=? AND period_month=?', c.platformUser, p.month), units, 0);
-        enforce(budget('platform', 'oprun', op), 'The OPRUN platform', cnt('organisation_id IS NULL AND period_week=?', p.week), cnt('organisation_id IS NULL AND period_month=?', p.month), units, cst('organisation_id IS NULL AND period_month=?', p.month));
+        if (c.platformUser) enforce(budget('platform_staff', c.platformUser, op), 'Your OPRUN staff', cnt('platform_user_id=? AND period_week=?', c.platformUser, p.week), cnt('platform_user_id=? AND period_month=?', c.platformUser, p.month), u, 0);
+        enforce(budget('platform', 'oprun', op), 'The OPRUN platform', cnt('organisation_id IS NULL AND period_week=?', p.week), cnt('organisation_id IS NULL AND period_month=?', p.month), u, cst('organisation_id IS NULL AND period_month=?', p.month));
       }
-      db.prepare(`INSERT INTO ai_usage_ledger(id,idempotency_key,organisation_id,subject_organisation_id,user_id,platform_user_id,actor_kind,source,operation,funding,units,counted,status,usage_event_id,owns_usage_event,period_week,period_month,created_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'reserved',?,?,?,?,?)`).run(id, idempotencyKey ? String(idempotencyKey) : null, c.org, c.subject, c.user, c.platformUser, c.actor, c.source, op, funding, units, counted, usageEvent, owns, p.week, p.month, now);
-      if (estimate) db.prepare(`UPDATE ai_usage_ledger SET cost_estimate_microcents=? WHERE id=?`).run(estimate, id);
+      db.prepare(`INSERT INTO ai_usage_ledger(id,idempotency_key,organisation_id,subject_organisation_id,user_id,platform_user_id,actor_kind,source,operation,funding,units,counted,status,usage_event_id,owns_usage_event,period_week,period_month,created_at,provider,cost_estimate_microcents,rate_basis,rate_id)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'reserved',?,?,?,?,?,?,?,?,?)`).run(id, idempotencyKey ? String(idempotencyKey) : null, c.org, c.subject, c.user, c.platformUser, c.actor, c.source, op, funding, attempt ? 0 : units, counted, usageEvent, owns, p.week, p.month, now, provider ? String(provider).slice(0, 120) : null, estimate, basis, rate?.id || null);
       return { id, duplicate: false };
     });
     try { return run.immediate(); }
@@ -173,7 +226,7 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
 
   function commit(handle, { provider = null, model = null, costMicrocents = null } = {}) {
     if (!handle || handle.duplicate) return;
-    db.prepare(`UPDATE ai_usage_ledger SET status='committed',provider=?,model=?,cost_estimate_microcents=COALESCE(?,cost_estimate_microcents),settled_at=? WHERE id=? AND status='reserved'`).run(provider, model, costMicrocents, new Date().toISOString(), handle.id);
+    db.prepare(`UPDATE ai_usage_ledger SET status='committed',provider=COALESCE(provider,?),model=?,cost_estimate_microcents=COALESCE(?,cost_estimate_microcents),settled_at=? WHERE id=? AND status='reserved'`).run(provider, model, costMicrocents, new Date().toISOString(), handle.id);
   }
 
   // A failed provider call releases the reservation and refunds the allowance it took.
@@ -239,7 +292,9 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
       released_failures: db.prepare(`SELECT COUNT(*) n FROM ai_usage_ledger WHERE period_month=? AND status='released'`).get(p.month).n,
       open_reservations: db.prepare(`SELECT COUNT(*) n FROM ai_usage_ledger WHERE status='reserved'`).get().n,
       budgets: db.prepare(`SELECT scope,scope_id,operation,weekly_units,monthly_units,monthly_cost_ceiling_cents,status,set_by,approved_by,approved_at,note FROM ai_usage_budgets ORDER BY scope,scope_id`).all(),
-      cost_basis: 'Provider costs are recorded only when a verified rate is configured; none is configured, so cost columns are 0 and unverified.',
+      cost_basis: 'Costs are priced only by Founder-activated rates for the exact provider. Calls without one are counted as unrated, never as zero.',
+      unrated_calls: db.prepare(`SELECT COUNT(*) n FROM ai_usage_ledger WHERE period_month=? AND funding='oprun' AND rate_basis='unrated' AND status!='released'`).get(p.month).n,
+      rate_proposals: db.prepare(`SELECT id,operation,provider,unit,microcents_per_unit,zero_cost_policy,source,proposed_by,created_at FROM ai_usage_rate_proposals WHERE status='proposed' ORDER BY created_at DESC LIMIT 100`).all(),
       by_operation: db.prepare(`SELECT operation,funding,COUNT(*) calls,SUM(CASE WHEN status='released' THEN 1 ELSE 0 END) failed,SUM(CASE WHEN counted=1 THEN units ELSE 0 END) counted_units,SUM(COALESCE(cost_estimate_microcents,0)) cost_microcents FROM ai_usage_ledger WHERE period_month=? GROUP BY operation,funding ORDER BY operation`).all(p.month),
       recent_failures: db.prepare(`SELECT l.created_at,l.organisation_id,COALESCE(o.display_name,o.name) business,l.operation,l.source,l.error FROM ai_usage_ledger l LEFT JOIN organisations o ON o.id=l.organisation_id WHERE l.status='released' ORDER BY l.created_at DESC LIMIT 25`).all(),
       anomalies: anomalies(p),

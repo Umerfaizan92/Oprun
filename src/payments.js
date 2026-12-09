@@ -1,3 +1,4 @@
+import { ensureTestModeTable, classifyWorkspace } from './workspace-class.js';
 import { applicationIsolation, isolationBlocked } from './application-isolation.js';
 // Customer payments. Each business connects its own Stripe / PayPal account (keys encrypted at rest), so money lands in that
 // business's account and payouts to its bank follow that provider's payout schedule. Payment status is only ever changed by a
@@ -35,6 +36,14 @@ export function verifyStripeSignature(rawBody, header, secret, nowMs = Date.now(
 export function installPayments(app, { db, env, runtime, requireSaasUser, requireSaasRole, saasAudit, financeRoles, syncJobFinance, uploadRoot, notify, isAuthorised, events = { emit() {} }, fetchImpl = globalThis.fetch, customerSmsEnv = null }) {
   const limiter = rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false, message: { ok: false, error: 'Too many requests.' } });
   const money_roles = [requireSaasUser, requireSaasRole(...financeRoles)];
+  // CENTRAL-273: synthetic test workspaces never take, record, refund or charge payments, or hold payment settings.
+  // Provider webhooks keep their own signature verification and are not changed here.
+  ensureTestModeTable(db);
+  const noTestWorkspace = (req, res, next) => {
+    let test; try { test = classifyWorkspace(db, req.saas?.organisation_id) === 'test'; } catch { return res.status(503).json({ ok: false, error: 'Workspace classification could not be read, so no payment action was taken.' }); }
+    if (test) return res.status(403).json({ ok: false, error: 'Test workspaces cannot take, record, refund or charge payments, or hold payment settings.' });
+    next();
+  };
   // The business's own currency (T-170): its Money settings, otherwise its country's currency, otherwise AUD.
   const currencyOf = (org) => {
     let c = null;
@@ -290,7 +299,7 @@ export function installPayments(app, { db, env, runtime, requireSaasUser, requir
     const summary = { checked: 0, fees_applied: 0, notices: 0, expired: 0 };
     const at = iso(nowDate);
     summary.expired = db.prepare(`UPDATE job_payments SET status='expired',updated_at=? WHERE status='pending' AND provider IN ('stripe','paypal') AND created_at<?${onlyOrg ? ' AND organisation_id=?' : ''}`).run(...[at, iso(new Date(nowDate - DAY)), ...(onlyOrg ? [onlyOrg] : [])]).changes;
-    const jobs = db.prepare(`SELECT * FROM work_orders WHERE price_cents>0 AND invoice_issued_at IS NOT NULL AND price_cents+late_fee_cents-paid_cents>0${onlyOrg ? ' AND organisation_id=?' : ''}`).all(...(onlyOrg ? [onlyOrg] : []));
+    const jobs = db.prepare(`SELECT * FROM work_orders WHERE price_cents>0 AND invoice_issued_at IS NOT NULL AND price_cents+late_fee_cents-paid_cents>0 AND organisation_id NOT IN (SELECT organisation_id FROM organisation_test_mode)${onlyOrg ? ' AND organisation_id=?' : ''}`).all(...(onlyOrg ? [onlyOrg] : []));
     for (let job of jobs) {
       summary.checked++;
       const org = job.organisation_id, s = settingsFor(org), biz = business(org);
@@ -362,7 +371,7 @@ export function installPayments(app, { db, env, runtime, requireSaasUser, requir
     terms_days: z.number().int().min(1).max(90).optional(), late_fee_enabled: z.boolean().optional(), late_fee_percent: z.number().min(0).max(25).optional(),
     late_fee_terms_acknowledged: z.boolean().optional(), customer_reminders: z.boolean().optional(), owner_reminders: z.boolean().optional()
   }).strict();
-  app.put('/api/saas/payments/settings', money_roles, (req, res) => {
+  app.put('/api/saas/payments/settings', money_roles, noTestWorkspace, (req, res) => {
     const parsed = settingsSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ ok: false, error: parsed.error.issues[0]?.message || 'Check the payment settings.' });
     const d = parsed.data, org = req.saas.organisation_id, cur = settingsRow(org), now = iso(), changed = [];
@@ -391,7 +400,7 @@ export function installPayments(app, { db, env, runtime, requireSaasUser, requir
     saasAudit(req, 'payment.settings_updated', 'payment_settings', org, { changed }); // names only, never the secrets
     res.json({ ok: true, settings: maskedSettings(org) });
   });
-  app.post('/api/saas/payments/settings/test', money_roles, async (req, res) => {
+  app.post('/api/saas/payments/settings/test', money_roles, noTestWorkspace, async (req, res) => {
     const provider = req.body?.provider, org = req.saas.organisation_id, raw = settingsRow(org);
     try {
       if (provider === 'stripe' && raw?.stripe_secret_enc) {
@@ -423,14 +432,14 @@ export function installPayments(app, { db, env, runtime, requireSaasUser, requir
 
   // ---------- routes: requests, manual records, lists ----------
   const requestSchema = z.object({ work_order_id: z.string().min(1).max(64), provider: z.enum(['stripe', 'paypal', 'bank']), amount: z.number().positive().max(1000000).optional(), send_to_customer: z.boolean().optional(), save_card: z.boolean().optional() }).strict();
-  app.post('/api/saas/payments/requests', money_roles, limiter, async (req, res) => {
+  app.post('/api/saas/payments/requests', money_roles, noTestWorkspace, limiter, async (req, res) => {
     const parsed = requestSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'Choose a job and a way to be paid.' });
     try { res.status(201).json({ ok: true, ...(await createRequest(req.saas.organisation_id, req.saas, parsed.data)) }); }
     catch (err) { res.status(err.status || 500).json({ ok: false, error: err.status ? err.message : 'The payment request could not be created.' }); }
   });
   const recordSchema = z.object({ work_order_id: z.string().min(1).max(64), amount: z.number().positive().max(1000000), method: z.enum(['cash', 'eftpos', 'bank_transfer', 'card_terminal', 'other']), note: z.string().trim().max(200).optional(), payment_id: z.string().max(64).optional() }).strict();
-  app.post('/api/saas/payments/record', money_roles, async (req, res) => {
+  app.post('/api/saas/payments/record', money_roles, noTestWorkspace, async (req, res) => {
     const parsed = recordSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'Enter the job, amount and how it was paid.' });
     const org = req.saas.organisation_id, d = parsed.data, job = db.prepare(`SELECT * FROM work_orders WHERE id=? AND organisation_id=?`).get(d.work_order_id, org);
@@ -453,7 +462,7 @@ export function installPayments(app, { db, env, runtime, requireSaasUser, requir
     saasAudit(req, 'payment.recorded_manually', 'job_payment', id, { work_order_id: job.id, amount_cents: amount, method: d.method });
     res.status(201).json({ ok: true, payment: publicPayment(r.payment) });
   });
-  app.post('/api/saas/payments/:id/cancel', money_roles, (req, res) => {
+  app.post('/api/saas/payments/:id/cancel', money_roles, noTestWorkspace, (req, res) => {
     const r = db.prepare(`UPDATE job_payments SET status='cancelled',updated_at=? WHERE id=? AND organisation_id=? AND status='pending'`).run(iso(), req.params.id, req.saas.organisation_id);
     if (!r.changes) return res.status(404).json({ ok: false, error: 'Only a payment that is still waiting can be cancelled.' });
     saasAudit(req, 'payment.cancelled', 'job_payment', req.params.id, {}); res.json({ ok: true });
@@ -471,7 +480,7 @@ export function installPayments(app, { db, env, runtime, requireSaasUser, requir
     if (!/^https:\/\/[^\s]{4,600}$/i.test(text)) return res.status(400).json({ ok: false, error: 'A secure payment link is needed.' });
     res.json({ ok: true, svg: await QRCode.toString(text, { type: 'svg', margin: 1, width: 240 }) });
   });
-  app.post('/api/saas/payments/:id/receipt', money_roles, limiter, async (req, res) => {
+  app.post('/api/saas/payments/:id/receipt', money_roles, noTestWorkspace, limiter, async (req, res) => {
     const p = db.prepare(`SELECT * FROM job_payments WHERE id=? AND organisation_id=? AND status='paid'`).get(req.params.id, req.saas.organisation_id);
     if (!p) return res.status(404).json({ ok: false, error: 'Only a paid payment has a receipt.' });
     const job = db.prepare(`SELECT * FROM work_orders WHERE id=?`).get(p.work_order_id);
@@ -496,7 +505,7 @@ export function installPayments(app, { db, env, runtime, requireSaasUser, requir
     res.json({ ok: true, unpaid, totals: { unpaid_cents: sum(unpaid), unpaid_count: unpaid.length, overdue_cents: sum(overdue), overdue_count: overdue.length, paid_30d_cents: paid30, late_fees_cents: unpaid.reduce((t, j) => t + (j.late_fee_cents || 0), 0) }, notices, unread_notices: notices.filter((n) => n.channel === 'in_app' && !n.read_at).length, terms: { days: s.terms_days, late_fee_enabled: Boolean(s.late_fee_enabled && s.late_fee_ack_at), late_fee_percent: s.late_fee_percent } });
   });
   app.post('/api/saas/payments/notices/read', money_roles, (req, res) => { db.prepare(`UPDATE payment_notices SET read_at=? WHERE organisation_id=? AND channel='in_app' AND read_at IS NULL`).run(iso(), req.saas.organisation_id); res.json({ ok: true }); });
-  app.post('/api/saas/payments/run-cycle', money_roles, limiter, async (req, res) => {
+  app.post('/api/saas/payments/run-cycle', money_roles, noTestWorkspace, limiter, async (req, res) => {
     const summary = await runCycle(req.saas.organisation_id); saasAudit(req, 'payment.reminders_run', 'payment_settings', req.saas.organisation_id, summary); res.json({ ok: true, summary });
   });
 
@@ -522,7 +531,7 @@ export function installPayments(app, { db, env, runtime, requireSaasUser, requir
     res.json({ ok: true, ways, jobs: jobs.map((j) => ({ ...j, saved_cards: cards.filter((c) => c.customer_id === j.customer_id) })), can_charge_saved: ['owner', 'admin', 'super_admin'].includes(req.saas.role), senior, scope: senior ? 'all_jobs' : 'my_jobs',
       note: ways.length ? '' : 'Your business has not switched on a payment method yet. Ask the owner to connect Stripe, PayPal or bank details and confirm authorisation in Plans & Billing.' });
   });
-  app.post('/api/saas/payments/pad/request', pad_roles, limiter, async (req, res) => {
+  app.post('/api/saas/payments/pad/request', pad_roles, noTestWorkspace, limiter, async (req, res) => {
     const parsed = requestSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'Choose a job and a way to be paid.' });
     const org = req.saas.organisation_id;
@@ -540,7 +549,7 @@ export function installPayments(app, { db, env, runtime, requireSaasUser, requir
     const receipts = db.prepare(`SELECT channel,status,detail,created_at FROM payment_notices WHERE organisation_id=? AND payment_id=? AND kind='receipt' AND channel IN ('email','sms') ORDER BY created_at DESC LIMIT 6`).all(org, p.id);
     res.json({ ok: true, payment: { id: p.id, status: p.status, amount_cents: p.amount_cents, receipt_no: p.receipt_no, paid_at: p.paid_at, failure_reason: p.failure_reason }, receipts });
   });
-  app.post('/api/saas/payments/pad/:id/receipt', pad_roles, limiter, async (req, res) => {
+  app.post('/api/saas/payments/pad/:id/receipt', pad_roles, noTestWorkspace, limiter, async (req, res) => {
     const org = req.saas.organisation_id, p = db.prepare(`SELECT * FROM job_payments WHERE id=? AND organisation_id=? AND status='paid'`).get(req.params.id, org);
     if (!mayUsePayment(org, req.saas, p)) return res.status(404).json({ ok: false, error: 'Only a paid payment has a receipt.' });
     const sent = await sendReceipt(db.prepare(`SELECT * FROM work_orders WHERE id=?`).get(p.work_order_id), p, true);
@@ -554,13 +563,13 @@ export function installPayments(app, { db, env, runtime, requireSaasUser, requir
     const org = req.saas.organisation_id, cust = req.query.customer_id ? String(req.query.customer_id) : null;
     res.json({ ok: true, cards: db.prepare(`SELECT s.*,c.name customer_name FROM saved_cards s LEFT JOIN tenant_customers c ON c.id=s.customer_id AND c.organisation_id=s.organisation_id WHERE s.organisation_id=? AND s.removed_at IS NULL${cust ? ' AND s.customer_id=?' : ''} ORDER BY s.created_at DESC LIMIT 200`).all(...(cust ? [org, cust] : [org])).map((c) => ({ ...publicCard(c), customer_name: c.customer_name || '' })) });
   });
-  app.delete('/api/saas/payments/saved-cards/:id', card_roles, async (req, res) => {
+  app.delete('/api/saas/payments/saved-cards/:id', card_roles, noTestWorkspace, async (req, res) => {
     const org = req.saas.organisation_id, c = db.prepare(`SELECT * FROM saved_cards WHERE id=? AND organisation_id=? AND removed_at IS NULL`).get(req.params.id, org);
     if (!c) return res.status(404).json({ ok: false, error: 'Saved card not found.' });
     try { const raw = settingsRow(org); if (raw?.stripe_secret_enc) await stripeCall(raw, 'POST', `payment_methods/${encodeURIComponent(c.stripe_payment_method_id)}/detach`, {}, `sp-detach-${c.id}`); } catch (e) { if (!/No such PaymentMethod|not attached/i.test(e.message)) return res.status(502).json({ ok: false, error: 'Stripe could not remove the card just now. Try again shortly.' }); }
     db.prepare(`UPDATE saved_cards SET removed_at=? WHERE id=?`).run(iso(), c.id); saasAudit(req, 'card.removed', 'saved_card', c.id, { customer_id: c.customer_id }); res.json({ ok: true });
   });
-  app.post('/api/saas/payments/saved-cards/:id/charge', card_roles, limiter, async (req, res) => {
+  app.post('/api/saas/payments/saved-cards/:id/charge', card_roles, noTestWorkspace, limiter, async (req, res) => {
     const parsed = z.object({ work_order_id: z.string().min(1).max(64), amount: z.number().positive().max(1000000).optional() }).strict().safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'Choose a job.' });
     const org = req.saas.organisation_id, c = db.prepare(`SELECT * FROM saved_cards WHERE id=? AND organisation_id=? AND removed_at IS NULL`).get(req.params.id, org), raw = settingsRow(org);

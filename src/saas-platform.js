@@ -9,6 +9,7 @@ import { resolveC02BillingAnchor } from './c02-billing-anchor.js';
 import { exportWorkspaceActivation } from './workspace-activation.js';
 import { exportWorkspaceConfiguration } from './workspace-configuration.js';
 import { resendOutboundKey } from './resend-outbound.js';
+import { bindWorkspace } from './ai-usage.js';
 import {renderEmail,tenantBrandFor} from './email-templates.js';
 import {communicationInbound,trackCommunication} from './message-delivery.js';
 // Step 4 platform layer: unified response envelope, data portability, statutory erasure,
@@ -1131,7 +1132,12 @@ export function installSaasPlatform(app, deps) {
 
   // Australian numbers written locally (0404 946 656, 61404946656) become +61404946656 for the SMS provider.
   const auE164 = (v) => { const raw = String(v || '').trim(), d = raw.replace(/[^\d]/g, ''); if (raw.startsWith('+')) return '+' + d; if (/^0[2-578]\d{8}$/.test(d)) return '+61' + d.slice(1); if (/^61[2-578]\d{8}$/.test(d)) return '+' + d; return raw.replace(/[\s()-]/g, ''); };
-  async function dispatch(msg) {
+  // CENTRAL-273: every tenant send is bound to its own workspace before any provider is called, whether it comes from a
+  // request, a queued job or a background sweep. An unreadable classification or a mismatched binding refuses it.
+  function dispatch(msg) {
+    return bindWorkspace(db, msg?.organisation_id, { actor: 'scheduled_job', source: 'dispatch.' + String(msg?.channel || 'unknown') }, () => dispatchBound(msg));
+  }
+  async function dispatchBound(msg) {
     const deliveryEnv=['email','sms'].includes(msg.channel)?transportEnv(msg.organisation_id):env;
     const notConfigured = (what) => Object.assign(new Error(`${what} is not configured, so the approved message could not be sent.`), { code: 'NOT_CONFIGURED' });
     const set = (v) => Boolean(String(v || '').trim());

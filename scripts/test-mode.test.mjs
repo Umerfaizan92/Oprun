@@ -1,25 +1,33 @@
-// CENTRAL-271: synthetic test workspaces are enforced by the database and gated to the individual Founder.
+// CENTRAL-271/273: synthetic test workspaces on the real schema. The database keeps them synthetic, they hold no payment
+// credentials or financial records, genuine billing and reporting ignore them, revoked accounts stay revoked, and
+// cleanup is explicit, verified and keeps the classification. Gated to the individual Founder with a fresh code.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import express from 'express';
-import Database from 'better-sqlite3';
+import { createDb } from '../src/db.js';
 import { installTestMode } from '../src/test-mode.js';
+import { createPlatformFinance } from '../src/finance/platform.js';
+import { installPayments } from '../src/payments.js';
 
-const db = new Database(':memory:');
-db.pragma('foreign_keys = ON');
-db.exec(`CREATE TABLE organisations(id TEXT PRIMARY KEY,name TEXT,display_name TEXT,slug TEXT,created_at TEXT,updated_at TEXT);
-  CREATE TABLE organisation_subscriptions(organisation_id TEXT PRIMARY KEY REFERENCES organisations(id),plan_id TEXT,status TEXT,payment_status TEXT,trial_ends_at TEXT,created_at TEXT,updated_at TEXT);
-  CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT UNIQUE,full_name TEXT,password_hash TEXT,password_salt TEXT,email_verified INTEGER,phone_verified INTEGER,created_at TEXT,updated_at TEXT);
-  CREATE TABLE memberships(organisation_id TEXT REFERENCES organisations(id),user_id TEXT REFERENCES users(id),role TEXT,created_at TEXT);
-  CREATE TABLE user_sessions(id TEXT PRIMARY KEY,user_id TEXT REFERENCES users(id) ON DELETE CASCADE,token_hash TEXT);
-  CREATE TABLE customers(id TEXT PRIMARY KEY,organisation_id TEXT REFERENCES organisations(id),name TEXT,email TEXT,phone TEXT,email_verified INTEGER);
-  CREATE TABLE organisation_integrations(id TEXT PRIMARY KEY,organisation_id TEXT,provider TEXT,secret TEXT);
-  CREATE TABLE platform_invoices(id TEXT PRIMARY KEY,organisation_id TEXT,total_cents INTEGER);
-  INSERT INTO organisations(id,name) VALUES ('org-real','Real Co');
-  INSERT INTO users(id,email) VALUES ('u-real','owner@realco.com.au');`);
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oprun-test-mode-'));
+const uploadRoot = path.join(dir, 'uploads');
+const db = createDb(path.join(dir, 'oprun.db'));
+const at = new Date().toISOString();
+db.exec(`CREATE TABLE IF NOT EXISTS platform_invoices(id TEXT PRIMARY KEY,organisation_id TEXT NOT NULL,number TEXT,status TEXT,subtotal_cents INTEGER,gst_cents INTEGER,total_cents INTEGER,period_start TEXT,due_at TEXT,paid_at TEXT);
+  CREATE TABLE IF NOT EXISTS background_jobs(id TEXT PRIMARY KEY,organisation_id TEXT,type TEXT,status TEXT);`);
+db.prepare('INSERT INTO organisations(id,name,slug,created_at,updated_at) VALUES (?,?,?,?,?)').run('org-real', 'Real Co', 'real-co', at, at);
+db.prepare(`INSERT INTO users(id,email,full_name,password_hash,password_salt,email_verified,phone_verified,status,created_at,updated_at) VALUES ('u-real','owner@realco.com.au','Real Owner','h','s',1,1,'active',?,?)`).run(at, at);
+db.prepare(`INSERT INTO memberships(organisation_id,user_id,role,created_at,status) VALUES ('org-real','u-real','owner',?,'active')`).run(at);
+const plan = db.prepare(`SELECT id,monthly_fee_cents FROM subscription_plans WHERE id='scale'`).get() || db.prepare('SELECT id,monthly_fee_cents FROM subscription_plans ORDER BY monthly_fee_cents DESC').get();
+db.prepare(`INSERT INTO organisation_subscriptions(id,organisation_id,plan_id,status,payment_status,created_at,updated_at) VALUES ('sub-real','org-real',?,'active','paid',?,?)`).run(plan.id, at, at);
+
+const finance = createPlatformFinance({ db });
 const env = {}, audit = [];
-let role = 'founder', codeOk = true;
+let role = 'founder', codeOk = true, saasOrg = 'org-real';
 const platformIdentity = {
   identity: (req, _res, next) => { req.platform = { id: 'founder-1', role }; next(); },
   isIndividualFounder: (req) => req.platform.role === 'founder',
@@ -27,45 +35,95 @@ const platformIdentity = {
   log: (...a) => audit.push(a),
 };
 const app = express(); app.use(express.json());
-installTestMode(app, { db, env, platformIdentity, hashPassword: (p, s) => crypto.scryptSync(p, s, 32).toString('hex') });
-const server = app.listen(0); const base = `http://127.0.0.1:${server.address().port}`;
-const call = (method, path, body) => fetch(base + path, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }).then(async (r) => ({ status: r.status, body: await r.json() }));
-test.after(() => server.close());
+installPayments(app, { db, env, runtime: {}, requireSaasUser: (req, _res, next) => { req.saas = { organisation_id: saasOrg, user_id: 'u', role: 'owner' }; next(); }, requireSaasRole: () => (_q, _s, n) => n(), saasAudit() {}, financeRoles: ['owner'], syncJobFinance() {}, uploadRoot, notify: null, isAuthorised: () => true });
+installTestMode(app, { db, env, platformIdentity, hashPassword: (p, s) => crypto.scryptSync(p, s, 32).toString('hex'), uploadRoot });
+const server = await new Promise((ok) => { const s = app.listen(0, '127.0.0.1', () => ok(s)); }); const base = `http://127.0.0.1:${server.address().port}`;
+const call = (method, p, body) => fetch(base + p, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }));
+test.after(() => { server.close(); db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+let org, testUser;
 
 test('test workspaces are off unless enabled, and Founder-only with a fresh code', async () => {
   assert.equal((await call('GET', '/api/operator/test-mode')).status, 404);
   env.OPRUN_PRODUCTION_TEST_MODE = '1';
   role = 'finance'; assert.equal((await call('GET', '/api/operator/test-mode')).status, 403); role = 'founder';
   assert.equal((await call('POST', '/api/operator/test-mode/workspaces', { name: 'Demo', code: '000000' })).status, 401);
-  assert.equal(db.prepare('SELECT COUNT(*) n FROM organisations').get().n, 1, 'nothing was created without the code');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM organisation_test_mode').get().n, 0, 'nothing was created without the code');
+  const r = await call('POST', '/api/operator/test-mode/workspaces', { name: 'Demo', code: '123456', purpose: 'Release rehearsal' });
+  assert.equal(r.status, 201); org = r.body.organisation_id;
+  assert.match(r.body.sign_in.email, /@oprun-test\.invalid$/);
+  testUser = db.prepare('SELECT user_id FROM memberships WHERE organisation_id=?').get(org).user_id;
 });
 
-test('a provisioned workspace is synthetic and the database keeps it that way', async () => {
-  const r = await call('POST', '/api/operator/test-mode/workspaces', { name: 'Demo', code: '123456', purpose: 'Release rehearsal' });
-  assert.equal(r.status, 201); const org = r.body.organisation_id;
-  assert.match(r.body.sign_in.email, /@oprun-test\.invalid$/);
-  assert.ok((await call('GET', '/api/operator/test-mode')).body.workspaces.some((w) => w.id === org && w.members === 1));
-  const add = (id, email, phone, o = org) => db.prepare('INSERT INTO customers(id,organisation_id,name,email,phone,email_verified) VALUES (?,?,?,?,?,1)').run(id, o, 'C', email, phone);
-  add('c1', 'buyer@example.com', '+1 202 555 0123');
-  assert.throws(() => add('c2', 'someone@gmail.com', null), /synthetic contact/);
-  assert.throws(() => add('c3', null, '+61 412 345 678'), /synthetic contact/);
-  assert.throws(() => db.prepare('UPDATE customers SET email=? WHERE id=?').run('real@outlook.com', 'c1'), /synthetic contact/);
-  add('c4', 'real@gmail.com', '+61412345678', 'org-real');
-  assert.throws(() => db.prepare("INSERT INTO organisation_integrations VALUES ('i1',?,'stripe','x')").run(org), /provider credentials/);
-  assert.throws(() => db.prepare("INSERT INTO platform_invoices VALUES ('p1',?,4900)").run(org), /invoices/);
-  db.prepare("INSERT INTO platform_invoices VALUES ('p2','org-real',4900)").run();
-  assert.throws(() => db.prepare("INSERT INTO memberships VALUES (?,'u-real','staff',NULL)").run(org), /cannot share/);
-  const testUser = db.prepare('SELECT user_id FROM memberships WHERE organisation_id=?').get(org).user_id;
-  assert.throws(() => db.prepare("INSERT INTO memberships VALUES ('org-real',?,'staff',NULL)").run(testUser), /cannot share/);
-  assert.throws(() => db.prepare("UPDATE users SET email='me@gmail.com' WHERE id=?").run(testUser), /synthetic address/);
-  db.prepare("INSERT INTO user_sessions VALUES ('s1',?,'h1')").run(testUser);
-  assert.equal((await call('POST', `/api/operator/test-mode/workspaces/${org}/revoke`, { code: '123456' })).body.sessions_ended, 1);
-  assert.equal((await call('POST', '/api/operator/test-mode/workspaces/org-real/cleanup', { code: '123456' })).status, 404, 'a real workspace can never be cleaned up here');
-  const c = await call('POST', `/api/operator/test-mode/workspaces/${org}/cleanup`, { code: '123456' });
-  assert.equal(c.status, 200);
-  assert.equal(db.prepare('SELECT COUNT(*) n FROM organisations WHERE id=?').get(org).n, 0);
+test('the database keeps a test workspace synthetic, including conversation contacts and payment settings', () => {
+  const thread = (id, address, o = org) => db.prepare(`INSERT INTO comms_threads(id,organisation_id,channel,contact_address,status,last_message_at,created_at,updated_at) VALUES (?,?,?,?,'open',?,?,?)`).run(id, o, 'email', address, at, at, at);
+  thread('t1', 'buyer@example.com'); thread('t2', '+1 202 555 0123');
+  assert.throws(() => thread('t3', 'someone@gmail.com'), /synthetic contact/);
+  assert.throws(() => thread('t4', '+61 412 345 678'), /synthetic contact/);
+  assert.throws(() => db.prepare(`UPDATE comms_threads SET contact_address='real@outlook.com' WHERE id='t1'`).run(), /synthetic contact/);
+  thread('t5', 'real@gmail.com', 'org-real');
+  assert.throws(() => db.prepare(`INSERT INTO payment_settings(organisation_id,stripe_secret_enc,paypal_live,terms_days,late_fee_enabled,late_fee_percent,customer_reminders,owner_reminders,updated_at) VALUES (?,'enc',0,14,0,0,1,1,?)`).run(org, at), /payment credentials/);
+  assert.throws(() => db.prepare(`INSERT INTO platform_invoices(id,organisation_id,status,total_cents) VALUES ('p1',?,'sent',4900)`).run(org), /invoices/);
+  assert.throws(() => db.prepare(`INSERT INTO memberships(organisation_id,user_id,role,created_at,status) VALUES (?,'u-real','staff',?,'active')`).run(org, at), /cannot share/);
+  assert.throws(() => db.prepare(`INSERT INTO memberships(organisation_id,user_id,role,created_at,status) VALUES ('org-real',?,'staff',?,'active')`).run(testUser, at), /cannot share/);
+  assert.throws(() => db.prepare(`UPDATE users SET email='me@gmail.com' WHERE id=?`).run(testUser), /synthetic address/);
+});
+
+test('payments refuse a test workspace at the entry point; genuine workspaces are not blocked', async () => {
+  saasOrg = org;
+  for (const [m, p] of [['PUT', '/api/saas/payments/settings'], ['POST', '/api/saas/payments/record'], ['POST', '/api/saas/payments/requests'], ['POST', '/api/saas/payments/run-cycle'], ['POST', '/api/saas/payments/saved-cards/x/charge']]) {
+    assert.equal((await call(m, p, { amount_cents: 100 })).status, 403, `${m} ${p}`);
+  }
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM payment_settings WHERE organisation_id=?').get(org).n, 0);
+  saasOrg = 'org-real';
+  assert.notEqual((await call('PUT', '/api/saas/payments/settings', { terms_days: 14 })).status, 403, 'a real workspace still reaches its settings');
+});
+
+test('synthetic subscriptions are excluded from plan counts, revenue, dunning and plan changes', async () => {
+  db.prepare(`UPDATE organisation_subscriptions SET plan_id=?,status='active',payment_status='failed' WHERE organisation_id=?`).run(plan.id, org);
+  assert.equal(finance.plans().find((p) => p.id === plan.id).subscribers, 1, 'only the real subscriber counts');
+  assert.equal(finance.revenue(1).mrr_cents, plan.monthly_fee_cents);
+  assert.equal(finance.revenue(1).failed_payments, 0);
+  finance.scanDunning();
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM platform_dunning WHERE organisation_id=?').get(org).n, 0, 'no dunning for a test workspace');
+  assert.equal((await finance.requestChange(org, plan.id, 'founder-1')).status, 403);
+});
+
+test('revocation is permanent, and cleanup is explicit, verified and keeps the classification', async () => {
+  const cleanup = () => call('POST', `/api/operator/test-mode/workspaces/${org}/cleanup`, { code: '123456' });
+  assert.equal((await cleanup()).status, 409, 'cleanup waits for revocation');
+  db.prepare(`INSERT INTO user_sessions(id,user_id,token_hash,expires_at,created_at,last_seen_at) VALUES ('s1',?,'h1',?,?,?)`).run(testUser, at, at, at);
+  const r = await call('POST', `/api/operator/test-mode/workspaces/${org}/revoke`, { code: '123456' });
+  assert.equal(r.body.sessions_ended, 1); assert.equal(r.body.accounts_disabled, 1);
+  const u = db.prepare('SELECT status,password_hash,mfa_secret FROM users WHERE id=?').get(testUser);
+  assert.equal(u.status, 'disabled'); assert.match(u.password_hash, /^revoked:/);
+  assert.throws(() => db.prepare(`UPDATE users SET status='active' WHERE id=?`).run(testUser), /cannot sign in again/);
+  assert.throws(() => db.prepare(`UPDATE users SET password_hash='new' WHERE id=?`).run(testUser), /cannot sign in again/);
+  assert.throws(() => db.prepare(`UPDATE memberships SET status='active' WHERE organisation_id=?`).run(org), /re-enabled/);
+  assert.equal(db.prepare(`SELECT status FROM users WHERE id='u-real'`).get().status, 'active', 'the genuine account is untouched');
+
+  db.exec(`CREATE TABLE zz_unreviewed(id TEXT PRIMARY KEY, organisation_id TEXT)`);
+  db.prepare(`INSERT INTO zz_unreviewed VALUES ('z1',?)`).run(org);
+  let c = await cleanup();
+  assert.equal(c.status, 409); assert.match(c.body.error, /unreviewed table zz_unreviewed/);
+  assert.equal(db.prepare('SELECT cleanup_state FROM organisation_test_mode WHERE organisation_id=?').get(org).cleanup_state, 'blocked');
+  db.prepare(`DELETE FROM zz_unreviewed`).run();
+  db.prepare(`INSERT INTO background_jobs VALUES ('j1',?,'campaign.send','running')`).run(org);
+  c = await cleanup(); assert.equal(c.status, 409); assert.match(c.body.error, /background job/);
+  db.prepare(`UPDATE background_jobs SET status='done' WHERE id='j1'`).run();
+
+  const safe = org.replace(/[^a-zA-Z0-9-]/g, '');
+  for (const o of [safe, 'org-real']) { fs.mkdirSync(path.join(uploadRoot, 'studio', o), { recursive: true }); fs.writeFileSync(path.join(uploadRoot, 'studio', o, 'a.txt'), 'x'); }
+  c = await cleanup();
+  assert.equal(c.status, 200, JSON.stringify(c.body)); assert.ok(c.body.rows_removed > 0); assert.equal(c.body.file_directories_removed, 1);
+  assert.ok(!fs.existsSync(path.join(uploadRoot, 'studio', safe)));
+  assert.ok(fs.existsSync(path.join(uploadRoot, 'studio', 'org-real', 'a.txt')), 'genuine files are untouched');
+  for (const t of ['comms_threads', 'memberships', 'organisation_subscriptions', 'background_jobs']) assert.equal(db.prepare(`SELECT COUNT(*) n FROM ${t} WHERE organisation_id=?`).get(org).n, 0, t);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM users WHERE id=?').get(testUser).n, 0);
-  assert.equal(db.prepare("SELECT COUNT(*) n FROM customers WHERE organisation_id='org-real'").get().n, 1, 'real records are untouched');
-  assert.equal(db.prepare("SELECT COUNT(*) n FROM users WHERE id='u-real'").get().n, 1);
-  assert.deepEqual(audit.map((a) => a[1]), ['test_mode.workspace_created', 'test_mode.access_revoked', 'test_mode.workspace_removed']);
+  const kept = db.prepare('SELECT cleanup_state,revoked_at FROM organisation_test_mode WHERE organisation_id=?').get(org);
+  assert.equal(kept.cleanup_state, 'cleaned'); assert.ok(kept.revoked_at, 'the classification is retained');
+  assert.equal(db.prepare(`SELECT COUNT(*) n FROM comms_threads WHERE organisation_id='org-real'`).get().n, 1, 'real records are untouched');
+  assert.equal(db.prepare(`SELECT COUNT(*) n FROM organisation_subscriptions WHERE organisation_id='org-real'`).get().n, 1);
+  assert.equal(db.prepare(`SELECT COUNT(*) n FROM users WHERE id='u-real'`).get().n, 1);
+  assert.equal((await call('POST', '/api/operator/test-mode/workspaces/org-real/cleanup', { code: '123456' })).status, 404, 'a real workspace can never be cleaned up here');
+  assert.deepEqual(audit.map((a) => a[1]), ['test_mode.workspace_created', 'test_mode.cleanup_stopped', 'test_mode.access_revoked', 'test_mode.cleanup_stopped', 'test_mode.cleanup_stopped', 'test_mode.workspace_cleaned']);
 });

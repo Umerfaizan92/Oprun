@@ -188,8 +188,9 @@ if (testListener) {
 }
 const port = Number(env.PORT || 3000);
 if (isolation) env.PUBLIC_BASE_URL = env.ALLOWED_ORIGINS = 'http://127.0.0.1:' + port;
+// CENTRAL-273: late-bound fetch, so provider calls made through the runtime pass the outbound provider boundary.
 const integrationRuntime=createIntegrationRuntime({
-  env,
+  env,fetchImpl:(...a)=>globalThis.fetch(...a),
   legacySecrets:[env.SAAS_SESSION_SECRET,env.SESSION_SECRET,env.ADMIN_SESSION_SECRET].filter(Boolean)
 });
 
@@ -1091,7 +1092,7 @@ const globalCors =
   });
 // W-09: business websites on their own domains arrive through the Cloudflare Worker. Only those requests are
 // handled here (published pages, robots, sitemap, the contact form); everything else is untouched.
-const siteEdge=createEdge({env});
+const siteEdge=createEdge({env,fetchImpl:(...a)=>globalThis.fetch(...a)});
 const websiteHubRef={current:null},seoServiceRef={current:null};
 app.use(edgeHandler({edge:siteEdge,hub:()=>websiteHubRef.current,seo:{renderPublic:(...a)=>seoServiceRef.current.renderPublic(...a),siteSitemap:(...a)=>seoServiceRef.current.siteSitemap(...a),siteRobots:(...a)=>seoServiceRef.current.siteRobots(...a),siteLlms:(...a)=>seoServiceRef.current.siteLlms(...a)}}));
 // S5: a business's verified website may post its contact form here. Origins not on the platform
@@ -2346,12 +2347,18 @@ function base32Encode(buffer){let bits=0,value=0,out='';for(const byte of buffer
 function base32Decode(input){let bits=0,value=0,bytes=[];for(const char of input.replace(/=+$/,'').toUpperCase()){const index=base32Alphabet.indexOf(char);if(index<0)continue;value=(value<<5)|index;bits+=5;if(bits>=8){bytes.push((value>>>(bits-8))&255);bits-=8}}return Buffer.from(bytes)}
 function totp(secret,time=Date.now()){const counter=Math.floor(time/30000),buf=Buffer.alloc(8);buf.writeBigUInt64BE(BigInt(counter));const digest=crypto.createHmac('sha1',base32Decode(secret)).update(buf).digest(),offset=digest[digest.length-1]&15,code=((digest.readUInt32BE(offset)&0x7fffffff)%1000000).toString().padStart(6,'0');return code}
 function validTotp(secret,code){return [-1,0,1].some(step=>{const expected=totp(secret,Date.now()+step*30000);return code.length===expected.length&&crypto.timingSafeEqual(Buffer.from(code),Buffer.from(expected))})}
-// CENTRAL-269: a sign-in code is consumed atomically and accepted once (primary key insert); codes expire with their 30-second step (+/-1).
-db.exec(`CREATE TABLE IF NOT EXISTS auth_totp_used(scope TEXT NOT NULL,subject TEXT NOT NULL,code_hash TEXT NOT NULL,used_at TEXT NOT NULL,PRIMARY KEY(scope,subject,code_hash))`);
-function consumeTotp(scope,subject,secret,code){
-  code=String(code||'');if(!/^\d{6}$/.test(code)||!secret||!validTotp(String(secret),code))return false;
-  const now=Date.now();db.prepare(`DELETE FROM auth_totp_used WHERE used_at<?`).run(new Date(now-120000).toISOString());
-  return db.prepare(`INSERT OR IGNORE INTO auth_totp_used(scope,subject,code_hash,used_at) VALUES (?,?,?,?)`).run(scope,String(subject),sha256(String(subject)+':'+code),new Date(now).toISOString()).changes===1;
+// CENTRAL-273: an authenticator code is consumed once per authenticator and matched 30-second step, whatever the
+// purpose (sign-in, MFA confirmation, MFA disable, team invitation). The purpose and subject are kept with the record.
+db.exec(`CREATE TABLE IF NOT EXISTS auth_totp_steps(authenticator TEXT NOT NULL,step INTEGER NOT NULL,purpose TEXT NOT NULL,subject TEXT NOT NULL,used_at TEXT NOT NULL,PRIMARY KEY(authenticator,step))`);
+function matchedTotpStep(secret,code){const now=Math.floor(Date.now()/30000);for(const d of [-1,0,1]){const expected=totp(secret,(now+d)*30000);if(code.length===expected.length&&crypto.timingSafeEqual(Buffer.from(code),Buffer.from(expected)))return now+d}return null}
+function consumeTotp(purpose,subject,secret,code){
+  code=String(code||'');if(!/^\d{6}$/.test(code)||!secret)return false;
+  const step=matchedTotpStep(String(secret),code);if(step===null)return false;
+  const authenticator=sha256('totp-authenticator:'+String(secret));
+  db.prepare(`DELETE FROM auth_totp_steps WHERE step<?`).run(Math.floor(Date.now()/30000)-4);
+  const ok=db.prepare(`INSERT OR IGNORE INTO auth_totp_steps(authenticator,step,purpose,subject,used_at) VALUES (?,?,?,?,?)`).run(authenticator,step,String(purpose),String(subject),new Date().toISOString()).changes===1;
+  if(!ok){const prior=db.prepare(`SELECT purpose FROM auth_totp_steps WHERE authenticator=? AND step=?`).get(authenticator,step);console.warn('[auth] refused a reused authenticator code',JSON.stringify({purpose:String(purpose),first_used_for:prior?.purpose||null}))}
+  return ok;
 }
 
 const operatorLoginLimiter=rateLimit({windowMs:15*60*1000,limit:12,standardHeaders:true,legacyHeaders:false,message:{ok:false,error:'Too many sign-in attempts. Try again later.'}});
@@ -6552,7 +6559,7 @@ app.post('/api/operator/referrals/:id/clear-review',platformIdentity.identity,pl
 app.get('/api/operator/ai-usage',platformIdentity.identity,platformIdentity.permit('billing'),(req,res)=>res.json({ok:true,...aiUsage.platformSummary(),commercial:commercialSummary()}));
 app.put('/api/operator/ai-usage/budgets',platformIdentity.identity,platformIdentity.permit('billing','edit'),(req,res)=>{const r=aiUsage.setPlatformBudget(req.body||{},req.platform);res.status(r.ok?200:r.status).json(r)});
 app.put('/api/operator/ai-usage/rates',platformIdentity.identity,platformIdentity.permit('billing','edit'),(req,res)=>{const r=aiUsage.setRate(req.body||{},{...req.platform,individual_founder:platformIdentity.isIndividualFounder(req)});res.status(r.ok?200:r.status).json(r)});
-installTestMode(app,{db,env,platformIdentity,hashPassword:passwordHash});
+installTestMode(app,{db,env,platformIdentity,hashPassword:passwordHash,uploadRoot});
 app.get('/api/operator/commercial',platformIdentity.identity,platformIdentity.permit('billing'),(req,res)=>res.json({ok:true,...commercialSummary()}));
 installOperatorConsole(app,{db,env,platform:platformIdentity,policy:subscriptionPolicy,requireSaasUser,requireSaasRole,saasAudit,entitlements});
 // Phase 04: founder revenue, storage and backups, AI usage, compliance and configuration (read-only).
@@ -6561,7 +6568,8 @@ installOperatorExecutive(app,{db,env,platform:platformIdentity,policy:subscripti
 installPlatformTeam(app,{db,platform:platformIdentity});
 installPlatformAssignments(app,{db,platform:platformIdentity});
 // Phase 02: durable background jobs (retries, idempotency, dead letters) and founder-only operational views.
-const jobQueue=createJobQueue({db});
+// CENTRAL-273: only these job types may run without a workspace; every other job runs bound to its own workspace.
+const jobQueue=createJobQueue({db,platformJobs:['audit.verify_chain','campaign.send','automation.execute']});
 if(managedReceiptRuntime){
   const receiptQueue=registerPlatformReceiptWorker({db,jobQueue,transportFactory:managedReceiptRuntime.transportFactory,
     processingEnabled:env.PLATFORM_RECEIPT_WORKER!=='0',dispatchEnabled:false});
@@ -6744,7 +6752,7 @@ installAiVideo(app,{db,env,uploadRoot,requireSaasUser,requireSaasRole,saasAudit,
 installStudioProjects(app,{db,requireSaasUser,requireSaasRole,saasAudit,generateAiText});
 installStudioLibrary(app,{db,env,uploadRoot,requireSaasUser,requireSaasRole,saasAudit});
 installStudioCaptions(app,{db,env,uploadRoot,requireSaasUser,requireSaasRole,saasAudit,generateAiText,transcribe:async(file,language)=>{if(!freeAiModeEnabled()&&openAiSpeechConfig())return transcribeWithOpenAi(file,language);if(geminiApiKey())return transcribeWithGemini(file,language);throw Object.assign(new Error('Speech unavailable'),{upstreamStatus:503})}});
-const studioEditQueue=createJobQueue({db,workerId:'studio-'+process.pid});
+const studioEditQueue=createJobQueue({db,workerId:'studio-'+process.pid,platformJobs:[]});
 installStudioEditor(app,{db,env,uploadRoot,queue:studioEditQueue,requireSaasUser,requireSaasRole,saasAudit});
 installReelMaker(app,{db,env,uploadRoot,queue:studioEditQueue,requireSaasUser,requireSaasRole,saasAudit});
 if(!/^(1|true|yes)$/i.test(String(env.JOBS_DISABLED||'')))studioEditQueue.start();
