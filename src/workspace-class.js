@@ -23,10 +23,14 @@ export function classifyWorkspace(db, org) {
   if (org === null || org === undefined || org === '' || PLATFORM_OWNERS.has(String(org))) return 'platform';
   try {
     ensureTestModeTable(db);
-    return db.prepare('SELECT 1 FROM organisation_test_mode WHERE organisation_id=?').get(String(org)) ? 'test' : 'real';
+    // A retained synthetic classification wins (the workspace row may already be gone after cleanup). Otherwise the
+    // workspace must exist: an unknown identifier is refused, never assumed to be a real workspace.
+    if (db.prepare('SELECT 1 FROM organisation_test_mode WHERE organisation_id=?').get(String(org))) return 'test';
+    if (db.prepare('SELECT 1 FROM organisations WHERE id=?').get(String(org))) return 'real';
   } catch (e) {
     throw new WorkspaceClassificationError('Workspace classification could not be read, so this work was not run.', { organisation_id: String(org), cause: String(e?.message || e).slice(0, 120) });
   }
+  throw new WorkspaceClassificationError('This workspace is not known, so the work was not run.', { organisation_id: String(org), cause: 'unknown_workspace' });
 }
 
 // SQL that excludes synthetic workspaces from genuine reporting, counts and sweeps.

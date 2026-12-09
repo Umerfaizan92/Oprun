@@ -113,10 +113,19 @@ test('revocation is permanent, and cleanup is explicit, verified and keeps the c
 
   const safe = org.replace(/[^a-zA-Z0-9-]/g, '');
   for (const o of [safe, 'org-real']) { fs.mkdirSync(path.join(uploadRoot, 'studio', o), { recursive: true }); fs.writeFileSync(path.join(uploadRoot, 'studio', o, 'a.txt'), 'x'); }
+  // Branding keeps the raw id (underscore included); the other folders strip it. A link inside must not reach outside.
+  fs.mkdirSync(path.join(uploadRoot, 'branding', org), { recursive: true }); fs.writeFileSync(path.join(uploadRoot, 'branding', org, 'logo.png'), 'x');
+  fs.mkdirSync(path.join(uploadRoot, 'branding', 'org-real'), { recursive: true }); fs.writeFileSync(path.join(uploadRoot, 'branding', 'org-real', 'logo.png'), 'x');
+  fs.mkdirSync(path.join(dir, 'outside')); fs.writeFileSync(path.join(dir, 'outside', 'genuine.txt'), 'keep');
+  fs.symlinkSync(path.join(dir, 'outside'), path.join(uploadRoot, 'studio', safe, 'escape'));
   c = await cleanup();
-  assert.equal(c.status, 200, JSON.stringify(c.body)); assert.ok(c.body.rows_removed > 0); assert.equal(c.body.file_directories_removed, 1);
+  assert.equal(c.status, 200, JSON.stringify(c.body)); assert.ok(c.body.rows_removed > 0); assert.equal(c.body.file_directories_removed, 2);
   assert.ok(!fs.existsSync(path.join(uploadRoot, 'studio', safe)));
   assert.ok(fs.existsSync(path.join(uploadRoot, 'studio', 'org-real', 'a.txt')), 'genuine files are untouched');
+  assert.ok(!fs.existsSync(path.join(uploadRoot, 'branding', org)), 'branding folders named with the raw id (underscore) are removed too');
+  assert.ok(fs.existsSync(path.join(uploadRoot, 'branding', 'org-real', 'logo.png')));
+  assert.ok(fs.existsSync(path.join(dir, 'outside', 'genuine.txt')), 'a link inside the workspace folder is never followed');
+  assert.deepEqual(db.prepare(`SELECT state FROM organisation_test_mode_files WHERE organisation_id=?`).all(org).map((r) => r.state), ['removed', 'removed'], 'the persisted list is verified');
   for (const t of ['comms_threads', 'memberships', 'organisation_subscriptions', 'background_jobs']) assert.equal(db.prepare(`SELECT COUNT(*) n FROM ${t} WHERE organisation_id=?`).get(org).n, 0, t);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM users WHERE id=?').get(testUser).n, 0);
   const kept = db.prepare('SELECT cleanup_state,revoked_at FROM organisation_test_mode WHERE organisation_id=?').get(org);
@@ -126,4 +135,51 @@ test('revocation is permanent, and cleanup is explicit, verified and keeps the c
   assert.equal(db.prepare(`SELECT COUNT(*) n FROM users WHERE id='u-real'`).get().n, 1);
   assert.equal((await call('POST', '/api/operator/test-mode/workspaces/org-real/cleanup', { code: '123456' })).status, 404, 'a real workspace can never be cleaned up here');
   assert.deepEqual(audit.map((a) => a[1]), ['test_mode.workspace_created', 'test_mode.cleanup_stopped', 'test_mode.access_revoked', 'test_mode.cleanup_stopped', 'test_mode.cleanup_stopped', 'test_mode.workspace_cleaned']);
+});
+
+test('cleanup retries from the persisted list, refuses unsafe folders, and keeps the classification until verified', async () => {
+  const r = await call('POST', '/api/operator/test-mode/workspaces', { name: 'Retry', code: '123456' });
+  const o2 = r.body.organisation_id, safe = o2.replace(/[^a-zA-Z0-9-]/g, '');
+  await call('POST', `/api/operator/test-mode/workspaces/${o2}/revoke`, { code: '123456' });
+  fs.mkdirSync(path.join(uploadRoot, 'studio', safe), { recursive: true }); fs.writeFileSync(path.join(uploadRoot, 'studio', safe, 'a.txt'), 'x');
+  fs.mkdirSync(path.join(dir, 'elsewhere', safe), { recursive: true }); fs.writeFileSync(path.join(dir, 'elsewhere', safe, 'genuine.txt'), 'keep');
+  fs.symlinkSync(path.join(dir, 'elsewhere'), path.join(uploadRoot, 'call-recordings')); // the whole category folder is a link out of the root
+  let c = await call('POST', `/api/operator/test-mode/workspaces/${o2}/cleanup`, { code: '123456' });
+  assert.equal(c.status, 500); assert.match(c.body.error, /some files were not/);
+  const t = () => db.prepare('SELECT cleanup_state,cleaned_at FROM organisation_test_mode WHERE organisation_id=?').get(o2);
+  assert.equal(t().cleanup_state, 'files_pending'); assert.equal(t().cleaned_at, null, 'the classification is kept and not marked clean');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM memberships WHERE organisation_id=?').get(o2).n, 0, 'records are gone');
+  assert.ok(!fs.existsSync(path.join(uploadRoot, 'studio', safe)), 'the safe folder was removed');
+  assert.ok(fs.existsSync(path.join(dir, 'elsewhere', safe, 'genuine.txt')), 'nothing outside the upload root was touched');
+  assert.deepEqual(db.prepare(`SELECT rel_path,state FROM organisation_test_mode_files WHERE organisation_id=? ORDER BY rel_path`).all(o2).map((x) => x.state), ['failed', 'removed']);
+  // Retry after the folder is fixed: the stored list finishes the job although the workspace records no longer exist.
+  fs.unlinkSync(path.join(uploadRoot, 'call-recordings')); fs.mkdirSync(path.join(uploadRoot, 'call-recordings', safe), { recursive: true });
+  c = await call('POST', `/api/operator/test-mode/workspaces/${o2}/cleanup`, { code: '123456' });
+  assert.equal(c.status, 200, JSON.stringify(c.body)); assert.equal(t().cleanup_state, 'cleaned');
+  assert.ok(!fs.existsSync(path.join(uploadRoot, 'call-recordings', safe)));
+  assert.ok(fs.existsSync(path.join(dir, 'elsewhere', safe, 'genuine.txt')));
+});
+
+test('cleanup refuses when another workspace shares the upload folder name', async () => {
+  const r = await call('POST', '/api/operator/test-mode/workspaces', { name: 'Clash', code: '123456' });
+  const o3 = r.body.organisation_id, safe = o3.replace(/[^a-zA-Z0-9-]/g, '');
+  db.prepare('INSERT INTO organisations(id,name,slug,created_at,updated_at) VALUES (?,?,?,?,?)').run(safe, 'Genuine lookalike', 'lookalike', at, at);
+  fs.mkdirSync(path.join(uploadRoot, 'studio', safe), { recursive: true }); fs.writeFileSync(path.join(uploadRoot, 'studio', safe, 'subscriber.txt'), 'keep');
+  await call('POST', `/api/operator/test-mode/workspaces/${o3}/revoke`, { code: '123456' });
+  const c = await call('POST', `/api/operator/test-mode/workspaces/${o3}/cleanup`, { code: '123456' });
+  assert.equal(c.status, 409); assert.match(c.body.error, /shared with another workspace/);
+  assert.ok(fs.existsSync(path.join(uploadRoot, 'studio', safe, 'subscriber.txt')), 'a genuine subscriber file is never deleted');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM organisations WHERE id=?').get(o3).n, 1, 'nothing was removed');
+});
+
+test('payment webhooks refuse a test workspace before provider verification, and unknown workspaces too', async () => {
+  const r = await call('POST', '/api/operator/test-mode/workspaces', { name: 'Hook', code: '123456' });
+  const o4 = r.body.organisation_id;
+  for (const p of ['stripe', 'paypal']) {
+    const t = await call('POST', `/api/webhooks/payments/${p}/${o4}`, { id: 'evt_1', type: 'x' });
+    assert.equal(t.status, 403, p + ' test workspace');
+    assert.equal((await call('POST', `/api/webhooks/payments/${p}/ghost-org`, { id: 'evt_1' })).status, 400, p + ' unknown workspace');
+    assert.equal((await call('POST', `/api/webhooks/payments/${p}/org-real`, { id: 'evt_1' })).status, 400, p + ' genuine workspace without credentials still fails verification');
+  }
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM payment_events WHERE organisation_id=?').get(o4).n, 0);
 });

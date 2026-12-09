@@ -195,3 +195,27 @@ test('AI text: one allowance unit, one reservation per billable attempt includin
   await assert.rejects(() => generateAiText({ messages: [{ role: 'user', content: 'hello' }], remember_conversation: false, usage }), (e) => e.code === 'ai_usage_duplicate' && e.status === 409);
   assert.equal(aiCalls.length - start, 2, 'a duplicate key never dispatches again');
 });
+
+test('CENTRAL-275: unknown, missing and mismatched workspace identities are refused', async () => {
+  const { classifyWorkspace } = await import('../src/workspace-class.js');
+  assert.equal(classifyWorkspace(db, null), 'platform'); assert.equal(classifyWorkspace(db, 'org-1'), 'real'); assert.equal(classifyWorkspace(db, 'test_1'), 'test');
+  db.exec(`INSERT INTO organisation_test_mode(organisation_id,created_by,created_at) VALUES ('test_gone','f','x')`);
+  assert.equal(classifyWorkspace(db, 'test_gone'), 'test', 'a retained classification outlives the workspace row');
+  assert.throws(() => classifyWorkspace(db, 'ghost-org'), (e) => e.code === 'workspace_classification' && /not known/.test(e.message));
+  assert.throws(() => bindWorkspace(db, 'ghost-org', {}, () => 1), (e) => e.code === 'workspace_classification');
+  assert.throws(() => meter.reserve({ organisation_id: 'ghost-org' }, { operation: 'text' }), /classification is unavailable/);
+  const before = calls.length;
+  assert.equal((await withAiUsage({ organisation_id: 'ghost-org' }, () => post('https://api.resend.com/emails', { authorization: 'Bearer re_platform_key' }, { to: ['real@gmail.com'] }))).status, 503);
+  assert.equal(calls.length, before, 'nothing was sent for an unknown workspace');
+
+  const seen = []; const platformOk = (p) => p.ok === true;
+  const q = createJobQueue({ db, log: { warn() {}, error() {}, info() {} }, platformJobs: { 'audit.verify_chain': null, 'automation.execute': platformOk } });
+  q.register('automation.execute', (p) => { seen.push(p.tag); return 'ran'; }, { maxAttempts: 1 }); q.register('tenant.other', (p) => { seen.push(p.tag); }, { maxAttempts: 1 });
+  const run = async (type, payload, opts) => { const { job } = q.enqueue(type, payload, opts); let r; while ((r = await q.runOnce())) if (r.id === job.id) return r; return null; };
+  assert.equal((await run('automation.execute', { tag: 'platform-valid', ok: true }, {})).status, 'succeeded');
+  assert.equal((await run('automation.execute', { tag: 'platform-invalid', ok: false }, {})).status, 'dead', 'a null-workspace automation job is refused unless it validates as a platform run');
+  assert.equal((await run('automation.execute', { tag: 'ghost', ok: true }, { organisationId: 'ghost-org' })).status, 'dead', 'an unknown workspace is refused');
+  assert.equal((await run('automation.execute', { tag: 'mismatch', ok: true, organisation_id: 'org-2' }, { organisationId: 'org-1' })).status, 'dead');
+  assert.equal((await run('tenant.other', { tag: 'missing' }, {})).status, 'dead');
+  assert.deepEqual(seen, ['platform-valid']);
+});

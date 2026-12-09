@@ -501,7 +501,14 @@ export function createAutomationEngine({ db, queue, deps, generateAiText = null,
   let timer = null;
   if (timers) { timer = setInterval(() => { try { tick(); } catch (e) { log.warn('[automation] scheduler:', e.message); } }, 60000); timer.unref?.(); }
 
-  queue.register('automation.execute', execute, { maxAttempts: LIMITS.maxAttempts, baseDelayMs: 20000, timeoutMs: 60000 });
+  // CENTRAL-275: the job's workspace and the run's workspace must match exactly before any automation action.
+  // A job with no workspace is accepted by the queue only for an OPRUN platform run (see server.js).
+  const guarded = async (payload, c = {}) => {
+    const run = runRow(payload?.run_id);
+    if (run && (run.organisation_id || null) !== (c.job?.organisation_id || c.organisationId || null)) throw new Error('The automation run does not belong to the workspace this job is for, so nothing was done.');
+    return execute(payload, c);
+  };
+  queue.register('automation.execute', guarded, { maxAttempts: LIMITS.maxAttempts, baseDelayMs: 20000, timeoutMs: 60000 });
 
   // ---------------- reporting ----------------
   function auditReport(org, days = 30, scope = 'business') {

@@ -13,7 +13,8 @@ const STATUSES = ['queued', 'running', 'succeeded', 'failed', 'dead', 'cancelled
 // workspace runs only if its type is an explicitly listed platform-global job, and a payload that names a different
 // workspace than the job is refused. Refused jobs fail and retry, then move to dead letters; nothing is sent.
 export function createJobQueue({ db, log = console, workerId = 'w-' + crypto.randomBytes(4).toString('hex'), clock = () => Date.now(), platformJobs = null } = {}) {
-  const platformGlobal = platformJobs ? new Set(platformJobs) : null;
+  // platformJobs: an array of job types, or { type: (payload, job) => boolean } to validate each null-workspace job.
+  const platformGlobal = platformJobs ? new Map(Array.isArray(platformJobs) ? platformJobs.map((t) => [t, null]) : Object.entries(platformJobs)) : null;
   const payloadWorkspace = (p) => { const v = p?.organisation_id ?? p?.organisationId ?? p?.owner; return v === undefined ? undefined : v === 'platform' || v === null ? null : String(v); };
   db.exec(`CREATE TABLE IF NOT EXISTS background_jobs(
     id TEXT PRIMARY KEY,
@@ -121,7 +122,7 @@ export function createJobQueue({ db, log = console, workerId = 'w-' + crypto.ran
     try {
       const ctx = { actor: 'scheduled_job', source: 'job:' + job.type, req: null };
       if (platformGlobal) {
-        if (!job.organisation_id && !platformGlobal.has(job.type)) throw new Error('A tenant job without a workspace was refused.');
+        if (!job.organisation_id && (!platformGlobal.has(job.type) || (platformGlobal.get(job.type) && !platformGlobal.get(job.type)(payload, job)))) throw new Error('A tenant job without a workspace was refused.');
         const named = payloadWorkspace(payload);
         if (named !== undefined && named !== (job.organisation_id || null)) throw new Error('The job payload names a different workspace, so the job was refused.');
       }

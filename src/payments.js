@@ -601,6 +601,14 @@ export function installPayments(app, { db, env, runtime, requireSaasUser, requir
 
   // ---------- webhooks (signed; the only way a card payment becomes paid) ----------
   const bad = (res) => res.status(400).json({ ok: false });
+  // CENTRAL-275: a synthetic test workspace takes no provider events at all, including from legacy stored credentials.
+  // This runs before provider verification or any financial write; signature checks for genuine workspaces are unchanged.
+  const refusedWebhookWorkspace = (res, org) => {
+    let c; try { c = classifyWorkspace(db, org); } catch (e) { if (e?.detail?.cause === 'unknown_workspace') { bad(res); return true; } res.status(503).json({ ok: false }); return true; }
+    if (c === 'test') { res.status(403).json({ ok: false, error: 'Test workspaces do not take payment events.' }); return true; }
+    if (c === 'platform') { bad(res); return true; }
+    return false;
+  };
   const findPayment = (org, provider, ref) => db.prepare(`SELECT * FROM job_payments WHERE organisation_id=? AND provider=? AND provider_ref=?`).get(org, provider, ref);
   const flag = async (org, p, text) => { audit(org, 'payment.needs_review', p?.id || null, { reason: text }); const job = p ? db.prepare(`SELECT * FROM work_orders WHERE id=?`).get(p.work_order_id) : null; await toOwner(org, job, p, 'payment_review', 'Payment needs your attention', text, p ? `review:${p.id}:${text.slice(0, 20)}` : null); };
   function recordRefundReview(org, paymentId, eventId, reason, details = {}) {
@@ -612,7 +620,9 @@ export function installPayments(app, { db, env, runtime, requireSaasUser, requir
     audit(org, 'payment.needs_review', paymentId, { reason, event_id: eventId, ...details });
   }
   async function handleStripeWebhook(req, res) {
-    const org = String(req.params.orgId), raw = settingsRow(org);
+    const org = String(req.params.orgId);
+    if (refusedWebhookWorkspace(res, org)) return;
+    const raw = settingsRow(org);
     if (!raw?.stripe_webhook_enc || !verifyStripeSignature(req.rawBody, req.get('stripe-signature'), unsealed(raw.stripe_webhook_enc))) return bad(res);
     const ev = req.body || {}, obj = ev.data?.object || {};
     if (!ev.id) return bad(res);
@@ -807,7 +817,9 @@ export function installPayments(app, { db, env, runtime, requireSaasUser, requir
   });
 
   app.post('/api/webhooks/payments/paypal/:orgId', limiter, async (req, res) => {
-    const org = String(req.params.orgId), raw = settingsRow(org), ev = req.body || {};
+    const org = String(req.params.orgId);
+    if (refusedWebhookWorkspace(res, org)) return;
+    const raw = settingsRow(org), ev = req.body || {};
     if (!raw?.paypal_webhook_id || !raw.paypal_secret_enc || !ev.id) return bad(res);
     try {
       const v = await paypalCall(raw, 'POST', '/v1/notifications/verify-webhook-signature', { auth_algo: req.get('paypal-auth-algo'), cert_url: req.get('paypal-cert-url'), transmission_id: req.get('paypal-transmission-id'), transmission_sig: req.get('paypal-transmission-sig'), transmission_time: req.get('paypal-transmission-time'), webhook_id: raw.paypal_webhook_id, webhook_event: ev });

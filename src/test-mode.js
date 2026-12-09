@@ -48,7 +48,7 @@ const REFUSED_TABLES = [
 
 // Cleanup manifest: every workspace-scoped table reviewed for CENTRAL-273. Retained: the organisation row, its
 // classification and the hash-chained audit and governance records.
-const RETAINED = new Set(['organisations', 'organisation_test_mode', 'audit_logs', 'governance_ledger']);
+const RETAINED = new Set(['organisations', 'organisation_test_mode', 'organisation_test_mode_files', 'audit_logs', 'governance_ledger']);
 const CLEANUP_ORG_TABLES = `account_deletion_requests activity_access ai_threads ai_usage_ledger ai_verification_runs ai_video_jobs ai_video_projects
  ai_video_providers ai_video_requests ai_voices appointments automation_marks automation_outputs automation_rules automation_runs automation_workflows
  background_jobs billing_authorisations business_reminder_settings calling_provider channel_access channel_campaigns channel_drafts channel_items
@@ -115,7 +115,7 @@ const tableNames = (db) => db.prepare(`SELECT name FROM sqlite_master WHERE type
 // never fire. Call it again after the other tables exist.
 export function installTestModeGuards(db) {
   ensureTestModeTable(db);
-  const tables = tableNames(db).filter((t) => t !== 'organisation_test_mode');
+  const tables = tableNames(db).filter((t) => t !== 'organisation_test_mode' && t !== 'organisation_test_mode_files');
   const made = [];
   const trigger = (name, sql) => { db.exec(`DROP TRIGGER IF EXISTS ${q(name)}`); db.exec(sql); made.push(name); };
   for (const t of tables) {
@@ -158,6 +158,46 @@ export function installTestModeGuards(db) {
   return made;
 }
 
+// CENTRAL-275: upload files are removed from a persisted, workspace-scoped list that uses the same directory rules as the
+// writers: studio, studio-variants, document-files, call-recordings and job-evidence strip every character except
+// letters, digits and hyphens (so test_<id> becomes test<id>); branding keeps the raw id; worker files sit under
+// workforce/<worker id>. The list is stored before any record is deleted so a retry finishes the same job.
+const FILE_CATEGORIES = new Set([...ORG_DIRS, 'workforce']);
+const SAFE_SEGMENT = /^[A-Za-z0-9_-]+$/;
+const sanitiseDir = (v) => String(v).replace(/[^a-zA-Z0-9-]/g, '');
+function ensureFileList(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS organisation_test_mode_files(organisation_id TEXT NOT NULL,rel_path TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'pending',planned_at TEXT NOT NULL,verified_at TEXT,note TEXT,PRIMARY KEY(organisation_id,rel_path))`);
+}
+function plannedFiles(db, org, has, root) {
+  const out = new Set(), blockers = [], safe = sanitiseDir(org);
+  const others = has('organisations') ? db.prepare('SELECT id FROM organisations WHERE id<>?').all(String(org)).map((r) => String(r.id)) : [];
+  if (safe && others.some((o) => sanitiseDir(o) === safe)) blockers.push('the upload folder name is shared with another workspace');
+  const cands = [];
+  if (safe && SAFE_SEGMENT.test(safe)) for (const d of ORG_DIRS.filter((d) => d !== 'branding')) cands.push(`${d}/${safe}`);
+  if (SAFE_SEGMENT.test(String(org))) cands.push(`branding/${org}`);
+  if (has('workers')) for (const r of db.prepare('SELECT id FROM workers WHERE organisation_id=?').all(String(org))) { const w = sanitiseDir(r.id); if (w && SAFE_SEGMENT.test(w)) cands.push(`workforce/${w}`); }
+  for (const rel of cands) {
+    const [cat, seg, ...more] = rel.split('/');
+    if (more.length || !FILE_CATEGORIES.has(cat) || !SAFE_SEGMENT.test(seg) || seg === '.' || seg === '..') continue;
+    if (!root) { out.add(rel); continue; }
+    try { fs.lstatSync(path.join(root, cat, seg)); out.add(rel); } catch { /* nothing on disk */ }
+  }
+  return { rels: [...out], blockers };
+}
+// Removes one planned directory. Never follows a link out of the upload root; a link at the planned path is unlinked, not followed.
+function removePlanned(root, rel) {
+  const [cat, seg, ...more] = String(rel).split('/');
+  if (more.length || !FILE_CATEGORIES.has(cat) || !SAFE_SEGMENT.test(seg || '') || seg === '.' || seg === '..') throw new Error('unsafe path');
+  const rootReal = fs.realpathSync(root), parent = path.join(rootReal, cat);
+  let st; try { st = fs.lstatSync(parent); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
+  if (st.isSymbolicLink() || !st.isDirectory()) throw new Error('unsafe parent');
+  const abs = path.join(fs.realpathSync(parent), seg);
+  if (!abs.startsWith(rootReal + path.sep)) throw new Error('outside upload root');
+  let ls; try { ls = fs.lstatSync(abs); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
+  if (ls.isDirectory() && !ls.isSymbolicLink()) fs.rmSync(abs, { recursive: true, force: true }); else fs.unlinkSync(abs);
+  try { fs.lstatSync(abs); throw new Error('still present'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+}
+
 // Explicit, verified cleanup. Returns { ok, rows_removed, files_removed } or { ok:false, status, error }.
 export function cleanupTestWorkspace(db, org, { uploadRoot = null } = {}) {
   ensureTestModeTable(db);
@@ -180,16 +220,20 @@ export function cleanupTestWorkspace(db, org, { uploadRoot = null } = {}) {
   const shared = users.filter((u) => db.prepare('SELECT 1 FROM memberships WHERE user_id=? AND organisation_id<>?').get(u, t.organisation_id));
   const notSynthetic = users.filter((u) => !db.prepare(`SELECT 1 FROM users WHERE id=? AND lower(email) LIKE ?`).get(u, '%@' + TEST_DOMAIN));
   if (shared.length || notSynthetic.length) blockers.push('a member is not an isolated synthetic test account');
+  ensureFileList(db); blockers.push(...plannedFiles(db, t.organisation_id, has, uploadRoot ? path.resolve(uploadRoot) : null).blockers);
   if (blockers.length) {
     db.prepare(`UPDATE organisation_test_mode SET cleanup_state='blocked',cleanup_note=? WHERE organisation_id=?`).run(blockers.join('; ').slice(0, 500), t.organisation_id);
     return { ok: false, status: 409, error: 'Cleanup stopped for review: ' + blockers.join('; ') + '. The workspace stays classified as a test workspace.' };
   }
-  const workerDirs = has('workers') ? db.prepare('SELECT id FROM workers WHERE organisation_id=?').all(t.organisation_id).map((r) => path.join('workforce', String(r.id).replace(/[^A-Za-z0-9-]/g, ''))) : [];
+  ensureFileList(db);
+  const root = uploadRoot ? path.resolve(uploadRoot) : null;
+  const plan = plannedFiles(db, t.organisation_id, has, root);
   let rows = 0;
   const guard = `${IN_TEST('?')}`;
   db.transaction(() => {
     db.pragma('defer_foreign_keys = ON');
     if (!db.prepare(`SELECT ${guard} ok`).get(t.organisation_id).ok) throw new Error('classification changed');
+    for (const rel of plan.rels) db.prepare(`INSERT OR IGNORE INTO organisation_test_mode_files(organisation_id,rel_path,state,planned_at) VALUES (?,?,'pending',?)`).run(t.organisation_id, rel, new Date().toISOString());
     for (const [table, where] of CLEANUP_INDIRECT) if (has(table)) rows += db.prepare(`DELETE FROM ${q(table)} WHERE ${where}`).run(t.organisation_id).changes;
     for (const table of ['user_sessions', 'account_recovery_challenges', 'platform_announcement_deliveries', 'platform_announcement_reads', 'verification_delivery_log'])
       if (has(table)) for (const u of users) rows += db.prepare(`DELETE FROM ${q(table)} WHERE user_id=?`).run(u).changes;
@@ -207,21 +251,18 @@ export function cleanupTestWorkspace(db, org, { uploadRoot = null } = {}) {
     for (const u of users) if (db.prepare('SELECT 1 FROM users WHERE id=?').get(u)) left.push('users');
     if (left.length) throw Object.assign(new Error('Records remain in ' + [...new Set(left)].join(', ')), { verify: true });
   })();
-  // Files, after the records are gone. Each path is resolved inside the upload root before removal.
+  // Files, after the records are gone, from the persisted list. A retry finishes whatever is still pending.
   let files = 0; const fileErrors = [];
-  if (uploadRoot) {
-    const root = path.resolve(uploadRoot), safe = String(t.organisation_id).replace(/[^a-zA-Z0-9-]/g, '');
-    const dirs = [...(safe ? ORG_DIRS.map((d) => path.join(d, safe)) : []), ...workerDirs];
-    for (const rel of dirs) {
-      const abs = path.resolve(root, rel);
-      if (!abs.startsWith(root + path.sep) || abs === root) { fileErrors.push(rel); continue; }
-      try { if (fs.existsSync(abs)) { fs.rmSync(abs, { recursive: true, force: true }); files++; } if (fs.existsSync(abs)) fileErrors.push(rel); } catch { fileErrors.push(rel); }
+  if (root) {
+    for (const f of db.prepare(`SELECT rel_path FROM organisation_test_mode_files WHERE organisation_id=? AND state<>'removed'`).all(t.organisation_id)) {
+      try { removePlanned(root, f.rel_path); db.prepare(`UPDATE organisation_test_mode_files SET state='removed',verified_at=?,note=NULL WHERE organisation_id=? AND rel_path=?`).run(new Date().toISOString(), t.organisation_id, f.rel_path); files++; }
+      catch (e) { fileErrors.push(f.rel_path); db.prepare(`UPDATE organisation_test_mode_files SET state='failed',note=? WHERE organisation_id=? AND rel_path=?`).run(String(e.message).slice(0, 80), t.organisation_id, f.rel_path); }
     }
   }
   const verified = !fileErrors.length;
   db.prepare(`UPDATE organisation_test_mode SET cleanup_state=?,cleanup_note=?,cleaned_at=? WHERE organisation_id=?`)
     .run(verified ? 'cleaned' : 'files_pending', verified ? null : 'Files not removed: ' + fileErrors.join(', ').slice(0, 400), verified ? new Date().toISOString() : null, t.organisation_id);
-  return { ok: verified, status: verified ? 200 : 500, rows_removed: rows, file_directories_removed: files, ...(verified ? {} : { error: 'Records were removed but some files were not. The workspace stays classified as a test workspace.' }) };
+  return { ok: verified, status: verified ? 200 : 500, rows_removed: rows, file_directories_removed: files, files_verified: Boolean(root), ...(verified ? {} : { error: 'Records were removed but some files were not. The workspace stays classified as a test workspace.' }) };
 }
 
 // Ends sessions and disables every account of the workspace for good (the triggers stop re-enabling them).
