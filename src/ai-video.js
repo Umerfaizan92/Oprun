@@ -456,6 +456,8 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
         .run(id,job.organisation_id,e.id,d.prompt,job.idea,d.aspect_ratio,d.resolution,d.duration,job.source_media_id,job.created_by,now,now);
       // CENTRAL-264: the business's own video provider account pays; recorded once per job as subscriber-funded.
       const vh = getAiMeter()?.reserve({ organisation_id: job.organisation_id, actor: 'member', source: 'ai-video.' + e.id, req: null }, { operation: 'video', funding: 'subscriber', idempotencyKey: 'ai-video:' + id });
+      // CENTRAL-275: a duplicate reservation means this job was already dispatched once; it is never sent a second time.
+      if (vh?.duplicate) throw Object.assign(err('This video request was already submitted, so it was not sent again.', 409), { code: 'DUPLICATE_SUBMISSION' });
       let s; try { s = await withMeteredDispatch(() => start(job, key)); getAiMeter()?.commit(vh, { provider: e.provider || e.id }); } catch (startError) { getAiMeter()?.release(vh, startError); throw startError; }
       finish(job,{status:'running',provider_task_id:s.task,next_poll_at:iso(Date.now()+pollMs)});
       saasAudit(req, 'ai_video.started', 'ai_video_job', id, { engine: e.id, seconds: d.duration, resolution: d.resolution });

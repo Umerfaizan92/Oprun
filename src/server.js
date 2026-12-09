@@ -112,7 +112,8 @@ import { installStudioCaptions } from './studio-captions.js';
 import { createEntitlements, RULES as ENTITLEMENT_RULES } from './entitlements.js';
 import { installMessagingMeter } from './messaging-meter.js';
 import { installTestMode, installTestModeGuards } from './test-mode.js';
-import { createAiUsage, setAiMeter, aiUsageContext, withAiUsage } from './ai-usage.js';
+import { createAiUsage, setAiMeter, requireAiMeter, aiUsageContext, withAiUsage } from './ai-usage.js';
+requireAiMeter();
 import { commercialSummary, planName } from './commercial-config.js';
 import { createReferrals } from './referrals.js';
 import { createAddons } from './addons.js';
@@ -2337,7 +2338,7 @@ function requireSaasUser(req,res,next){
 const addons=createAddons({db});
 const entitlements=createEntitlements({db,getNotify:()=>notifications,getExtras:addons.extras,policy:subscriptionPolicy});
 app.use('/api/saas',entitlements.gate(requireSaasUser));
-const aiUsage=createAiUsage({db,entitlements,rules:ENTITLEMENT_RULES,log:(actor,action,section,entity)=>appendAuditLog(db,{organisation_id:/^[0-9a-f-]{36}$/.test(String(section))?section:null,user_id:actor||null,user_name:null,user_role:null,action,module:'ai_usage',entity_type:'ai_usage',entity_id:entity||null,metadata:{scope:String(section)}})});
+const aiUsage=createAiUsage({db,entitlements,rules:ENTITLEMENT_RULES,requireApprovedRates:true,log:(actor,action,section,entity)=>appendAuditLog(db,{organisation_id:/^[0-9a-f-]{36}$/.test(String(section))?section:null,user_id:actor||null,user_name:null,user_role:null,action,module:'ai_usage',entity_type:'ai_usage',entity_id:entity||null,metadata:{scope:String(section)}})});
 setAiMeter(aiUsage);installMessagingMeter({env,db,log:(...m)=>console.warn('[messaging-meter]',...m)});
 // CENTRAL-264: individual referral identities and attribution. Links are signed with a server secret (never stored).
 const referrals=createReferrals({db,secret:String(env.REFERRAL_LINK_SECRET||env.SESSION_SECRET||env.SAAS_SESSION_SECRET||crypto.randomBytes(32).toString('hex')),baseUrl:()=>env.PUBLIC_BASE_URL||''});

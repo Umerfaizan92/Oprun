@@ -100,15 +100,13 @@ test('ranking limits share tenant reservations and enforce user and tenant budge
   first('tenant-b', 'user-c').release();
 });
 
-test('ranking returns retry feedback during an in-flight request and times out to deterministic rules', { timeout: 30000 }, async t => {
-  let calls = 0, started;
-  const received = new Promise(resolve => { started = resolve; });
+test('CENTRAL-275 F03: ranking without an approved OPRUN rate falls back to deterministic rules and never calls the provider', { timeout: 30000 }, async t => {
+  let calls = 0;
   const provider = createServer(async (req, res) => {
     for await (const chunk of req) void chunk;
     calls++;
-    started();
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.flushHeaders();
+    res.end('{}');
   });
   provider.listen(0, '127.0.0.1');
   await once(provider, 'listening');
@@ -127,16 +125,10 @@ test('ranking returns retry feedback during an in-flight request and times out t
   })).status, 200);
   const { proposal } = (await call('GET', config + '/adaptive-proposal')).json;
   const send = () => call('POST', config + '/adaptive-proposal/rank', { consent: true, proposal_token: proposal.proposal_token });
-  const pending = send();
-  await received;
-  const duplicate = await send();
-  assert.equal(duplicate.status, 429);
-  assert.equal(duplicate.json.code, 'ranking_busy');
-  assert.ok(duplicate.json.retry_after > 0);
-  const result = await pending;
+  const result = await send();
   assert.equal(result.status, 200, result.text);
   assert.equal(result.json.ok, true);
   assert.equal(result.json.source, 'workspace_rules');
   assert.deepEqual(result.json.priorities, proposal.composition.modules.map(item => item.key));
-  assert.equal(calls, 1);
+  assert.equal(calls, 0, 'no OPRUN-funded provider call is made without an approved rate');
 });

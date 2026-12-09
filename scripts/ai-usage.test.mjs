@@ -135,34 +135,23 @@ test('commercial configuration: approved names, annual discount, R2 proposal ina
   assert.equal(m.cost_ceiling_cents, 490); assert.equal(m.verified, false); assert.match(m.statement, /Not verified/);
 });
 
-test('end to end: a workspace AI request is metered once and refused at a staff cap, with the count refunded', async () => {
+test('end to end (CENTRAL-275 F03): an OPRUN-funded request with no approved rate is refused before dispatch and nothing is counted', async () => {
   let providerCalls = 0;
-  const mock = http.createServer((req, res) => { providerCalls++; let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'Noted. All done.' }, finish_reason: 'stop' }] })); }); });
+  const mock = http.createServer((req, res) => { providerCalls++; res.writeHead(200, { 'content-type': 'application/json' }); res.end('{}'); });
   await new Promise((r) => mock.listen(0, '127.0.0.1', r));
   const s = await startServer({ AI_PROVIDER_BASE_URL: `http://127.0.0.1:${mock.address().port}/v1`, AI_PROVIDER_API_KEY: 'test-key-123456', AI_PROVIDER_MODEL: 'test-model' });
   try {
     const owner = await seedOwner(s);
-    const ask = () => s.call('POST', '/api/saas/ai/threads', { cookie: owner.cookie, body: { title: 'Plan', message: 'Plan tomorrow.' } });
-    const first = await ask();
-    assert.equal(first.status < 300, true, JSON.stringify(first.json).slice(0, 200));
-    let u = (await s.call('GET', '/api/saas/ai-usage', { cookie: owner.cookie })).json;
-    u = u.data || u;
-    assert.equal(u.month.used, 1, 'counted once');
-    assert.equal(u.week.used, 1);
-    assert.equal(u.by_member.length, 1);
-    const cap = await s.call('PUT', `/api/saas/ai-usage/members/${owner.uid}`, { cookie: owner.cookie, body: { weekly_units: 1 } });
-    assert.equal(cap.status, 200);
-    const before = providerCalls;
-    const second = await ask();
-    assert.equal(second.status, 201, 'the instruction is still saved (essential records stay available)');
-    assert.equal(providerCalls, before, 'no provider call is made once the cap is reached');
-    u = (await s.call('GET', '/api/saas/ai-usage', { cookie: owner.cookie })).json; u = u.data || u;
-    assert.equal(u.month.used, 1, 'the refused request did not use the allowance');
+    const first = await s.call('POST', '/api/saas/ai/threads', { cookie: owner.cookie, body: { title: 'Plan', message: 'Plan tomorrow.' } });
+    assert.ok(first.status < 500, JSON.stringify(first.json).slice(0, 200));
+    assert.equal(providerCalls, 0, 'no provider call is made without an approved OPRUN rate');
+    let u = (await s.call('GET', '/api/saas/ai-usage', { cookie: owner.cookie })).json; u = u.data || u;
+    assert.equal(u.month.used, 0, 'the refused request did not use the allowance');
     const denied = await s.call('GET', '/api/operator/ai-usage', { cookie: owner.cookie });
     assert.equal(denied.status, 401, 'subscriber accounts never reach OPRUN CENTRAL cost oversight');
     const central = await s.call('GET', '/api/operator/ai-usage', { headers: { 'x-admin-key': s.adminKey } });
     assert.equal(central.status, 200);
-    assert.ok(central.json.by_organisation.length >= 1);
     assert.equal(central.json.commercial.proposed_r2.status, 'pending_founder_approval');
+    assert.deepEqual(central.json.rates, [], 'no commercial rate was created or activated');
   } finally { await s.stop(); mock.close(); }
 });

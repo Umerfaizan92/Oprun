@@ -24,6 +24,9 @@ let meter = null;
 // whenever it is unavailable. OPRUN_REQUIRE_AI_METER=1 requires it from the first call.
 let meterRequired = false;
 export const setAiMeter = (m) => { meter = m; if (m) meterRequired = true; };
+// CENTRAL-275: the server requires the meter from the first line of startup, before the meter object exists, so no
+// OPRUN-funded provider call can run in the window before installation.
+export const requireAiMeter = () => { meterRequired = true; };
 export const aiMeterRequired = () => meterRequired || process.env.OPRUN_REQUIRE_AI_METER === '1';
 export const getAiMeter = () => meter;
 export function withAiUsage(ctx, fn) { return aiUsageContext.run({ ...(aiUsageContext.getStore() || {}), ...ctx }, fn); }
@@ -237,6 +240,8 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
       if (!row) return;
       db.prepare(`UPDATE ai_usage_ledger SET status='released',counted=0,error=?,settled_at=? WHERE id=?`).run(String(error?.message || error || '').slice(0, 200) || null, new Date().toISOString(), handle.id);
       if (row.owns_usage_event && row.usage_event_id) db.prepare(`DELETE FROM usage_events WHERE id=?`).run(row.usage_event_id);
+      // CENTRAL-275: a request a route gate counted, then stopped before dispatch by a usage or rate refusal, gives the count back.
+      else if (row.usage_event_id && error?.code === 'ai_usage_limit') db.prepare(`DELETE FROM usage_events WHERE id=? AND NOT EXISTS (SELECT 1 FROM ai_usage_ledger WHERE usage_event_id=? AND status!='released')`).run(row.usage_event_id, row.usage_event_id);
     }).immediate();
   }
 
