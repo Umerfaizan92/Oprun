@@ -188,7 +188,7 @@ export function createCommsService({ db, env = {}, fetchImpl = globalThis.fetch,
       const cust = db.prepare('SELECT c.name FROM comms_thread_meta m JOIN tenant_customers c ON c.id=m.customer_id WHERE m.thread_id=?').get(id);
       const draft = draftReply({ thread: t, category: meta.category, business: business(org).name, details: {}, customerName: cust?.name || '' });
       text = draft.text; method = 'template';
-      if (use_ai && aiReply && aiAvailable()) { try { const ai = await aiReply({ business: business(org).name, category: meta.category, last }); if (ai && ai.length > 10) { text = ai.slice(0, 4000); method = 'ai'; } } catch (e) { log.warn('[comms] AI reply failed, template used:', e.message); } }
+      if (use_ai && aiReply && aiAvailable()) { try { const ai = await aiReply({ org, business: business(org).name, category: meta.category, last }); if (ai && ai.length > 10) { text = ai.slice(0, 4000); method = 'ai'; } } catch (e) { log.warn('[comms] AI reply failed, template used:', e.message); } }
     }
     if (send_at && Date.parse(send_at) < Date.now() - 60000) return { ok: false, status: 400, error: 'Choose a future time to schedule.' };
     const mid = uid(), now = iso();

@@ -6,6 +6,7 @@ import dotenv from 'dotenv';
 const here = path.dirname(fileURLToPath(import.meta.url));
 if (process.env.SUPERPRO_SKIP_DOTENV !== '1') dotenv.config({ path: path.resolve(here, '..', '.env') });
 
+import { aiUsageContext, getAiMeter } from './ai-usage.js';
 const env = process.env;
 
 // Treat deployment placeholders as missing. A literal value such as
@@ -121,7 +122,7 @@ RISK QUESTIONS
 If asked about a risk map or risk analysis, explain relevant operational, security, privacy, workforce/compliance, financial and integration risks using the facts supplied in product context. Only claim that a specific Risk Map screen exists if the supplied product context confirms it. Always distinguish detected/configured risks from general guidance.
 
 REGISTRATION & BILLING
-Australian production account verification is designed around a genuine ABN/ACN identity plus email and Australian-mobile verification. Production ABN Lookup requires a genuine authorised Web Services GUID. Current test pricing shown in the product may include a 14-day trial and indicative Starter/Operations/Scale plans; paid billing must not be described as active until a payment provider and final commercial terms are configured.
+Australian production account verification is designed around a genuine ABN/ACN identity plus email and Australian-mobile verification. Production ABN Lookup requires a genuine authorised Web Services GUID. Current test pricing shown in the product may include a 14-day trial and indicative Starter/Professional/Premium plans; paid billing must not be described as active until a payment provider and final commercial terms are configured.
 `.trim();
 
 function now() { return Date.now(); }
@@ -299,8 +300,12 @@ export const aiOutcomeHooks = new Set();
 export async function generateAiText(args = {}) {
   if (applicationIsolation()) throw isolationBlocked();
   const t0 = Date.now();
-  try { const r = await generateAiTextInner(args); for (const h of aiOutcomeHooks) { try { h({ ok: true, ms: Date.now() - t0, provider: r?.provider }); } catch { /* ignore */ } } return r; }
-  catch (e) { for (const h of aiOutcomeHooks) { try { h({ ok: false, ms: Date.now() - t0, error: String(e?.message || e).slice(0, 120) }); } catch { /* ignore */ } } throw e; }
+  // CENTRAL-263: every OPRUN-funded provider call is metered and enforced before it is made (src/ai-usage.js).
+  // usage: { organisation_id, user_id, actor, source, funding, idempotency_key } overrides the request context.
+  const meter = getAiMeter(), usage = args.usage || {};
+  const handle = meter && resolveAiProviderConfig() ? meter.reserve({ ...(aiUsageContext.getStore() || {}), ...usage }, { operation: 'text', funding: usage.funding === 'subscriber' ? 'subscriber' : 'oprun', idempotencyKey: usage.idempotency_key || null }) : null;
+  try { const r = await generateAiTextInner(args); meter?.commit(handle, { provider: r?.provider, model: r?.model }); for (const h of aiOutcomeHooks) { try { h({ ok: true, ms: Date.now() - t0, provider: r?.provider }); } catch { /* ignore */ } } return r; }
+  catch (e) { meter?.release(handle, e); for (const h of aiOutcomeHooks) { try { h({ ok: false, ms: Date.now() - t0, error: String(e?.message || e).slice(0, 120) }); } catch { /* ignore */ } } throw e; }
 }
 async function generateAiTextInner({ messages=[], system='', conversation_id=null, remember_conversation=true, thinking_level='medium', max_output_tokens=900, ensure_complete=false, signal, allowFallback=true }={}) {
   const primary = resolveAiProviderConfig();
@@ -363,10 +368,19 @@ globalThis.fetch = async function superProFetch(input, init={}) {
   }
   const id = null; // TR-71: never an id taken from message text (see generateAiTextInner)
   const currentUser = [...body.messages].reverse().find(m=>m?.role==='user')?.content || '';
+  // CENTRAL-263: legacy /chat/completions callers are metered like generateAiText; a limit returns 429 to the caller.
+  const meter = getAiMeter();
+  let handle = null;
+  if (meter) {
+    try { handle = meter.reserve({ ...(aiUsageContext.getStore() || {}), source: 'chat-completions' }, { operation: 'text', funding: 'oprun' }); }
+    catch (e) { if (e?.code === 'ai_usage_limit') return new Response(JSON.stringify({ error: { message: e.message, code: 'ai_usage_limit' } }), { status: 429, headers: { 'content-type': 'application/json' } }); throw e; }
+  }
+  const settle = (ok, info) => { if (ok) meter?.commit(handle, info); else meter?.release(handle, info); };
 
   try {
     const text = await callProvider(primary.base, primary.key, primary.model, body.messages, id);
     remember(id, String(currentUser), text);
+    settle(true, { provider: 'primary', model: primary.model });
     return syntheticChatResponse(text, 'primary', primary.model);
   } catch (primaryError) {
     const secondary = secondaryConfig(primary);
@@ -375,6 +389,7 @@ globalThis.fetch = async function superProFetch(input, init={}) {
         const text = await callProvider(secondary.base, secondary.key, secondary.model, body.messages, id);
         remember(id, String(currentUser), text);
         console.warn('[OPRUN] Primary provider unavailable; secondary provider completed the answer.');
+        settle(true, { provider: 'secondary', model: secondary.model });
         return syntheticChatResponse(text, 'secondary', secondary.model);
       } catch (secondaryError) {
         console.warn('[OPRUN] Both configured AI providers were unavailable:', primaryError.message, '|', secondaryError.message);
@@ -383,9 +398,11 @@ globalThis.fetch = async function superProFetch(input, init={}) {
       console.warn('[OPRUN] Configured AI provider was unavailable:', primaryError.message);
     }
     if(strictFree){
+      settle(false, 'Free AI provider unavailable');
       return new Response(JSON.stringify({error:{message:'Free AI provider is temporarily unavailable.',code:'ai_provider_unavailable'}}),{status:503,headers:{'content-type':'application/json'}});
     }
-    // In paid/custom mode preserve compatibility for legacy callers.
-    return nativeFetch(input, init);
+    // In paid/custom mode preserve compatibility for legacy callers (the direct call stays metered by this reservation).
+    try { const r = await nativeFetch(input, init); settle(r.ok, r.ok ? { provider: 'direct', model: primary.model } : 'HTTP ' + r.status); return r; }
+    catch (e) { settle(false, e); throw e; }
   }
 };

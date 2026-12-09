@@ -12,6 +12,7 @@
 // with their own photos or videos (a face, a product, a clip from the camera) and put their own voice on it: either
 // a recording they make, or a script read in their own voice through their own ElevenLabs account (voice clone made
 // only with their confirmation that it is their voice or that they have the speaker's permission).
+import { getAiMeter } from './ai-usage.js';
 import { z } from 'zod';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -338,7 +339,10 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
   // ElevenLabs: speak a script in a cloned voice and keep the audio in the library (so it can be reused and checked).
   async function speak(o, userId, voice, text) {
     const key = keyOf(o, 'elevenlabs'); if (!key) throw err('Connect your ElevenLabs key first (owner or admin).', 409);
+    // CENTRAL-264: the business's own ElevenLabs account pays; recorded as subscriber-funded (never OPRUN allowance).
+    const meter = getAiMeter(), handle = meter?.reserve({ organisation_id: o, user_id: userId || null, actor: 'member', source: 'ai-video.voice', req: null }, { operation: 'voice', funding: 'subscriber' });
     const r = await fetchImpl(`${elevenBase()}/v1/text-to-speech/${encodeURIComponent(voice.provider_voice_id)}?output_format=mp3_44100_128`, { method: 'POST', headers: { 'xi-api-key': key, 'content-type': 'application/json', accept: 'audio/mpeg' }, body: JSON.stringify({ text, model_id: TTS_MODEL }) });
+    if (!r.ok) meter?.release(handle, 'HTTP ' + r.status); else meter?.commit(handle, { provider: 'elevenlabs' });
     if (!r.ok) { const j = await json(r); throw err(`ElevenLabs could not read the script: ${why(j?.detail ? { message: j.detail.message || j.detail } : j, r.status)}`, 502); }
     const body = Buffer.from(await r.arrayBuffer()); if (body.length < 500) throw err('ElevenLabs sent back empty audio.', 502);
     const stored = crypto.randomUUID() + '.mp3'; tools.writePrivateFile(path.join(orgDir(o), stored), body);
@@ -450,7 +454,9 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
     try {
       db.prepare(`INSERT INTO ai_video_jobs (id,organisation_id,engine,prompt,idea,aspect_ratio,resolution,duration,source_media_id,status,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,'queued',?,?,?)`)
         .run(id,job.organisation_id,e.id,d.prompt,job.idea,d.aspect_ratio,d.resolution,d.duration,job.source_media_id,job.created_by,now,now);
-      const s = await start(job, key);
+      // CENTRAL-264: the business's own video provider account pays; recorded once per job as subscriber-funded.
+      const vh = getAiMeter()?.reserve({ organisation_id: job.organisation_id, actor: 'member', source: 'ai-video.' + e.id, req: null }, { operation: 'video', funding: 'subscriber', idempotencyKey: 'ai-video:' + id });
+      let s; try { s = await start(job, key); getAiMeter()?.commit(vh, { provider: e.provider || e.id }); } catch (startError) { getAiMeter()?.release(vh, startError); throw startError; }
       finish(job,{status:'running',provider_task_id:s.task,next_poll_at:iso(Date.now()+pollMs)});
       saasAudit(req, 'ai_video.started', 'ai_video_job', id, { engine: e.id, seconds: d.duration, resolution: d.resolution });
       if (s.early?.status === 'completed') await advance({ ...db.prepare('SELECT * FROM ai_video_jobs WHERE id=?').get(id) }, s.early);

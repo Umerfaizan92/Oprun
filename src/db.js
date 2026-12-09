@@ -1198,12 +1198,16 @@ export function createDb(databasePath = resolveDatabasePath()) {
   for (const channel of channelSeed) insertMetric.run(channel[0], now);
   db.prepare(`INSERT OR IGNORE INTO subscription_plans (id,name,setup_fee_cents,monthly_fee_cents,currency,limits_json,active,created_at,updated_at) VALUES ('founder-trial','Founder Trial',0,0,'AUD','{"business_users":5,"ai_usage":"metered","storage":"configurable"}',1,?,?)`).run(now,now);
   db.prepare(`INSERT OR IGNORE INTO subscription_plans (id,name,setup_fee_cents,monthly_fee_cents,currency,limits_json,active,created_at,updated_at) VALUES ('starter','Starter',0,4900,'AUD','{"business_users":3,"ai_usage":"core","workforce_compliance":"basic","job_eligibility":false,"storage":"standard"}',1,?,?)`).run(now,now);
-  db.prepare(`INSERT OR IGNORE INTO subscription_plans (id,name,setup_fee_cents,monthly_fee_cents,currency,limits_json,active,created_at,updated_at) VALUES ('operations','Operations',0,9900,'AUD','{"business_users":10,"ai_usage":"operations","workforce_compliance":"full","job_eligibility":true,"storage":"expanded"}',1,?,?)`).run(now,now);
-  db.prepare(`INSERT OR IGNORE INTO subscription_plans (id,name,setup_fee_cents,monthly_fee_cents,currency,limits_json,active,created_at,updated_at) VALUES ('scale','Scale',0,14900,'AUD','{"business_users":25,"ai_usage":"higher_limits","workforce_compliance":"full","job_eligibility":true,"advanced_permissions":true,"storage":"high"}',1,?,?)`).run(now,now);
+  db.prepare(`INSERT OR IGNORE INTO subscription_plans (id,name,setup_fee_cents,monthly_fee_cents,currency,limits_json,active,created_at,updated_at) VALUES ('operations','Professional',0,9900,'AUD','{"business_users":10,"ai_usage":"operations","workforce_compliance":"full","job_eligibility":true,"storage":"expanded"}',1,?,?)`).run(now,now);
+  db.prepare(`INSERT OR IGNORE INTO subscription_plans (id,name,setup_fee_cents,monthly_fee_cents,currency,limits_json,active,created_at,updated_at) VALUES ('scale','Premium',0,14900,'AUD','{"business_users":25,"ai_usage":"higher_limits","workforce_compliance":"full","job_eligibility":true,"advanced_permissions":true,"storage":"high"}',1,?,?)`).run(now,now);
   // New prices (A$49 / A$99 / A$149). Only plans still on the earlier price are moved, so a price the operator set by hand is never overwritten.
   db.prepare(`UPDATE subscription_plans SET monthly_fee_cents=4900,updated_at=? WHERE id='starter' AND monthly_fee_cents=9900`).run(now);
   db.prepare(`UPDATE subscription_plans SET monthly_fee_cents=9900,updated_at=? WHERE id='operations' AND monthly_fee_cents=19900`).run(now);
   db.prepare(`UPDATE subscription_plans SET monthly_fee_cents=14900,updated_at=? WHERE id='scale' AND monthly_fee_cents=34900`).run(now);
+  // Approved package names (CENTRAL-263): Operations is shown as Professional and Scale as Premium. Plan ids, prices and
+  // existing subscriptions are unchanged, and only the earlier default names are renamed (never a hand-set name).
+  db.prepare(`UPDATE subscription_plans SET name='Professional',updated_at=? WHERE id='operations' AND name='Operations'`).run(now);
+  db.prepare(`UPDATE subscription_plans SET name='Premium',updated_at=? WHERE id='scale' AND name='Scale'`).run(now);
 
   const receptionistColumns = new Set(db.prepare(`PRAGMA table_info(receptionist_settings)`).all().map((column) => column.name));
   const receptionistAdditions = [

@@ -357,7 +357,7 @@ export function createPlatformIdentity({
       const r = db.transaction(() => {
         const r = db
           .prepare(
-            "UPDATE platform_users SET grants_json=?,status=?,revision=revision+1 WHERE id=? AND revision=?",
+            "UPDATE platform_users SET grants_json=?,status=?,revision=revision+1 WHERE id=? AND revision=? AND role!='founder'", // the individual Founder account is managed only by its own enrolment and recovery
           )
           .run(
             JSON.stringify(p.data.grants),
@@ -426,5 +426,127 @@ export function createPlatformIdentity({
       }),
     );
   }
-  return { identity, receiptPrincipal, permit, can, log, install };
+  // CENTRAL-263/264: individual Founder authentication and the safe retirement of shared-key human sign-in.
+  // 1. While signed in the current way, the Founder enrols an individual account (email, password, own authenticator).
+  // 2. The account becomes active only after a code from the new authenticator is confirmed; ten single-use recovery
+  //    codes are shown once (stored as hashes).
+  // 3. Signed in individually, the Founder may retire shared-key human sign-in (fresh authenticator code required,
+  //    recovery codes must exist). Machine use of the key is unchanged. Reinstating it is possible from the individual
+  //    account, and OPERATOR_SHARED_KEY_BREAK_GLASS=1 in the server settings reopens it if the Founder is ever locked out.
+  db.exec(`CREATE TABLE IF NOT EXISTS platform_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL,updated_by TEXT,updated_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS platform_recovery_codes(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES platform_users(id),code_hash TEXT NOT NULL,used_at TEXT,created_at TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS idx_platform_recovery_user ON platform_recovery_codes(user_id,used_at);
+    CREATE TABLE IF NOT EXISTS platform_mfa_resets(user_id TEXT PRIMARY KEY REFERENCES platform_users(id),secret_enc TEXT NOT NULL,expires_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS platform_totp_used(user_id TEXT NOT NULL,code_hash TEXT NOT NULL,used_at TEXT NOT NULL,PRIMARY KEY(user_id,code_hash));`);
+  const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const newSecret = () => Array.from(crypto.randomBytes(32), (b) => B32[b % 32]).join("");
+  const otpauth = (email, secret) => `otpauth://totp/${encodeURIComponent("OPRUN CENTRAL:" + email)}?secret=${secret}&issuer=${encodeURIComponent("OPRUN CENTRAL")}&period=30&digits=6`;
+  const setting = (k) => db.prepare("SELECT value FROM platform_settings WHERE key=?").get(k)?.value || null;
+  const setSetting = (k, v, by) => db.prepare("INSERT INTO platform_settings(key,value,updated_by,updated_at) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_by=excluded.updated_by,updated_at=excluded.updated_at").run(k, v, by, new Date().toISOString());
+  // A code is accepted once: replaying a seen code within its validity window is refused.
+  function freshCode(userId, secret, code) {
+    if (!/^\d{6}$/.test(String(code || "")) || !validTotp(secret, String(code))) return false;
+    const h = sha(userId + ":" + code), cutoff = new Date(Date.now() - 120000).toISOString();
+    db.prepare("DELETE FROM platform_totp_used WHERE used_at<?").run(cutoff);
+    return db.prepare("INSERT OR IGNORE INTO platform_totp_used(user_id,code_hash,used_at) VALUES (?,?,?)").run(userId, h, new Date().toISOString()).changes === 1;
+  }
+  function issueRecoveryCodes(userId) {
+    const codes = Array.from({ length: 10 }, () => Array.from(crypto.randomBytes(10), (b) => B32[b % 32]).join("").replace(/(.{5})(?=.)/g, "$1-"));
+    const at = new Date().toISOString();
+    db.transaction(() => {
+      db.prepare("DELETE FROM platform_recovery_codes WHERE user_id=?").run(userId);
+      for (const c of codes) db.prepare("INSERT INTO platform_recovery_codes(id,user_id,code_hash,created_at) VALUES (?,?,?,?)").run(crypto.randomUUID(), userId, sha("recovery:" + c.replace(/-/g, "")), at);
+    })();
+    return codes;
+  }
+  const recoveryLeft = (userId) => db.prepare("SELECT COUNT(*) n FROM platform_recovery_codes WHERE user_id=? AND used_at IS NULL").get(userId).n;
+  const individualFounder = () => db.prepare("SELECT id,email,name,status FROM platform_users WHERE role='founder' ORDER BY created_at LIMIT 1").get();
+  const sharedKeyRetired = () => setting("shared_key_human_login") === "retired" && env.OPERATOR_SHARED_KEY_BREAK_GLASS !== "1";
+  const isIndividualFounder = (req) => req.platform?.role === "founder" && req.platform.id !== "founder" && !req.get("x-admin-key");
+  const checkPassword = (u, password) => { const a = Buffer.from(hashPassword(String(password || ""), u?.salt || "missing-user-placeholder")), b = Buffer.from(u?.password_hash || "0".repeat(128)); return Boolean(u) && a.length === b.length && crypto.timingSafeEqual(a, b); };
+
+  function installFounderIdentity(app, { limiter }) {
+    app.get("/api/operator/founder-identity", identity, founder, (req, res) => {
+      const f = individualFounder();
+      res.json({ ok: true, individual_founder: f ? { email: f.email, name: f.name, status: f.status } : null, signed_in_individually: isIndividualFounder(req), recovery_codes_remaining: f ? recoveryLeft(f.id) : 0, shared_key_human_login: sharedKeyRetired() ? "retired" : "enabled", break_glass_active: env.OPERATOR_SHARED_KEY_BREAK_GLASS === "1" });
+    });
+    app.post("/api/operator/founder-identity/enrol", limiter, identity, founder, (req, res) => {
+      const p = z.object({ email: z.email(), name: z.string().trim().min(2).max(120), password: z.string().min(14).max(200) }).strict().safeParse(req.body);
+      if (!p.success) return res.status(400).json({ ok: false, error: "Enter your email, your full name and a password of at least 14 characters." });
+      const existing = individualFounder();
+      if (existing && existing.status === "active") return res.status(409).json({ ok: false, error: "An individual Founder account already exists. Use account recovery to replace its authenticator." });
+      if (db.prepare("SELECT 1 FROM platform_users WHERE email=? AND role!='founder'").get(p.data.email.toLowerCase())) return res.status(409).json({ ok: false, error: "That email is used by a staff account." });
+      const id = existing?.id || crypto.randomUUID(), salt = crypto.randomBytes(16).toString("hex"), secret = newSecret();
+      if (existing) db.prepare("UPDATE platform_users SET email=?,name=?,password_hash=?,salt=?,totp_secret=?,status='pending_mfa',revision=revision+1 WHERE id=?").run(p.data.email.toLowerCase(), p.data.name, hashPassword(p.data.password, salt), salt, JSON.stringify(vault.encryptBundle({ secret })), id);
+      else db.prepare("INSERT INTO platform_users(id,email,name,password_hash,salt,totp_secret,role,grants_json,status,created_at) VALUES (?,?,?,?,?,?,'founder','[\"*\"]','pending_mfa',?)").run(id, p.data.email.toLowerCase(), p.data.name, hashPassword(p.data.password, salt), salt, JSON.stringify(vault.encryptBundle({ secret })), new Date().toISOString());
+      log(req.platform.id, "founder_identity.enrolment_started", "founder", id);
+      res.status(201).json({ ok: true, otpauth_uri: otpauth(p.data.email.toLowerCase(), secret), secret, note: "Add this to your authenticator app, then confirm a code. Shown once; the account stays inactive until confirmed." });
+    });
+    app.post("/api/operator/founder-identity/confirm", limiter, identity, founder, (req, res) => {
+      const f = db.prepare("SELECT * FROM platform_users WHERE role='founder' AND status='pending_mfa'").get();
+      if (!f) return res.status(409).json({ ok: false, error: "There is no Founder enrolment waiting for confirmation." });
+      if (!freshCode(f.id, vault.decryptBundle(f.totp_secret).secret, req.body?.code)) return res.status(401).json({ ok: false, error: "That code is not right. Check the time on your phone and use the next code." });
+      db.prepare("UPDATE platform_users SET status='active',revision=revision+1 WHERE id=?").run(f.id);
+      const codes = issueRecoveryCodes(f.id);
+      log(req.platform.id, "founder_identity.activated", "founder", f.id);
+      res.json({ ok: true, recovery_codes: codes, note: "Store these recovery codes offline. Each works once. They are not shown again." });
+    });
+    // Any individual platform account can replace its recovery codes with a fresh authenticator code.
+    app.post("/api/operator/me/recovery-codes", limiter, identity, (req, res) => {
+      if (!req.platform?.id || req.platform.id === "founder" || req.get("x-admin-key")) return res.status(403).json({ ok: false, error: "Sign in with your individual account first." });
+      const u = db.prepare("SELECT * FROM platform_users WHERE id=? AND status='active'").get(req.platform.id);
+      if (!u || !freshCode(u.id, vault.decryptBundle(u.totp_secret).secret, req.body?.code)) return res.status(401).json({ ok: false, error: "That code is not right." });
+      const codes = issueRecoveryCodes(u.id);
+      log(u.id, "security.recovery_codes_issued", "security", u.id);
+      res.json({ ok: true, recovery_codes: codes });
+    });
+    // Lost authenticator: password + one recovery code starts a reset; a code from the new authenticator finishes it.
+    // Every session of that account ends when the reset completes.
+    app.post("/api/operator/recover", limiter, (req, res) => {
+      res.set("Cache-Control", "no-store");
+      const p = z.object({ email: z.email(), password: z.string().max(200), recovery_code: z.string().trim().min(10).max(40) }).strict().safeParse(req.body);
+      const fail = () => res.status(401).json({ ok: false, error: "Those recovery details could not be verified." });
+      if (!p.success) return fail();
+      const u = db.prepare("SELECT * FROM platform_users WHERE email=? AND status='active'").get(p.data.email.toLowerCase());
+      if (!checkPassword(u, p.data.password)) return fail();
+      const rc = db.prepare("SELECT id FROM platform_recovery_codes WHERE user_id=? AND code_hash=? AND used_at IS NULL").get(u.id, sha("recovery:" + p.data.recovery_code.toUpperCase().replace(/-/g, "")));
+      if (!rc) { log(u.id, "security.recovery_failed", "security", u.id); return fail(); }
+      db.prepare("UPDATE platform_recovery_codes SET used_at=? WHERE id=?").run(new Date().toISOString(), rc.id);
+      const secret = newSecret();
+      db.prepare("INSERT INTO platform_mfa_resets(user_id,secret_enc,expires_at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET secret_enc=excluded.secret_enc,expires_at=excluded.expires_at").run(u.id, JSON.stringify(vault.encryptBundle({ secret })), new Date(Date.now() + 15 * 60000).toISOString());
+      log(u.id, "security.recovery_started", "security", u.id);
+      res.json({ ok: true, otpauth_uri: otpauth(u.email, secret), secret, recovery_codes_remaining: recoveryLeft(u.id), note: "Add this to your new authenticator and confirm a code within 15 minutes." });
+    });
+    app.post("/api/operator/recover/confirm", limiter, (req, res) => {
+      res.set("Cache-Control", "no-store");
+      const p = z.object({ email: z.email(), password: z.string().max(200), code: z.string().regex(/^\d{6}$/) }).strict().safeParse(req.body);
+      const fail = () => res.status(401).json({ ok: false, error: "That could not be verified. Start recovery again if the 15 minutes have passed." });
+      if (!p.success) return fail();
+      const u = db.prepare("SELECT * FROM platform_users WHERE email=? AND status='active'").get(p.data.email.toLowerCase());
+      if (!checkPassword(u, p.data.password)) return fail();
+      const r = db.prepare("SELECT * FROM platform_mfa_resets WHERE user_id=? AND expires_at>?").get(u.id, new Date().toISOString());
+      if (!r) return fail();
+      const secret = vault.decryptBundle(r.secret_enc).secret;
+      if (!freshCode(u.id, secret, p.data.code)) return fail();
+      db.transaction(() => {
+        db.prepare("UPDATE platform_users SET totp_secret=?,revision=revision+1 WHERE id=?").run(JSON.stringify(vault.encryptBundle({ secret })), u.id);
+        db.prepare("DELETE FROM platform_mfa_resets WHERE user_id=?").run(u.id);
+        db.prepare("DELETE FROM platform_sessions WHERE user_id=?").run(u.id);
+      })();
+      log(u.id, "security.authenticator_replaced", "security", u.id);
+      res.json({ ok: true, note: "Your authenticator was replaced and every earlier session was signed out." });
+    });
+    const switchSharedKey = (value, action) => (req, res) => {
+      if (!isIndividualFounder(req)) return res.status(403).json({ ok: false, error: "Sign in with your individual Founder account to change this." });
+      const u = db.prepare("SELECT * FROM platform_users WHERE id=? AND role='founder' AND status='active'").get(req.platform.id);
+      if (!u || !freshCode(u.id, vault.decryptBundle(u.totp_secret).secret, req.body?.code)) return res.status(401).json({ ok: false, error: "Enter a current code from your authenticator." });
+      if (value === "retired" && recoveryLeft(u.id) < 1) return res.status(409).json({ ok: false, error: "Create recovery codes first, so you can never be locked out." });
+      setSetting("shared_key_human_login", value, u.id);
+      log(u.id, action, "founder", "shared_key_human_login");
+      res.json({ ok: true, shared_key_human_login: value, machine_access: "unchanged" });
+    };
+    app.post("/api/operator/founder-identity/retire-shared-key", limiter, identity, founder, switchSharedKey("retired", "founder_identity.shared_key_retired"));
+    app.post("/api/operator/founder-identity/reinstate-shared-key", limiter, identity, founder, switchSharedKey("enabled", "founder_identity.shared_key_reinstated"));
+  }
+  return { identity, receiptPrincipal, permit, can, log, install, installFounderIdentity, sharedKeyRetired };
 }

@@ -1,6 +1,7 @@
 // One place that says what each plan includes and enforces it. Limits only ever stop NEW records being added;
 // nothing already saved is hidden, changed or deleted when a plan is lower or a trial ends.
 import crypto from 'node:crypto';
+import { markAiRequestCounted } from './ai-usage.js';
 
 export const RULES = {
   starter: { business_users: 3, workers: 10, customers: 300, stock_items: 50, media_mb: 1024, ai: 100, channels: 2, growth_days: 7, growth_posts_per_day: 1, growth_auto_publish: false },
@@ -80,7 +81,7 @@ export function createEntitlements({ db, getNotify = () => null, getExtras = () 
           getNotify()?.notifyRoles?.(org, ['owner'], { kind: 'plan', title: r.locked ? 'Your trial has ended' : `Plan limit reached: ${LABEL[key]?.[0] || 'feature'}`, body: r.error, link: '#billing', dedupe: `blocked:${key}:${r.locked ? 'locked' : planOf(org).plan_id}:${new Date().toISOString().slice(0, 7)}` })?.catch?.(() => {});
           return res.status(403).json({ ok: false, error: r.error, upgrade: Boolean(r.upgrade), trial_ended: Boolean(r.locked) });
         }
-        if (key === 'ai') db.prepare(`INSERT INTO usage_events (id,organisation_id,kind,created_at) VALUES (?,?,?,?)`).run(crypto.randomUUID(), org, 'ai', new Date().toISOString());
+        if (key === 'ai') { const id = crypto.randomUUID(); db.prepare(`INSERT INTO usage_events (id,organisation_id,kind,created_at) VALUES (?,?,?,?)`).run(id, org, 'ai', new Date().toISOString()); markAiRequestCounted(id); }
         next();
       });
     };

@@ -707,7 +707,7 @@ ${cta(`Try it on your own ${i.name.toLowerCase()} business`)}`;
 
 export function pricing() {
   const rows = [['Business users', '3', '10', '25'], ['Customers, enquiries, quotes and jobs', 'Yes', 'Yes', 'Yes'], ['Inbox, email centre and team chat', 'Yes', 'Yes', 'Yes'], ['Invoices, payment links, tap-to-pay QR', 'Yes', 'Yes', 'Yes'], ['AI drafts with approval', 'Core', 'Operations', 'Higher limits'], ['Workforce compliance', 'Basic', 'Full', 'Full'], ['Job eligibility checks', 'No', 'Yes', 'Yes'], ['Individual staff permissions', 'No', 'No', 'Yes'], ['Storage', 'Standard', 'Expanded', 'High'], ['Discount on usage add-on packs', 'None', '25%', '50%']];
-  const pf = [['Is GST included?', 'No. Prices are in AUD and GST is added on your invoice.'], ['What happens after the trial?', 'Choose a plan to keep going. Your records are kept either way.'], ['What are usage add-on packs?', 'Extra storage, AI requests and similar usage you can add when you need it. Operations saves 25% and Scale saves 50% on packs.'], ['Is the AI receptionist included?', 'It is an add-on, priced by usage and switched on once your number is set up.']];
+  const pf = [['Is GST included?', 'No. Prices are in AUD and GST is added on your invoice.'], ['What happens after the trial?', 'Choose a plan to keep going. Your records are kept either way.'], ['What are usage add-on packs?', 'Extra storage, AI requests and similar usage you can add when you need it. Professional saves 25% and Premium saves 50% on packs.'], ['Is the AI receptionist included?', 'It is an add-on, priced by usage and switched on once your number is set up.']];
   const body = `
 <section class="sp-section sp-pagehead"><div class="sp-page"><h1 class="sp-h1">Pricing</h1><p class="sp-lede" style="margin-top:var(--sp-4)">One monthly price per business. Start free for ${SITE.trialDays} days.</p></div></section>
 ${pricingSection(false)}
@@ -717,7 +717,7 @@ ${pricingSection(false)}
 </div></section>
 <section class="sp-section sp-section--tight"><div class="sp-page sp-split sp-split--top"><div class="sp-section-head"><h2 class="sp-h2">Pricing questions</h2></div>${faqList(pf)}</div></section>
 ${cta()}`;
-  return page({ path: '/pricing', title: 'Pricing', seoTitle: 'Pricing and plans with a 14-day free trial', description: 'Oprun plans: Starter A$49, Operations A$99 and Scale A$149 a month, plus GST, with a 14-day free trial.', body, graph: [crumbs([['Home', '/'], ['Pricing', '/pricing']]), { '@type': 'Product', name: SITE.name, offers: offers() }, faqLd(pf)] });
+  return page({ path: '/pricing', title: 'Pricing', seoTitle: 'Pricing and plans with a 14-day free trial', description: 'Oprun plans: Starter A$49, Professional A$99 and Premium A$149 a month, plus GST, with a 14-day free trial.', body, graph: [crumbs([['Home', '/'], ['Pricing', '/pricing']]), { '@type': 'Product', name: SITE.name, offers: offers() }, faqLd(pf)] });
 }
 
 export function receptionist() {

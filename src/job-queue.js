@@ -1,3 +1,4 @@
+import { withAiUsage } from './ai-usage.js';
 import { applicationIsolation, isolationBlocked } from './application-isolation.js';
 // Durable background jobs in the existing database: retries with back-off, idempotency keys, leases so a crashed
 // run is picked up again, a dead-letter state after the last attempt, and counts the Founder Console can show.
@@ -113,7 +114,7 @@ export function createJobQueue({ db, log = console, workerId = 'w-' + crypto.ran
     const h = handlers.get(job.type);
     let payload = {}; try { payload = JSON.parse(job.payload_json); } catch { /* treated as empty */ }
     try {
-      const result = await withTimeout(Promise.resolve().then(() => h.handler(payload, { job, organisationId: job.organisation_id })), h.timeoutMs);
+      const result = await withTimeout(withAiUsage({ organisation_id: job.organisation_id || null, actor: 'scheduled_job', source: 'job:' + job.type, req: null }, () => Promise.resolve().then(() => h.handler(payload, { job, organisationId: job.organisation_id }))), h.timeoutMs);
       const now = iso(clock());
       db.prepare(`UPDATE background_jobs SET status='succeeded',result_json=?,last_error=NULL,locked_by=NULL,locked_until=NULL,finished_at=?,updated_at=? WHERE id=?`).run(JSON.stringify(result ?? null).slice(0, 4000), now, now, job.id);
       return { id: job.id, status: 'succeeded' };

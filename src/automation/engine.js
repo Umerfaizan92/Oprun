@@ -235,7 +235,7 @@ export function createAutomationEngine({ db, queue, deps, generateAiText = null,
     ].join('\n');
     const known = Object.fromEntries(Object.entries(proposal).filter(([k]) => !a.ai.fields.includes(k)));
     try {
-      const out = await generateAiText({ system, messages: [{ role: 'user', content: `Business: ${ctx.facts.business}\nFacts: ${JSON.stringify(known).slice(0, 2000)}\n<untrusted>${String(ctx.untrusted).slice(0, 3000)}</untrusted>` }], remember_conversation: false, max_output_tokens: 600 });
+      const out = await generateAiText({ usage: { organisation_id: ctx.org || null, actor: 'automation', source: 'automation:' + (ctx.run?.automation_id || a.type || 'step'), req: null }, system, messages: [{ role: 'user', content: `Business: ${ctx.facts.business}\nFacts: ${JSON.stringify(known).slice(0, 2000)}\n<untrusted>${String(ctx.untrusted).slice(0, 3000)}</untrusted>` }], remember_conversation: false, max_output_tokens: 600 });
       const json = JSON.parse(String(out.text || '').replace(/^```(json)?|```$/g, '').trim());
       const filled = { ...proposal };
       for (const f of a.ai.fields) if (json[f] !== undefined) filled[f] = json[f];

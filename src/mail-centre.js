@@ -1,5 +1,6 @@
 // One workflow, two ownership domains. No browser-supplied tenant IDs, sender IDs or receipt claims.
 import { resendOutboundKey } from './resend-outbound.js';
+import { markAiRequestCounted } from './ai-usage.js';
 import crypto from "node:crypto";
 import { z } from "zod";
 import { trackCommunication } from "./message-delivery.js";
@@ -377,9 +378,11 @@ export function installMailCentre(
       if (c.scope === "business" && entitlements) {
         const gate = entitlements.check(c.owner, "ai");
         if (!gate.ok) return fail(res, 403, gate.error);
+        const usageId = crypto.randomUUID();
         db.prepare(
           "INSERT INTO usage_events(id,organisation_id,kind,created_at) VALUES (?,?,?,?)",
-        ).run(crypto.randomUUID(), c.owner, "ai", now());
+        ).run(usageId, c.owner, "ai", now());
+        markAiRequestCounted(usageId); // the AI meter links to this count instead of counting again
       }
       try {
         const answer = await generateAiText({
