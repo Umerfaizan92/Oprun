@@ -15,6 +15,7 @@ for (const line of fs.readFileSync(new URL('../docs/navigation/SECTIONS.md', imp
 const s = await startServer();
 let browser;
 const coverage = [], errors = [];
+const commandOnly = process.argv.includes('--command-only');
 const axeSource = fs.readFileSync(new URL('../node_modules/axe-core/axe.min.js', import.meta.url), 'utf8');
 fs.mkdirSync('qa/visual/navigation', { recursive: true });
 const checked = (portal, route, section, width, detail = 'Screen navigation and rendered panel passed; business writes untested') => coverage.push({ portal, route, section, width, result: 'PASS', detail });
@@ -89,13 +90,25 @@ try {
     assert.equal(await p.locator('.portal-subtabs [data-jump]').count(), 0);
     await p.locator('.topbar-actions .search-button').waitFor();
     assert.ok(await p.locator('#workspace-start a').count() > 0, 'Command Centre provides permitted next steps');
-    assert.equal(await p.locator('#dashboard-view .operational-strip .metric-card').count(),4);
+    const metrics = p.locator('#lx-command-deck .cc3-kpis .lx-kpi');
+    await metrics.first().waitFor();
+    assert.deepEqual(await metrics.evaluateAll(cards => cards.map(card => ({
+      route: card.getAttribute('href'), label: card.querySelector('small')?.textContent.trim()
+    }))), [
+      { route: '#work/jobs', label: 'Booked work' },
+      { route: '#money/invoices', label: 'Invoiced' },
+      { route: '#money/payments', label: 'Paid, last 30 days' },
+      { route: '#money/payments', label: 'Outstanding' },
+    ]);
+    assert.ok(await metrics.evaluateAll(cards => cards.every(card => Boolean(card.querySelector('strong')?.textContent.trim()))));
     assert.equal(await p.locator('#m-expiring').count(),1,'expiry detail preserved');
     await p.locator('.topbar-actions .search-button').click();
     await p.locator('#page-search').waitFor({state:'visible'});
     await p.getByRole('button',{name:'Close search',exact:true}).click();
-    await p.screenshot({path:`qa/visual/navigation/redesign-command-${width}.png`,fullPage:true});
+    if (!commandOnly) await p.screenshot({path:`qa/visual/navigation/redesign-command-${width}.png`,fullPage:true});
     checked('Business','b01/home','Guided start, four metrics, preserved expiry and shared command search',width);
+
+    if (commandOnly) { console.log('PASS Command Centre metrics, readiness and search', width); await ctx.close(); continue; }
 
     for (const g of mapping.business) {
       for (const item of g.items) {
@@ -167,6 +180,8 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' }); const p = await ctx.newPage();
   await p.goto(s.base + '/saas/operator-sign-in.html'); await p.locator('input[name=key]').fill(s.adminKey); await p.locator('#operator-form button[type=submit]').click(); await p.waitForURL(s.base + '/office/');
   p.on('pageerror', e => errors.push(e.message));
+  if (commandOnly) assert.deepEqual(errors, []);
+  if (!commandOnly) {
   for (const width of [1440, 390]) {
     await p.setViewportSize({ width, height: 900 });
     for (const g of mapping.founder) for (const item of g[4]) {
@@ -211,4 +226,5 @@ try {
   assert.deepEqual(missing, [], 'every reviewed section is checked at both widths');
   assert.deepEqual(errors, []);
   console.log(`PASS navigation: ${coverage.length} route/section checks; 60 business and ${mapping.founder.reduce((n,g)=>n+g[4].length,0)} founder pages at mobile and desktop; restricted-role and state tests`);
+  }
 } finally { await browser?.close(); await s.stop(); }

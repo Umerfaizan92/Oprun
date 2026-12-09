@@ -5,6 +5,7 @@ import {chromium} from 'playwright';
 import {startServer} from './test-server.mjs';
 import {seedOwner,ownerContext} from './visual/session.mjs';
 const server=await startServer();let browser;
+const commandOnly = process.argv.includes('--command-only');
 const errors=[],axe=fs.readFileSync(new URL('../node_modules/axe-core/axe.min.js',import.meta.url),'utf8');
 fs.mkdirSync('qa/visual/redesign',{recursive:true});
 try {
@@ -20,7 +21,10 @@ try {
   assert.equal(await page.locator('.app-footer .workspace-platform-brand').textContent(),'Oprun');
   assert.equal(await page.locator('#business-navigation #workspace-context').count(),1);
   assert.equal(await page.locator('#business-switcher').count(),1);
-  assert.equal(await page.locator('#business-navigation').evaluate(e=>e.inert),true);
+  const rail = page.locator('#business-navigation');
+  const pinned = await page.locator('body').getAttribute('data-lux-rail') === 'pinned';
+  assert.equal(await rail.evaluate(element => element.inert), !pinned, 'only the closed drawer is inert');
+  if (pinned) await rail.waitFor({ state: 'visible' });
   await page.waitForFunction(()=>document.querySelector('.navigation-identity-name')?.textContent===document.querySelector('#org-name-side')?.textContent);
 
   await page.locator('#dashboard-view .gx-board .gx-tile').first().waitFor();
@@ -32,8 +36,31 @@ try {
   assert.equal(await page.locator('#dashboard-view .gx-workspace-links').count(),0);
   assert.match(await page.locator('#dashboard-view .gx-live').innerText(),/^Live/);
   assert.equal(await page.locator('#dashboard-view .gx-tile').count(),5);
-  const [jobPool,askAi]=await page.locator('#dashboard-view .heading-actions > button').evaluateAll(b=>b.map(x=>x.getBoundingClientRect().toJSON()));
-  assert.ok(Math.abs(jobPool.top-askAi.top)<2&&jobPool.right<=askAi.left+1&&jobPool.height>=44,'job pool and Ask AI side by side');
+  const deck = page.locator('#lx-command-deck');
+  const jobPool = deck.locator(width <= 760 ? '.cc3-tiles a[href="#work/jobs"]' : '.cc3-mast-actions [data-lx-proxy="jobs"]');
+  const askAi = deck.locator(width <= 760 ? '.cc3-talk' : '.cc3-mast-actions [data-lx-proxy="assistant"]');
+  await jobPool.waitFor();
+  const jobBox = await jobPool.boundingBox();
+  const aiBox = await askAi.boundingBox();
+  assert.ok(jobBox && aiBox && [jobBox, aiBox].every(box =>
+    box.width >= 44 && box.height >= 44 && box.x >= 0 && box.x + box.width <= width + 1),
+  `Command Centre actions have usable targets at ${width}px: ${JSON.stringify({ jobBox, aiBox })}`);
+  if (width > 760) {
+    assert.ok(Math.abs(jobBox.y - aiBox.y) < 2 && aiBox.x + aiBox.width <= jobBox.x + 1,
+      'desktop AI and job actions share one row without overlap');
+  }
+  if (commandOnly) {
+    await jobPool.click();
+    await page.locator('#jobs-view').waitFor();
+    assert.equal(new URL(page.url()).hash.split('?')[0], '#work/jobs');
+    await page.goto(server.base + '/saas/workspace.html#today/home');
+    await askAi.click();
+    await page.locator('#assistant-view').waitFor();
+    assert.equal(new URL(page.url()).hash.split('?')[0], '#today/assistant');
+    console.log('PASS Command Centre job and AI actions', width);
+    await context.close();
+    continue;
+  }
   const geometry=await page.evaluate(()=>{
    const rect=s=>document.querySelector(s).getBoundingClientRect();
    const h=rect('.dashboard-heading'),bar=rect('#sp-askbar'),board=rect('#dashboard-view .gx-board');
@@ -67,7 +94,7 @@ try {
   assert.equal(await page.locator('#sp-ask-input').inputValue(),'');
   for(const chip of await page.locator('#sp-askbar [data-q]').all()){const q=await chip.getAttribute('data-q');await chip.click();assert.equal(await page.evaluate(()=>window.todayAskChecks.at(-1)),q);}
   await page.evaluate(()=>{document.activeElement?.blur();window.scrollTo(0,0)});
-  assert.equal(await page.locator('#dashboard-view .operational-strip .metric-card').count(),4);
+  assert.equal(await deck.locator('.cc3-kpis .lx-kpi:visible').count(),4);
   assert.equal(await page.locator('#business-navigation [data-nav-group]').count(),8);
   assert.equal(await page.locator('#business-navigation .navigation-more[open]').count(),0,'More defaults closed');
   assert.deepEqual(await page.locator('#business-navigation [data-nav-group] .navigation-label').allTextContents(),['Today','Work','Customers','People','Communications','Growth','Money','Setup']);
@@ -173,5 +200,5 @@ try {
   await context.close();
   console.log(`PASS redesign ${width}px: navigation, guidance, command search, context links, overflow and dark/light accessibility`);
  }
- assert.deepEqual(errors,[]);console.log('PASS redesigned workspace: phone, tablet and desktop');
+ assert.deepEqual(errors,[]);console.log(commandOnly ? 'PASS focused Command Centre actions' : 'PASS redesigned workspace: phone, tablet and desktop');
 } finally {await browser?.close();await server.stop();}

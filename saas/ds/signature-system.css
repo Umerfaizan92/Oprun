@@ -29,7 +29,7 @@
 :is(#lx-command-deck, #lx-finance-deck) .cc3-mast h2 em { font-style: normal; background: var(--sig-metal-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
 :is(#lx-command-deck, #lx-finance-deck) .lx-hero.cc3-mast p.cc3-org { margin: 0; font: 500 15px/1.45 var(--lx-ui); color: var(--s-ink-2) !important; max-width: 46ch; }
 :is(#lx-command-deck, #lx-finance-deck) .cc3-mast-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
-:is(#lx-command-deck, #lx-finance-deck) .cc3-mast-actions .lx-btn, :is(#lx-command-deck, #lx-finance-deck) .cc3-talk { min-height: 42px; padding: 0 18px; border-radius: 12px; gap: 9px;
+:is(#lx-command-deck, #lx-finance-deck) .cc3-mast-actions .lx-btn, :is(#lx-command-deck, #lx-finance-deck) .cc3-talk { min-height: 44px; padding: 0 18px; border-radius: 12px; gap: 9px;
   font: 650 13.5px/1 var(--lx-ui); transform: none; }
 :is(#lx-command-deck, #lx-finance-deck) .cc3-mast-actions .lx-btn svg, :is(#lx-command-deck, #lx-finance-deck) .cc3-talk svg { width: 16px; height: 16px; }
 :is(#lx-command-deck, #lx-finance-deck) .lx-btn.lx-btn-glass { color: var(--s-ink); background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .16);

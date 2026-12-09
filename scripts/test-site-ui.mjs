@@ -7,8 +7,10 @@ import { startServer } from './test-server.mjs';
 const s = await startServer();
 const browser = await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined});
 const errors = [];
+const tailOnly = process.argv.includes('--remaining-only');
 let passed = 0;
-const check = async (name, fn) => { await fn(); passed += 1; console.log('PASS', name); };
+let remaining = false;
+const check = async (name, fn) => { if (tailOnly && !remaining) return; await fn(); passed += 1; console.log('PASS', name); };
 
 async function open(route, { width = 1440, height = 900, reducedMotion = 'reduce' } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion });
@@ -161,19 +163,29 @@ try {
     await ctx.close();
   });
 
+  remaining = true;
   await check('reduced motion shows the still hero picture and never loads WebGL', async () => {
     const { page, ctx } = await open('/');
     const loaded = await page.evaluate(() => performance.getEntriesByType('resource').some((e) => e.name.includes('hero-3d.js')));
     assert.equal(loaded, false);
     assert.equal(await page.locator('[data-hero3d] canvas').count(), 0);
-    assert.ok(await page.locator('.sp-film__video').evaluate(video => video.paused));
+    const film = page.locator('#brand-film video.lx-brand-film');
+    await film.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => document.querySelector('#brand-film video')?.poster.endsWith('/oprun-globe-poster-960.webp'));
+    assert.ok(await film.evaluate(video => video.paused && !video.autoplay && !video.loop));
     await ctx.close();
   });
 
-  await check('phone plays the muted inline film without loading WebGL', async () => {
+  await check('phone film stays idle until requested and plays inline without WebGL', async () => {
     const { page, ctx } = await open('/', { width: 390, height: 844, reducedMotion: 'no-preference' });
-    await page.waitForFunction(() => document.querySelector('.sp-film__video')?.currentTime > 0, null, { timeout: 15000 });
-    assert.ok(await page.locator('.sp-film__video').evaluate(video => video.muted && video.loop && video.playsInline && !video.paused));
+    const film = page.locator('#brand-film video.lx-brand-film');
+    await film.scrollIntoViewIfNeeded();
+    assert.ok(await film.evaluate(video => video.paused && video.currentTime === 0 &&
+      video.controls && video.playsInline && !video.autoplay && !video.loop));
+    await film.evaluate(video => video.play());
+    await page.waitForFunction(() => document.querySelector('#brand-film video')?.currentTime > 0, null, { timeout: 15000 });
+    await film.evaluate(video => video.pause());
+    assert.ok(await film.evaluate(video => video.paused));
     assert.equal(await page.evaluate(() => performance.getEntriesByType('resource').some((e) => e.name.includes('hero-3d.js'))), false);
     assert.equal(await page.locator('[data-hero3d] canvas').count(), 0);
     await ctx.close();
