@@ -2346,17 +2346,23 @@ if(env.NODE_ENV!=='test')setInterval(()=>{try{aiUsage.reconcile()}catch(e){conso
 const base32Alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 function base32Encode(buffer){let bits=0,value=0,out='';for(const byte of buffer){value=(value<<8)|byte;bits+=8;while(bits>=5){out+=base32Alphabet[(value>>>(bits-5))&31];bits-=5}}if(bits>0)out+=base32Alphabet[(value<<(5-bits))&31];return out}
 function base32Decode(input){let bits=0,value=0,bytes=[];for(const char of input.replace(/=+$/,'').toUpperCase()){const index=base32Alphabet.indexOf(char);if(index<0)continue;value=(value<<5)|index;bits+=5;if(bits>=8){bytes.push((value>>>(bits-8))&255);bits-=8}}return Buffer.from(bytes)}
+// CENTRAL-275: deterministic authenticator clock for release gates. A single file holds the current time in milliseconds and
+// is shared by the gate fixture and this server. It is honoured only when NODE_ENV is exactly 'test'; in any other mode
+// (production included) setting it stops startup, so it can never change authentication in a live service.
+const authClockFile=String(env.OPRUN_TEST_CLOCK_FILE||'').trim();
+if(authClockFile&&env.NODE_ENV!=='test')throw new Error('OPRUN_TEST_CLOCK_FILE is a test-only control and cannot be set outside NODE_ENV=test.');
+function authNow(){if(!authClockFile)return Date.now();const t=Number(fs.readFileSync(authClockFile,'utf8').trim());if(!Number.isSafeInteger(t)||t<=0)throw new Error('The test clock file does not hold a valid time.');return t}
 function totp(secret,time=Date.now()){const counter=Math.floor(time/30000),buf=Buffer.alloc(8);buf.writeBigUInt64BE(BigInt(counter));const digest=crypto.createHmac('sha1',base32Decode(secret)).update(buf).digest(),offset=digest[digest.length-1]&15,code=((digest.readUInt32BE(offset)&0x7fffffff)%1000000).toString().padStart(6,'0');return code}
-function validTotp(secret,code){return [-1,0,1].some(step=>{const expected=totp(secret,Date.now()+step*30000);return code.length===expected.length&&crypto.timingSafeEqual(Buffer.from(code),Buffer.from(expected))})}
+function validTotp(secret,code){return [-1,0,1].some(step=>{const expected=totp(secret,authNow()+step*30000);return code.length===expected.length&&crypto.timingSafeEqual(Buffer.from(code),Buffer.from(expected))})}
 // CENTRAL-273: an authenticator code is consumed once per authenticator and matched 30-second step, whatever the
 // purpose (sign-in, MFA confirmation, MFA disable, team invitation). The purpose and subject are kept with the record.
 db.exec(`CREATE TABLE IF NOT EXISTS auth_totp_steps(authenticator TEXT NOT NULL,step INTEGER NOT NULL,purpose TEXT NOT NULL,subject TEXT NOT NULL,used_at TEXT NOT NULL,PRIMARY KEY(authenticator,step))`);
-function matchedTotpStep(secret,code){const now=Math.floor(Date.now()/30000);for(const d of [-1,0,1]){const expected=totp(secret,(now+d)*30000);if(code.length===expected.length&&crypto.timingSafeEqual(Buffer.from(code),Buffer.from(expected)))return now+d}return null}
+function matchedTotpStep(secret,code){const now=Math.floor(authNow()/30000);for(const d of [-1,0,1]){const expected=totp(secret,(now+d)*30000);if(code.length===expected.length&&crypto.timingSafeEqual(Buffer.from(code),Buffer.from(expected)))return now+d}return null}
 function consumeTotp(purpose,subject,secret,code){
   code=String(code||'');if(!/^\d{6}$/.test(code)||!secret)return false;
   const step=matchedTotpStep(String(secret),code);if(step===null)return false;
   const authenticator=sha256('totp-authenticator:'+String(secret));
-  db.prepare(`DELETE FROM auth_totp_steps WHERE step<?`).run(Math.floor(Date.now()/30000)-4);
+  db.prepare(`DELETE FROM auth_totp_steps WHERE step<?`).run(Math.floor(authNow()/30000)-4);
   const ok=db.prepare(`INSERT OR IGNORE INTO auth_totp_steps(authenticator,step,purpose,subject,used_at) VALUES (?,?,?,?,?)`).run(authenticator,step,String(purpose),String(subject),new Date().toISOString()).changes===1;
   if(!ok){const prior=db.prepare(`SELECT purpose FROM auth_totp_steps WHERE authenticator=? AND step=?`).get(authenticator,step);console.warn('[auth] refused a reused authenticator code',JSON.stringify({purpose:String(purpose),first_used_for:prior?.purpose||null}))}
   return ok;
