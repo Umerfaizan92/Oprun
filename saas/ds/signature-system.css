@@ -11,7 +11,7 @@
 :is(#lx-command-deck, #lx-finance-deck) svg { flex: none; }
 
 /* ---------- Masthead: industry photograph merged into the page, no boxed hero ---------- */
-:is(#lx-command-deck, #lx-finance-deck) .lx-hero.cc3-mast { position: relative; display: block; min-height: 232px !important; padding: 34px 0 26px 4px !important;
+:is(#lx-command-deck, #lx-finance-deck) .lx-hero.cc3-mast { position: relative; display: block; min-height: 176px !important; padding: 22px 0 18px 4px !important;
   border: 0 !important; border-radius: 22px; background: transparent !important; box-shadow: none !important; overflow: hidden; isolation: isolate; }
 :is(#lx-command-deck, #lx-finance-deck) .lx-hero.cc3-mast::before { content: none !important; display: none !important; }
 :is(#lx-command-deck, #lx-finance-deck) .cc3-mast-art { position: absolute; z-index: -2; top: 0; right: 0; width: 60%; height: 100%; object-fit: cover; object-position: 60% 45%;
@@ -25,10 +25,10 @@
 :is(#lx-command-deck, #lx-finance-deck) .cc3-date { letter-spacing: .14em; color: var(--s-ink-2); }
 :is(#lx-command-deck, #lx-finance-deck) .cc3-date::before { content: ""; display: inline-block; width: 20px; height: 1px; margin-right: 12px; vertical-align: middle; background: var(--s-gold); opacity: .7; }
 :is(#lx-command-deck, #lx-finance-deck) .lx-hero.cc3-mast h2 { margin: 12px 0 8px !important; font-family: var(--lx-display) !important; font-weight: 500 !important;
-  font-size: clamp(28px, 1.4vw + 20px, 46px) !important; line-height: 1.06 !important; letter-spacing: -.012em !important; color: var(--s-ink) !important; }
+  font-size: clamp(26px, 1.1vw + 18px, 40px) !important; line-height: 1.06 !important; letter-spacing: -.012em !important; color: var(--s-ink) !important; }
 :is(#lx-command-deck, #lx-finance-deck) .cc3-mast h2 em { font-style: normal; background: var(--sig-metal-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
 :is(#lx-command-deck, #lx-finance-deck) .lx-hero.cc3-mast p.cc3-org { margin: 0; font: 500 15px/1.45 var(--lx-ui); color: var(--s-ink-2) !important; max-width: 46ch; }
-:is(#lx-command-deck, #lx-finance-deck) .cc3-mast-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-mast-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 :is(#lx-command-deck, #lx-finance-deck) .cc3-mast-actions .lx-btn, :is(#lx-command-deck, #lx-finance-deck) .cc3-talk { min-height: 42px; padding: 0 18px; border-radius: 12px; gap: 9px;
   font: 650 13.5px/1 var(--lx-ui); transform: none; }
 :is(#lx-command-deck, #lx-finance-deck) .cc3-mast-actions .lx-btn svg, :is(#lx-command-deck, #lx-finance-deck) .cc3-talk svg { width: 16px; height: 16px; }
@@ -89,10 +89,10 @@
 /* AI column: the orb, one gold action, three tiles */
 :is(#lx-command-deck, #lx-finance-deck) .cc3-ai { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px;
   background: radial-gradient(90% 60% at 50% 22%, rgba(226, 184, 98, .16), transparent 70%), var(--s-card) !important; }
-:is(#lx-command-deck, #lx-finance-deck) .cc3-orb { width: 132px; height: 132px; object-fit: cover; border-radius: 50%; margin-top: 2px;
+:is(#lx-command-deck, #lx-finance-deck) .cc3-orb { width: 84px; height: 84px; object-fit: cover; border-radius: 50%; margin-top: 2px;
   -webkit-mask-image: radial-gradient(circle, #000 58%, transparent 71%); mask-image: radial-gradient(circle, #000 58%, transparent 71%);
   filter: drop-shadow(0 0 22px rgba(226, 184, 98, .45)); }
-:is(#lx-command-deck, #lx-finance-deck) .cc3-ai h3 { margin: 0; font-family: var(--lx-display); font-weight: 500; font-size: 22px; color: var(--s-ink); letter-spacing: .02em; }
+:is(#lx-command-deck, #lx-finance-deck) .cc3-ai h3 { margin: 0; font-family: var(--lx-display); font-weight: 500; font-size: 19px; color: var(--s-ink); letter-spacing: .02em; }
 :is(#lx-command-deck, #lx-finance-deck) .cc3-ai p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--s-ink-2); max-width: 30ch; }
 :is(#lx-command-deck, #lx-finance-deck) .cc3-talk { width: 100%; justify-content: center; margin-top: 4px; }
 :is(#lx-command-deck, #lx-finance-deck) .cc3-ai-tiles, :is(#lx-command-deck, #lx-finance-deck) .cc3-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
@@ -145,41 +145,42 @@ html body.portal-workspace #dashboard-view .context-section-tabs [role="tab"][ar
 /* ---------- Phones (reference 1000198942 / 1000198938) ---------- */
 @media (max-width: 760px) {
   :is(#lx-command-deck, #lx-finance-deck) { gap: 12px !important; }
-  :is(#lx-command-deck, #lx-finance-deck) .lx-hero.cc3-mast { min-height: 168px !important; padding: 20px 2px 14px !important; border-radius: 0; margin: -4px -2px 0; }
+  :is(#lx-command-deck, #lx-finance-deck) .lx-hero.cc3-mast { min-height: 0 !important; padding: 10px 2px 8px !important; border-radius: 0; margin: -4px -2px 0; }
   :is(#lx-command-deck, #lx-finance-deck) .cc3-mast-art { width: 74%; opacity: .92; }
   :is(#lx-command-deck, #lx-finance-deck) .lx-hero.cc3-mast h2, :is(#lx-command-deck, #lx-finance-deck) .lx-hero.cc3-mast p.cc3-org { text-shadow: 0 1px 14px var(--s-page), 0 0 2px var(--s-page); }
   :is(#lx-command-deck, #lx-finance-deck) .cc3-kicker { font-size: 10px; letter-spacing: .24em; }
-  :is(#lx-command-deck, #lx-finance-deck) .lx-hero.cc3-mast h2 { font-size: 27px !important; margin: 10px 0 6px !important; }
+  :is(#lx-command-deck, #lx-finance-deck) .lx-hero.cc3-mast h2 { font-size: 24px !important; margin: 6px 0 4px !important; }
   :is(#lx-command-deck, #lx-finance-deck) .lx-hero.cc3-mast p.cc3-org { font-size: 13.5px; max-width: 30ch; }
   :is(#lx-command-deck, #lx-finance-deck) .cc3-mast-actions { margin-top: 12px; }
   :is(#lx-command-deck, #lx-finance-deck) .cc3-mast-actions .lx-btn { display: none; }
   :is(#lx-command-deck, #lx-finance-deck) .lx-kpis.cc3-kpis { gap: 10px !important; margin-top: 0; }
   /* Compact phone card: icon and label share the first row; figure, note and change span the card (no implicit second column). */
   :is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi { grid-template-columns: 30px minmax(0, 1fr) !important; align-content: start; align-items: center;
-    padding: 12px 13px 13px !important; gap: 6px 9px !important; }
+    padding: 10px 12px 11px !important; gap: 4px 9px !important; }
   :is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-ico { grid-row: 1 !important; grid-column: 1 !important; width: 30px !important; height: 30px !important; border-radius: 9px !important; margin: 0; }
   :is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-ico svg { width: 16px; height: 16px; }
   :is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi small { grid-row: 1; grid-column: 2; font-size: 12px !important; line-height: 1.2 !important; }
   :is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi > :is(strong, span:not(.lx-ico), .lx-delta) { grid-column: 1 / -1 !important; min-width: 0; }
   :is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi .lx-delta { margin-top: 0; justify-self: start; }
-  :is(#lx-command-deck, #lx-finance-deck) .cc3-kicker { flex-direction: column; align-items: flex-start; gap: 6px; }
-  :is(#lx-command-deck, #lx-finance-deck) .cc3-date::before { display: none; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-kicker { gap: 4px 10px; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-date::before { width: 12px; margin-right: 8px; }
   :is(#lx-command-deck, #lx-finance-deck) .cc3-mast h2 em { text-shadow: none !important; filter: drop-shadow(0 1px 8px var(--s-page)); }
-  :is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi strong { font-size: 23px !important; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi strong { font-size: 21px !important; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-tiles a { min-height: 54px; gap: 4px; padding: 6px 4px; }
   :is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi > span:not(.lx-ico) { font-size: 11.5px; }
   :is(#lx-command-deck, #lx-finance-deck) .cc3-tiles { display: grid; }
   :is(#lx-command-deck, #lx-finance-deck) .cc3-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "rev" "sched" "jobs" "notes" "sum" "quick" "ai"; gap: 12px; }
   :is(#lx-command-deck, #lx-finance-deck) :is(.cc3-grid, .lx-grid, .lx-finance-aside) > .lx-card, #lx-finance-deck > .lx-card { padding: 16px !important; border-radius: 16px !important; }
   :is(#lx-command-deck, #lx-finance-deck) .lx-panel > header h3 { font-size: 18px !important; }
-  :is(#lx-command-deck, #lx-finance-deck) .cc3-orb { width: 104px; height: 104px; }
+  :is(#lx-command-deck, #lx-finance-deck) .cc3-orb { width: 72px; height: 72px; }
 }
 @media (max-width: 359px) { :is(#lx-command-deck, #lx-finance-deck) .cc3-kpis .lx-kpi strong { font-size: 20px !important; } }
 
 /* ---------- Top bar (phones): full business name on two lines, glass icon controls ---------- */
 @media (max-width: 760px) {
   html body.portal-workspace .app-topbar .workspace-mobile-identity .navigation-identity-name {
-    white-space: normal !important; display: -webkit-box !important; -webkit-box-orient: vertical !important; -webkit-line-clamp: 2 !important;
-    line-clamp: 2; max-height: 2.44em; overflow: hidden !important; min-width: 0; word-break: normal; text-overflow: clip !important; font-size: 13px !important; line-height: 1.22 !important; font-weight: 650; }
+    white-space: normal !important; display: -webkit-box !important; -webkit-box-orient: vertical !important; -webkit-line-clamp: 3 !important;
+    line-clamp: 3; max-height: 3.7em; overflow: hidden !important; min-width: 0; word-break: normal; text-overflow: clip !important; font-size: 13px !important; line-height: 1.22 !important; font-weight: 650; }
   html body.portal-workspace .app-topbar .topbar-actions { gap: 4px !important; }
   html body.portal-workspace .app-topbar .topbar-actions > :is(.search-button, .icon-button, .topbar-more-toggle) {
     width: 38px !important; height: 38px !important; min-width: 38px !important; border-radius: 12px !important;
@@ -316,3 +317,38 @@ html body.portal-workspace #dialer-view .ph-dial { background: linear-gradient(1
   box-shadow: 0 14px 30px -14px rgba(30, 138, 90, .9), inset 0 1px 0 rgba(255, 255, 255, .35) !important; }
 html body.portal-workspace #dialer-view .ph-tabs [role="tab"][aria-selected="true"] { background: var(--sig-metal) !important; color: var(--sig-on-gold) !important; border-color: transparent !important; }
 html body.portal-workspace #dialer-view .ph-cid > svg { color: var(--sig-gold) !important; }
+
+/* ---------- Finance heading (CENTRAL-251): a compact cinematic band, not a standalone banner ---------- */
+html body.portal-workspace #lx-finance-hero > .lx-hero { min-height: 0 !important; min-block-size: 0 !important; padding: 18px 24px !important; margin-block-end: 10px; align-items: center; }
+html body.portal-workspace #lx-finance-hero > .lx-hero h2 { font-size: clamp(24px, 1.4vw + 12px, 34px) !important; margin: 4px 0 !important; line-height: 1.08 !important; }
+html body.portal-workspace #lx-finance-hero > .lx-hero p { font-size: 14px; }
+@media (max-width: 760px) {
+  html body.portal-workspace #lx-finance-hero > .lx-hero { padding: 14px 16px !important; border-radius: 16px; }
+  html body.portal-workspace #lx-finance-hero > .lx-hero h2 { font-size: 22px !important; }
+  html body.portal-workspace #lx-finance-hero > .lx-hero p { font-size: 13px; line-height: 1.4; max-width: 30ch; }
+}
+
+/* ---------- Phone on phones (CENTRAL-251, reference 938): heading, setup strip, all 12 keys and the call button above the dock ---------- */
+@media (max-width: 760px) {
+  html body.portal-workspace #dialer-view > .page-heading { padding: 8px 14px !important; }
+  html body.portal-workspace #dialer-view > .page-heading h1 { font-size: 1.125rem !important; }
+  html body.portal-workspace #dialer-view > .page-heading p { margin-top: 2px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html body.portal-workspace #dialer-view .ph-shell { gap: 8px !important; }
+  html body.portal-workspace #dialer-view .ph-cid { display: grid !important; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 8px !important; padding: 10px 12px !important; }
+  html body.portal-workspace #dialer-view .ph-cid > svg { grid-column: 1; grid-row: 1; width: 16px; height: 16px; }
+  html body.portal-workspace #dialer-view .ph-cid > strong { grid-column: 2; grid-row: 1; font-size: 13px; line-height: 1.25; }
+  html body.portal-workspace #dialer-view .ph-cid > span { grid-column: 1 / 3; grid-row: 2; font-size: 12px; line-height: 1.35; color: var(--sig-ink-2); }
+  html body.portal-workspace #dialer-view .ph-cid > :is(a, button) { grid-column: 3; grid-row: 1 / 3; min-height: 44px; padding-inline: 12px; white-space: nowrap; }
+  html body.portal-workspace #dialer-view .ph-panel { padding: 8px 10px 10px !important; }
+  html body.portal-workspace #dialer-view .ph-number { min-height: 46px !important; font-size: 1.5rem !important; }
+  html body.portal-workspace #dialer-view .ph-pad { grid-template-columns: repeat(3, 62px); gap: 8px 24px; margin: 2px 0 8px; }
+  html body.portal-workspace #dialer-view .ph-key { width: 62px; height: 62px; }
+  html body.portal-workspace #dialer-view .ph-key b { font-size: 1.45rem; }
+  html body.portal-workspace #dialer-view .ph-dial { width: 58px; height: 58px; }
+  html body.portal-workspace #dialer-view .ph-dial svg { width: 24px; height: 24px; }
+}
+@media (max-width: 760px) and (max-height: 720px) {
+  html body.portal-workspace #dialer-view .ph-pad { grid-template-columns: repeat(3, 54px); gap: 6px 22px; }
+  html body.portal-workspace #dialer-view .ph-key { width: 54px; height: 54px; min-height: 44px; }
+  html body.portal-workspace #dialer-view .ph-dial { width: 52px; height: 52px; }
+}

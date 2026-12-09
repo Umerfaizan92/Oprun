@@ -313,6 +313,62 @@ function recordedProductTours() {
   // the approved logo; saas/oprun-reel.mp4 is preserved unchanged.
 }
 
+// CENTRAL-251: the reference homepage composition (934-937) as one dense band under the hero, built only from existing
+// product screens, routes and industry artwork. No statistics, testimonials or performance claims.
+function homeShowcase() {
+  const films = [
+    ['#brand-film', '/saas/media/brand/oprun-globe-poster-960.webp', 'Brand film', 'Run the world.'],
+    ['#product', '/saas/media/product/command-centre-720.webp', 'Command Centre', 'Recorded walkthrough'],
+    ['#product', '/saas/media/product/finance-desktop.webp', 'Finance', 'Recorded walkthrough'],
+    ['#demo', '/saas/media/cinematic/ai-orb.webp', 'Oprun guide', 'Ask it by text or voice'],
+    ['/receptionist', '/saas/media/cinematic/receptionist.webp', 'AI Receptionist', 'Add-on for missed calls']
+  ];
+  const caps = [
+    ['spark', 'AI assistance', 'Drafts for your approval', '/features/ai'],
+    ['briefcase', 'Business workspaces', 'Jobs, quotes and invoices', '/features'],
+    ['phone', 'Calling', 'Dialler, logs and contacts', '/features/communications'],
+    ['wallet', 'Money', 'Invoices, payments, reports', '/features/money'],
+    ['users', 'People', 'Workers, rosters and roles', '/features/people'],
+    ['chart', 'Growth', 'Website, search and campaigns', '/features/growth'],
+    ['shield', 'Approval controls', 'Nothing sends without you', '/security']
+  ];
+  const industries = [
+    ['/for/trades', 'trades', 'Trades'], ['/for/cleaning', 'cleaning', 'Cleaning'], ['/for/clinics', 'clinic', 'Clinics'],
+    ['/for/retail', 'retail', 'Retail'], ['/for/agencies', 'professional', 'Agencies'], ['/for', 'transport', 'All industries']
+  ];
+  const prompts = ['Create a quote for a full-site clean', 'Schedule the job for Monday', 'Draft the invoice after completion', 'Summarise this month’s payments'];
+  return `
+<section class="lx-home-band" aria-label="Oprun at a glance">
+  <div class="sp-page lx-home-band__grid">
+    <div class="lx-hb lx-hb--films">
+      <div class="lx-hb__head"><span class="lx-hb__play">${icon('play')}</span><div><h2>See Oprun in action</h2><p>Short recordings of the working product with synthetic data.</p></div></div>
+      <ul class="lx-hb__films">${films.map(([href, img, t, d]) => `<li><a href="${href}"><img src="${img}" alt="" width="240" height="135" loading="lazy" decoding="async"><span><strong>${esc(t)}</strong><small>${esc(d)}</small></span></a></li>`).join('')}</ul>
+    </div>
+    <ul class="lx-hb lx-hb--caps" aria-label="What Oprun covers">${caps.map(([ic, t, d, href]) => `<li><a href="${href}">${icon(ic)}<strong>${esc(t)}</strong><small>${esc(d)}</small></a></li>`).join('')}</ul>
+    <div class="lx-hb lx-hb--ai">
+      <img class="lx-hb__orb" src="/saas/media/cinematic/ai-orb.webp" alt="" width="160" height="160" loading="lazy" decoding="async">
+      <div><p class="lx-eyebrow">Meet</p><h2>Oprun AI</h2><p>Your business assistant for enquiries, quotes, jobs, finance and marketing. It prepares; you approve.</p><a class="sp-btn sp-btn--primary" href="#demo">Try the guide</a></div>
+      <ul class="lx-hb__prompts" aria-label="Example requests">${prompts.map((t) => `<li>${icon('spark')}${esc(t)}</li>`).join('')}</ul>
+    </div>
+    <div class="lx-hb lx-hb--mobile">
+      <div><h2>Mobile-first operations</h2><p>The whole workspace in your pocket.</p>
+        <ul class="sp-checks">${['Jobs, quotes and invoices', 'Business calling from the keypad', 'Team and schedule in real time', 'Reports and notifications'].map((t) => `<li>${icon('check')}${esc(t)}</li>`).join('')}</ul>
+        <a class="sp-btn sp-btn--ghost" href="/install">Install the app</a></div>
+      <img class="lx-hb__phone" src="/saas/media/product/finance-phone.webp" alt="Oprun Finance on a phone" width="390" height="612" loading="lazy" decoding="async">
+    </div>
+    <div class="lx-hb lx-hb--industries">
+      <div class="lx-hb__row-head"><h2>Industry-ready workspaces</h2><a href="/for">All industries</a></div>
+      <ul>${industries.map(([href, img, t]) => `<li><a href="${href}"><img src="/saas/media/industry/${img}-thumb.webp" alt="" width="480" height="300" loading="lazy" decoding="async"><span>${esc(t)}</span></a></li>`).join('')}</ul>
+    </div>
+    <div class="lx-hb lx-hb--pricing">
+      <span class="lx-hb__tag">${icon('wallet')}</span><div><h2>Flexible pricing</h2><p>Plans for solo operators, growing teams and larger organisations. From A$49 a month, plus GST.</p></div>
+      <a class="sp-btn sp-btn--primary" href="/pricing">View plans</a>
+    </div>
+    <div class="lx-hb lx-hb--lockup"><img src="/saas/media/brand/oprun-lockup-343.webp" srcset="/saas/media/brand/oprun-lockup-343.webp 343w, /saas/media/brand/oprun-lockup-686.webp 686w" sizes="300px" alt="OPRUN — Run the world." width="343" height="403" loading="lazy" decoding="async"></div>
+  </div>
+</section>`;
+}
+
 function productShowcase() {
   const shots = [
     ['command-centre', 'Command Centre', 'Work, money and the next decisions on one screen.', '/features/ai'],
@@ -382,7 +438,7 @@ export function home() {
     </div>
   </div>
 </section>
-
+${homeShowcase()}
 <section class="sp-section lx-film-section" id="brand-film" aria-labelledby="lx-film-title">
   <div class="sp-page lx-film-layout">
     <div><h2 class="sp-h2" id="lx-film-title">Run the world.</h2><p class="sp-lede">The Oprun brand film</p></div>

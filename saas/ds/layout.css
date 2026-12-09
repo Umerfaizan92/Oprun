@@ -103,9 +103,18 @@ body[data-auth-page="login"] #preview-data-note {
   font-size: .875rem;
 }
 
-/* Office chat and Ask Oprun (CENTRAL-241): on wide screens the closed launchers share the section-tab row instead of
-   occupying an empty band of their own. They stay in the page flow (no fixed positioning); open panels keep their overlay. */
+/* Office chat and Ask Oprun (CENTRAL-241, generalised in CENTRAL-251): on wide screens the closed launchers sit as compact
+   pills at the right end of the first navigation row instead of occupying a band of their own. They stay in the page flow
+   (no fixed positioning); the open panels keep their overlay. Subtitles stay in the accessible name. */
 @media (min-width:1180px){
-  html body.portal-workspace:has(.content-wrap > .view:not([hidden]) .context-section-tabs) #workspace-assistance.workspace-assistance{height:0;padding:8px clamp(.75rem,2vw,2rem) 0!important;position:relative;z-index:6;overflow:visible;align-items:flex-start}
-  html body.portal-workspace .content-wrap > .view:not([hidden]) .context-section-tabs{max-width:calc(100% - 380px)}
+  html body.portal-workspace:is(:has(.content-wrap > .view:not([hidden]) .context-section-tabs),:has(.content-wrap > #workspace-workflows:not([hidden]))) #workspace-assistance.workspace-assistance{height:0;padding:6px clamp(.75rem,2vw,2rem) 0!important;position:relative;z-index:6;overflow:visible;align-items:flex-start;gap:8px}
+  html body.portal-workspace #workspace-assistance :is(.sc-launch,.copilot-launch){min-height:44px!important;max-height:44px;padding-block:4px!important}
+  html body.portal-workspace #workspace-assistance :is(.sc-launch-text small,.copilot-launch > i){display:none!important}
+  html body.portal-workspace .content-wrap > #workspace-workflows,
+  html body.portal-workspace .content-wrap > .view:not([hidden]) .context-section-tabs{max-width:calc(100% - 340px)}
 }
+
+/* Shared workspace density (CENTRAL-251): one compact rhythm for every module. */
+html body.portal-workspace .content-wrap{padding-block-start:clamp(.5rem,1vw,.875rem)}
+html body.portal-workspace .content-wrap > .view:not([hidden]) > * + *{margin-block-start:clamp(.625rem,1vw,.875rem)}
+html body.portal-workspace .content-wrap > .view:not([hidden]) :is(.two-column-layout,.form-grid){gap:clamp(.625rem,1vw,1rem)}

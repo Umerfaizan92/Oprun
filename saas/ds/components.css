@@ -189,3 +189,54 @@ html.sp-motion [data-reveal]:not(.is-in){opacity:0;transform:translateY(18px)}
 .sig-segmented>[role=radio]:focus-visible{outline:2px solid var(--sig-gold);outline-offset:2px}
 .sig-amount{white-space:nowrap;font-variant-numeric:tabular-nums}
 @media (prefers-reduced-transparency:reduce){.sig-segmented{-webkit-backdrop-filter:none;backdrop-filter:none}}
+
+/* ---- Workspace module skin (CENTRAL-251) ------------------------------------------------------------------------
+   One compact, cinematic treatment for every workspace module: the module header is a slim integrated band (the scene
+   stays at the right edge), the workflow row is a quiet strip, and panels/cards share the --sig-* surface, line and
+   radius. Selectors read the existing markup only; no destination, control or element ID changes. */
+html body.portal-workspace .content-wrap > #workspace-workflows.workspace-workflows{
+  min-height:0;margin-block:0 .25rem;padding:3px!important;gap:2px;border-radius:14px;flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent);
+  background:var(--sig-glass)!important;border:1px solid var(--sig-line)!important;box-shadow:none!important;backdrop-filter:blur(var(--sig-blur,12px))}
+html body.portal-workspace .content-wrap > #workspace-workflows a{min-height:38px;padding-inline:.8rem;border-radius:11px;white-space:nowrap;flex:0 0 auto}
+html body.portal-workspace .content-wrap > #workspace-workflows > *{flex:0 0 auto}
+
+html body.portal-workspace .content-wrap > .view:not([hidden]) > .page-heading:not(.dashboard-heading){
+  min-height:0;padding:clamp(12px,1.4vw,18px) clamp(14px,1.8vw,24px)!important;align-items:center;gap:.5rem 1rem;
+  border:1px solid var(--sig-line);border-radius:var(--sig-radius-lg,18px);box-shadow:var(--sig-shadow);
+  background-position:center,right 46%!important;background-size:cover,auto 135%!important}
+html body.portal-workspace .content-wrap > .view:not([hidden]) > .page-heading:not(.dashboard-heading) h1{
+  margin:0;font-size:clamp(1.25rem,1.55vw,1.6rem)!important;line-height:1.15}
+html body.portal-workspace .content-wrap > .view:not([hidden]) > .page-heading:not(.dashboard-heading) p{
+  margin:.25rem 0 0;max-width:70ch;font-size:.875rem;line-height:1.45;color:var(--sig-ink-2)}
+html body.portal-workspace .content-wrap > .view:not([hidden]) > .page-heading :is(.kicker,.panel-kicker,.eyebrow){margin:0 0 .25rem}
+
+html body.portal-workspace .content-wrap > .view:not([hidden]) :is(.panel,.list-panel,.form-section,.cc-section,.gov-section){
+  padding:clamp(14px,1.5vw,20px);border-radius:var(--sig-radius,14px);border-color:var(--sig-line)}
+html body.portal-workspace .content-wrap > .view:not([hidden]) :is(.panel-head,.form-section-head,.cc-section-head,.gov-section-head){margin-block-end:.625rem;gap:.5rem}
+html body.portal-workspace .content-wrap > .view:not([hidden]) :is(.panel-kicker,.kicker){letter-spacing:.22em;color:var(--sig-gold)}
+html body.portal-workspace .content-wrap > .view:not([hidden]) .record-list > *{padding:12px 14px;border-radius:12px;border-color:var(--sig-line)}
+html body.portal-workspace .content-wrap > .view:not([hidden]) .row-actions{gap:6px;flex-wrap:wrap}
+html body.portal-workspace .content-wrap > .view:not([hidden]) :is(.empty-state,.gov-empty){
+  padding:14px 16px;border:1px dashed var(--sig-line-strong);border-radius:12px;color:var(--sig-ink-2);background:transparent}
+html body.portal-workspace .content-wrap > .view:not([hidden]) table{border-collapse:separate;border-spacing:0}
+html body.portal-workspace .content-wrap > .view:not([hidden]) :is(th){font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--sig-ink-2)}
+html body.portal-workspace .content-wrap > .view:not([hidden]) :is(td,th){border-color:var(--sig-line)}
+
+@media (max-width:760px){
+  html body.portal-workspace .content-wrap > .view:not([hidden]) > .page-heading:not(.dashboard-heading){padding:12px 14px!important;border-radius:14px}
+  html body.portal-workspace .content-wrap > .view:not([hidden]) > .page-heading:not(.dashboard-heading) h1{font-size:1.2rem!important}
+  html body.portal-workspace .content-wrap > .view:not([hidden]) > .page-heading:not(.dashboard-heading) p{font-size:.8125rem;line-height:1.4}
+  html body.portal-workspace .content-wrap > .view:not([hidden]) :is(.panel,.list-panel,.form-section,.cc-section,.gov-section){padding:12px}
+  html body.portal-workspace .content-wrap > .view:not([hidden]) .record-list > *{padding:12px}
+  /* Card actions share a row instead of stacking full-width buttons. */
+  html body.portal-workspace .content-wrap > .view:not([hidden]) .row-actions{display:flex;flex-direction:row}
+  html body.portal-workspace .content-wrap > .view:not([hidden]) .row-actions > :is(button,a){flex:1 1 auto;width:auto;min-height:44px;padding-inline:.75rem}
+}
+
+/* Mobile top bar: the OPRUN mark leads the compact business selector (CENTRAL-251). Decorative text, empty alt. */
+@media (max-width:1023px){
+  html body.portal-workspace .app-topbar .workspace-mobile-identity .navigation-identity-name{display:grid;line-height:1.15;font-size:.8125rem;font-weight:600}
+  html body.portal-workspace .app-topbar .workspace-mobile-identity .navigation-identity-name::before{
+    content:"OPRUN" / "";display:block;font:600 .9375rem/1.1 var(--lx-display,serif);letter-spacing:.24em;
+    background:var(--sig-metal-text);-webkit-background-clip:text;background-clip:text;color:transparent}
+}
