@@ -299,7 +299,10 @@ await stage('suites', 'Contract tests, final validation, quality gate', async ()
         `Complete stdout, stderr and file results: ${evidence}`);
     }
   });
-  for (const [label, script] of [['final validation', 'scripts/validate-release.mjs'], ['quality check', 'scripts/quality-check.mjs'], ['quality ratchet', 'scripts/quality-ratchet.mjs']]) {
+  for (const [label, script] of [['final validation', 'scripts/validate-release.mjs'], ['quality check', 'scripts/quality-check.mjs'], ['quality ratchet', 'scripts/quality-ratchet.mjs'],
+    // CENTRAL-275: Render builds with `npm ci && npm test` only, so the runtime smoke and integration commands (otherwise run only by
+    // GitHub Actions) must run here to be part of the approved release path. Both start their own loopback server and database.
+    ['integration runtime tests', 'scripts/test-integrations.mjs'], ['runtime smoke test', 'scripts/smoke-test.mjs']]) {
     await check(label, () => { const r = run(process.execPath, [script], { timeout: 300000, env: testEnv }); assert.equal(r.status, 0, (r.stdout + r.stderr).split('\n').slice(-8).join('\n')); });
   }
   if (WITH_MANIFEST) await check('file manifest matches', () => { const r = run(process.execPath, ['scripts/verify-manifest.mjs']); assert.equal(r.status, 0, r.stdout + r.stderr); });
@@ -315,7 +318,7 @@ await stage('live', 'RBAC matrix and the end-to-end pipeline on a real server', 
   let server;
   try {
     server = await startServer({
-      SAAS_VERIFICATION_TEST_MODE:'1', ADMIN_API_KEY:ADMIN_KEY,
+      SAAS_VERIFICATION_TEST_MODE:'1', ADMIN_API_KEY:ADMIN_KEY, OPRUN_TEST_CLOCK_FILE:path.join(tempRoot,'auth-test-clock'),
       INBOUND_EMAIL_WEBHOOK_SECRET:MAIL_SECRET, AI_PROVIDER_BASE_URL:`http://127.0.0.1:${ai.address().port}`,
       AI_PROVIDER_API_KEY:'test-key', AI_PROVIDER_MODEL:'mock-model',
     });
@@ -324,6 +327,10 @@ await stage('live', 'RBAC matrix and the end-to-end pipeline on a real server', 
     throw error;
   }
   const {base,dbPath}=server;
+  // CENTRAL-275 F03: OPRUN-funded provider calls need an approved rate. The mock AI provider above is a free loopback stand-in,
+  // so this throwaway database (never a real one) records a synthetic zero-cost rate for that exact host. No commercial rate.
+  { const seed = (await import('better-sqlite3')).default(dbPath); seed.pragma('busy_timeout = 5000'); const at = new Date().toISOString();
+    seed.prepare(`INSERT OR REPLACE INTO ai_usage_rates(id,operation,provider,unit,microcents_per_unit,status,source,set_by,approved_by,approved_at,created_at,updated_at) VALUES ('gate-mock-text','text','127.0.0.1','call',0,'active','verify-all synthetic loopback provider; test database only','verify-all','verify-all',?,?,?)`).run(at, at, at); seed.close(); }
   const call = async (method, url, { cookie, body, headers = {} } = {}) => {
     const r = await fetch(base + url, { method, headers: { origin: base, ...(cookie ? { cookie } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...headers }, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) });
     const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch { /* not JSON */ }
@@ -873,20 +880,37 @@ await stage('live', 'RBAC matrix and the end-to-end pipeline on a real server', 
     });
     await check('5p two-step sign-in: setup shows a scannable code, starting setup never switches protection off, turning it off needs password and a live code', async () => {
       const b32 = (str) => { const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits = ''; for (const ch of str.toUpperCase()) bits += A.indexOf(ch).toString(2).padStart(5, '0'); return Buffer.from(bits.match(/.{8}/g).map((x) => parseInt(x, 2))); };
-      const code = (secret, at = Date.now()) => { const h = createHmac('sha1', b32(secret)).update(Buffer.from(BigInt(Math.floor(at / 30000)).toString(16).padStart(16, '0'), 'hex')).digest(), o = h[19] & 15; return String(((h.readUInt32BE(o) & 0x7fffffff) % 1000000)).padStart(6, '0'); };
+      const code = (secret, at) => { const h = createHmac('sha1', b32(secret)).update(Buffer.from(BigInt(Math.floor(at / 30000)).toString(16).padStart(16, '0'), 'hex')).digest(), o = h[19] & 15; return String(((h.readUInt32BE(o) & 0x7fffffff) % 1000000)).padStart(6, '0'); };
       const c = cookies.owner;
+      // CENTRAL-277: deterministic authenticator fixture. One clock file is shared by this fixture and the server (test mode only; the
+      // server refuses the setting in production). Every code below is a pure function of the secret and a chosen 30-second step.
+      const STEP = 30000, clockFile = path.join(tempRoot, 'auth-test-clock');
+      const window5 = (secret, t) => [-1, 0, 1, 2, 3].map((d) => code(secret, t + d * STEP));
+      try {
       assert.equal((await call('GET', '/api/saas/mfa', { cookie: c })).json.mfa_enabled, false);
       const setup = await call('POST', '/api/saas/mfa/setup', { cookie: c }); assert.equal(setup.status, 200, setup.text);
       assert.match(setup.json.qr_svg, /^<svg/); assert.match(setup.json.otpauth_uri, /^otpauth:\/\/totp\//);
-      assert.equal((await call('POST', '/api/saas/mfa/verify', { cookie: c, body: { code: '000000' } })).status, 400, 'a wrong code is refused');
-      assert.equal((await call('POST', '/api/saas/mfa/verify', { cookie: c, body: { code: code(setup.json.secret) } })).status, 200);
+      // Choose the first base time whose five relevant steps all have different codes, so no code is ambiguous between steps.
+      let T0 = Date.UTC(2026, 11, 9, 0, 0, 10);
+      while (new Set(window5(setup.json.secret, T0)).size !== 5) T0 += STEP;
+      const accepted = new Set(window5(setup.json.secret, T0)); // every code the server could accept at T0 or at T0 + 2 steps
+      const step0 = code(setup.json.secret, T0), step1 = code(setup.json.secret, T0 + STEP), step2 = code(setup.json.secret, T0 + 2 * STEP);
+      let n = 0; while (accepted.has(String(n).padStart(6, '0'))) n++; const invalid = String(n).padStart(6, '0'); // first six-digit value outside every accepted window
+      assert.ok(accepted.size === 5 && !accepted.has(invalid) && new Set([step0, step1, step2]).size === 3, 'distinct valid steps and a verified invalid code');
+      fs.writeFileSync(clockFile, String(T0));
+      assert.equal((await call('POST', '/api/saas/mfa/verify', { cookie: c, body: { code: invalid } })).status, 400, 'a verified invalid code is refused');
+      assert.equal((await call('POST', '/api/saas/mfa/verify', { cookie: c, body: { code: step0 } })).status, 200);
       assert.equal((await call('GET', '/api/saas/mfa', { cookie: c })).json.mfa_enabled, true);
       assert.equal((await call('POST', '/api/saas/mfa/setup', { cookie: c })).status, 409, 'starting setup again must not switch protection off');
       assert.equal((await call('GET', '/api/saas/mfa', { cookie: c })).json.mfa_enabled, true);
       assert.equal((await call('POST', '/api/saas/login', { body: { email: 'verify.owner@example.com', password } })).json.mfa_required, true, 'sign-in now asks for a code');
-      assert.equal((await call('POST', '/api/saas/mfa/disable', { cookie: c, body: { password: 'wrong-password-123', code: code(setup.json.secret) } })).status, 401);
-      assert.equal((await call('POST', '/api/saas/mfa/disable', { cookie: c, body: { password, code: code(setup.json.secret) } })).status, 200);
+      assert.equal((await call('POST', '/api/saas/mfa/disable', { cookie: c, body: { password: 'wrong-password-123', code: step1 } })).status, 401, 'a wrong password is refused even with a code that is valid now');
+      assert.equal((await call('POST', '/api/saas/mfa/disable', { cookie: c, body: { password, code: step0 } })).status, 401, 'the code that confirmed setup cannot also turn it off');
+      assert.equal((await call('POST', '/api/saas/mfa/disable', { cookie: c, body: { password, code: invalid } })).status, 401, 'a verified invalid code cannot turn it off');
+      fs.writeFileSync(clockFile, String(T0 + 2 * STEP)); // both sides now read the same later step
+      assert.equal((await call('POST', '/api/saas/mfa/disable', { cookie: c, body: { password, code: step2 } })).status, 200, 'a distinct valid step turns it off');
       assert.equal((await call('GET', '/api/saas/mfa', { cookie: c })).json.mfa_enabled, false);
+      } finally { fs.rmSync(clockFile, { force: true }); }
     });
     await check('5q terms acceptance is recorded once per version and per person', async () => {
       const a = await call('GET', '/api/saas/legal', { cookie: cookies.worker }); assert.equal(a.status, 200); assert.equal(a.json.accepted, false); assert.ok(a.json.documents.length >= 2);
