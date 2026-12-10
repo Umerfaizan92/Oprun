@@ -269,14 +269,26 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
     if (isAmbiguousOutcome(error)) { hold(handle, { reason: String(error?.message || error?.status || error).slice(0, 200), fingerprint }); return 'held'; }
     release(handle, error); return 'released';
   }
+  // The whole transition is one immediate transaction: the held state is re-validated under the write lock, the settlement
+  // and the audit record happen together, and any failure rolls everything back so the reservation stays held (and keeps
+  // blocking duplicate dispatch). A second or competing attempt finds no held row and settles nothing.
   function resolveHeld(id, outcome, actor = null) {
-    const row = db.prepare(`SELECT id FROM ai_usage_ledger WHERE id=? AND status='reserved' AND needs_reconciliation=1`).get(String(id));
-    if (!row) return { ok: false, status: 404, error: 'No reservation is waiting for reconciliation under that reference.' };
-    if (outcome === 'delivered') { db.prepare(`UPDATE ai_usage_ledger SET needs_reconciliation=0 WHERE id=?`).run(row.id); commit({ id: row.id }, {}); }
-    else if (outcome === 'not_delivered') release({ id: row.id }, 'Confirmed not delivered by ' + (actor?.id || 'operator'), { resolving: true });
-    else return { ok: false, status: 400, error: 'Say whether the provider delivered it or not.' };
-    log(actor?.id || 'unknown', 'ai_usage.reconciled', outcome, row.id);
-    return { ok: true };
+    if (outcome !== 'delivered' && outcome !== 'not_delivered') return { ok: false, status: 400, error: 'Say whether the provider delivered it or not.' };
+    try {
+      return db.transaction(() => {
+        const row = db.prepare(`SELECT id FROM ai_usage_ledger WHERE id=? AND status='reserved' AND needs_reconciliation=1`).get(String(id));
+        if (!row) return { ok: false, status: 404, error: 'No reservation is waiting for reconciliation under that reference.' };
+        if (outcome === 'delivered') {
+          const r = db.prepare(`UPDATE ai_usage_ledger SET needs_reconciliation=0,status='committed',settled_at=? WHERE id=? AND status='reserved' AND needs_reconciliation=1`).run(new Date().toISOString(), row.id);
+          if (r.changes !== 1) throw new Error('reservation changed during reconciliation');
+        } else {
+          release({ id: row.id }, 'Confirmed not delivered by ' + (actor?.id || 'operator'), { resolving: true });
+          if (db.prepare(`SELECT status FROM ai_usage_ledger WHERE id=?`).get(row.id)?.status !== 'released') throw new Error('release did not complete');
+        }
+        log(actor?.id || 'unknown', 'ai_usage.reconciled', outcome, row.id);
+        return { ok: true };
+      }).immediate();
+    } catch (e) { return { ok: false, status: 500, error: 'Reconciliation could not be completed and nothing was changed: ' + e.message }; }
   }
 
   // Reservations left open by a crash are released after an hour (the provider call cannot still be running).

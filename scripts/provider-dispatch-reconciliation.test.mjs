@@ -79,3 +79,28 @@ test('messaging: a settlement failure is held and logged, never swallowed', asyn
     assert.match(db.prepare('SELECT hold_reason h FROM ai_usage_ledger').get().h, /ledger unavailable/);
   } finally { globalThis.fetch = realFetch; setAiMeter(null); }
 });
+
+test('reconciliation is atomic: a failed settlement rolls back, and repeated or competing attempts settle once', () => {
+  const { db, meter } = fixture();
+  const ctx = { organisation_id: 'org-a' }, mk = (k) => { const h = meter.reserve(ctx, { operation: 'video', funding: 'subscriber', idempotencyKey: k }); meter.hold(h, { reason: 'x' }); return h; };
+  // settlement failure: the held state, the reservation and the duplicate block all survive
+  const h = mk('k-atomic');
+  db.exec(`CREATE TRIGGER fail_settle BEFORE UPDATE OF status ON ai_usage_ledger WHEN NEW.status IN ('committed','released') BEGIN SELECT RAISE(ABORT,'settlement unavailable'); END`);
+  for (const o of ['delivered', 'not_delivered']) { const r = meter.resolveHeld(h.id, o, { id: 'op' }); assert.equal(r.ok, false); assert.equal(r.status, 500); }
+  assert.deepEqual(row(db, h.id), { status: 'reserved', n: 1, hold_reason: 'x' }, 'still held after a failed settlement');
+  assert.equal(meter.reserve(ctx, { operation: 'video', funding: 'subscriber', idempotencyKey: 'k-atomic' }).duplicate, true, 'no duplicate dispatch');
+  db.exec('DROP TRIGGER fail_settle');
+  // an audit failure rolls the settlement back too
+  const audited = createAiUsage({ db, rules: {}, requireApprovedRates: true, log: () => { throw new Error('audit unavailable'); } });
+  assert.equal(audited.resolveHeld(h.id, 'delivered', { id: 'op' }).ok, false);
+  assert.deepEqual(row(db, h.id), { status: 'reserved', n: 1, hold_reason: 'x' }, 'no settlement without its audit record');
+  // repeated and competing attempts: exactly one wins, the other finds nothing to settle
+  const logs = []; const m2 = createAiUsage({ db, rules: {}, requireApprovedRates: true, log: (...a) => logs.push(a.join('|')) });
+  const first = m2.resolveHeld(h.id, 'delivered', { id: 'op1' }), second = m2.resolveHeld(h.id, 'not_delivered', { id: 'op2' }), third = m2.resolveHeld(h.id, 'delivered', { id: 'op3' });
+  assert.equal(first.ok, true); assert.equal(second.status, 404); assert.equal(third.status, 404);
+  assert.equal(row(db, h.id).status, 'committed', 'a later not_delivered cannot release a delivered reservation');
+  assert.equal(logs.length, 1, 'one audit record');
+  // the same in the other order
+  const h2 = mk('k-order'); assert.equal(m2.resolveHeld(h2.id, 'not_delivered', { id: 'a' }).ok, true); assert.equal(m2.resolveHeld(h2.id, 'delivered', { id: 'b' }).status, 404);
+  assert.equal(row(db, h2.id).status, 'released');
+});

@@ -218,6 +218,17 @@ test('cleanup does not treat an unreadable upload folder as absent', { skip: pro
   } finally { fs.chmodSync(path.join(uploadRoot, 'studio'), 0o755); }
 });
 
+test('cleanup does not treat ENOTDIR (a file where an upload folder should be) as absence', async () => {
+  const o = await freshRevoked('NotDir');
+  fs.rmSync(path.join(uploadRoot, 'studio'), { recursive: true, force: true }); fs.writeFileSync(path.join(uploadRoot, 'studio'), 'not a folder');
+  try {
+    const c = await call('POST', `/api/operator/test-mode/workspaces/${o}/cleanup`, { code: '123456' });
+    assert.equal(c.status, 409); assert.match(c.body.error, /cannot be read \(ENOTDIR\)/); assert.equal(stateOf(o), 'blocked');
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM organisations WHERE id=?').get(o).n, 1, 'nothing was removed');
+    assert.equal(fs.readFileSync(path.join(uploadRoot, 'studio'), 'utf8'), 'not a folder', 'the unexpected entry is untouched');
+  } finally { fs.rmSync(path.join(uploadRoot, 'studio'), { force: true }); }
+});
+
 test('cleanup is never marked complete when the upload root cannot be verified', async () => {
   const o = await freshRevoked('NoRoot');
   for (const bad of [null, path.join(dir, 'does-not-exist'), path.join(dir, 'oprun.db')]) {

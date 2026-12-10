@@ -199,7 +199,7 @@ function plannedFiles(db, org, has, root) {
     if (more.length || !FILE_CATEGORIES.has(cat) || !SAFE_SEGMENT.test(seg) || seg === '.' || seg === '..') continue;
     if (!root) { out.add(rel); continue; }
     try { fs.lstatSync(path.join(root, cat, seg)); out.add(rel); }
-    catch (e) { if (e?.code !== 'ENOENT' && e?.code !== 'ENOTDIR') blockers.push(`the upload folder ${cat} cannot be read (${e?.code || 'error'})`); }
+    catch (e) { if (e?.code !== 'ENOENT') blockers.push(`the upload folder ${cat} cannot be read (${e?.code || 'error'})`); }
   }
   return { rels: [...out], blockers: [...new Set(blockers)] };
 }
