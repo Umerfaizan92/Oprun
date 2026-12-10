@@ -284,6 +284,7 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
         } else {
           release({ id: row.id }, 'Confirmed not delivered by ' + (actor?.id || 'operator'), { resolving: true });
           if (db.prepare(`SELECT status FROM ai_usage_ledger WHERE id=?`).get(row.id)?.status !== 'released') throw new Error('release did not complete');
+          db.prepare(`UPDATE ai_usage_ledger SET needs_reconciliation=0 WHERE id=?`).run(row.id);
         }
         log(actor?.id || 'unknown', 'ai_usage.reconciled', outcome, row.id);
         return { ok: true };
