@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
 import { createAiUsage, isAmbiguousOutcome, setAiMeter } from '../src/ai-usage.js';
 import { installMessagingMeter } from '../src/messaging-meter.js';
+const FOUNDER = (id = 'founder-1') => ({ id, role: 'founder', individual_founder: true });
 
 const fixture = () => {
   const db = new Database(':memory:');
@@ -36,11 +37,11 @@ test('a held reservation keeps its identity, is never auto-released, and only an
   meter.release(h, 'caller error'); assert.equal(row(db, h.id).status, 'reserved', 'a plain release cannot drop a held reservation');
   assert.equal(meter.platformSummary().pending_reconciliation.length, 1);
   assert.equal(meter.resolveHeld(h.id, 'maybe').ok, false);
-  assert.equal(meter.resolveHeld(h.id, 'not_delivered', { id: 'op' }).ok, true);
+  assert.equal(meter.resolveHeld(h.id, 'not_delivered', FOUNDER('op')).ok, true);
   assert.equal(row(db, h.id).status, 'released');
   assert.equal(meter.reserve(ctx, opts).duplicate, false, 'after confirmation of non-delivery a retry may dispatch');
   const h2 = meter.reserve(ctx, { ...opts, idempotencyKey: 'k-2' }); meter.hold(h2, { reason: 'x' });
-  assert.equal(meter.resolveHeld(h2.id, 'delivered').ok, true); assert.deepEqual(row(db, h2.id), { status: 'committed', n: 0, hold_reason: 'x' });
+  assert.equal(meter.resolveHeld(h2.id, 'delivered', FOUNDER()).ok, true); assert.deepEqual(row(db, h2.id), { status: 'committed', n: 0, hold_reason: 'x' });
 });
 
 test('definite refusals release and refund exactly as before', () => {
@@ -86,21 +87,21 @@ test('reconciliation is atomic: a failed settlement rolls back, and repeated or 
   // settlement failure: the held state, the reservation and the duplicate block all survive
   const h = mk('k-atomic');
   db.exec(`CREATE TRIGGER fail_settle BEFORE UPDATE OF status ON ai_usage_ledger WHEN NEW.status IN ('committed','released') BEGIN SELECT RAISE(ABORT,'settlement unavailable'); END`);
-  for (const o of ['delivered', 'not_delivered']) { const r = meter.resolveHeld(h.id, o, { id: 'op' }); assert.equal(r.ok, false); assert.equal(r.status, 500); }
+  for (const o of ['delivered', 'not_delivered']) { const r = meter.resolveHeld(h.id, o, FOUNDER('op')); assert.equal(r.ok, false); assert.equal(r.status, 500); }
   assert.deepEqual(row(db, h.id), { status: 'reserved', n: 1, hold_reason: 'x' }, 'still held after a failed settlement');
   assert.equal(meter.reserve(ctx, { operation: 'video', funding: 'subscriber', idempotencyKey: 'k-atomic' }).duplicate, true, 'no duplicate dispatch');
   db.exec('DROP TRIGGER fail_settle');
   // an audit failure rolls the settlement back too
   const audited = createAiUsage({ db, rules: {}, requireApprovedRates: true, log: () => { throw new Error('audit unavailable'); } });
-  assert.equal(audited.resolveHeld(h.id, 'delivered', { id: 'op' }).ok, false);
+  assert.equal(audited.resolveHeld(h.id, 'delivered', FOUNDER('op')).ok, false);
   assert.deepEqual(row(db, h.id), { status: 'reserved', n: 1, hold_reason: 'x' }, 'no settlement without its audit record');
   // repeated and competing attempts: exactly one wins, the other finds nothing to settle
   const logs = []; const m2 = createAiUsage({ db, rules: {}, requireApprovedRates: true, log: (...a) => logs.push(a.join('|')) });
-  const first = m2.resolveHeld(h.id, 'delivered', { id: 'op1' }), second = m2.resolveHeld(h.id, 'not_delivered', { id: 'op2' }), third = m2.resolveHeld(h.id, 'delivered', { id: 'op3' });
+  const first = m2.resolveHeld(h.id, 'delivered', FOUNDER('op1')), second = m2.resolveHeld(h.id, 'not_delivered', FOUNDER('op2')), third = m2.resolveHeld(h.id, 'delivered', FOUNDER('op3'));
   assert.equal(first.ok, true); assert.equal(second.status, 404); assert.equal(third.status, 404);
   assert.equal(row(db, h.id).status, 'committed', 'a later not_delivered cannot release a delivered reservation');
   assert.equal(logs.length, 1, 'one audit record');
   // the same in the other order
-  const h2 = mk('k-order'); assert.equal(m2.resolveHeld(h2.id, 'not_delivered', { id: 'a' }).ok, true); assert.equal(m2.resolveHeld(h2.id, 'delivered', { id: 'b' }).status, 404);
+  const h2 = mk('k-order'); assert.equal(m2.resolveHeld(h2.id, 'not_delivered', FOUNDER('a')).ok, true); assert.equal(m2.resolveHeld(h2.id, 'delivered', FOUNDER('b')).status, 404);
   assert.equal(row(db, h2.id).status, 'released');
 });

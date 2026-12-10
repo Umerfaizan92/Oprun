@@ -141,23 +141,24 @@ test('OPRUN-funded spending that cannot be recorded is refused; subscriber spend
 });
 
 test('rates: proposals are separate from active rates, exact provider only, zero needs a policy, Founder activates', () => {
-  const P = 'api.rated.ai';
+  const P = 'api.rated.ai', TOK = { max_input_tokens: 48000, max_output_tokens: 3500, input_microcents_per_million: 1000000, output_microcents_per_million: 2000000 };
   assert.equal(meter.setRate({ operation: 'text', provider: '*', microcents_per_unit: 1, source: 'x' }, editor).status, 400, 'no wildcard');
   assert.equal(meter.setRate({ operation: 'text', microcents_per_unit: 1, source: 'x' }, editor).status, 400, 'the provider is required');
   assert.equal(meter.setRate({ operation: 'text', provider: P, microcents_per_unit: 600000 }, editor).status, 400, 'evidence is required');
-  const p1 = meter.setRate({ operation: 'text', provider: P, microcents_per_unit: 600000, source: 'COM-COST-01 draft' }, editor);
+  const p1 = meter.setRate({ operation: 'text', provider: P, microcents_per_unit: 600000, source: 'COM-COST-01 draft', ...TOK }, editor);
   assert.ok(p1.ok && p1.proposal_id);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM ai_usage_rates').get().n, 0, 'a proposal prices nothing');
   assert.equal(meter.setRate({ status: 'active', proposal_id: p1.proposal_id }, editor).status, 403, 'a billing editor cannot activate');
   assert.equal(meter.setRate({ status: 'active', proposal_id: p1.proposal_id }, { id: 'founder', role: 'founder' }).status, 403, 'the shared key cannot activate');
   assert.equal(meter.setRate({ status: 'active', proposal_id: 'missing' }, founder).status, 404);
   assert.ok(meter.setRate({ status: 'active', proposal_id: p1.proposal_id }, founder).ok);
-  const p2 = meter.setRate({ operation: 'text', provider: P, microcents_per_unit: 1, source: 'cheaper' }, editor);
+  assert.equal(meter.setRate({ operation: 'text', provider: P, microcents_per_unit: 1, source: 'cheaper', ...TOK }, editor).status, 400, 'a per-call maximum below the worst case is refused');
+  const p2 = meter.setRate({ operation: 'text', provider: P, microcents_per_unit: 55000, source: 'cheaper', ...TOK }, editor);
   assert.ok(p2.ok);
   assert.equal(db.prepare(`SELECT microcents_per_unit r FROM ai_usage_rates WHERE provider=?`).get(P).r, 600000, 'an editor proposal never overwrites the active rate');
-  const z = meter.setRate({ operation: 'text', provider: 'api.free.ai', microcents_per_unit: 0, source: 'free tier' }, editor);
+  const z = meter.setRate({ operation: 'text', provider: 'api.free.ai', microcents_per_unit: 0, source: 'free tier', ...TOK, input_microcents_per_million: 0, output_microcents_per_million: 0 }, editor);
   assert.equal(meter.setRate({ status: 'active', proposal_id: z.proposal_id, zero_cost_policy: true }, founder).status, 400, 'a zero rate needs a policy in the proposal');
-  const z2 = meter.setRate({ operation: 'text', provider: 'api.free.ai', microcents_per_unit: 0, zero_cost_policy: true, source: 'free tier policy' }, editor);
+  const z2 = meter.setRate({ operation: 'text', provider: 'api.free.ai', microcents_per_unit: 0, zero_cost_policy: true, source: 'free tier policy', ...TOK, input_microcents_per_million: 0, output_microcents_per_million: 0 }, editor);
   assert.equal(meter.setRate({ status: 'active', proposal_id: z2.proposal_id }, founder).status, 400, 'and the Founder must confirm it');
   assert.ok(meter.setRate({ status: 'active', proposal_id: z2.proposal_id, zero_cost_policy: true }, founder).ok);
 

@@ -9,6 +9,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { createAiUsage } from '../src/ai-usage.js';
+const FOUNDER = (id = 'founder-1') => ({ id, role: 'founder', individual_founder: true });
 
 const SELF = fileURLToPath(import.meta.url);
 const open = (file) => { const db = new Database(file); db.pragma('journal_mode = WAL'); db.pragma('busy_timeout = 5000'); return db; };
@@ -32,7 +33,7 @@ if (process.env.RECONCILE_WORKER) {
   const [file, id, outcome] = JSON.parse(process.env.RECONCILE_WORKER);
   const db = open(file); const meter = meterFor(db);
   while (!fs.existsSync(file + '.go')) await new Promise((r) => setTimeout(r, 2)); // start both together
-  process.stdout.write(JSON.stringify(meter.resolveHeld(id, outcome, { id: 'worker-' + outcome })));
+  process.stdout.write(JSON.stringify(meter.resolveHeld(id, outcome, FOUNDER('worker-' + outcome))));
   process.exit(0);
 }
 
@@ -60,18 +61,18 @@ test('a lock held by another connection makes reconciliation fail cleanly: still
     const a = prepare(file); const h = a.held('k-lock');
     const b = new Database(file); b.pragma('journal_mode = WAL'); b.pragma('busy_timeout = 50'); const mb = meterFor(b);
     a.db.exec('BEGIN IMMEDIATE'); // connection A holds the write lock
-    for (const o of ['delivered', 'not_delivered']) { const r = mb.resolveHeld(h.id, o, { id: 'b' }); assert.equal(r.ok, false); assert.equal(r.status, 500); assert.match(r.error, /nothing was changed/); }
+    for (const o of ['delivered', 'not_delivered']) { const r = mb.resolveHeld(h.id, o, FOUNDER('b')); assert.equal(r.ok, false); assert.equal(r.status, 500); assert.match(r.error, /nothing was changed/); }
     a.db.exec('COMMIT');
     assert.deepEqual(state(b, h.id), { status: 'reserved', n: 1 }, 'transaction failure preserved the held state');
     assert.equal(audits(b, h.id).length, 0, 'no audit record without a settlement');
     assert.equal(mb.reserve(a.ctx, { operation: 'video', funding: 'subscriber', idempotencyKey: 'k-lock' }).duplicate, true, 'duplicate dispatch stays blocked');
     // an audit failure on one connection leaves nothing visible on the other
-    assert.equal(meterFor(b, true).resolveHeld(h.id, 'delivered', { id: 'b' }).ok, false);
+    assert.equal(meterFor(b, true).resolveHeld(h.id, 'delivered', FOUNDER('b')).ok, false);
     assert.deepEqual(state(a.db, h.id), { status: 'reserved', n: 1 });
     assert.equal(audits(a.db, h.id).length, 0);
     // then one clean reconciliation succeeds, a repeat from the other connection does not
-    assert.equal(mb.resolveHeld(h.id, 'not_delivered', { id: 'b' }).ok, true);
-    assert.equal(a.meter.resolveHeld(h.id, 'delivered', { id: 'a' }).status, 404);
+    assert.equal(mb.resolveHeld(h.id, 'not_delivered', FOUNDER('b')).ok, true);
+    assert.equal(a.meter.resolveHeld(h.id, 'delivered', FOUNDER('a')).status, 404);
     assert.deepEqual(state(a.db, h.id), { status: 'released', n: 0 }); assert.equal(audits(a.db, h.id).length, 1);
     a.db.close(); b.close();
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }

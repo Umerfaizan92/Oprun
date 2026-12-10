@@ -12,6 +12,8 @@ const centralAdditions = [
   'get /api/operator/commercial',
   'get /api/saas/ai-usage',
   'post /api/operator/ai-usage/reconcile/:id',
+  // CENTRAL-301: Founder-only commercial approval of restricted OPRUN-funded services (voice). Individual Founder session, rate required first.
+  'put /api/operator/ai-usage/commercial-approval/:operation',
   'put /api/operator/ai-usage/budgets',
   'put /api/operator/ai-usage/rates',
   'put /api/saas/ai-usage/members/:userId',

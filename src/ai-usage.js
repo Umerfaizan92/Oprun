@@ -61,6 +61,11 @@ export class AiUsageLimitError extends Error {
 export const ACTORS = ['member', 'ai_agent', 'automation', 'scheduled_job', 'platform_staff', 'founder', 'platform', 'public', 'system'];
 export const OPERATIONS = ['text', 'image', 'video', 'voice', 'sms', 'email', 'whatsapp', 'call', 'unclassified', 'other'];
 // Sends, calls and unclassified OPRUN-keyed provider calls are accounted separately and never use the AI allowance.
+// CENTRAL-301: the server's hard bounds for one OPRUN-funded text call. The input figure is an upper bound on billable tokens
+// (UTF-8 bytes plus provider framing; no tokenizer produces more tokens than bytes), enforced before dispatch by the shim.
+export const TEXT_BOUNDS = Object.freeze({ max_input_tokens: 48000, max_output_tokens: 3500 });
+// Services that OPRUN-funded dispatch may never use without an explicit, recorded commercial approval (in addition to a rate).
+export const COMMERCIALLY_RESTRICTED = new Set(['voice']);
 export const MESSAGING = new Set(['sms', 'email', 'whatsapp', 'call', 'voice', 'unclassified']);
 const NON_AI_SQL = "('sms','email','whatsapp','call','unclassified')";
 const AI_ONLY = `operation NOT IN ${NON_AI_SQL}`;
@@ -109,6 +114,10 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
   db.exec(`CREATE TABLE IF NOT EXISTS ai_usage_rates(id TEXT PRIMARY KEY,operation TEXT NOT NULL,provider TEXT NOT NULL,unit TEXT NOT NULL DEFAULT 'call',microcents_per_unit INTEGER NOT NULL,status TEXT NOT NULL CHECK(status IN ('proposed','active','disabled')),source TEXT NOT NULL,set_by TEXT,approved_by TEXT,approved_at TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,UNIQUE(operation,provider));
     CREATE TABLE IF NOT EXISTS ai_usage_rate_proposals(id TEXT PRIMARY KEY,operation TEXT NOT NULL,provider TEXT NOT NULL,unit TEXT NOT NULL DEFAULT 'call',microcents_per_unit INTEGER NOT NULL,zero_cost_policy INTEGER NOT NULL DEFAULT 0,source TEXT NOT NULL,proposed_by TEXT,status TEXT NOT NULL CHECK(status IN ('proposed','activated','withdrawn')),decided_by TEXT,decided_at TEXT,created_at TEXT NOT NULL);`);
   for (const col of ['rate_basis TEXT', 'rate_id TEXT']) { try { db.exec(`ALTER TABLE ai_usage_ledger ADD COLUMN ${col}`); } catch { /* already present */ } }
+  db.exec(`CREATE TABLE IF NOT EXISTS ai_usage_commercial_approvals(operation TEXT PRIMARY KEY,approved_by TEXT NOT NULL,approved_at TEXT NOT NULL,note TEXT NOT NULL)`);
+  for (const t of ['ai_usage_rates', 'ai_usage_rate_proposals'])
+    for (const c of ['max_input_tokens', 'max_output_tokens', 'input_mc_per_mtok', 'output_mc_per_mtok'])
+      if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} INTEGER`);
   let pendingEstimate = 0, pendingUnrated = false;
   const rateFor = (op, provider) => (provider ? db.prepare(`SELECT id,microcents_per_unit r FROM ai_usage_rates WHERE operation=? AND provider=? AND status='active'`).get(op, String(provider)) : null) || null;
   // CENTRAL-277: a reservation whose provider outcome is ambiguous is held for reconciliation instead of being released.
@@ -118,6 +127,22 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
   ensureTestModeTable(db);
   const isTestOrg = (org) => { try { return classifyWorkspace(db, org) === 'test'; } catch { throw new AiUsageLimitError('Workspace classification is unavailable, so no provider is called.', { classification: 'unreadable' }); } };
   const individualFounder = (a) => a?.role === 'founder' && a?.id && a.id !== 'founder' && a.individual_founder !== false;
+  const commercialApproved = (op) => !COMMERCIALLY_RESTRICTED.has(op) || Boolean(db.prepare('SELECT 1 FROM ai_usage_commercial_approvals WHERE operation=?').get(op));
+  // CENTRAL-301: explicit Founder commercial approval of a restricted service. An API key or an approved rate alone is not authorisation.
+  function setCommercialApproval(operation, approved, actor, note) {
+    if (!COMMERCIALLY_RESTRICTED.has(operation)) return { ok: false, status: 400, error: 'That service does not need a commercial approval.' };
+    if (!individualFounder(actor)) return { ok: false, status: 403, error: 'Only the Founder, signed in individually, can approve or withdraw a commercial approval.' };
+    if (approved === true) {
+      if (String(note || '').trim().length < 10) return { ok: false, status: 400, error: 'Record the basis of the approval (at least a sentence).' };
+      if (!db.prepare(`SELECT 1 FROM ai_usage_rates WHERE operation=? AND status='active'`).get(operation)) return { ok: false, status: 409, error: 'A verified, active rate must exist before this service can be approved.' };
+      db.prepare(`INSERT INTO ai_usage_commercial_approvals(operation,approved_by,approved_at,note) VALUES (?,?,?,?) ON CONFLICT(operation) DO UPDATE SET approved_by=excluded.approved_by,approved_at=excluded.approved_at,note=excluded.note`).run(operation, actor.id, new Date().toISOString(), String(note).trim().slice(0, 500));
+      log(actor.id, 'ai_usage.commercial_approval.granted', operation, operation);
+    } else {
+      db.prepare('DELETE FROM ai_usage_commercial_approvals WHERE operation=?').run(operation);
+      log(actor.id, 'ai_usage.commercial_approval.withdrawn', operation, operation);
+    }
+    return { ok: true };
+  }
   function setRate(body = {}, actor) {
     const { operation, provider, unit = 'call', microcents_per_unit, status = 'proposed', source, proposal_id, zero_cost_policy = false } = body || {};
     if (status === 'proposed') {
@@ -126,9 +151,22 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
       const r = Number(microcents_per_unit);
       if (!Number.isInteger(r) || r < 0) return { ok: false, status: 400, error: 'The rate must be a whole number of microcents.' };
       if (!String(source || '').trim()) return { ok: false, status: 400, error: 'Name the approved evidence for this rate.' };
+      // CENTRAL-301: a text rate is the MAXIMUM charge reserved before dispatch for one call, so it must cover the server's token
+      // bounds at the provider's own per-million-token prices. Anything lower is refused, never silently under-reserved.
+      let tb = [null, null, null, null];
+      if (operation === 'text') {
+        const t = ['max_input_tokens', 'max_output_tokens', 'input_microcents_per_million', 'output_microcents_per_million'].map((k) => Number(body[k]));
+        if (!t.every((n, i) => Number.isInteger(n) && (i < 2 ? n > 0 : n >= 0))) return { ok: false, status: 400, error: 'A text rate must state max_input_tokens, max_output_tokens and the provider\'s input and output prices in microcents per million tokens.' };
+        if (t[0] > TEXT_BOUNDS.max_input_tokens || t[1] > TEXT_BOUNDS.max_output_tokens) return { ok: false, status: 400, error: `A text rate must certify at least the server bounds (${TEXT_BOUNDS.max_input_tokens} input, ${TEXT_BOUNDS.max_output_tokens} output tokens).` };
+        if (t[0] < TEXT_BOUNDS.max_input_tokens || t[1] < TEXT_BOUNDS.max_output_tokens) return { ok: false, status: 400, error: 'The certified token limits must equal the server bounds so the reserved maximum covers every permitted call.' };
+        const worst = Math.ceil((t[0] * t[2] + t[1] * t[3]) / 1e6);
+        if (String(unit) !== 'call') return { ok: false, status: 400, error: 'A text rate is a maximum per call.' };
+        if (r < worst) return { ok: false, status: 400, error: `The per-call maximum (${r} microcents) is below the worst case at the stated prices (${worst}).` };
+        tb = t;
+      }
       const id = crypto.randomUUID();
-      db.prepare(`INSERT INTO ai_usage_rate_proposals(id,operation,provider,unit,microcents_per_unit,zero_cost_policy,source,proposed_by,status,created_at) VALUES (?,?,?,?,?,?,?,?,'proposed',?)`)
-        .run(id, operation, String(provider).trim(), String(unit).slice(0, 40), r, zero_cost_policy === true ? 1 : 0, String(source).slice(0, 200), actor?.id || null, new Date().toISOString());
+      db.prepare(`INSERT INTO ai_usage_rate_proposals(id,operation,provider,unit,microcents_per_unit,zero_cost_policy,source,proposed_by,status,created_at,max_input_tokens,max_output_tokens,input_mc_per_mtok,output_mc_per_mtok) VALUES (?,?,?,?,?,?,?,?,'proposed',?,?,?,?,?)`)
+        .run(id, operation, String(provider).trim(), String(unit).slice(0, 40), r, zero_cost_policy === true ? 1 : 0, String(source).slice(0, 200), actor?.id || null, new Date().toISOString(), ...tb);
       log(actor?.id || 'unknown', 'ai_usage.rate.proposed', operation, String(provider).trim());
       return { ok: true, proposal_id: id };
     }
@@ -137,11 +175,12 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
     if (status === 'active') {
       const pr = db.prepare(`SELECT * FROM ai_usage_rate_proposals WHERE id=? AND status='proposed'`).get(String(proposal_id || ''));
       if (!pr) return { ok: false, status: 404, error: 'Choose a pending proposal to activate.' };
+      if (pr.operation === 'text' && !(pr.max_input_tokens === TEXT_BOUNDS.max_input_tokens && pr.max_output_tokens === TEXT_BOUNDS.max_output_tokens && pr.microcents_per_unit >= Math.ceil((pr.max_input_tokens * pr.input_mc_per_mtok + pr.max_output_tokens * pr.output_mc_per_mtok) / 1e6))) return { ok: false, status: 400, error: 'This text proposal does not certify the server token bounds, so it cannot be activated.' };
       if (pr.microcents_per_unit === 0 && !(pr.zero_cost_policy && zero_cost_policy === true)) return { ok: false, status: 400, error: 'A zero rate needs an explicitly approved zero-cost policy.' };
       db.transaction(() => {
-        db.prepare(`INSERT INTO ai_usage_rates(id,operation,provider,unit,microcents_per_unit,status,source,set_by,approved_by,approved_at,created_at,updated_at) VALUES (?,?,?,?,?,'active',?,?,?,?,?,?)
-          ON CONFLICT(operation,provider) DO UPDATE SET unit=excluded.unit,microcents_per_unit=excluded.microcents_per_unit,status='active',source=excluded.source,set_by=excluded.set_by,approved_by=excluded.approved_by,approved_at=excluded.approved_at,updated_at=excluded.updated_at`)
-          .run(crypto.randomUUID(), pr.operation, pr.provider, pr.unit, pr.microcents_per_unit, pr.source, pr.proposed_by, actor.id, now, now, now);
+        db.prepare(`INSERT INTO ai_usage_rates(id,operation,provider,unit,microcents_per_unit,status,source,set_by,approved_by,approved_at,created_at,updated_at,max_input_tokens,max_output_tokens,input_mc_per_mtok,output_mc_per_mtok) VALUES (?,?,?,?,?,'active',?,?,?,?,?,?,?,?,?,?)
+          ON CONFLICT(operation,provider) DO UPDATE SET unit=excluded.unit,microcents_per_unit=excluded.microcents_per_unit,status='active',source=excluded.source,set_by=excluded.set_by,approved_by=excluded.approved_by,approved_at=excluded.approved_at,updated_at=excluded.updated_at,max_input_tokens=excluded.max_input_tokens,max_output_tokens=excluded.max_output_tokens,input_mc_per_mtok=excluded.input_mc_per_mtok,output_mc_per_mtok=excluded.output_mc_per_mtok`)
+          .run(crypto.randomUUID(), pr.operation, pr.provider, pr.unit, pr.microcents_per_unit, pr.source, pr.proposed_by, actor.id, now, now, now, pr.max_input_tokens, pr.max_output_tokens, pr.input_mc_per_mtok, pr.output_mc_per_mtok);
         db.prepare(`UPDATE ai_usage_rate_proposals SET status='activated',decided_by=?,decided_at=? WHERE id=?`).run(actor.id, now, pr.id);
       }).immediate();
       log(actor.id, 'ai_usage.rate.active', pr.operation, pr.provider);
@@ -183,6 +222,11 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
     const cnt = (w, ...a) => count(OF + ' AND ' + w, ...a), cst = (w, ...a) => costSum(OF + ' AND ' + w, ...a);
     // Synthetic test workspaces never reach a paid provider.
     if (isTestOrg(c.org) || isTestOrg(c.subject)) throw new AiUsageLimitError('Test workspace: this service is simulated and no provider is called.', { test_mode: true });
+    // CENTRAL-301: restricted services are refused for OPRUN funding unless commercially approved AND rated, whatever the rate mode.
+    if (funding === 'oprun' && COMMERCIALLY_RESTRICTED.has(op)) {
+      if (!commercialApproved(op)) throw new AiUsageLimitError(`OPRUN-funded ${op} is not commercially approved, so nothing was sent.`, { commercial_approval_required: true });
+      if (!rateFor(op, provider)) throw new AiUsageLimitError(`No approved rate is active for ${op} through ${provider || 'an unnamed provider'}, so nothing was sent.`, { rate_required: true });
+    }
     // Cost weighting: an active, Founder-approved rate prices the reservation so cost ceilings apply before spending.
     // attempt: one billable provider call (cost only, no allowance unit). costed=false: the allowance unit of a logical
     // request whose provider calls are reserved separately as attempts.
@@ -277,6 +321,8 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
   // and the audit record happen together, and any failure rolls everything back so the reservation stays held (and keeps
   // blocking duplicate dispatch). A second or competing attempt finds no held row and settles nothing.
   function resolveHeld(id, outcome, actor = null, evidence = null) {
+    // CENTRAL-301: reconciling money state is Founder-only (individually signed in); delegated billing-edit and machine actors are refused.
+    if (!individualFounder(actor) || actor.individual_founder !== true) return { ok: false, status: 403, error: 'Only the Founder, signed in individually, can reconcile a held reservation.' };
     if (outcome !== 'delivered' && outcome !== 'not_delivered') return { ok: false, status: 400, error: 'Say whether the provider delivered it or not.' };
     try {
       return db.transaction(() => {
@@ -347,6 +393,7 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
       by_actor: db.prepare(`SELECT actor_kind,source,COUNT(*) calls,SUM(units) units FROM ai_usage_ledger WHERE period_month=? AND status!='released' GROUP BY actor_kind,source ORDER BY units DESC LIMIT 100`).all(p.month),
       released_failures: db.prepare(`SELECT COUNT(*) n FROM ai_usage_ledger WHERE period_month=? AND status='released'`).get(p.month).n,
       open_reservations: db.prepare(`SELECT COUNT(*) n FROM ai_usage_ledger WHERE status='reserved' AND needs_reconciliation=0`).get().n,
+      commercial_approvals: db.prepare(`SELECT operation,approved_by,approved_at,note FROM ai_usage_commercial_approvals ORDER BY operation`).all(),
       pending_reconciliation: db.prepare(`SELECT id,source,operation,provider,hold_reason,provider_request_id,created_at FROM ai_usage_ledger WHERE status='reserved' AND needs_reconciliation=1 ORDER BY created_at LIMIT 50`).all(),
       budgets: db.prepare(`SELECT scope,scope_id,operation,weekly_units,monthly_units,monthly_cost_ceiling_cents,status,set_by,approved_by,approved_at,note FROM ai_usage_budgets ORDER BY scope,scope_id`).all(),
       cost_basis: 'Costs are priced only by Founder-activated rates for the exact provider. Calls without one are counted as unrated, never as zero.',
@@ -397,5 +444,5 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
     return { ok: true };
   }
 
-  return { reserve, commit, release, hold, hasHeld, settleFailure, resolveHeld, reconcile, summary, platformSummary, setMemberCap, setPlatformBudget, setRate, periodKeys };
+  return { reserve, commit, release, hold, hasHeld, settleFailure, resolveHeld, reconcile, summary, platformSummary, setMemberCap, setPlatformBudget, setRate, setCommercialApproval, commercialApproved, periodKeys };
 }

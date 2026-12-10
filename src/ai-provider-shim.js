@@ -6,7 +6,7 @@ import dotenv from 'dotenv';
 const here = path.dirname(fileURLToPath(import.meta.url));
 if (process.env.SUPERPRO_SKIP_DOTENV !== '1') dotenv.config({ path: path.resolve(here, '..', '.env') });
 
-import { aiUsageContext, getAiMeter, aiMeterRequired } from './ai-usage.js';
+import { aiUsageContext, getAiMeter, aiMeterRequired, TEXT_BOUNDS } from './ai-usage.js';
 const env = process.env;
 
 // Treat deployment placeholders as missing. A literal value such as
@@ -148,15 +148,25 @@ function historyFor(id) {
 // does) is clamped for every provider; the whole prompt is bounded before anything is sent, oldest remembered turns first.
 export const MAX_OUTPUT_TOKENS = 3500;
 export const MAX_INPUT_CHARS = 24000;
+// CENTRAL-301: provider-specific aggregate billable INPUT token bound, checked before dispatch. No tokenizer emits more tokens than
+// UTF-8 bytes (byte fallback), so bytes plus the provider's message framing is a hard upper bound on billable input tokens.
+export const MAX_INPUT_TOKEN_BOUND = TEXT_BOUNDS.max_input_tokens;
+export const PROVIDER_FRAMING = Object.freeze({ openai: { perMessage: 4, perRequest: 16 }, gemini: { perMessage: 4, perRequest: 8 }, compatible: { perMessage: 8, perRequest: 32 } });
+export const providerKind = (base) => { const h = (() => { try { return new URL(base).hostname.toLowerCase(); } catch { return ''; } })(); return h === 'api.openai.com' || h.endsWith('.openai.com') ? 'openai' : h === 'generativelanguage.googleapis.com' ? 'gemini' : 'compatible'; };
+export function inputTokenBound(kind, instructions, turns) {
+  const f = PROVIDER_FRAMING[kind] || PROVIDER_FRAMING.compatible, bytes = (t) => Buffer.byteLength(String(t ?? ''), 'utf8');
+  return f.perRequest + f.perMessage * (1 + turns.length) + bytes(instructions) + turns.reduce((n, m) => n + bytes(m.content), 0);
+}
 export const clampOutputTokens = (v) => { const n = Math.floor(Number(v)); return Math.min(MAX_OUTPUT_TOKENS, Number.isFinite(n) && n > 0 ? n : 900); };
 const tooLong = () => Object.assign(new Error('That request is too long to send to the AI service. Shorten it and try again.'), { code: 'ai_input_too_large', status: 413 });
-function fitInput(messages, id) {
+function fitInput(messages, id, kind = 'compatible') {
   const instructions = `${PRODUCT_SYSTEM}\n\nAPPLICATION INSTRUCTIONS\n${systemText(messages)}`;
   const current = currentMessages(messages);
   let history = historyFor(id);
   const size = (h) => instructions.length + [...h, ...current].reduce((n, m) => n + String(m.content || '').length, 0);
-  while (history.length && size(history) > MAX_INPUT_CHARS) history = history.slice(2);
-  if (size(history) > MAX_INPUT_CHARS) throw tooLong();
+  const over = (h) => size(h) > MAX_INPUT_CHARS || inputTokenBound(kind, instructions, [...h, ...current]) > MAX_INPUT_TOKEN_BOUND;
+  while (history.length && over(history)) history = history.slice(2);
+  if (over(history)) throw tooLong();
   return { instructions, history, current };
 }
 // Provider-reported usage and request id, handed back through options.usageSink so the ledger stores what was billed.
@@ -214,7 +224,7 @@ function syntheticChatResponse(text, provider, model) {
   }), { status:200, headers:{ 'content-type':'application/json' } });
 }
 async function callOpenAI(base,key,model,messages,id,options={}) {
-  const fit = fitInput(messages, id), instructions = fit.instructions;
+  const fit = fitInput(messages, id, 'openai'), instructions = fit.instructions;
   const input = [...fit.history, ...fit.current];
   const response = await nativeFetch(`${openAiBase(base)}/responses`, {
     method:'POST',
@@ -232,7 +242,7 @@ async function callOpenAI(base,key,model,messages,id,options={}) {
   return text;
 }
 async function callGemini(base,key,model,messages,id,options={}) {
-  const fit = fitInput(messages, id), instructions = fit.instructions;
+  const fit = fitInput(messages, id, 'gemini'), instructions = fit.instructions;
   const all = [...fit.history, ...fit.current];
   const contents = all.map(m => ({ role:m.role === 'assistant' ? 'model' : 'user', parts:[{ text:m.content }] }));
   const cleanModel = String(model || '').replace(/^models\//, '');
@@ -269,7 +279,7 @@ async function callGemini(base,key,model,messages,id,options={}) {
   return r.text;
 }
 async function callGeneric(base,key,model,messages,id,options={}) {
-  const fit = fitInput(messages, id), history = fit.history;
+  const fit = fitInput(messages, id, 'compatible'), history = fit.history;
   const body = {
     model,
     temperature:0.3,
@@ -365,7 +375,7 @@ async function generateAiTextInner({ messages=[], system='', conversation_id=nul
   const id = conversation_id ? String(conversation_id) : null;
   const currentUser = [...prepared].reverse().find(m=>m?.role==='user')?.content || '';
   const options={thinking_level,max_output_tokens,signal};
-  fitInput(prepared,id); // CENTRAL-298: an over-long prompt is refused before any provider attempt is reserved or sent
+  fitInput(prepared,id,providerKind(primary.base)); // CENTRAL-298: an over-long prompt is refused before any provider attempt is reserved or sent
 
   const finish=async(provider,providerName,source)=>{
     let text=await billedAttempt(billing,provider.base,provider.key,(sink)=>callProvider(provider.base,provider.key,provider.model,prepared,id,{...options,usageSink:sink}));
@@ -462,7 +472,8 @@ globalThis.fetch = async function superProFetch(input, init={}) {
     let directInit = init;
     if (billing.funding === 'oprun') {
       const chars = body.messages.reduce((n, m) => n + (typeof m?.content === 'string' ? m.content.length : JSON.stringify(m?.content ?? '').length), 0);
-      if (chars > MAX_INPUT_CHARS) { settle(false, 'input too large'); return new Response(JSON.stringify({ error: { message: tooLong().message, code: 'ai_input_too_large' } }), { status: 413, headers: { 'content-type': 'application/json' } }); }
+      const tokenBound = inputTokenBound(providerKind(primary.base), '', body.messages.map((m) => ({ content: typeof m?.content === 'string' ? m.content : JSON.stringify(m?.content ?? '') })));
+      if (chars > MAX_INPUT_CHARS || tokenBound > MAX_INPUT_TOKEN_BOUND) { settle(false, 'input too large'); return new Response(JSON.stringify({ error: { message: tooLong().message, code: 'ai_input_too_large' } }), { status: 413, headers: { 'content-type': 'application/json' } }); }
       const capped = { ...body };
       for (const k of ['max_tokens', 'max_completion_tokens', 'max_output_tokens']) if (k in capped) capped[k] = clampOutputTokens(capped[k]);
       if (!('max_tokens' in capped) && !('max_completion_tokens' in capped)) capped.max_tokens = MAX_OUTPUT_TOKENS;

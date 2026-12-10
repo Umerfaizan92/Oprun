@@ -11,6 +11,7 @@ import { installMessagingMeter, classifyMessagingRequest, unitsOf } from '../src
 import { smsParts, MAX_SMS_PARTS } from '../src/sms-parts.js';
 import { createRecipientSendCap, RECIPIENT_LIMITS } from '../src/recipient-send-cap.js';
 import { sendTextMessage } from '../src/notify.js';
+const FOUNDER = (id = 'founder-1') => ({ id, role: 'founder', individual_founder: true });
 
 const db = new Database(':memory:');
 db.exec(`CREATE TABLE organisations(id TEXT PRIMARY KEY,name TEXT,display_name TEXT); CREATE TABLE usage_events(id TEXT PRIMARY KEY,organisation_id TEXT,kind TEXT,created_at TEXT);
@@ -89,8 +90,17 @@ test('platform speech is voice under its real host, in 1,000-character units, ne
   assert.equal(classifyMessagingRequest('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent', 'POST'), null, 'text generation is not speech');
   const rule = classifyMessagingRequest('https://api.openai.com/v1/audio/speech', 'POST');
   assert.deepEqual([1, 1000, 1001, 2500].map((n) => unitsOf(rule, JSON.stringify({ input: 'x'.repeat(n) }))), [1, 1, 2, 3]);
-  await fetch('https://api.openai.com/v1/audio/speech', { method: 'POST', headers: { authorization: 'Bearer tts_platform_key' }, body: JSON.stringify({ input: 'y'.repeat(2500) }) });
+  const speak = () => fetch('https://api.openai.com/v1/audio/speech', { method: 'POST', headers: { authorization: 'Bearer tts_platform_key' }, body: JSON.stringify({ input: 'y'.repeat(2500) }) });
+  const sent = outbound.length;
+  assert.equal((await speak()).status, 429, 'OPRUN-funded speech is fail-closed until rated and commercially approved');
+  assert.equal(outbound.length, sent);
+  const founder = FOUNDER(), pr = meter.setRate({ operation: 'voice', provider: 'api.openai.com', microcents_per_unit: 50000, source: 'test fixture evidence' }, founder);
+  assert.ok(meter.setRate({ status: 'active', proposal_id: pr.proposal_id }, founder).ok);
+  assert.equal((await speak()).status, 429, 'an approved rate alone is not commercial authorisation');
+  assert.ok(meter.setCommercialApproval('voice', true, founder, 'Founder approval recorded for the test fixture').ok);
+  assert.equal((await speak()).status, 200);
   assert.deepEqual(db.prepare(`SELECT operation,provider,units,funding FROM ai_usage_ledger WHERE operation='voice' ORDER BY rowid DESC LIMIT 1`).get(), { operation: 'voice', provider: 'api.openai.com', units: 3, funding: 'oprun' });
+  meter.setCommercialApproval('voice', false, founder); db.prepare(`DELETE FROM ai_usage_rates`).run(); db.prepare(`DELETE FROM ai_usage_rate_proposals`).run();
 });
 
 test('codes are limited per recipient: 5 emails and 3 phone codes in 24 hours, hashed, resetting after the window', () => {
@@ -111,7 +121,7 @@ test('a held reservation carries the provider request id, and the reconciliation
   const pending = meter.platformSummary().pending_reconciliation.find((r) => r.id === h.id);
   assert.equal(pending.provider_request_id, 'resend-req-9');
   audit.length = 0;
-  assert.equal(meter.resolveHeld(h.id, 'delivered', { id: 'op-1' }, 'Resend log shows delivered\nat 10:02').ok, true);
+  assert.equal(meter.resolveHeld(h.id, 'delivered', FOUNDER('op-1'), 'Resend log shows delivered\nat 10:02').ok, true);
   const rec = audit.find((a) => a[1] === 'ai_usage.reconciled');
   assert.equal(rec[0], 'op-1'); assert.match(rec[2], /^delivered \| provider evidence: Resend log shows delivered at 10:02$/); assert.equal(rec[3], h.id);
 });
