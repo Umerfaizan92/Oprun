@@ -96,7 +96,8 @@ for (const provider of ['stripe','square']) {
     t.after(()=>{if(db.open)db.close();rmSync(temp,{recursive:true,force:true});});
     db.exec(`CREATE TABLE platform_invoices(id TEXT PRIMARY KEY, organisation_id TEXT, number TEXT,
       total_cents INTEGER,status TEXT,payment_ref TEXT);
-      INSERT INTO platform_invoices VALUES ('invoice','org','FIXTURE-1',1200,'sent',NULL)`);
+      INSERT INTO platform_invoices VALUES ('invoice','org','FIXTURE-1',1200,'sent',NULL);
+      CREATE TABLE IF NOT EXISTS organisations(id TEXT PRIMARY KEY); INSERT OR IGNORE INTO organisations VALUES ('org')`);
     let settlements=0;
     const settle=async(id,{reference})=>{
       await new Promise(resolve=>setImmediate(resolve));

@@ -130,7 +130,7 @@ test('F04 verifies tenant, provider and exact PayPal order before declining a pe
 
 test('F05/F06 signed platform settlement needs the attempt, is retryable after an error and reconciles once',async t=>{
   const db=dbFor(t);
-  db.exec("CREATE TABLE platform_invoices(id TEXT PRIMARY KEY,organisation_id TEXT,total_cents INTEGER,status TEXT,payment_ref TEXT); INSERT INTO platform_invoices VALUES ('invoice','tenant-a',1000,'sent',NULL)");
+  db.exec("CREATE TABLE platform_invoices(id TEXT PRIMARY KEY,organisation_id TEXT,total_cents INTEGER,status TEXT,payment_ref TEXT); INSERT INTO platform_invoices VALUES ('invoice','tenant-a',1000,'sent',NULL); CREATE TABLE IF NOT EXISTS organisations(id TEXT PRIMARY KEY); INSERT OR IGNORE INTO organisations VALUES ('tenant-a')");
   let calls=0, fail=true;
   const pay=createPlatformPay({db,env:{PUBLIC_BASE_URL:'https://app.example'},runtime:identityRuntime,settle:async(id,{reference})=>{
     calls++;
