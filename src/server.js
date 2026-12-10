@@ -6565,6 +6565,7 @@ app.post('/api/operator/referrals/:id/clear-review',platformIdentity.identity,pl
 // ceiling is limited to the Founder inside setPlatformBudget (proposals can be recorded by billing editors).
 app.get('/api/operator/ai-usage',platformIdentity.identity,platformIdentity.permit('billing'),(req,res)=>res.json({ok:true,...aiUsage.platformSummary(),commercial:commercialSummary()}));
 app.put('/api/operator/ai-usage/budgets',platformIdentity.identity,platformIdentity.permit('billing','edit'),(req,res)=>{const r=aiUsage.setPlatformBudget(req.body||{},req.platform);res.status(r.ok?200:r.status).json(r)});
+app.post('/api/operator/ai-usage/reconcile/:id',platformIdentity.identity,platformIdentity.permit('billing','edit'),(req,res)=>{const r=aiUsage.resolveHeld(String(req.params.id),String(req.body?.outcome||''),req.platform);res.status(r.ok?200:r.status).json(r)});
 app.put('/api/operator/ai-usage/rates',platformIdentity.identity,platformIdentity.permit('billing','edit'),(req,res)=>{const r=aiUsage.setRate(req.body||{},{...req.platform,individual_founder:platformIdentity.isIndividualFounder(req)});res.status(r.ok?200:r.status).json(r)});
 installTestMode(app,{db,env,platformIdentity,hashPassword:passwordHash,uploadRoot});
 app.get('/api/operator/commercial',platformIdentity.identity,platformIdentity.permit('billing'),(req,res)=>res.json({ok:true,...commercialSummary()}));

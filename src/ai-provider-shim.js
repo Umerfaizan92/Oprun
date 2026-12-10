@@ -308,7 +308,10 @@ async function billedAttempt(billing, base, key, call) {
   if (!meter) { if (funding === 'oprun' && aiMeterRequired()) throw meterUnavailable(); return call(); }
   const ctx = billing?.ctx || aiUsageContext.getStore() || {};
   const h = meter.reserve({ ...ctx, source: (ctx.source || 'ai') + ':attempt' }, { operation: 'text', funding, provider: providerHost(base), attempt: true });
-  try { const r = await call(); meter.commit(h); return r; } catch (e) { meter.release(h, e); throw e; }
+  // CENTRAL-277: a definite refusal releases the attempt; an outcome that may have been delivered or charged is held for reconciliation.
+  let r; try { r = await call(); } catch (e) { try { meter.settleFailure(h, e); } catch (y) { console.error('[ai] usage settlement failed:', y.message); } throw e; }
+  try { meter.commit(h); } catch (y) { try { meter.hold(h, { reason: 'settlement failed: ' + y.message }); } catch { /* logged below */ } console.error('[ai] usage settlement failed and was held for reconciliation:', y.message); }
+  return r;
 }
 
 export async function generateAiText(args = {}) {

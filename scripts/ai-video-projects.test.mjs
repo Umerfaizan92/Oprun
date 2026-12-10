@@ -154,6 +154,8 @@ test('long AI video: clips planned, continued from the last frame, joined; own p
   assert.ok(ended.total_seconds>=14.9&&ended.total_seconds<30.2,'only available or already-submitted current footage finishes into one full video');
   assert.equal(m.calls.filter(c=>c.path==='/g/v1beta/interactions').length,acknowledged,'Finish acknowledgement prevents any later billable request');
   const roleDb=new Database(s.dbPath);
+  { const ledger=roleDb.prepare("SELECT idempotency_key,status,funding FROM ai_usage_ledger WHERE idempotency_key LIKE 'ai-video-clip:%'").all(); // CENTRAL-277: every clip has one durable reservation
+    assert.ok(ledger.length>=2,'project clips are reserved'); assert.ok(ledger.every(r=>r.status==='committed'&&r.funding==='subscriber'),'each is committed and subscriber-funded'); assert.equal(new Set(ledger.map(r=>r.idempotency_key)).size,ledger.length,'one reservation per clip'); }
   roleDb.prepare("UPDATE memberships SET role='manager' WHERE organisation_id=? AND user_id=?").run(owner.org,owner.uid);
   assert.equal((await O('POST','/api/saas/ai-video/projects',{...unlimited,continuous_consent:true})).status,403,'unlimited spending is owner/admin only');
   roleDb.prepare("UPDATE memberships SET role='owner' WHERE organisation_id=? AND user_id=?").run(owner.org,owner.uid);

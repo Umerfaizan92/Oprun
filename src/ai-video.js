@@ -12,7 +12,7 @@
 // with their own photos or videos (a face, a product, a clip from the camera) and put their own voice on it: either
 // a recording they make, or a script read in their own voice through their own ElevenLabs account (voice clone made
 // only with their confirmation that it is their voice or that they have the speaker's permission).
-import { getAiMeter, withMeteredDispatch } from './ai-usage.js';
+import { getAiMeter, withMeteredDispatch, isAmbiguousOutcome } from './ai-usage.js';
 import { z } from 'zod';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -152,6 +152,11 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
     const st = fs.statSync(file); if (st.size > 15 * 1048576) throw err('The starting photo must be under 15 MB.');
     return { mime: m.mime_type, b64: fs.readFileSync(file).toString('base64') };
   }
+  // CENTRAL-277: one reservation lifecycle for every billable submission (single videos, project clips, voice). A definite
+  // refusal releases it; an outcome that may have been delivered is held for reconciliation; a settlement failure is never
+  // swallowed, it is recorded on the reservation and logged.
+  const settleCommit = (meter, h, info) => { try { meter?.commit(h, info); } catch (x) { try { meter?.hold(h, { reason: 'settlement failed: ' + x.message }); } catch { /* logged below */ } console.error('[ai-video] usage settlement failed and was held for reconciliation:', x.message); } };
+  const settleFail = (meter, h, x, dispatched = true) => { try { if (dispatched && isAmbiguousOutcome(x)) meter?.hold(h, { reason: String(x?.message || x?.status || 'ambiguous provider outcome') }); else meter?.release(h, x); } catch (y) { console.error('[ai-video] usage settlement failed:', y.message); } };
   async function start(job, key) {
     const e = ENGINES.find((x) => x.id === job.engine);
     const imgs = (job.refs_json || job.continue_file) ? await imagesFor(job) : [imageOf(job.organisation_id, job.source_media_id)].filter(Boolean);
@@ -160,11 +165,13 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
     if(job.project_id){const p=db.prepare('SELECT status,stop_requested FROM ai_video_projects WHERE id=? AND organisation_id=?').get(job.project_id,job.organisation_id);if(!p||p.status!=='rendering'||p.stop_requested)throw Object.assign(err('Generation stopped before provider submission.',409),{code:'CANCELLED_BEFORE_SUBMISSION'});}
     if (e.provider === 'google') {
       const input = imgs.length ? [...imgs.map((i) => ({ type: 'image', data: i.b64, mime_type: i.mime })), { type: 'text', text: job.prompt }] : job.prompt;
+      job._dispatching = true;
       const r = await google(key, 'POST', '/v1beta/interactions', { model: e.model, input, background: true, response_format: { type: 'video', aspect_ratio: job.aspect_ratio, resolution: job.resolution, duration: `${job.duration}s` } });
       const j = await json(r); if (!r.ok || !j.id) throw mediaProviderError('google',r.ok?502:r.status);
       return { task: j.id, early: j };
     }
     const body = { model: e.model, promptText: job.prompt.slice(0, 1000), ratio: RUNWAY_RATIO[job.aspect_ratio], duration: job.duration };
+    job._dispatching = true;
     const r = img ? await runway(key, 'POST', '/v1/image_to_video', { ...body, promptImage: `data:${img.mime};base64,${img.b64}` }) : await runway(key, 'POST', '/v1/text_to_video', body);
     const j = await json(r); if (!r.ok || !j.id) throw mediaProviderError('runway',r.ok?502:r.status);
     return { task: j.id };
@@ -271,7 +278,15 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
       AND NOT EXISTS(SELECT 1 FROM ai_video_jobs WHERE project_id=? AND seq=? AND status IN ('queued','running','succeeded'))`)
       .run(id,job.organisation_id,e.id,job.prompt,p.idea,p.aspect_ratio,p.resolution,duration,p.created_by,now,now,p.id,seq,p.refs_json,job.continue_file,p.id,p.id,seq);
     if(!inserted.changes){beginJoin(p.id);return null;}
-    let s;try{s=await start(job,key)}catch(x){if(x.code==='CANCELLED_BEFORE_SUBMISSION'){finish(job,{status:'failed',error:x.message,error_code:x.code,next_poll_at:null});if(P(p.id)?.clips_done>0)beginJoin(p.id);else setP(p.id,{status:'failed',error:'Stopped before the first provider submission. No video was generated. Your idea and guides are saved; return to Create to start again.',error_code:x.code});return null}if(!x.status)x=Object.assign(err('The provider request was interrupted. Check your provider account before continuing.',502),{code:'SUBMISSION_UNCERTAIN',action:'check_provider'});finish(job,{status:'failed',error:x.message,error_code:x.code||null});providerProblem(p.organisation_id,e.provider,x);throw x;}
+    // CENTRAL-277: project clips use the same durable reservation as single videos. The identity is the project and clip
+    // position, so a retry, a refresh or recovery can never dispatch the same clip twice; an unresolved earlier submission
+    // needs reconciliation first.
+    const meter=getAiMeter();let vh;
+    try{vh=meter?.reserve({organisation_id:p.organisation_id,actor:'member',source:'ai-video.project.'+e.id,req:null},{operation:'video',funding:'subscriber',idempotencyKey:`ai-video-clip:${p.id}:${seq}`})}
+    catch(x){finish(job,{status:'failed',error:x.message,error_code:x.code||null,next_poll_at:null});throw x}
+    if(vh?.duplicate){finish(job,{status:'failed',error:'This clip was already submitted to the provider, so it was not sent again. Check your provider account, then continue the video.',error_code:'DUPLICATE_SUBMISSION',next_poll_at:null});return null}
+    let s;try{s=await withMeteredDispatch(()=>start(job,key))}catch(x){settleFail(meter,vh,x,job._dispatching===true);if(x.code==='CANCELLED_BEFORE_SUBMISSION'){finish(job,{status:'failed',error:x.message,error_code:x.code,next_poll_at:null});if(P(p.id)?.clips_done>0)beginJoin(p.id);else setP(p.id,{status:'failed',error:'Stopped before the first provider submission. No video was generated. Your idea and guides are saved; return to Create to start again.',error_code:x.code});return null}if(!x.status)x=Object.assign(err('The provider request was interrupted. Check your provider account before continuing.',502),{code:'SUBMISSION_UNCERTAIN',action:'check_provider'});finish(job,{status:'failed',error:x.message,error_code:x.code||null});providerProblem(p.organisation_id,e.provider,x);throw x;}
+    settleCommit(meter,vh,{provider:e.provider||e.id});
     finish(job,{status:'running',provider_task_id:s.task,next_poll_at:iso(Date.now()+pollMs)});
     if (s.early?.status === 'completed') await advance({ ...db.prepare('SELECT * FROM ai_video_jobs WHERE id=?').get(id) }, s.early);
     return id;
@@ -341,8 +356,8 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
     const key = keyOf(o, 'elevenlabs'); if (!key) throw err('Connect your ElevenLabs key first (owner or admin).', 409);
     // CENTRAL-264: the business's own ElevenLabs account pays; recorded as subscriber-funded (never OPRUN allowance).
     const meter = getAiMeter(), handle = meter?.reserve({ organisation_id: o, user_id: userId || null, actor: 'member', source: 'ai-video.voice', req: null }, { operation: 'voice', funding: 'subscriber' });
-    const r = await withMeteredDispatch(() => fetchImpl(`${elevenBase()}/v1/text-to-speech/${encodeURIComponent(voice.provider_voice_id)}?output_format=mp3_44100_128`, { method: 'POST', headers: { 'xi-api-key': key, 'content-type': 'application/json', accept: 'audio/mpeg' }, body: JSON.stringify({ text, model_id: TTS_MODEL }) }));
-    if (!r.ok) meter?.release(handle, 'HTTP ' + r.status); else meter?.commit(handle, { provider: 'elevenlabs' });
+    let r; try { r = await withMeteredDispatch(() => fetchImpl(`${elevenBase()}/v1/text-to-speech/${encodeURIComponent(voice.provider_voice_id)}?output_format=mp3_44100_128`, { method: 'POST', headers: { 'xi-api-key': key, 'content-type': 'application/json', accept: 'audio/mpeg' }, body: JSON.stringify({ text, model_id: TTS_MODEL }) })); } catch (x) { settleFail(meter, handle, x); throw x; }
+    if (!r.ok) settleFail(meter, handle, r.status); else settleCommit(meter, handle, { provider: 'elevenlabs' });
     if (!r.ok) { const j = await json(r); throw err(`ElevenLabs could not read the script: ${why(j?.detail ? { message: j.detail.message || j.detail } : j, r.status)}`, 502); }
     const body = Buffer.from(await r.arrayBuffer()); if (body.length < 500) throw err('ElevenLabs sent back empty audio.', 502);
     const stored = crypto.randomUUID() + '.mp3'; tools.writePrivateFile(path.join(orgDir(o), stored), body);
@@ -458,7 +473,8 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
       const vh = getAiMeter()?.reserve({ organisation_id: job.organisation_id, actor: 'member', source: 'ai-video.' + e.id, req: null }, { operation: 'video', funding: 'subscriber', idempotencyKey: 'ai-video:' + id });
       // CENTRAL-275: a duplicate reservation means this job was already dispatched once; it is never sent a second time.
       if (vh?.duplicate) throw Object.assign(err('This video request was already submitted, so it was not sent again.', 409), { code: 'DUPLICATE_SUBMISSION' });
-      let s; try { s = await withMeteredDispatch(() => start(job, key)); getAiMeter()?.commit(vh, { provider: e.provider || e.id }); } catch (startError) { getAiMeter()?.release(vh, startError); throw startError; }
+      let s; try { s = await withMeteredDispatch(() => start(job, key)); } catch (startError) { settleFail(getAiMeter(), vh, startError, job._dispatching === true); throw startError; }
+      settleCommit(getAiMeter(), vh, { provider: e.provider || e.id });
       finish(job,{status:'running',provider_task_id:s.task,next_poll_at:iso(Date.now()+pollMs)});
       saasAudit(req, 'ai_video.started', 'ai_video_job', id, { engine: e.id, seconds: d.duration, resolution: d.resolution });
       if (s.early?.status === 'completed') await advance({ ...db.prepare('SELECT * FROM ai_video_jobs WHERE id=?').get(id) }, s.early);

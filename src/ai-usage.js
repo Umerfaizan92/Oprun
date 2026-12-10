@@ -45,6 +45,15 @@ export function bindWorkspace(db, org, ctx, fn) {
 }
 export function markAiRequestCounted(eventId) { const s = aiUsageContext.getStore(); if (s) s.counted_event_id = eventId; }
 
+// CENTRAL-277: whether a failed provider call may still have been delivered or charged. Only a definite refusal
+// (a provider 4xx other than 408, or a failure before anything was sent) is safe to release; everything else is held.
+const NOT_SENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ERR_INVALID_URL', 'ERR_INVALID_PROTOCOL', 'CANCELLED_BEFORE_SUBMISSION', 'ai_usage_limit']);
+export function isAmbiguousOutcome(errorOrStatus) {
+  const status = typeof errorOrStatus === 'number' ? errorOrStatus : Number(errorOrStatus?.status ?? errorOrStatus?.statusCode);
+  if (Number.isInteger(status) && status > 0) return status === 408 || status >= 500 || status < 400;
+  const code = errorOrStatus?.code, cause = errorOrStatus?.cause?.code;
+  return !(NOT_SENT.has(code) || NOT_SENT.has(cause));
+}
 export class AiUsageLimitError extends Error {
   constructor(message, detail = {}) { super(message); this.code = 'ai_usage_limit'; this.status = 429; this.detail = detail; }
 }
@@ -102,6 +111,10 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
   for (const col of ['rate_basis TEXT', 'rate_id TEXT']) { try { db.exec(`ALTER TABLE ai_usage_ledger ADD COLUMN ${col}`); } catch { /* already present */ } }
   let pendingEstimate = 0, pendingUnrated = false;
   const rateFor = (op, provider) => (provider ? db.prepare(`SELECT id,microcents_per_unit r FROM ai_usage_rates WHERE operation=? AND provider=? AND status='active'`).get(op, String(provider)) : null) || null;
+  // CENTRAL-277: a reservation whose provider outcome is ambiguous is held for reconciliation instead of being released.
+  // It stays 'reserved' (spent, counted, never auto-released) so the status constraint is unchanged.
+  for (const [c, t] of [['needs_reconciliation', 'INTEGER NOT NULL DEFAULT 0'], ['hold_reason', 'TEXT'], ['request_fp', 'TEXT']])
+    if (!db.prepare('PRAGMA table_info(ai_usage_ledger)').all().some((x) => x.name === c)) db.exec(`ALTER TABLE ai_usage_ledger ADD COLUMN ${c} ${t}`);
   ensureTestModeTable(db);
   const isTestOrg = (org) => { try { return classifyWorkspace(db, org) === 'test'; } catch { throw new AiUsageLimitError('Workspace classification is unavailable, so no provider is called.', { classification: 'unreadable' }); } };
   const individualFounder = (a) => a?.role === 'founder' && a?.id && a.id !== 'founder' && a.individual_founder !== false;
@@ -233,10 +246,10 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
   }
 
   // A failed provider call releases the reservation and refunds the allowance it took.
-  function release(handle, error = null) {
+  function release(handle, error = null, { resolving = false } = {}) {
     if (!handle || handle.duplicate) return;
     db.transaction(() => {
-      const row = db.prepare(`SELECT usage_event_id,owns_usage_event FROM ai_usage_ledger WHERE id=? AND status='reserved'`).get(handle.id);
+      const row = db.prepare(`SELECT usage_event_id,owns_usage_event FROM ai_usage_ledger WHERE id=? AND status='reserved' AND (needs_reconciliation=0 OR ?=1)`).get(handle.id, resolving ? 1 : 0);
       if (!row) return;
       db.prepare(`UPDATE ai_usage_ledger SET status='released',counted=0,error=?,settled_at=? WHERE id=?`).run(String(error?.message || error || '').slice(0, 200) || null, new Date().toISOString(), handle.id);
       if (row.owns_usage_event && row.usage_event_id) db.prepare(`DELETE FROM usage_events WHERE id=?`).run(row.usage_event_id);
@@ -245,9 +258,30 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
     }).immediate();
   }
 
+  // An ambiguous provider outcome (the request may have been delivered or charged) is held, never released or retried
+  // automatically. A held reservation keeps blocking its durable request identity until an operator resolves it.
+  function hold(handle, { reason = 'ambiguous provider outcome', fingerprint = null } = {}) {
+    if (!handle || handle.duplicate) return false;
+    return db.prepare(`UPDATE ai_usage_ledger SET needs_reconciliation=1,hold_reason=?,request_fp=COALESCE(?,request_fp) WHERE id=? AND status='reserved'`).run(String(reason).slice(0, 200), fingerprint, handle.id).changes === 1;
+  }
+  const hasHeld = (fingerprint) => Boolean(fingerprint && db.prepare(`SELECT 1 FROM ai_usage_ledger WHERE request_fp=? AND status='reserved' AND needs_reconciliation=1`).get(String(fingerprint)));
+  function settleFailure(handle, error, { fingerprint = null } = {}) {
+    if (isAmbiguousOutcome(error)) { hold(handle, { reason: String(error?.message || error?.status || error).slice(0, 200), fingerprint }); return 'held'; }
+    release(handle, error); return 'released';
+  }
+  function resolveHeld(id, outcome, actor = null) {
+    const row = db.prepare(`SELECT id FROM ai_usage_ledger WHERE id=? AND status='reserved' AND needs_reconciliation=1`).get(String(id));
+    if (!row) return { ok: false, status: 404, error: 'No reservation is waiting for reconciliation under that reference.' };
+    if (outcome === 'delivered') { db.prepare(`UPDATE ai_usage_ledger SET needs_reconciliation=0 WHERE id=?`).run(row.id); commit({ id: row.id }, {}); }
+    else if (outcome === 'not_delivered') release({ id: row.id }, 'Confirmed not delivered by ' + (actor?.id || 'operator'), { resolving: true });
+    else return { ok: false, status: 400, error: 'Say whether the provider delivered it or not.' };
+    log(actor?.id || 'unknown', 'ai_usage.reconciled', outcome, row.id);
+    return { ok: true };
+  }
+
   // Reservations left open by a crash are released after an hour (the provider call cannot still be running).
   function reconcile(maxAgeMs = 3600000) {
-    const stale = db.prepare(`SELECT id FROM ai_usage_ledger WHERE status='reserved' AND created_at<?`).all(new Date(Date.now() - maxAgeMs).toISOString());
+    const stale = db.prepare(`SELECT id FROM ai_usage_ledger WHERE status='reserved' AND needs_reconciliation=0 AND created_at<?`).all(new Date(Date.now() - maxAgeMs).toISOString());
     for (const r of stale) release({ id: r.id }, 'Released by reconciliation: no outcome was recorded.');
     return stale.length;
   }
@@ -295,7 +329,8 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
       by_organisation: db.prepare(`SELECT l.organisation_id,COALESCE(o.display_name,o.name) business,SUM(CASE WHEN l.period_week=? AND l.counted=1 THEN l.units ELSE 0 END) week_units,SUM(CASE WHEN l.counted=1 THEN l.units ELSE 0 END) month_units,COUNT(*) calls,SUM(COALESCE(l.cost_estimate_microcents,0)) cost_microcents FROM ai_usage_ledger l LEFT JOIN organisations o ON o.id=l.organisation_id WHERE l.period_month=? AND l.status!='released' AND l.funding='oprun' GROUP BY l.organisation_id ORDER BY month_units DESC LIMIT 200`).all(p.week, p.month),
       by_actor: db.prepare(`SELECT actor_kind,source,COUNT(*) calls,SUM(units) units FROM ai_usage_ledger WHERE period_month=? AND status!='released' GROUP BY actor_kind,source ORDER BY units DESC LIMIT 100`).all(p.month),
       released_failures: db.prepare(`SELECT COUNT(*) n FROM ai_usage_ledger WHERE period_month=? AND status='released'`).get(p.month).n,
-      open_reservations: db.prepare(`SELECT COUNT(*) n FROM ai_usage_ledger WHERE status='reserved'`).get().n,
+      open_reservations: db.prepare(`SELECT COUNT(*) n FROM ai_usage_ledger WHERE status='reserved' AND needs_reconciliation=0`).get().n,
+      pending_reconciliation: db.prepare(`SELECT id,source,operation,provider,hold_reason,created_at FROM ai_usage_ledger WHERE status='reserved' AND needs_reconciliation=1 ORDER BY created_at LIMIT 50`).all(),
       budgets: db.prepare(`SELECT scope,scope_id,operation,weekly_units,monthly_units,monthly_cost_ceiling_cents,status,set_by,approved_by,approved_at,note FROM ai_usage_budgets ORDER BY scope,scope_id`).all(),
       cost_basis: 'Costs are priced only by Founder-activated rates for the exact provider. Calls without one are counted as unrated, never as zero.',
       unrated_calls: db.prepare(`SELECT COUNT(*) n FROM ai_usage_ledger WHERE period_month=? AND funding='oprun' AND rate_basis='unrated' AND status!='released'`).get(p.month).n,
@@ -345,5 +380,5 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
     return { ok: true };
   }
 
-  return { reserve, commit, release, reconcile, summary, platformSummary, setMemberCap, setPlatformBudget, setRate, periodKeys };
+  return { reserve, commit, release, hold, hasHeld, settleFailure, resolveHeld, reconcile, summary, platformSummary, setMemberCap, setPlatformBudget, setRate, periodKeys };
 }

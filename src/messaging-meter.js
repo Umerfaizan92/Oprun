@@ -92,6 +92,10 @@ export function installMessagingMeter({ env = process.env, db = null, log = () =
     if (!meter) return oprunKey ? json(503, { error: 'OPRUN-funded spending cannot be recorded right now, so the request was not sent.' }) : original(input, init);
     const funding = oprunKey ? 'oprun' : 'subscriber';
     let handle = null, provider = rule ? rule.provider : (() => { try { return new URL(url).hostname; } catch { return 'unknown'; } })();
+    // CENTRAL-277: durable request identity. An identical request whose earlier delivery outcome is still unconfirmed is not
+    // dispatched again automatically; it waits for reconciliation. Distinct or earlier-settled requests are unaffected.
+    const fingerprint = crypto.createHash('sha256').update([org || '', provider, method, String(url).split('?')[0], typeof init?.body === 'string' ? init.body : ''].join('\n')).digest('hex');
+    if (meter.hasHeld?.(fingerprint)) return json(409, { needs_reconciliation: true, error: 'An identical earlier request has an unconfirmed delivery outcome and needs reconciliation before it can be sent again, so nothing was sent.' });
     try {
       handle = meter.reserve({ req: store.req, organisation_id: org, actor: store.actor, source: (store.source ? store.source + ':' : '') + provider }, { operation: rule ? rule.operation : 'unclassified', funding, provider });
     } catch (e) {
@@ -99,14 +103,14 @@ export function installMessagingMeter({ env = process.env, db = null, log = () =
       log('outbound usage not recorded', e?.message);
       if (funding === 'oprun') return json(503, { error: 'OPRUN-funded spending could not be recorded, so the request was not sent.' });
     }
-    try {
-      const res = await original(input, init);
-      try { if (handle) (res.ok ? meter.commit(handle, { provider }) : meter.release(handle, 'HTTP ' + res.status)); } catch {}
-      return res;
-    } catch (e) {
-      try { if (handle) meter.release(handle, e); } catch {}
-      throw e;
-    }
+    // Settlement never hides a failure: a definite refusal releases, an outcome that may have been delivered is held for
+    // reconciliation, and if settlement itself fails the reservation is held and the failure is logged.
+    const settle = (fn) => { if (!handle) return; try { fn(); } catch (e) { log('usage settlement failed; held for reconciliation', e?.message); try { meter.hold(handle, { reason: 'settlement failed: ' + String(e?.message || e), fingerprint }); } catch (h) { log('usage settlement failure could not be recorded', h?.message); } } };
+    let res;
+    try { res = await original(input, init); }
+    catch (e) { settle(() => meter.settleFailure(handle, e, { fingerprint })); throw e; }
+    settle(() => { if (res.ok) meter.commit(handle, { provider }); else meter.settleFailure(handle, res.status, { fingerprint }); });
+    return res;
   };
   metered.__oprunMessagingMeter = true;
   globalThis.fetch = metered;

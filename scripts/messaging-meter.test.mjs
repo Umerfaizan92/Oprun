@@ -5,7 +5,7 @@ import Database from 'better-sqlite3';
 import { createAiUsage, setAiMeter, withAiUsage } from '../src/ai-usage.js';
 import { installMessagingMeter, classifyMessagingRequest } from '../src/messaging-meter.js';
 
-test('messaging sends are metered by funding, failures are released, and AI weekly usage is unaffected', async () => {
+test('messaging sends are metered by funding, definite refusals are released (ambiguous outcomes are held: see provider-dispatch-reconciliation), and AI weekly usage is unaffected', async () => {
   const db = new Database(':memory:');
   db.exec(`CREATE TABLE organisations(id TEXT PRIMARY KEY,name TEXT,display_name TEXT); CREATE TABLE usage_events(id TEXT PRIMARY KEY,organisation_id TEXT,kind TEXT,created_at TEXT);
     CREATE TABLE users(id TEXT PRIMARY KEY,full_name TEXT,email TEXT); CREATE TABLE memberships(organisation_id TEXT,user_id TEXT);`);
@@ -13,7 +13,7 @@ test('messaging sends are metered by funding, failures are released, and AI week
   const meter = createAiUsage({ db }); setAiMeter(meter);
   const calls = [];
   const realFetch = globalThis.fetch;
-  globalThis.fetch = async (url, init) => { calls.push(String(url)); return new Response('{}', { status: String(url).includes('fail') || init?.headers?.['x-fail'] ? 500 : 200 }); };
+  globalThis.fetch = async (url, init) => { calls.push(String(url)); return new Response('{}', { status: String(url).includes('fail') || init?.headers?.['x-fail'] ? 422 : 200 }); };
   try {
     installMessagingMeter({ env: { RESEND_API_KEY: 're_platform', TELNYX_API_KEY: 'KEY_platform' } });
     assert.equal(classifyMessagingRequest('https://api.resend.com/emails', 'GET'), null, 'reads are not sends');
