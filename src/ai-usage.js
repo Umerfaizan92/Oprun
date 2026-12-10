@@ -128,6 +128,9 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
   const isTestOrg = (org) => { try { return classifyWorkspace(db, org) === 'test'; } catch { throw new AiUsageLimitError('Workspace classification is unavailable, so no provider is called.', { classification: 'unreadable' }); } };
   const individualFounder = (a) => a?.role === 'founder' && a?.id && a.id !== 'founder' && a.individual_founder !== false;
   const commercialApproved = (op) => !COMMERCIALLY_RESTRICTED.has(op) || Boolean(db.prepare('SELECT 1 FROM ai_usage_commercial_approvals WHERE operation=?').get(op));
+  // CENTRAL-304: a restricted OPRUN-funded service is dispatchable only with BOTH the Founder's commercial approval and at
+  // least one Founder-activated verified rate. Readiness flags use this, so they can never claim more than reserve() allows.
+  const dispatchAuthorised = (op) => !COMMERCIALLY_RESTRICTED.has(op) || (commercialApproved(op) && Boolean(db.prepare(`SELECT 1 FROM ai_usage_rates WHERE operation=? AND status='active' LIMIT 1`).get(op)));
   // CENTRAL-301: explicit Founder commercial approval of a restricted service. An API key or an approved rate alone is not authorisation.
   function setCommercialApproval(operation, approved, actor, note) {
     if (!COMMERCIALLY_RESTRICTED.has(operation)) return { ok: false, status: 400, error: 'That service does not need a commercial approval.' };
@@ -444,5 +447,5 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
     return { ok: true };
   }
 
-  return { reserve, commit, release, hold, hasHeld, settleFailure, resolveHeld, reconcile, summary, platformSummary, setMemberCap, setPlatformBudget, setRate, setCommercialApproval, commercialApproved, periodKeys };
+  return { reserve, commit, release, hold, hasHeld, settleFailure, resolveHeld, reconcile, summary, platformSummary, setMemberCap, setPlatformBudget, setRate, setCommercialApproval, commercialApproved, dispatchAuthorised, periodKeys };
 }

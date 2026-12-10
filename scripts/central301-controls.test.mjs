@@ -121,3 +121,27 @@ test('F03 (shim): billable input tokens are bounded per provider before any disp
     await ask('漢'.repeat(12000)); assert.equal(seen.length, sent + 1, '36,000 bytes is within the bound');
   } finally { ai.close(); setAiMeter(null); }
 });
+
+// CENTRAL-304: every voice readiness flag, including /api/saas/platform-capabilities, follows the same gate as reserve():
+// approval AND an active rate; either alone is not authorisation.
+test('CENTRAL-304: dispatchAuthorised needs both the approval and an active rate; non-restricted services are unaffected', () => {
+  const db = mkdb(), meter = createAiUsage({ db, requireApprovedRates: false });
+  assert.equal(meter.dispatchAuthorised('voice'), false, 'neither');
+  assert.equal(meter.dispatchAuthorised('email'), true, 'non-restricted service is untouched');
+  const prop = meter.setRate({ operation: 'voice', provider: 'api.openai.com', microcents_per_unit: 50000, source: 'dated provider price' }, { id: 'staff-1', role: 'billing' });
+  assert.equal(meter.dispatchAuthorised('voice'), false, 'proposal only');
+  assert.ok(meter.setRate({ status: 'active', proposal_id: prop.proposal_id }, FOUNDER).ok);
+  assert.equal(meter.dispatchAuthorised('voice'), false, 'rate without approval');
+  assert.ok(meter.setCommercialApproval('voice', true, FOUNDER, 'Founder approved for the July pilot').ok);
+  assert.equal(meter.dispatchAuthorised('voice'), true, 'both');
+  assert.ok(meter.setCommercialApproval('voice', false, FOUNDER, 'Withdrawn pending review of cost').ok);
+  assert.equal(meter.dispatchAuthorised('voice'), false, 'approval withdrawn');
+});
+test('CENTRAL-304: platform-capabilities reports voice unavailable by default (owner session, synthetic server)', async () => {
+  const s = await startServer();
+  try {
+    const { seedOwner } = await import('./visual/session.mjs'); const owner = await seedOwner(s);
+    const r = await s.call('GET', '/api/saas/platform-capabilities', { cookie: owner.cookie });
+    assert.equal(r.status, 200); assert.equal(r.json.voice_server_ready, false);
+  } finally { await s.stop(); }
+});
