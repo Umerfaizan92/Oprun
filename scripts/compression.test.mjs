@@ -1,6 +1,7 @@
 // Batch-5 review (ChatGPT, REVIEW_CP117_T094 "Global compression"): response compression must not delay streamed voice,
 // must keep no-store and Vary on authenticated data, must not double-encode precompressed assets, must serve plain
 // bodies to clients without encoding support, and must not change error status or bodies.
+import { seedSyntheticZeroRates } from './synthetic-rates.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -14,7 +15,7 @@ const fixture = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixture
 const GAP = 1500;
 let s, owner;
 test.before(async () => {
-  s = await startServer({ NODE_OPTIONS: `--import=${fixture}`, GEMINI_API_KEY: 'synthetic-test-key-not-real', GEMINI_MOCK_GAP_MS: String(GAP) });
+  s = await startServer({ NODE_OPTIONS: `--import=${fixture}`, GEMINI_API_KEY: 'synthetic-test-key-not-real', GEMINI_MOCK_GAP_MS: String(GAP) }); seedSyntheticZeroRates(s.dbPath);
   owner = await seedOwner(s);
 });
 test.after(async () => { await s?.stop(); });

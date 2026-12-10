@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import Database from 'better-sqlite3';
 import { startServer } from './test-server.mjs';
+import { seedSyntheticZeroRates } from './synthetic-rates.mjs';
 import { seedOwner } from './visual/session.mjs';
 
 test('provider billing recovery keeps drafts and tenant state, rejects bad checks, and never resubmits without explicit approval',async t=>{
@@ -37,7 +38,7 @@ test('provider billing recovery keeps drafts and tenant state, rejects bad check
   renderStatus=200;r=await A('POST',`/api/saas/ai-video/projects/${id}/continue`,{billing_retry_confirmed:true});assert.equal(r.status,200,r.text);assert.equal(renders,2,'only explicit retry creates a second paid task');
   assert.equal((await A('GET','/api/saas/ai-video')).json.projects[0].id,id,'retry retains original project');
   // Real multipart input to the server; local provider mock, not a funded recognition claim.
-  const speechServer=await startServer({FREE_AI_MODE:'1',GEMINI_API_KEY:'speech-fixture-key',GEMINI_API_BASE_URL:base});t.after(()=>speechServer.stop());const speaker=await seedOwner(speechServer,{business:'Speech tenant'});
+  const speechServer=await startServer({FREE_AI_MODE:'1',GEMINI_API_KEY:'speech-fixture-key',GEMINI_API_BASE_URL:base});seedSyntheticZeroRates(speechServer.dbPath);t.after(()=>speechServer.stop());const speaker=await seedOwner(speechServer,{business:'Speech tenant'});
   const form=()=>{const f=new FormData();f.append('audio',new Blob([Buffer.alloc(1000,1)],{type:'audio/mp4'}),'speech.m4a');f.append('language','auto');return f};
   let sr=await fetch(speechServer.base+'/api/saas/voice/transcribe',{method:'POST',headers:{origin:speechServer.base,cookie:speaker.cookie},body:form()}),body=await sr.json();assert.equal(sr.status,402);assert.equal(body.error_code,'SPEECH_BILLING_REQUIRED');assert.equal(body.fallback,'browser');assert.equal(speech,1);assert.ok(!JSON.stringify(body).includes('sensitive-upstream-echo'));assert.ok(!speechServer.log().includes('sensitive-upstream-echo'));
   speechStatus=200;sr=await fetch(speechServer.base+'/api/saas/voice/transcribe',{method:'POST',headers:{origin:speechServer.base,cookie:speaker.cookie},body:form()});body=await sr.json();assert.equal(sr.status,200);assert.equal(body.text,'میرے ٹرک کی پالش دکھائیں');assert.equal(speech,2);
