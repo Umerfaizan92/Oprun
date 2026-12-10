@@ -33,6 +33,8 @@ const PLATFORM_KEY_NAMES = ['RESEND_API_KEY', 'RESEND_OUTBOUND_API_KEY', 'TELNYX
   'AI_PROVIDER_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_AI_API_KEY', 'AI_TTS_API_KEY', 'AI_CHECKER_API_KEY'];
 // Payments are accounted by the payment ledger; chat completions are metered by the AI shim.
 const NOT_CATCH_ALL = [/^https:\/\/api\.stripe\.com\//, /^https:\/\/api-m\.(sandbox\.)?paypal\.com\//, /\/chat\/completions\/?$/];
+// CENTRAL-318: reading the Telnyx Verify profile is a free lookup made before each texted code. Only this exact GET is exempt.
+const isFreeRead = (url, method) => String(method).toUpperCase() === 'GET' && /^https:\/\/api\.telnyx\.com\/v2\/verify_profiles\/[A-Za-z0-9-]+$/.test(String(url));
 
 export function classifyMessagingRequest(url, method = 'GET') {
   if (String(method).toUpperCase() !== 'POST') return null;
@@ -106,7 +108,7 @@ export function installMessagingMeter({ env = process.env, db = null, log = () =
     }
     const keys = platformKeys(), used = credentialOf(url, init?.headers || input?.headers);
     const oprunKey = used.some((k) => keys.has(k));
-    const catchAll = !rule && oprunKey && !store.metered_dispatch && !NOT_CATCH_ALL.some((re) => re.test(String(url).split('?')[0]));
+    const catchAll = !rule && oprunKey && !store.metered_dispatch && !isFreeRead(url, method) && !NOT_CATCH_ALL.some((re) => re.test(String(url).split('?')[0]));
     const meter = getAiMeter();
     if (!rule && !catchAll) return original(input, init);
     // OPRUN-funded spending needs the meter; without it nothing is sent. Subscriber-owned providers are not blocked.

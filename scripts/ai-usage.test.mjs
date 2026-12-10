@@ -215,3 +215,16 @@ test('CENTRAL-316: a text call reserves the worst case and settles at reported t
   assert.equal(go({ inputTokens: 4000, outputTokens: 800 }), 362600);
   for (const t of [{}, { inputTokens: 4000 }, { inputTokens: 4000, outputTokens: 0 }, { inputTokens: -1, outputTokens: 5 }]) assert.equal(go(t), 2997000);
 });
+
+test('CENTRAL-318: only the Founder can switch off an active ceiling, and a rate changed mid-call keeps the worst case', () => {
+  const { cap, meter, rate, db } = c316();
+  cap({ scope: 'platform', scope_id: 'oprun', operation: 'sms', monthly_cost_ceiling_cents: 5 });
+  for (const status of ['proposed', 'disabled']) assert.equal(meter.setPlatformBudget({ scope: 'platform', scope_id: 'oprun', operation: 'sms', status }, { id: 's', role: 'billing' }).status, 403);
+  assert.equal(db.prepare(`SELECT status FROM ai_usage_budgets WHERE operation='sms'`).get().status, 'active');
+  const body = { operation: 'text', provider: 'api.openai.com', microcents_per_unit: 2997000, max_input_tokens: 48000, max_output_tokens: 3500, input_microcents_per_million: 46250000, output_microcents_per_million: 222000000 };
+  rate(body); const h = meter.reserve({ organisation_id: 'org-a' }, { provider: 'api.openai.com', attempt: true });
+  db.prepare(`UPDATE ai_usage_ledger SET created_at='2026-01-01T00:00:00.000Z' WHERE id=?`).run(h.id);
+  rate({ ...body, input_microcents_per_million: 1, output_microcents_per_million: 1 });
+  meter.commit(h, { inputTokens: 4000, outputTokens: 800 });
+  assert.equal(db.prepare('SELECT cost_estimate_microcents c FROM ai_usage_ledger WHERE id=?').get(h.id).c, 2997000);
+});

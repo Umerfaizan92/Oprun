@@ -321,10 +321,11 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
   function commit(handle, { provider = null, model = null, costMicrocents = null, providerRequestId = null, inputTokens = null, outputTokens = null } = {}) {
     if (!handle || handle.duplicate) return;
     // CENTRAL-316: a text call reserves the worst case. Once the provider reports both token counts, the cost becomes those
-    // tokens at the prices in the approved rate it was reserved under. Without both counts the worst case stands.
+    // tokens at the prices in the approved rate it was reserved under. Without both counts, or if that rate has changed since, the
+    // worst case stands.
     const tin = countOrNull(inputTokens), tout = countOrNull(outputTokens);
     if (costMicrocents == null && tin > 0 && tout > 0) {
-      const r = db.prepare(`SELECT r.input_mc_per_mtok i,r.output_mc_per_mtok o FROM ai_usage_ledger l JOIN ai_usage_rates r ON r.id=l.rate_id WHERE l.id=? AND l.operation='text' AND l.funding='oprun' AND l.rate_basis='approved'`).get(handle.id);
+      const r = db.prepare(`SELECT r.input_mc_per_mtok i,r.output_mc_per_mtok o FROM ai_usage_ledger l JOIN ai_usage_rates r ON r.id=l.rate_id WHERE l.id=? AND r.microcents_per_unit=l.cost_estimate_microcents AND r.updated_at<=l.created_at AND l.operation='text' AND l.funding='oprun' AND l.rate_basis='approved'`).get(handle.id);
       if (r && r.i != null && r.o != null) costMicrocents = Math.ceil((tin * r.i + tout * r.o) / 1e6);
     }
     db.prepare(`UPDATE ai_usage_ledger SET status='committed',provider=COALESCE(provider,?),model=?,cost_estimate_microcents=COALESCE(?,cost_estimate_microcents),provider_request_id=COALESCE(?,provider_request_id),input_tokens=COALESCE(?,input_tokens),output_tokens=COALESCE(?,output_tokens),settled_at=? WHERE id=? AND status='reserved'`).run(provider, model, costMicrocents, idText(providerRequestId), countOrNull(inputTokens), countOrNull(outputTokens), new Date().toISOString(), handle.id);
@@ -476,6 +477,8 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
     if ([w, m, c].some(Number.isNaN)) return { ok: false, status: 400, error: 'Quantities must be whole numbers or empty.' };
     if (operation === 'all' && (w != null || m != null)) return { ok: false, status: 400, error: 'A combined budget is a monthly cost ceiling only.' };
     if (status === 'active' && actor?.role !== 'founder') return { ok: false, status: 403, error: 'Only the Founder can activate an allowance.' };
+    // Nobody else may switch off or replace a limit the Founder has put in force.
+    if (actor?.role !== 'founder' && budget(scope, String(scope_id), operation)) return { ok: false, status: 403, error: 'Only the Founder can change an active allowance.' };
     // A plan's provider ceiling can never take more than a tenth of its price (the 90% operating margin rule).
     if (status === 'active' && scope === 'plan' && c != null) {
       let fee = null; try { fee = db.prepare('SELECT monthly_fee_cents f FROM subscription_plans WHERE id=?').get(String(scope_id))?.f; } catch { /* no plan table */ }

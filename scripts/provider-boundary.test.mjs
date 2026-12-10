@@ -220,3 +220,16 @@ test('CENTRAL-275: unknown, missing and mismatched workspace identities are refu
   assert.equal((await run('tenant.other', { tag: 'missing' }, {})).status, 'dead');
   assert.deepEqual(seen, ['platform-valid']);
 });
+
+test('CENTRAL-318: the registration SMS path works with its exact rates, and no other Telnyx operation opens', async () => {
+  const before = getAiMeter(), strict = createAiUsage({ db, requireApprovedRates: true }), f = { id: 'founder-1', role: 'founder' }, t = 'https://api.telnyx.com/v2/';
+  for (const provider of ['telnyx-verify', 'telnyx-verify-check']) { const q = strict.setRate({ operation: 'sms', provider, microcents_per_unit: 5, source: 'synthetic test rate' }, f); assert.ok(strict.setRate({ status: 'active', proposal_id: q.proposal_id || q.id }, f).ok); }
+  setAiMeter(strict);
+  const go = (u, method, body) => aiUsageContext.run({ req: { path: '/api/saas/registration/start' } }, () => fetch(t + u, { method, headers: { authorization: 'Bearer KEY_platform' }, body: body && JSON.stringify(body) })).then((r) => r.status);
+  try {
+    assert.equal(await go('verify_profiles/abc-123', 'GET'), 200);
+    assert.equal(await go('verifications/sms', 'POST', { phone_number: '+61400111222', verify_profile_id: 'abc' }), 200);
+    assert.equal(await go('verifications/by_phone_number/%2B61400111222/actions/verify', 'POST', { code: '12345', verify_profile_id: 'abc' }), 200);
+    for (const [u, m] of [['verify_profiles/abc', 'PATCH'], ['verify_profiles/abc', 'DELETE'], ['verify_profiles', 'POST'], ['verify_profiles/../calls', 'GET'], ['verify_profiles/a/b', 'GET'], ['calls/abc/actions/answer', 'POST'], ['phone_numbers', 'GET']]) assert.equal(await go(u, m, m === 'GET' ? undefined : {}), 429, m + ' ' + u);
+  } finally { setAiMeter(before); }
+});
