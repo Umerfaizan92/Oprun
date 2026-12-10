@@ -294,7 +294,7 @@ async function callGeneric(base,key,model,messages,id,options={}) {
   const response = await nativeFetch(url, { method:'POST', headers:{ Authorization:`Bearer ${key}`, 'Content-Type':'application/json' }, body:JSON.stringify(body), signal:options.signal ?? providerSignal() });
   if (!response.ok) throw new Error(`Compatible provider failed: http_${response.status}`);
   const data = await response.json().catch(()=>({}));
-  noteUsage(options.usageSink, response, data, { input: data?.usage?.prompt_tokens, output: data?.usage?.completion_tokens });
+  noteUsage(options.usageSink, response, data, { input: data?.usage?.prompt_tokens, output: data?.usage?.completion_tokens == null ? null : Math.max(Number(data.usage.completion_tokens) || 0, (Number(data.usage.total_tokens) || 0) - (Number(data.usage.prompt_tokens) || 0)) });
   const text = String(data?.choices?.[0]?.message?.content || '').trim();
   if (!text) throw new Error('Compatible provider returned no text.');
   return text;

@@ -36,3 +36,18 @@ test('messaging sends are metered by funding, definite refusals are released (am
     assert.equal(calls.length, 4, 'every request still went out exactly once');
   } finally { globalThis.fetch = realFetch; setAiMeter(null); }
 });
+
+test('CENTRAL-316: a Telnyx code check is its own service and does not open voice or other Telnyx operations', () => {
+  const v = 'https://api.telnyx.com/v2/';
+  for (const n of ['%2B61400000000', '+61400000000']) assert.equal(classifyMessagingRequest(v + 'verifications/by_phone_number/' + n + '/actions/verify', 'POST')?.provider, 'telnyx-verify-check');
+  assert.equal(classifyMessagingRequest(v + 'verifications/by_phone_number/%2B61400000000/actions/verify', 'GET'), null);
+  for (const u of ['calls/abc/actions/answer', 'verifications/by_phone_number/..%2Fcalls/actions/verify', 'verifications/by_phone_number/%2B614/../x/actions/verify', 'verifications/abc/actions/verify', 'phone_numbers']) assert.equal(classifyMessagingRequest(v + u, 'POST'), null, u);
+  assert.equal(classifyMessagingRequest(v + 'verifications/call', 'POST').operation, 'call');
+  const db = new Database(':memory:');
+  db.exec(`CREATE TABLE organisations(id TEXT PRIMARY KEY,name TEXT,display_name TEXT); CREATE TABLE usage_events(id TEXT PRIMARY KEY,organisation_id TEXT,kind TEXT,created_at TEXT); CREATE TABLE users(id TEXT PRIMARY KEY,full_name TEXT,email TEXT); CREATE TABLE memberships(organisation_id TEXT,user_id TEXT)`);
+  const m = createAiUsage({ db, requireApprovedRates: true }), f = { role: 'founder', id: 'founder-1' };
+  const q = m.setRate({ operation: 'sms', provider: 'telnyx-verify-check', microcents_per_unit: 5, source: 'synthetic test rate' }, f);
+  assert.ok(m.setRate({ status: 'active', proposal_id: q.proposal_id || q.id }, f).ok);
+  assert.ok(m.reserve({}, { operation: 'sms', provider: 'telnyx-verify-check' }).id);
+  for (const [operation, provider] of [['unclassified', 'api.telnyx.com'], ['call', 'telnyx-verify'], ['call', 'telnyx'], ['sms', 'telnyx'], ['voice', 'api.openai.com']]) assert.throws(() => m.reserve({}, { operation, provider }), (e) => e.code === 'ai_usage_limit', operation + '/' + provider);
+});

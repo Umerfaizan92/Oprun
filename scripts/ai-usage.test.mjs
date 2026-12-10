@@ -155,3 +155,63 @@ test('end to end (CENTRAL-275 F03): an OPRUN-funded request with no approved rat
     assert.deepEqual(central.json.rates, [], 'no commercial rate was created or activated');
   } finally { await s.stop(); mock.close(); }
 });
+
+// CENTRAL-316: email, SMS and combined provider ceilings, the recovery reserve, the margin rule and token settlement.
+const c316 = () => {
+  const fx = fixture({ limit: 1000 }), f = { id: 'founder-1', role: 'founder' };
+  const rate = (body) => { const q = fx.meter.setRate({ source: 'synthetic test rate', ...body }, f); assert.ok(q.ok, q.error); assert.ok(fx.meter.setRate({ status: 'active', proposal_id: q.proposal_id || q.id }, f).ok); };
+  rate({ operation: 'email', provider: 'resend', microcents_per_unit: 10e6 }); rate({ operation: 'sms', provider: 'telnyx-verify', microcents_per_unit: 10e6 });
+  return { ...fx, f, rate, cap: (b) => fx.meter.setPlatformBudget({ status: 'active', ...b }, f), send: (ctx, operation = 'email') => fx.meter.reserve(ctx, { operation, provider: operation === 'email' ? 'resend' : 'telnyx-verify' }) };
+};
+const limited = (e) => e.code === 'ai_usage_limit' && e.detail.cost === true;
+
+test('CENTRAL-316: email, SMS and combined ceilings stop spending before dispatch, per business', () => {
+  const { cap, send, meter, db } = c316(), a = { organisation_id: 'org-a' };
+  assert.ok(cap({ scope: 'plan', scope_id: 'starter', operation: 'email', monthly_cost_ceiling_cents: 20 }).ok);
+  send(a); const h = send(a); assert.throws(() => send(a), limited);
+  send(a, 'sms'); // another service is not affected
+  meter.release(h); send(a); assert.throws(() => send(a), limited);
+  assert.ok(cap({ scope: 'plan', scope_id: 'starter', operation: 'all', monthly_cost_ceiling_cents: 40 }).ok);
+  send(a, 'sms'); assert.throws(() => send(a, 'sms'), (e) => limited(e) && e.detail.operation === 'all');
+  assert.throws(() => meter.reserve(a, { operation: 'whatsapp', provider: 'whatsapp' }), (e) => e.detail.rate_required, 'a cost that is not priced is refused');
+  send({}); // OPRUN's own sends never use a business ceiling
+  assert.equal(db.prepare(`SELECT COUNT(*) n FROM ai_usage_budgets WHERE operation='text' AND status='active'`).get().n, 0);
+});
+
+test('CENTRAL-316: subscriber-funded sends never use OPRUN ceilings', () => {
+  const { cap, meter } = c316();
+  cap({ scope: 'organisation', scope_id: 'org-a', operation: 'all', monthly_cost_ceiling_cents: 0 });
+  cap({ scope: 'organisation', scope_id: 'org-a', operation: 'email', monthly_cost_ceiling_cents: 0 });
+  assert.ok(meter.reserve({ organisation_id: 'org-a' }, { operation: 'email', provider: 'gmail', funding: 'subscriber' }).id);
+});
+
+test('CENTRAL-316: platform ceilings keep back registration and recovery', () => {
+  for (const operation of ['sms', 'all']) {
+    const { cap, send } = c316(), at = (u) => ({ req: { path: u, originalUrl: u + '?x=1' } });
+    cap({ scope: 'platform', scope_id: 'oprun', operation, monthly_cost_ceiling_cents: 100 });
+    for (let i = 0; i < 8; i++) send({}, 'sms');
+    assert.throws(() => send({}, 'sms'), limited); assert.throws(() => send(at('/x/api/saas/recovery/start'), 'sms'), limited);
+    send(at('/api/saas/registration/start'), 'sms'); assert.throws(() => send(at('/api/saas/registration/resend'), 'sms'), limited);
+    send(at('/api/saas/recovery/start'), 'sms'); assert.throws(() => send(at('/api/saas/recovery/start'), 'sms'), limited);
+  }
+});
+
+test('CENTRAL-316: only valid, Founder-activated ceilings within 10% of the plan price are accepted', () => {
+  const { cap, meter, db } = c316();
+  db.exec(`CREATE TABLE IF NOT EXISTS subscription_plans(id TEXT PRIMARY KEY,monthly_fee_cents INTEGER)`);
+  db.prepare(`INSERT OR REPLACE INTO subscription_plans(id,monthly_fee_cents) VALUES ('starter',4900)`).run();
+  assert.equal(cap({ scope: 'plan', scope_id: 'starter', operation: 'all', monthly_cost_ceiling_cents: 491 }).status, 400);
+  assert.equal(cap({ scope: 'plan', scope_id: 'starter', operation: 'all', monthly_cost_ceiling_cents: 490 }).ok, true);
+  assert.equal(cap({ scope: 'plan', scope_id: 'starter', operation: 'voice', monthly_cost_ceiling_cents: 1 }).status, 400);
+  assert.equal(cap({ scope: 'plan', scope_id: 'starter', operation: 'all', monthly_units: 1 }).status, 400);
+  assert.equal(cap({ scope: 'platform', scope_id: 'other', operation: 'sms', monthly_cost_ceiling_cents: 1 }).status, 400);
+  assert.equal(meter.setPlatformBudget({ scope: 'plan', scope_id: 'starter', operation: 'sms', monthly_cost_ceiling_cents: 1, status: 'active' }, { id: 's', role: 'billing' }).status, 403);
+});
+
+test('CENTRAL-316: a text call reserves the worst case and settles at reported tokens, or stays at the worst case', () => {
+  const { rate, meter, db } = c316();
+  rate({ operation: 'text', provider: 'api.openai.com', microcents_per_unit: 2997000, max_input_tokens: 48000, max_output_tokens: 3500, input_microcents_per_million: 46250000, output_microcents_per_million: 222000000 });
+  const go = (t) => { const h = meter.reserve({ organisation_id: 'org-a' }, { provider: 'api.openai.com', attempt: true }), q = () => db.prepare('SELECT cost_estimate_microcents c FROM ai_usage_ledger WHERE id=?').get(h.id).c; assert.equal(q(), 2997000); meter.commit(h, t); return q(); };
+  assert.equal(go({ inputTokens: 4000, outputTokens: 800 }), 362600);
+  for (const t of [{}, { inputTokens: 4000 }, { inputTokens: 4000, outputTokens: 0 }, { inputTokens: -1, outputTokens: 5 }]) assert.equal(go(t), 2997000);
+});

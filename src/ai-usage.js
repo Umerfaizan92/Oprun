@@ -66,6 +66,8 @@ export const OPERATIONS = ['text', 'image', 'video', 'voice', 'sms', 'email', 'w
 export const TEXT_BOUNDS = Object.freeze({ max_input_tokens: 48000, max_output_tokens: 3500 });
 // Services that OPRUN-funded dispatch may never use without an explicit, recorded commercial approval (in addition to a rate).
 export const COMMERCIALLY_RESTRICTED = new Set(['voice']);
+// Services a budget can limit: one service, or 'all' for every OPRUN-funded provider cost together.
+export const BUDGET_OPERATIONS = ['text', 'email', 'sms', 'all'];
 export const MESSAGING = new Set(['sms', 'email', 'whatsapp', 'call', 'voice', 'unclassified']);
 const NON_AI_SQL = "('sms','email','whatsapp','call','unclassified')";
 const AI_ONLY = `operation NOT IN ${NON_AI_SQL}`;
@@ -202,8 +204,18 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
   const count = (where, ...args) => db.prepare(`SELECT COALESCE(SUM(units),0) n FROM ai_usage_ledger WHERE counted=1 AND funding='oprun' AND status IN ('reserved','committed') AND ${where}`).get(...args).n;
   const costSum = (where, ...args) => db.prepare(`SELECT COALESCE(SUM(cost_estimate_microcents),0) n FROM ai_usage_ledger WHERE funding='oprun' AND status IN ('reserved','committed') AND ${where}`).get(...args).n;
 
-  function enforce(b, label, weekUsed, monthUsed, units, monthCost) {
+  // CENTRAL-316: cost ceilings for one service, or 'all' for every OPRUN-funded provider cost together. share < 1 keeps the
+  // rest of a platform messaging ceiling back for registration and account recovery (see essentialShare).
+  function enforce(b, label, weekUsed, monthUsed, units, monthCost, share = 1) {
     if (!b) return;
+    if (b.operation !== 'text') {
+      const name = b.operation === 'all' ? 'combined provider' : b.operation, limit = b.monthly_cost_ceiling_cents == null ? null : Math.floor(b.monthly_cost_ceiling_cents * 1e6 * share);
+      if (b.weekly_units != null && weekUsed + units > b.weekly_units) throw new AiUsageLimitError(`${label} weekly ${name} allowance has been used. It resets on Monday.`, { scope: b.scope, period: 'week', operation: b.operation });
+      if (b.monthly_units != null && monthUsed + units > b.monthly_units) throw new AiUsageLimitError(`${label} monthly ${name} allowance has been used.`, { scope: b.scope, period: 'month', operation: b.operation });
+      if (limit != null && pendingUnrated) throw new AiUsageLimitError(`${label} monthly ${name} cost ceiling applies, and this provider has no approved rate, so the cost cannot be bounded. Nothing was sent.`, { scope: b.scope, period: 'month', cost: true, rate_required: true, operation: b.operation });
+      if (limit != null && (monthCost >= limit || monthCost + pendingEstimate > limit)) throw new AiUsageLimitError(`${label} monthly ${name} cost ceiling has been reached. Nothing was sent.`, { scope: b.scope, period: 'month', cost: true, operation: b.operation });
+      return;
+    }
     if (b.weekly_units != null && weekUsed + units > b.weekly_units) throw new AiUsageLimitError(`${label} weekly AI allowance (${b.weekly_units.toLocaleString('en-AU')}) has been used. It resets on Monday.`, { scope: b.scope, period: 'week' });
     if (b.monthly_units != null && monthUsed + units > b.monthly_units) throw new AiUsageLimitError(`${label} monthly AI allowance (${b.monthly_units.toLocaleString('en-AU')}) has been used.`, { scope: b.scope, period: 'month' });
     if (b.monthly_cost_ceiling_cents != null && pendingUnrated) throw new AiUsageLimitError(`${label} monthly cost ceiling applies, and this provider has no approved rate, so the cost cannot be bounded. Nothing was sent.`, { scope: b.scope, period: 'month', cost: true, rate_required: true });
@@ -216,6 +228,14 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
     const platformUser = ctx.platform_user_id || (req?.platform?.id && req.platform.id !== 'founder' ? req.platform.id : null);
     const actor = ctx.actor || (org && req?.saas ? 'member' : req?.platform ? (req.platform.role === 'founder' ? 'founder' : 'platform_staff') : org ? 'automation' : req ? 'public' : 'system');
     return { org, user: ctx.user_id || req?.saas?.user_id || null, platformUser, actor: ACTORS.includes(actor) ? actor : 'system', source: String(ctx.source || req?.path || 'unattributed').slice(0, 120), subject: ctx.subject_organisation_id || null, counted_event_id: ctx.counted_event_id || null };
+  }
+
+  // CENTRAL-316: how much of a platform ceiling this request may use. Recovery, and checking a code already sent, may use all
+  // of it; new registrations stop at 90% and everything else at 80%, so neither can lock people out of their accounts.
+  function essentialShare(ctx) {
+    const path = String(ctx.req?.originalUrl || ctx.req?.path || '').split('?')[0];
+    if (/^\/api\/saas\/(recovery\/(start|verify)|registration\/verify)\/?$/.test(path)) return 1;
+    return /^\/api\/saas\/registration\/(start|resend)\/?$/.test(path) ? 0.9 : 0.8;
   }
 
   // Returns a reservation handle; throws AiUsageLimitError when an enforced allowance would be exceeded.
@@ -264,6 +284,11 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
           const wk = cnt('organisation_id=? AND period_week=?', c.org, p.week), mo = cnt('organisation_id=? AND period_month=?', c.org, p.month), cost = cst('organisation_id=? AND period_month=?', c.org, p.month);
           if (plan) enforce(budget('plan', plan, op), 'Your plan\'s', wk, mo, u, cost);
           enforce(budget('organisation', c.org, op), 'Your business\'s', wk, mo, u, cost);
+          if (funding === 'oprun') {
+            const all = costSum('organisation_id=? AND period_month=?', c.org, p.month);
+            if (plan) enforce(budget('plan', plan, 'all'), 'Your plan\'s', 0, 0, 0, all);
+            enforce(budget('organisation', c.org, 'all'), 'Your business\'s', 0, 0, 0, all);
+          }
           if (c.user) enforce(budget('member', c.org + ':' + c.user, op), 'Your', cnt('organisation_id=? AND user_id=? AND period_week=?', c.org, c.user, p.week), cnt('organisation_id=? AND user_id=? AND period_month=?', c.org, c.user, p.month), u, 0);
         }
         if (!attempt && !msg && !linked) {
@@ -273,7 +298,8 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
       } else {
         // OPRUN's own operations (platform services, staff tools, public guide): OPRUN budgets, never a subscriber's.
         if (c.platformUser) enforce(budget('platform_staff', c.platformUser, op), 'Your OPRUN staff', cnt('platform_user_id=? AND period_week=?', c.platformUser, p.week), cnt('platform_user_id=? AND period_month=?', c.platformUser, p.month), u, 0);
-        enforce(budget('platform', 'oprun', op), 'The OPRUN platform', cnt('organisation_id IS NULL AND period_week=?', p.week), cnt('organisation_id IS NULL AND period_month=?', p.month), u, cst('organisation_id IS NULL AND period_month=?', p.month));
+        enforce(budget('platform', 'oprun', op), 'The OPRUN platform', cnt('organisation_id IS NULL AND period_week=?', p.week), cnt('organisation_id IS NULL AND period_month=?', p.month), u, cst('organisation_id IS NULL AND period_month=?', p.month), essentialShare(ctx));
+        if (funding === 'oprun') enforce(budget('platform', 'oprun', 'all'), 'The OPRUN platform', 0, 0, 0, costSum('organisation_id IS NULL AND period_month=?', p.month), essentialShare(ctx));
       }
       db.prepare(`INSERT INTO ai_usage_ledger(id,idempotency_key,organisation_id,subject_organisation_id,user_id,platform_user_id,actor_kind,source,operation,funding,units,counted,status,usage_event_id,owns_usage_event,period_week,period_month,created_at,provider,cost_estimate_microcents,rate_basis,rate_id)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'reserved',?,?,?,?,?,?,?,?,?)`).run(id, idempotencyKey ? String(idempotencyKey) : null, c.org, c.subject, c.user, c.platformUser, c.actor, c.source, op, funding, attempt ? 0 : units, counted, usageEvent, owns, p.week, p.month, now, provider ? String(provider).slice(0, 120) : null, estimate, basis, rate?.id || null);
@@ -294,6 +320,13 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
   const countOrNull = (v) => (Number.isFinite(Number(v)) && Number(v) >= 0 && v !== null && v !== '' ? Math.round(Number(v)) : null);
   function commit(handle, { provider = null, model = null, costMicrocents = null, providerRequestId = null, inputTokens = null, outputTokens = null } = {}) {
     if (!handle || handle.duplicate) return;
+    // CENTRAL-316: a text call reserves the worst case. Once the provider reports both token counts, the cost becomes those
+    // tokens at the prices in the approved rate it was reserved under. Without both counts the worst case stands.
+    const tin = countOrNull(inputTokens), tout = countOrNull(outputTokens);
+    if (costMicrocents == null && tin > 0 && tout > 0) {
+      const r = db.prepare(`SELECT r.input_mc_per_mtok i,r.output_mc_per_mtok o FROM ai_usage_ledger l JOIN ai_usage_rates r ON r.id=l.rate_id WHERE l.id=? AND l.operation='text' AND l.funding='oprun' AND l.rate_basis='approved'`).get(handle.id);
+      if (r && r.i != null && r.o != null) costMicrocents = Math.ceil((tin * r.i + tout * r.o) / 1e6);
+    }
     db.prepare(`UPDATE ai_usage_ledger SET status='committed',provider=COALESCE(provider,?),model=?,cost_estimate_microcents=COALESCE(?,cost_estimate_microcents),provider_request_id=COALESCE(?,provider_request_id),input_tokens=COALESCE(?,input_tokens),output_tokens=COALESCE(?,output_tokens),settled_at=? WHERE id=? AND status='reserved'`).run(provider, model, costMicrocents, idText(providerRequestId), countOrNull(inputTokens), countOrNull(outputTokens), new Date().toISOString(), handle.id);
   }
 
@@ -433,18 +466,26 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
   }
 
   // OPRUN CENTRAL: only the Founder may activate commercial quantities (plan budgets, platform, staff, cost ceilings).
-  function setPlatformBudget({ scope, scope_id, weekly_units = null, monthly_units = null, monthly_cost_ceiling_cents = null, status = 'proposed', note = null }, actor) {
+  function setPlatformBudget({ scope, scope_id, operation = 'text', weekly_units = null, monthly_units = null, monthly_cost_ceiling_cents = null, status = 'proposed', note = null }, actor) {
     if (!['plan', 'platform', 'platform_staff', 'organisation'].includes(scope)) return { ok: false, status: 400, error: 'Unknown budget scope.' };
     if (!['active', 'proposed', 'disabled'].includes(status)) return { ok: false, status: 400, error: 'Unknown budget status.' };
+    if (!BUDGET_OPERATIONS.includes(operation)) return { ok: false, status: 400, error: 'Unknown budget service.' };
+    if (scope === 'platform' && String(scope_id) !== 'oprun') return { ok: false, status: 400, error: 'The platform budget is named oprun.' };
     const num = (v) => (v === null || v === undefined || v === '' ? null : Number.isInteger(Number(v)) && Number(v) >= 0 ? Number(v) : NaN);
     const w = num(weekly_units), m = num(monthly_units), c = num(monthly_cost_ceiling_cents);
     if ([w, m, c].some(Number.isNaN)) return { ok: false, status: 400, error: 'Quantities must be whole numbers or empty.' };
+    if (operation === 'all' && (w != null || m != null)) return { ok: false, status: 400, error: 'A combined budget is a monthly cost ceiling only.' };
     if (status === 'active' && actor?.role !== 'founder') return { ok: false, status: 403, error: 'Only the Founder can activate an allowance.' };
+    // A plan's provider ceiling can never take more than a tenth of its price (the 90% operating margin rule).
+    if (status === 'active' && scope === 'plan' && c != null) {
+      let fee = null; try { fee = db.prepare('SELECT monthly_fee_cents f FROM subscription_plans WHERE id=?').get(String(scope_id))?.f; } catch { /* no plan table */ }
+      if (fee > 0 && c > Math.floor(fee / 10)) return { ok: false, status: 400, error: `That ceiling is above 10% of the plan price (${Math.floor(fee / 10)} cents), which breaks the 90% margin rule.` };
+    }
     const now = new Date().toISOString();
-    db.prepare(`INSERT INTO ai_usage_budgets(id,scope,scope_id,operation,weekly_units,monthly_units,monthly_cost_ceiling_cents,status,set_by,approved_by,approved_at,note,created_at,updated_at) VALUES (?,?,?,'text',?,?,?,?,?,?,?,?,?,?)
+    db.prepare(`INSERT INTO ai_usage_budgets(id,scope,scope_id,operation,weekly_units,monthly_units,monthly_cost_ceiling_cents,status,set_by,approved_by,approved_at,note,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(scope,scope_id,operation) DO UPDATE SET weekly_units=excluded.weekly_units,monthly_units=excluded.monthly_units,monthly_cost_ceiling_cents=excluded.monthly_cost_ceiling_cents,status=excluded.status,set_by=excluded.set_by,approved_by=excluded.approved_by,approved_at=excluded.approved_at,note=excluded.note,updated_at=excluded.updated_at`)
-      .run(crypto.randomUUID(), scope, String(scope_id), w, m, c, status, actor?.id || null, status === 'active' ? actor.id : null, status === 'active' ? now : null, note, now, now);
-    log(actor?.id || 'unknown', 'ai_usage.budget.' + status, scope, String(scope_id));
+      .run(crypto.randomUUID(), scope, String(scope_id), operation, w, m, c, status, actor?.id || null, status === 'active' ? actor.id : null, status === 'active' ? now : null, note, now, now);
+    log(actor?.id || 'unknown', 'ai_usage.budget.' + status + (operation === 'text' ? '' : '.' + operation), scope, String(scope_id));
     return { ok: true };
   }
 

@@ -20,6 +20,8 @@ const RULES = [
   { re: /^https:\/\/gmail\.googleapis\.com\/gmail\/v1\/users\/[^/]+\/messages\/send$/, operation: 'email', provider: 'gmail' },
   { re: /^https:\/\/api\.telnyx\.com\/v2\/messages\/?$/, operation: 'sms', provider: 'telnyx' },
   { re: /^https:\/\/api\.telnyx\.com\/v2\/verifications\/sms\/?$/, operation: 'sms', provider: 'telnyx-verify' },
+  // CENTRAL-316: checking a texted code is its own rated service, so approving it never opens other Telnyx operations.
+  { re: /^https:\/\/api\.telnyx\.com\/v2\/verifications\/by_phone_number\/(\+|%2B)?\d{6,15}\/actions\/verify\/?$/i, operation: 'sms', provider: 'telnyx-verify-check' },
   { re: /^https:\/\/api\.telnyx\.com\/v2\/verifications\/call\/?$/, operation: 'call', provider: 'telnyx-verify' },
   { re: /^https:\/\/api\.telnyx\.com\/v2\/calls\/?$/, operation: 'call', provider: 'telnyx' },
   { re: /^https:\/\/graph\.facebook\.com\/v[\d.]+\/[^/]+\/messages\/?$/, operation: 'whatsapp', provider: 'whatsapp' },
