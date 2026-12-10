@@ -13,11 +13,15 @@ test('theme initialization runs with multiple controls and no icon',()=>{
  // The appearance preference (system, light or dark) is declared before setTheme and resolved before the dialog is built.
  const section=source.slice(source.indexOf('const appearanceModes'),source.indexOf('const appearanceDialog'));
  for(const hasIcons of [true,false]){
-  const controls=[{addEventListener(){}},{addEventListener(){}}];
-  const icons=hasIcons?[{setAttribute(){}},{setAttribute(){}}]:[];
-  const context={document:{documentElement:{dataset:{}}},localStorage:{getItem(){return null},setItem(){}},window:{matchMedia(){return {matches:true,addEventListener(){}}}},$(){return null},$$(s){return s.includes('use')?icons:controls}};
+  // Realistic controls: the appearance segmented buttons carry data-appearance and take aria-checked; icons take href.
+  const control=mode=>{const c={dataset:{appearance:mode},attrs:{},addEventListener(){},setAttribute(k,v){c.attrs[k]=v}};return c};
+  const controls=['system','light','dark'].map(control);
+  const icons=hasIcons?[{attrs:{},setAttribute(k,v){this.attrs[k]=v}},{attrs:{},setAttribute(k,v){this.attrs[k]=v}}]:[];
+  const context={document:{documentElement:{dataset:{}}},localStorage:{getItem(){return null},setItem(){}},window:{matchMedia(){return {matches:true,addEventListener(){}}}},$(){return null},$$(s){return s.includes('use')?icons:s.includes('data-appearance')?controls:[]}};
   vm.runInNewContext(section,context);
   assert.equal(context.document.documentElement.dataset.theme,'dark');
+  assert.deepEqual(controls.map(c=>c.attrs['aria-checked']),['true','false','false'],'the saved preference (system) is the checked control');
+  if(hasIcons)assert.ok(icons.every(i=>i.attrs.href==='#i-sun'),'icons follow the resolved dark theme');
  }
 });
 
