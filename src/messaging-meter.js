@@ -13,6 +13,7 @@ import crypto from 'node:crypto';
 import { aiUsageContext, getAiMeter } from './ai-usage.js';
 import { isSyntheticEmail, isSyntheticPhone } from './test-mode.js';
 import { classifyWorkspace } from './workspace-class.js';
+import { smsParts, MAX_SMS_PARTS } from './sms-parts.js';
 
 const RULES = [
   { re: /^https:\/\/api\.resend\.com\/emails(\/batch)?\/?$/, operation: 'email', provider: 'resend' },
@@ -22,6 +23,9 @@ const RULES = [
   { re: /^https:\/\/api\.telnyx\.com\/v2\/verifications\/call\/?$/, operation: 'call', provider: 'telnyx-verify' },
   { re: /^https:\/\/api\.telnyx\.com\/v2\/calls\/?$/, operation: 'call', provider: 'telnyx' },
   { re: /^https:\/\/graph\.facebook\.com\/v[\d.]+\/[^/]+\/messages\/?$/, operation: 'whatsapp', provider: 'whatsapp' },
+  // CENTRAL-298: platform speech is voice, billed per 1,000 characters, under its real host (not 'unclassified').
+  { re: /^https:\/\/[^/?#]+(\/[^?#]*)?\/audio\/speech\/?$/, operation: 'voice', provider: 'host', units: 'speech' },
+  { re: /^https:\/\/generativelanguage\.googleapis\.com\/[^?#]*models\/[^/:?#]*tts[^/:?#]*:(stream)?[gG]enerateContent$/, operation: 'voice', provider: 'host', units: 'speech' },
 ];
 const PLATFORM_KEY_NAMES = ['RESEND_API_KEY', 'RESEND_OUTBOUND_API_KEY', 'TELNYX_API_KEY', 'WHATSAPP_ACCESS_TOKEN', 'META_ACCESS_TOKEN',
   'AI_PROVIDER_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_AI_API_KEY', 'AI_TTS_API_KEY', 'AI_CHECKER_API_KEY'];
@@ -31,7 +35,22 @@ const NOT_CATCH_ALL = [/^https:\/\/api\.stripe\.com\//, /^https:\/\/api-m\.(sand
 export function classifyMessagingRequest(url, method = 'GET') {
   if (String(method).toUpperCase() !== 'POST') return null;
   const u = String(url || '').split('?')[0];
-  return RULES.find((r) => r.re.test(u)) || null;
+  const rule = RULES.find((r) => r.re.test(u));
+  if (!rule) return null;
+  if (rule.provider === 'host') { let h = 'unknown'; try { h = new URL(u).hostname.toLowerCase(); } catch {} return { ...rule, provider: h }; }
+  return rule;
+}
+
+// Billing units for one request: SMS by message part (encoding aware), speech by 1,000 characters, everything else one.
+export function unitsOf(rule, bodyText) {
+  if (!rule) return 1;
+  let b; try { b = JSON.parse(String(bodyText || '')); } catch { return 1; }
+  if (rule.units === 'speech') {
+    const text = typeof b?.input === 'string' ? b.input : (b?.contents || []).flatMap((c) => c?.parts || []).map((p) => String(p?.text || '')).join('');
+    return Math.max(1, Math.ceil(text.length / 1000));
+  }
+  if (rule.operation === 'sms' && rule.provider === 'telnyx' && typeof b?.text === 'string') return Math.max(1, smsParts(b.text).parts);
+  return 1;
 }
 
 function credentialOf(url, headers) {
@@ -91,13 +110,16 @@ export function installMessagingMeter({ env = process.env, db = null, log = () =
     // OPRUN-funded spending needs the meter; without it nothing is sent. Subscriber-owned providers are not blocked.
     if (!meter) return oprunKey ? json(503, { error: 'OPRUN-funded spending cannot be recorded right now, so the request was not sent.' }) : original(input, init);
     const funding = oprunKey ? 'oprun' : 'subscriber';
+    // CENTRAL-298: an OPRUN-funded text message is limited to three parts before anything is reserved or sent.
+    const units = unitsOf(rule, typeof init?.body === 'string' ? init.body : null);
+    if (rule && funding === 'oprun' && rule.operation === 'sms' && rule.provider === 'telnyx' && units > MAX_SMS_PARTS) return json(422, { error: `That text message would be ${units} message parts. OPRUN-funded messages are limited to ${MAX_SMS_PARTS}, so nothing was sent.` });
     let handle = null, provider = rule ? rule.provider : (() => { try { return new URL(url).hostname; } catch { return 'unknown'; } })();
     // CENTRAL-277: durable request identity. An identical request whose earlier delivery outcome is still unconfirmed is not
     // dispatched again automatically; it waits for reconciliation. Distinct or earlier-settled requests are unaffected.
     const fingerprint = crypto.createHash('sha256').update([org || '', provider, method, String(url).split('?')[0], typeof init?.body === 'string' ? init.body : ''].join('\n')).digest('hex');
     if (meter.hasHeld?.(fingerprint)) return json(409, { needs_reconciliation: true, error: 'An identical earlier request has an unconfirmed delivery outcome and needs reconciliation before it can be sent again, so nothing was sent.' });
     try {
-      handle = meter.reserve({ req: store.req, organisation_id: org, actor: store.actor, source: (store.source ? store.source + ':' : '') + provider }, { operation: rule ? rule.operation : 'unclassified', funding, provider });
+      handle = meter.reserve({ req: store.req, organisation_id: org, actor: store.actor, source: (store.source ? store.source + ':' : '') + provider }, { operation: rule ? rule.operation : 'unclassified', funding, provider, units });
     } catch (e) {
       if (e?.code === 'ai_usage_limit') return json(429, { error: e.message });
       log('outbound usage not recorded', e?.message);

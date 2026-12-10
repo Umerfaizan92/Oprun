@@ -49,6 +49,7 @@ import {createFounderIdentity} from './founder-identity.js';
 import {createStaffAccess} from './staff-access.js';
 import {installStaffPresence} from './staff-presence.js';
 import {installCommunicationTracking,trackCommunication} from './message-delivery.js';
+import {createRecipientSendCap} from './recipient-send-cap.js';
 import {renderEmail,platformBrand} from './email-templates.js';
 import {normalizeRecoveryCode,verifyRecoveryChallenge} from './recovery-verification.js';
 import crypto from 'node:crypto';
@@ -568,6 +569,7 @@ const storagePlan = prepareStorage({ env, backendRoot });
 storagePlan.warnings.forEach(w => console.warn('[STORAGE]', w));
 const databasePath = storagePlan.databasePath;
 const db = createDb(databasePath);
+const recipientSendCap=createRecipientSendCap({db}); // CENTRAL-298: 5 emails / 3 SMS-or-voice codes per recipient per 24 h
 validateC02Startup(db);
 validateC03Startup(db);
 const staffAccess=createStaffAccess({db,audit:(...args)=>saasAudit(...args)});
@@ -2285,6 +2287,7 @@ function passwordMatches(password,user){const stored=Buffer.from(String(user.pas
 // codes are shown on screen. With ABR_GUID set the ABN is still checked against the official register.
 const previewSignup=env.SUPERPRO_ISOLATED_PREVIEW==='1'&&String(env.PREVIEW_ALLOW_SIGNUP||'')==='1';
 const verificationTestMode=(env.NODE_ENV!=='production'&&String(env.SAAS_VERIFICATION_TEST_MODE||'')==='1')||previewSignup;
+async function sendCodeEmail(envArg,args){if(!verificationTestMode)recipientSendCap.take('email',args?.to);return sendSaasVerificationEmail(envArg,args)}
 function cookieValue(req,name){const row=String(req.headers.cookie||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(`${name}=`));return row?decodeURIComponent(row.slice(name.length+1)):''}
 const SESSION_TTL_DAYS=Math.min(365,Math.max(1,Number(env.SESSION_TTL_DAYS||7)));
 const SESSION_TTL_MS=SESSION_TTL_DAYS*24*60*60*1000;
@@ -2501,6 +2504,7 @@ async function assertTelnyxVerifyReady(){
 
 async function sendSmsVerification(to,code,{recovery=false}={}){
   if(configuredValue(env.TELNYX_API_KEY)&&configuredValue(env.TELNYX_VERIFY_PROFILE_ID)){
+    recipientSendCap.take('sms',to);
     const profile=await assertTelnyxVerifyReady();
     const response=await fetch('https://api.telnyx.com/v2/verifications/sms',{
       method:'POST',
@@ -2543,6 +2547,7 @@ async function verifySmsVerificationCode(phone,code){
 }
 const voiceCodesAvailable=()=>Boolean(configuredValue(env.TELNYX_API_KEY)&&configuredValue(env.TELNYX_VERIFY_PROFILE_ID));
 async function sendVoiceVerification(to){
+  recipientSendCap.take('voice',to);
   await assertTelnyxVerifyReady();
   const response=await fetch('https://api.telnyx.com/v2/verifications/call',{method:'POST',headers:{authorization:`Bearer ${env.TELNYX_API_KEY}`,'content-type':'application/json','accept':'application/json'},body:JSON.stringify({phone_number:to,verify_profile_id:env.TELNYX_VERIFY_PROFILE_ID})});
   const data=await response.json().catch(()=>({}));
@@ -2550,7 +2555,7 @@ async function sendVoiceVerification(to){
   throw new Error(`Voice verification failed: ${data?.errors?.[0]?.detail||data?.errors?.[0]?.title||`HTTP ${response.status}`}`);
 }
 async function deliverRegistrationCodes(row,emailCode,smsCode){
-  const emailResult=await sendSaasVerificationEmail(env,{to:row.email,code:emailCode,businessName:row.business_name,registration:true}).catch(err=>({sent:false,reason:err.message}));
+  const emailResult=await sendCodeEmail(env,{to:row.email,code:emailCode,businessName:row.business_name,registration:true}).catch(err=>({sent:false,reason:err.message}));
   const smsResult=await sendSmsVerification(row.phone,smsCode).catch(err=>({sent:false,reason:err.message}));
   logVerificationDelivery({purpose:'registration',subjectId:row.id,channel:'email',destination:row.email,provider:'resend',messageId:emailResult.email_id||emailResult.message_id,status:emailResult.sent?'sent':'failed',reason:emailResult.reason});
   logVerificationDelivery({purpose:'registration',subjectId:row.id,channel:'sms',destination:row.phone,provider:'telnyx',messageId:smsResult.message_id,status:smsResult.sent?'sent':'failed',reason:smsResult.reason});
@@ -2714,7 +2719,7 @@ app.post('/api/saas/registration/resend',otpResendLimiter,async(req,res)=>{
   const code=otpCode(),hash=otpHash(row.id,code),now=new Date(),expires=new Date(now.getTime()+10*60*1000);
   try{
     const delivery=parsed.data.channel==='email'
-      ?await sendSaasVerificationEmail(env,{to:row.email,code,businessName:row.business_name,registration:true})
+      ?await sendCodeEmail(env,{to:row.email,code,businessName:row.business_name,registration:true})
       :await sendSmsVerification(row.phone,code);
     if(!delivery.sent&&!verificationTestMode){
       logVerificationDelivery({purpose:'registration_resend',subjectId:row.id,channel:parsed.data.channel,destination:parsed.data.channel==='email'?row.email:row.phone,provider:parsed.data.channel==='email'?'resend':'telnyx',status:'failed',reason:delivery.reason});
@@ -2772,7 +2777,7 @@ function recoveryLookup({recovery_type,email,phone,business_identifier_type,busi
 }
 async function deliverRecoveryCode({id,user,recoveryType,channel,code}){
   let delivery={sent:false,reason:'not_configured'};
-  if(channel==='email')delivery=await sendSaasVerificationEmail(env,{to:user.email,code,businessName:'Account recovery',recovery:true}).catch(err=>({sent:false,reason:err.message}));
+  if(channel==='email')delivery=await sendCodeEmail(env,{to:user.email,code,businessName:'Account recovery',recovery:true}).catch(err=>({sent:false,reason:err.message}));
   else delivery=await sendSmsVerification(user.phone,code,{recovery:true}).catch(err=>({sent:false,reason:err.message}));
   logVerificationDelivery({purpose:`account_recovery_${recoveryType}`,subjectId:id,userId:user.id,channel,destination:channel==='email'?user.email:user.phone,provider:channel==='email'?'resend':'telnyx',messageId:delivery.email_id||delivery.message_id,status:delivery.sent?'sent':'failed',reason:delivery.reason});
   if(delivery.sent){const provider=delivery.provider==='telnyx_verify'?'telnyx_verify':'local';db.prepare('UPDATE account_recovery_challenges SET verification_provider=?,expires_at=? WHERE id=?').run(provider,new Date(Date.now()+(provider==='telnyx_verify'?(delivery.timeout_seconds||300):600)*1000).toISOString(),id)}
@@ -2840,7 +2845,7 @@ app.post('/api/saas/account/deletion/start',requireSaasUser,async(req,res)=>{
   db.prepare(`UPDATE account_deletion_requests SET status='cancelled',cancelled_at=? WHERE organisation_id=? AND status IN ('pending_verification','scheduled')`).run(new Date().toISOString(),req.saas.organisation_id);
   const id=crypto.randomUUID(),code=otpCode(),now=new Date(),expires=new Date(now.getTime()+10*60*1000);
   db.prepare(`INSERT INTO account_deletion_requests (id,organisation_id,requested_by_user_id,status,code_hash,expires_at,requested_at,last_message) VALUES (?,?,?,?,?,?,?,?)`).run(id,req.saas.organisation_id,req.saas.user_id,'pending_verification',otpHash(id,code),expires.toISOString(),now.toISOString(),'Deletion verification started');
-  const delivery=await sendSaasVerificationEmail(env,{to:user.email,code,businessName:req.saas.organisation_name||'Oprun'}).catch(err=>({sent:false,reason:err.message}));
+  const delivery=await sendCodeEmail(env,{to:user.email,code,businessName:req.saas.organisation_name||'Oprun'}).catch(err=>({sent:false,reason:err.message}));
   logVerificationDelivery({purpose:'account_deletion',subjectId:id,userId:user.id,channel:'email',destination:user.email,provider:'resend',messageId:delivery.email_id,status:delivery.sent?'sent':'failed',reason:delivery.reason});
   if(!delivery.sent)return res.status(503).json({ok:false,error:'Deletion verification email could not be sent. Your account has not been scheduled for deletion.',request_id:id});
   res.status(202).json({ok:true,request_id:id,expires_at:expires.toISOString(),destination:maskEmail(user.email),message:'A verification code was sent to your verified email. No account or data deletion is scheduled until you confirm the code.'});
@@ -6565,7 +6570,7 @@ app.post('/api/operator/referrals/:id/clear-review',platformIdentity.identity,pl
 // ceiling is limited to the Founder inside setPlatformBudget (proposals can be recorded by billing editors).
 app.get('/api/operator/ai-usage',platformIdentity.identity,platformIdentity.permit('billing'),(req,res)=>res.json({ok:true,...aiUsage.platformSummary(),commercial:commercialSummary()}));
 app.put('/api/operator/ai-usage/budgets',platformIdentity.identity,platformIdentity.permit('billing','edit'),(req,res)=>{const r=aiUsage.setPlatformBudget(req.body||{},req.platform);res.status(r.ok?200:r.status).json(r)});
-app.post('/api/operator/ai-usage/reconcile/:id',platformIdentity.identity,platformIdentity.permit('billing','edit'),(req,res)=>{const r=aiUsage.resolveHeld(String(req.params.id),String(req.body?.outcome||''),req.platform);res.status(r.ok?200:r.status).json(r)});
+app.post('/api/operator/ai-usage/reconcile/:id',platformIdentity.identity,platformIdentity.permit('billing','edit'),(req,res)=>{const r=aiUsage.resolveHeld(String(req.params.id),String(req.body?.outcome||''),req.platform,req.body?.provider_evidence);res.status(r.ok?200:r.status).json(r)});
 app.put('/api/operator/ai-usage/rates',platformIdentity.identity,platformIdentity.permit('billing','edit'),(req,res)=>{const r=aiUsage.setRate(req.body||{},{...req.platform,individual_founder:platformIdentity.isIndividualFounder(req)});res.status(r.ok?200:r.status).json(r)});
 installTestMode(app,{db,env,platformIdentity,hashPassword:passwordHash,uploadRoot});
 app.get('/api/operator/commercial',platformIdentity.identity,platformIdentity.permit('billing'),(req,res)=>res.json({ok:true,...commercialSummary()}));

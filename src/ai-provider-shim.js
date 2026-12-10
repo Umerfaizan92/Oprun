@@ -144,6 +144,28 @@ function historyFor(id) {
   cleanupConversations();
   return (conversations.get(id)?.messages || []).slice(-MAX_TURNS * 2);
 }
+// CENTRAL-298: server-side bounds on what one OPRUN-funded text call can bill. Output (which includes any thinking the model
+// does) is clamped for every provider; the whole prompt is bounded before anything is sent, oldest remembered turns first.
+export const MAX_OUTPUT_TOKENS = 3500;
+export const MAX_INPUT_CHARS = 24000;
+export const clampOutputTokens = (v) => { const n = Math.floor(Number(v)); return Math.min(MAX_OUTPUT_TOKENS, Number.isFinite(n) && n > 0 ? n : 900); };
+const tooLong = () => Object.assign(new Error('That request is too long to send to the AI service. Shorten it and try again.'), { code: 'ai_input_too_large', status: 413 });
+function fitInput(messages, id) {
+  const instructions = `${PRODUCT_SYSTEM}\n\nAPPLICATION INSTRUCTIONS\n${systemText(messages)}`;
+  const current = currentMessages(messages);
+  let history = historyFor(id);
+  const size = (h) => instructions.length + [...h, ...current].reduce((n, m) => n + String(m.content || '').length, 0);
+  while (history.length && size(history) > MAX_INPUT_CHARS) history = history.slice(2);
+  if (size(history) > MAX_INPUT_CHARS) throw tooLong();
+  return { instructions, history, current };
+}
+// Provider-reported usage and request id, handed back through options.usageSink so the ledger stores what was billed.
+function noteUsage(sink, response, data, usage) {
+  if (!sink) return;
+  const rid = (() => { try { return response?.headers?.get?.('x-request-id') || response?.headers?.get?.('request-id'); } catch { return null; } })() || data?.responseId || data?.id || null;
+  if (rid) sink.request_id = String(rid).slice(0, 200);
+  if (usage) { if (usage.input != null) sink.input_tokens = usage.input; if (usage.output != null) sink.output_tokens = usage.output; }
+}
 function remember(id, userText, answer) {
   if (!id) return;
   const item = conversations.get(id) || { messages:[], updatedAt:now() };
@@ -192,16 +214,17 @@ function syntheticChatResponse(text, provider, model) {
   }), { status:200, headers:{ 'content-type':'application/json' } });
 }
 async function callOpenAI(base,key,model,messages,id,options={}) {
-  const instructions = `${PRODUCT_SYSTEM}\n\nAPPLICATION INSTRUCTIONS\n${systemText(messages)}`;
-  const input = [...historyFor(id), ...currentMessages(messages)];
+  const fit = fitInput(messages, id), instructions = fit.instructions;
+  const input = [...fit.history, ...fit.current];
   const response = await nativeFetch(`${openAiBase(base)}/responses`, {
     method:'POST',
     headers:{ Authorization:`Bearer ${key}`, 'Content-Type':'application/json' },
-    body:JSON.stringify({ model, instructions, input, max_output_tokens:Number(options.max_output_tokens||900), store:false }),
+    body:JSON.stringify({ model, instructions, input, max_output_tokens:clampOutputTokens(options.max_output_tokens), store:false }),
     signal:options.signal ?? providerSignal()
   });
   const data = await response.json().catch(()=>({}));
   const text = outputTextFromOpenAI(data);
+  noteUsage(options.usageSink, response, data, { input: data?.usage?.input_tokens, output: data?.usage?.output_tokens });
   if (!response.ok || !text) {
     const code = data?.error?.code || data?.error?.type || `http_${response.status}`;
     throw new Error(`OpenAI provider failed: ${code}`);
@@ -209,8 +232,8 @@ async function callOpenAI(base,key,model,messages,id,options={}) {
   return text;
 }
 async function callGemini(base,key,model,messages,id,options={}) {
-  const instructions = `${PRODUCT_SYSTEM}\n\nAPPLICATION INSTRUCTIONS\n${systemText(messages)}`;
-  const all = [...historyFor(id), ...currentMessages(messages)];
+  const fit = fitInput(messages, id), instructions = fit.instructions;
+  const all = [...fit.history, ...fit.current];
   const contents = all.map(m => ({ role:m.role === 'assistant' ? 'model' : 'user', parts:[{ text:m.content }] }));
   const cleanModel = String(model || '').replace(/^models\//, '');
   const thinkingLevel=String(options.thinking_level||'medium');
@@ -223,13 +246,15 @@ async function callGemini(base,key,model,messages,id,options={}) {
         contents,
         generationConfig:{
           // Thinking models spend part of the budget before answering; never send a budget too small to answer.
-          maxOutputTokens:Math.max(1024,Number(options.max_output_tokens||900)),
+          maxOutputTokens:clampOutputTokens(Math.max(1024,Number(options.max_output_tokens||900))),
           ...(withThinking?{thinkingConfig:{thinkingLevel}}:{})
         }
       }),
       signal:options.signal ?? providerSignal()
     });
     const data = await response.json().catch(()=>({}));
+    const um = data?.usageMetadata;
+    noteUsage(options.usageSink, response, data, um ? { input: um.promptTokenCount, output: (Number(um.candidatesTokenCount)||0) + (Number(um.thoughtsTokenCount)||0) } : null);
     return { response, data, text:outputTextFromGemini(data) };
   };
   let r=await send(true);
@@ -244,21 +269,22 @@ async function callGemini(base,key,model,messages,id,options={}) {
   return r.text;
 }
 async function callGeneric(base,key,model,messages,id,options={}) {
-  const history = historyFor(id);
+  const fit = fitInput(messages, id), history = fit.history;
   const body = {
     model,
     temperature:0.3,
-    max_tokens:Number(options.max_output_tokens||900),
+    max_tokens:clampOutputTokens(options.max_output_tokens),
     messages:[
-      { role:'system', content:`${PRODUCT_SYSTEM}\n\nAPPLICATION INSTRUCTIONS\n${systemText(messages)}` },
+      { role:'system', content:fit.instructions },
       ...history,
-      ...currentMessages(messages)
+      ...fit.current
     ]
   };
   const url = `${String(base).replace(/\/$/,'')}/chat/completions`;
   const response = await nativeFetch(url, { method:'POST', headers:{ Authorization:`Bearer ${key}`, 'Content-Type':'application/json' }, body:JSON.stringify(body), signal:options.signal ?? providerSignal() });
   if (!response.ok) throw new Error(`Compatible provider failed: http_${response.status}`);
   const data = await response.json().catch(()=>({}));
+  noteUsage(options.usageSink, response, data, { input: data?.usage?.prompt_tokens, output: data?.usage?.completion_tokens });
   const text = String(data?.choices?.[0]?.message?.content || '').trim();
   if (!text) throw new Error('Compatible provider returned no text.');
   return text;
@@ -303,14 +329,15 @@ const PLATFORM_AI_KEY_NAMES = ['AI_PROVIDER_API_KEY', 'OPENAI_API_KEY', 'GEMINI_
 const platformAiKey = (key) => { const k = String(key || '').trim(); return k.length >= 8 && PLATFORM_AI_KEY_NAMES.some((n) => String(env[n] || '').trim() === k); };
 const providerHost = (base) => { try { return new URL(base).hostname.toLowerCase(); } catch { return 'unknown'; } };
 const meterUnavailable = () => Object.assign(new Error('OPRUN-funded AI cannot be recorded right now, so nothing was sent.'), { code: 'ai_meter_unavailable', status: 503 });
-async function billedAttempt(billing, base, key, call) {
+async function billedAttempt(billing, base, key, callWith) {
+  const sink = {}, call = () => callWith(sink);
   const meter = getAiMeter(), funding = platformAiKey(key) ? 'oprun' : (billing?.funding || 'oprun');
   if (!meter) { if (funding === 'oprun' && aiMeterRequired()) throw meterUnavailable(); return call(); }
   const ctx = billing?.ctx || aiUsageContext.getStore() || {};
   const h = meter.reserve({ ...ctx, source: (ctx.source || 'ai') + ':attempt' }, { operation: 'text', funding, provider: providerHost(base), attempt: true });
   // CENTRAL-277: a definite refusal releases the attempt; an outcome that may have been delivered or charged is held for reconciliation.
-  let r; try { r = await call(); } catch (e) { try { meter.settleFailure(h, e); } catch (y) { console.error('[ai] usage settlement failed:', y.message); } throw e; }
-  try { meter.commit(h); } catch (y) { try { meter.hold(h, { reason: 'settlement failed: ' + y.message }); } catch { /* logged below */ } console.error('[ai] usage settlement failed and was held for reconciliation:', y.message); }
+  let r; try { r = await call(); } catch (e) { try { meter.settleFailure(h, e, { providerRequestId: sink.request_id }); } catch (y) { console.error('[ai] usage settlement failed:', y.message); } throw e; }
+  try { meter.commit(h, { providerRequestId: sink.request_id, inputTokens: sink.input_tokens, outputTokens: sink.output_tokens }); } catch (y) { try { meter.hold(h, { reason: 'settlement failed: ' + y.message, providerRequestId: sink.request_id }); } catch { /* logged below */ } console.error('[ai] usage settlement failed and was held for reconciliation:', y.message); }
   return r;
 }
 
@@ -338,16 +365,17 @@ async function generateAiTextInner({ messages=[], system='', conversation_id=nul
   const id = conversation_id ? String(conversation_id) : null;
   const currentUser = [...prepared].reverse().find(m=>m?.role==='user')?.content || '';
   const options={thinking_level,max_output_tokens,signal};
+  fitInput(prepared,id); // CENTRAL-298: an over-long prompt is refused before any provider attempt is reserved or sent
 
   const finish=async(provider,providerName,source)=>{
-    let text=await billedAttempt(billing,provider.base,provider.key,()=>callProvider(provider.base,provider.key,provider.model,prepared,id,options));
+    let text=await billedAttempt(billing,provider.base,provider.key,(sink)=>callProvider(provider.base,provider.key,provider.model,prepared,id,{...options,usageSink:sink}));
     if(ensure_complete&&!answerLooksComplete(text)){
       const repair=[
         ...prepared,
         {role:'assistant',content:text},
         {role:'user',content:'Your previous answer was cut off. Rewrite the complete answer from the beginning in the same requested language and format. Keep it concise, finish every sentence, do not mention truncation, and do not add unrelated information.'}
       ];
-      text=await billedAttempt(billing,provider.base,provider.key,()=>callProvider(provider.base,provider.key,provider.model,repair,id,{signal,thinking_level:'minimal',max_output_tokens:Math.max(2048,Number(max_output_tokens||0))}));
+      text=await billedAttempt(billing,provider.base,provider.key,(sink)=>callProvider(provider.base,provider.key,provider.model,repair,id,{signal,thinking_level:'minimal',max_output_tokens:Math.max(2048,Number(max_output_tokens||0)),usageSink:sink}));
       if(!answerLooksComplete(text))throw new Error('AI provider returned an incomplete answer twice.');
     }
     if(remember_conversation)remember(id,String(currentUser),text);
@@ -404,7 +432,7 @@ globalThis.fetch = async function superProFetch(input, init={}) {
   const stopped = (e) => e?.code === 'ai_usage_limit' || e?.code === 'ai_meter_unavailable';
 
   try {
-    const text = await billedAttempt(billing, primary.base, primary.key, () => callProvider(primary.base, primary.key, primary.model, body.messages, id));
+    const text = await billedAttempt(billing, primary.base, primary.key, (sink) => callProvider(primary.base, primary.key, primary.model, body.messages, id, { usageSink: sink }));
     remember(id, String(currentUser), text);
     settle(true, { provider: 'primary', model: primary.model });
     return syntheticChatResponse(text, 'primary', primary.model);
@@ -413,7 +441,7 @@ globalThis.fetch = async function superProFetch(input, init={}) {
     const secondary = secondaryConfig(primary);
     if (secondary) {
       try {
-        const text = await billedAttempt(billing, secondary.base, secondary.key, () => callProvider(secondary.base, secondary.key, secondary.model, body.messages, id));
+        const text = await billedAttempt(billing, secondary.base, secondary.key, (sink) => callProvider(secondary.base, secondary.key, secondary.model, body.messages, id, { usageSink: sink }));
         remember(id, String(currentUser), text);
         console.warn('[OPRUN] Primary provider unavailable; secondary provider completed the answer.');
         settle(true, { provider: 'secondary', model: secondary.model });
@@ -430,7 +458,17 @@ globalThis.fetch = async function superProFetch(input, init={}) {
       return new Response(JSON.stringify({error:{message:'Free AI provider is temporarily unavailable.',code:'ai_provider_unavailable'}}),{status:503,headers:{'content-type':'application/json'}});
     }
     // In paid/custom mode preserve compatibility for legacy callers (the direct call stays metered by this reservation).
-    try { const r = await billedAttempt(billing, url, keyFromRequest, async () => { const x = await nativeFetch(input, init); if (!x.ok) throw Object.assign(new Error('HTTP ' + x.status), { response: x }); return x; }); settle(true, { provider: 'direct', model: primary.model }); return r; }
+    // CENTRAL-298: an OPRUN-funded pass-through call is bounded the same way (subscriber-funded calls are not OPRUN spend).
+    let directInit = init;
+    if (billing.funding === 'oprun') {
+      const chars = body.messages.reduce((n, m) => n + (typeof m?.content === 'string' ? m.content.length : JSON.stringify(m?.content ?? '').length), 0);
+      if (chars > MAX_INPUT_CHARS) { settle(false, 'input too large'); return new Response(JSON.stringify({ error: { message: tooLong().message, code: 'ai_input_too_large' } }), { status: 413, headers: { 'content-type': 'application/json' } }); }
+      const capped = { ...body };
+      for (const k of ['max_tokens', 'max_completion_tokens', 'max_output_tokens']) if (k in capped) capped[k] = clampOutputTokens(capped[k]);
+      if (!('max_tokens' in capped) && !('max_completion_tokens' in capped)) capped.max_tokens = MAX_OUTPUT_TOKENS;
+      directInit = { ...init, body: JSON.stringify(capped) };
+    }
+    try { const r = await billedAttempt(billing, url, keyFromRequest, async () => { const x = await nativeFetch(input, directInit); if (!x.ok) throw Object.assign(new Error('HTTP ' + x.status), { response: x }); return x; }); settle(true, { provider: 'direct', model: primary.model }); return r; }
     catch (e) { settle(false, e); if (stopped(e)) return refuse(e); if (e?.response) return e.response; throw e; }
   }
 };
