@@ -56,6 +56,54 @@
     });
   }
 
+
+  // CENTRAL-305 Founder controls: settle held reservations and grant/withdraw commercial approval. Nothing is sent until the Founder
+  // chooses an outcome, writes the evidence and ticks the confirmation; the server independently enforces Founder-only access.
+  const RESTRICTED = [['voice', 'OPRUN-funded voice']];
+  function openDialog(dlg, formSel, setup, send, done) {
+    const f = $(formSel), status = dlg.querySelector('.central-message'), submit = f.querySelector('button[type=submit]'), text = f.querySelector('textarea');
+    f.reset(); status.textContent = ''; status.dataset.tone = ''; setup(f);
+    const valid = () => { const out = f.querySelector('input[name=outcome]') ? f.querySelector('input[name=outcome]:checked') : true; submit.disabled = !(out && text.value.trim().length >= 10 && f.confirm.checked); };
+    f.oninput = f.onchange = valid; valid();
+    f.onsubmit = async (e) => {
+      e.preventDefault(); if (submit.disabled) return; submit.disabled = true; status.textContent = 'Working…'; status.dataset.tone = '';
+      try { await send(Object.fromEntries(new FormData(f))); dlg.close(); await done(); }
+      catch (err) { status.textContent = err.status === 403 ? 'Refused: only the Founder, signed in individually, can do this. Nothing was changed.' : (err.message || 'The request could not be completed. Nothing was changed.'); status.dataset.tone = 'error'; valid(); }
+    };
+    dlg.querySelector('[data-close]').onclick = () => dlg.close();
+    dlg.showModal();
+  }
+  function founderControls(r, reload) {
+    const tb = $('#ai-held tbody'); tb.replaceChildren();
+    const held = r.pending_reconciliation || [];
+    if (!held.length) { const tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = 6; td.textContent = 'No held reservations. Nothing needs settling.'; tr.append(td); tb.append(tr); }
+    for (const h of held) {
+      const tr = document.createElement('tr'); for (const v of [when(h.created_at), h.operation, h.provider, h.hold_reason, h.provider_request_id]) cell(tr, v);
+      const td = document.createElement('td'), b = document.createElement('button'); b.type = 'button'; b.className = 'portal-button'; b.textContent = 'Settle…'; b.setAttribute('aria-label', `Settle held ${h.operation} reservation from ${when(h.created_at)}`);
+      b.onclick = () => openDialog($('#held-dialog'), '#held-form', () => { $('#held-dialog-summary').textContent = `${h.operation} via ${h.provider || 'unnamed provider'}, held ${when(h.created_at)}${h.hold_reason ? ': ' + h.hold_reason : ''}.`; },
+        (d) => api('/api/operator/ai-usage/reconcile/' + encodeURIComponent(h.id), { outcome: d.outcome, provider_evidence: d.evidence.trim() }),
+        async () => { msg('Reservation settled and recorded in the audit history.', 'ok'); await reload(); });
+      td.append(b); tr.append(td); tb.append(tr);
+    }
+    const ul = $('#ai-approvals'); ul.replaceChildren();
+    for (const [op, label] of RESTRICTED) {
+      const a = (r.commercial_approvals || []).find((x) => x.operation === op), rate = (r.rates || []).some((x) => x.operation === op && x.status === 'active');
+      const li2 = document.createElement('li'), t = document.createElement('p'), b = document.createElement('button'); b.type = 'button'; b.className = 'portal-button';
+      t.textContent = `${label}: ${a ? `approved by ${a.approved_by} on ${when(a.approved_at)}. Basis: ${a.note || '—'}` : 'not approved (off)'}. Verified active rate: ${rate ? 'yes' : 'no'}.`;
+      const approving = !a; b.textContent = approving ? 'Approve…' : 'Withdraw…'; b.disabled = approving && !rate; if (b.disabled) t.textContent += ' An approval needs an active verified rate first.';
+      b.setAttribute('aria-label', `${approving ? 'Approve' : 'Withdraw approval for'} ${label}`);
+      b.onclick = () => openDialog($('#approval-dialog'), '#approval-form', () => {
+        $('#approval-dialog-title').textContent = approving ? `Approve ${label}` : `Withdraw approval for ${label}`;
+        $('#approval-dialog-summary').textContent = approving ? 'This allows OPRUN to spend provider money on this service at the active verified rate.' : 'This switches the service off at once. Nothing already settled is changed.';
+        $('#approval-note-label').textContent = approving ? 'Written basis for the approval' : 'Written reason for withdrawing';
+        $('#approval-confirm-text').textContent = approving ? 'I am the Founder and I approve OPRUN spending on this service.' : 'I confirm this service should be switched off.';
+        $('#approval-form button[type=submit]').textContent = approving ? 'Approve' : 'Withdraw';
+      }, (d) => api('/api/operator/ai-usage/commercial-approval/' + op, { approved: approving, note: d.note.trim() }, 'PUT'),
+      async () => { msg(approving ? 'Approval recorded.' : 'Approval withdrawn.', 'ok'); await reload(); });
+      li2.append(t, b); ul.append(li2);
+    }
+  }
+
   async function usage() {
     try {
       const r = await api('/api/operator/ai-usage');
@@ -71,6 +119,7 @@
       fill('#ai-rates', r.rates || [], (x) => [x.operation, x.provider, (x.microcents_per_unit / 1e6).toFixed(4) + ' cents per ' + x.unit, x.status, x.source]);
       fill('#ai-actors', r.by_actor || [], (a) => [a.actor_kind, a.source, a.calls, a.units]);
       $('#ai-anomalies').replaceChildren(...((r.anomalies || []).length ? r.anomalies.map((a) => li(a.kind === 'weekly_spike' ? `${a.organisation_id}: ${a.week_units} this week against a recent average of ${a.prior_weekly_average}` : `${a.organisation_id}: ${a.failed} of ${a.calls} calls failed this week`)) : [li('No anomalies this week.')]));
+      founderControls(r, usage);
       $('#ai-failure-summary').textContent = `${r.released_failures} released this month; ${r.open_reservations} still open.`;
       $('#ai-failures').replaceChildren(...((r.recent_failures || []).length ? r.recent_failures.map((f) => li(`${when(f.created_at)} — ${f.business || 'OPRUN'} — ${f.operation} — ${f.source}${f.error ? ': ' + f.error : ''}`)) : [li('No failed reservations.')]));
     } catch (e) { msg(e.status === 401 || e.status === 403 ? 'Sign in to OPRUN CENTRAL with billing access to see usage.' : e.message, 'error'); }

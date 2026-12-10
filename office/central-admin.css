@@ -28,3 +28,14 @@
 .central-table-wrap th,.central-table-wrap td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--lx-line,rgba(212,175,55,.16));white-space:nowrap}
 html[data-theme=light] .central-admin{background:var(--lx-bg,#f7f3ea);color:var(--lx-ink,#1b1a17)}
 html[data-theme=light] .central-qr svg{box-shadow:0 0 0 1px rgba(0,0,0,.08)}
+
+.central-dialog{max-width:min(560px,calc(100vw - 24px));width:100%}
+.central-dialog fieldset{border:1px solid var(--lx-line,rgba(212,175,55,.3));border-radius:12px;padding:10px 12px;display:grid;gap:8px}
+.central-choice{display:flex!important;gap:10px;align-items:flex-start;min-height:44px}
+.central-choice input{min-height:24px!important;width:24px;flex:none;margin-top:2px}
+.central-actions{display:flex;flex-wrap:wrap;gap:10px}
+.central-actions .portal-button,#ai-held .portal-button,#ai-approvals .portal-button{min-height:44px}
+.central-message[data-tone=ok]{border-color:#4f9d69}
+#ai-approvals{list-style:none;padding:0;display:grid;gap:12px}
+#ai-approvals p{margin:0 0 8px;overflow-wrap:anywhere}
+#ai-held td:nth-child(n+4){white-space:normal;overflow-wrap:anywhere;min-width:9rem}

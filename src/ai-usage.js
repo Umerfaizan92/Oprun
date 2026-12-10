@@ -141,8 +141,9 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
       db.prepare(`INSERT INTO ai_usage_commercial_approvals(operation,approved_by,approved_at,note) VALUES (?,?,?,?) ON CONFLICT(operation) DO UPDATE SET approved_by=excluded.approved_by,approved_at=excluded.approved_at,note=excluded.note`).run(operation, actor.id, new Date().toISOString(), String(note).trim().slice(0, 500));
       log(actor.id, 'ai_usage.commercial_approval.granted', operation, operation);
     } else {
+      if (note != null && String(note).trim().length < 10) return { ok: false, status: 400, error: 'Record why the approval is withdrawn (at least a sentence).' };
       db.prepare('DELETE FROM ai_usage_commercial_approvals WHERE operation=?').run(operation);
-      log(actor.id, 'ai_usage.commercial_approval.withdrawn', operation, operation);
+      log(actor.id, 'ai_usage.commercial_approval.withdrawn', operation + (note ? ' | reason: ' + String(note).replace(/[\r\n]+/g, ' ').slice(0, 200) : ''), operation);
     }
     return { ok: true };
   }
