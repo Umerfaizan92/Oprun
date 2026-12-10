@@ -14,5 +14,8 @@ export function seedSyntheticZeroRates(dbPath, { operations = OPERATIONS, provid
   try {
     const at = new Date().toISOString(), ins = db.prepare(`INSERT OR REPLACE INTO ai_usage_rates(id,operation,provider,unit,microcents_per_unit,status,source,set_by,approved_by,approved_at,created_at,updated_at) VALUES (?,?,?,'call',0,'active','synthetic loopback fixture; test database only','fixture','fixture',?,?,?)`);
     for (const op of operations) for (const p of providers) ins.run(`synthetic-${op}-${p}`, op, p, at, at, at);
+    // CENTRAL-307: OPRUN-funded voice also needs the Founder's commercial approval (CENTRAL-301 F02). A fixture that points platform keys at a
+    // loopback mock records a synthetic approval in the same throwaway database; production never has one unless the Founder records it.
+    if (operations.includes('voice')) db.prepare(`INSERT OR REPLACE INTO ai_usage_commercial_approvals(operation,approved_by,approved_at,note) VALUES ('voice','synthetic-test-fixture',?,'Synthetic approval in a throwaway test database')`).run(at);
   } finally { db.close(); }
 }
