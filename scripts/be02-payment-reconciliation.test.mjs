@@ -10,7 +10,8 @@ test('BE-02 SEC-02 successor binds Stripe and Square discrepancies and preserves
   const db = new Database(':memory:');
   try {
     db.exec(`CREATE TABLE platform_invoices (id TEXT PRIMARY KEY, organisation_id TEXT, number TEXT, total_cents INTEGER, status TEXT, payment_ref TEXT);
-      CREATE TABLE users(id TEXT,email TEXT); CREATE TABLE memberships(organisation_id TEXT,user_id TEXT,role TEXT);`);
+      CREATE TABLE users(id TEXT,email TEXT); CREATE TABLE memberships(organisation_id TEXT,user_id TEXT,role TEXT);
+      CREATE TABLE organisations(id TEXT PRIMARY KEY); INSERT INTO organisations VALUES ('org');`);
     let external;
     let settlements = 0;
     const base = 'https://billing.example.test';

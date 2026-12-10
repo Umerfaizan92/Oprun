@@ -11,6 +11,7 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { createPlatformPaymentReview } from './platform-payment-review.js';
 import { verifyStripeSignature } from './payments.js';
+import { classifyWorkspace } from './workspace-class.js';
 
 const iso = () => new Date().toISOString();
 const money = (c) => '$' + (c / 100).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -193,9 +194,14 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
     return { ok: false, tried, bank: bankDetails(inv) };
   }
 
+  // CENTRAL-277: an invoice whose target workspace is synthetic, platform-owned, unknown or unreadable takes no provider event,
+  // no settlement and no failure-state change. Only a classified genuine workspace passes. Checked again inside each transaction.
+  const genuineTarget = (org) => { try { return classifyWorkspace(db, org) === 'real'; } catch { return false; } };
   const settleOnce = (inv,reference,via,authorizeSettlement = null) => {
     if (!['sent','approved'].includes(inv.status)) return false;
-    return settle(inv.id,{ reference,via,organisationId:inv.organisation_id,authorizeSettlement });
+    if (!genuineTarget(inv.organisation_id)) return false;
+    const authorize = () => genuineTarget(inv.organisation_id) && (authorizeSettlement ? authorizeSettlement() === true : true);
+    return settle(inv.id,{ reference,via,organisationId:inv.organisation_id,authorizeSettlement:authorize });
   };
 
   function providerAttempt(provider,externalId) {
@@ -242,6 +248,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
   }
 
   async function observeCompleted(event,{ invoice,binding,paymentId,encrypted,refused }) {
+    if (invoice && !genuineTarget(invoice.organisation_id)) return;
     if (refused) return persist(event,refused);
     const { provider,received } = event;
     const reference = paymentReference(provider,paymentId);
@@ -249,7 +256,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
       const current = row(provider);
       const attempt = providerAttempt(provider,event.checkoutId);
       const invoiceRow = paidInvoice(invoice.id);
-      return Boolean(current?.enabled && sameCredential(provider,encrypted,current.config_enc) &&
+      return Boolean(genuineTarget(invoice.organisation_id) && current?.enabled && sameCredential(provider,encrypted,current.config_enc) &&
         attempt?.id === binding.id && invoiceRow?.organisation_id === invoice.organisation_id &&
         invoiceRow.total_cents === invoice.total_cents && accountBinding(invoiceRow,attempt,current.config_enc));
     };
@@ -304,7 +311,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
     });
     app.post('/api/pay/:token/start', limiter, async (req, res) => {
       const inv = invoiceFor(req.params.token), p = z.object({ method: z.string().max(20).optional() }).safeParse(req.body || {});
-      if (!inv || policy?.active(inv.organisation_id) || !p.success || !['sent', 'approved'].includes(inv.status)) return res.status(409).json({ ok: false, error: 'This invoice cannot be paid online right now.' });
+      if (!inv || policy?.active(inv.organisation_id) || !genuineTarget(inv.organisation_id) || !p.success || !['sent', 'approved'].includes(inv.status)) return res.status(409).json({ ok: false, error: 'This invoice cannot be paid online right now.' });
       const r = await start(inv, req.params.token, p.data.method, { single: true });
       if (r.uncertain) return res.status(409).json({ ok: false, error: 'Payment setup needs reconciliation. Contact billing before trying again.' });
       if (r.ok) return res.json({ ok: true, url: r.url, provider: r.provider, switched: r.tried.length > 0 });
@@ -313,7 +320,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
     app.get('/api/pay/:token/paypal-return', limiter, async (req, res) => {
       const inv = invoiceFor(req.params.token), orderId = String(req.query.token || '');
       const back = (q) => res.redirect(303, `/pay/${req.params.token}${q}`);
-      if (!inv || !/^[A-Za-z0-9-]{8,40}$/.test(orderId) || !db.prepare(`SELECT 1 FROM platform_pay_attempts WHERE invoice_id=? AND provider='paypal' AND external_id=?`).get(inv.id, orderId)) return back('?error=1');
+      if (!inv || !genuineTarget(inv.organisation_id) || !/^[A-Za-z0-9-]{8,40}$/.test(orderId) || !db.prepare(`SELECT 1 FROM platform_pay_attempts WHERE invoice_id=? AND provider='paypal' AND external_id=?`).get(inv.id, orderId)) return back('?error=1');
       try {
         const c = config('paypal'), at = await paypalToken(c);
         const d = await call(`${paypalBase(c)}/v2/checkout/orders/${orderId}/capture`, { method: 'POST', headers: { authorization: `Bearer ${at}`, 'content-type': 'application/json', 'paypal-request-id': `cap-${orderId}` }, body: '{}' }, 'PayPal');
@@ -349,7 +356,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
         } else if (configured?.enabled && scopeOK && associationOK && bound && session.currency === 'aud' &&
             ev.type === 'checkout.session.async_payment_failed' && session.amount_total === invoice.total_cents &&
             ['sent','approved'].includes(invoice.status)) {
-          db.prepare("UPDATE platform_pay_attempts SET status='failed',error='Direct debit was refused' WHERE id=? AND status='created'").run(attempt.id);
+          db.transaction(() => { if (!genuineTarget(invoice.organisation_id)) return; db.prepare("UPDATE platform_pay_attempts SET status='failed',error='Direct debit was refused' WHERE id=? AND status='created'").run(attempt.id); }).immediate();
         }
         return res.json({ok:true});
       } catch {

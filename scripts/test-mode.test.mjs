@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import { createDb } from '../src/db.js';
-import { installTestMode } from '../src/test-mode.js';
+import { installTestMode, cleanupTestWorkspace } from '../src/test-mode.js';
 import { createPlatformFinance } from '../src/finance/platform.js';
 import { installPayments } from '../src/payments.js';
 
@@ -182,4 +182,48 @@ test('payment webhooks refuse a test workspace before provider verification, and
     assert.equal((await call('POST', `/api/webhooks/payments/${p}/org-real`, { id: 'evt_1' })).status, 400, p + ' genuine workspace without credentials still fails verification');
   }
   assert.equal(db.prepare('SELECT COUNT(*) n FROM payment_events WHERE organisation_id=?').get(o4).n, 0);
+});
+
+// CENTRAL-277 F02: negative coverage for ownership, unreadable folders and an unverifiable upload root.
+const freshRevoked = async (name) => {
+  const r = await call('POST', '/api/operator/test-mode/workspaces', { name, code: '123456' }); const o = r.body.organisation_id;
+  await call('POST', `/api/operator/test-mode/workspaces/${o}/revoke`, { code: '123456' }); return o;
+};
+const addWorker = (id, o) => db.prepare('INSERT INTO workers(id,organisation_id,full_name,created_at,updated_at) VALUES (?,?,?,?,?)').run(id, o, 'W ' + id, at, at);
+const stateOf = (o) => db.prepare('SELECT cleanup_state FROM organisation_test_mode WHERE organisation_id=?').get(o).cleanup_state;
+
+test('cleanup stops when two sanitised worker identifiers collide, inside or across workspaces, and deletes nothing', async () => {
+  const o = await freshRevoked('Collide');
+  addWorker('wk_1', o); addWorker('wk1', o);
+  fs.mkdirSync(path.join(uploadRoot, 'workforce', 'wk1'), { recursive: true }); fs.writeFileSync(path.join(uploadRoot, 'workforce', 'wk1', 'keep.txt'), 'x');
+  let c = await call('POST', `/api/operator/test-mode/workspaces/${o}/cleanup`, { code: '123456' });
+  assert.equal(c.status, 409); assert.match(c.body.error, /worker folder names collide/);
+  assert.ok(fs.existsSync(path.join(uploadRoot, 'workforce', 'wk1', 'keep.txt'))); assert.equal(stateOf(o), 'blocked');
+  db.prepare('DELETE FROM workers WHERE organisation_id=?').run(o);
+  addWorker('gw_9', 'org-real'); addWorker('gw9', o); // a genuine subscriber's worker maps to the same folder
+  fs.mkdirSync(path.join(uploadRoot, 'workforce', 'gw9'), { recursive: true }); fs.writeFileSync(path.join(uploadRoot, 'workforce', 'gw9', 'subscriber.txt'), 'keep');
+  c = await call('POST', `/api/operator/test-mode/workspaces/${o}/cleanup`, { code: '123456' });
+  assert.equal(c.status, 409); assert.match(c.body.error, /worker folder names collide/);
+  assert.ok(fs.existsSync(path.join(uploadRoot, 'workforce', 'gw9', 'subscriber.txt')), 'a genuine subscriber file is never deleted');
+  db.prepare('DELETE FROM workers').run();
+});
+
+test('cleanup does not treat an unreadable upload folder as absent', { skip: process.getuid?.() === 0 }, async () => {
+  const o = await freshRevoked('Unreadable');
+  fs.mkdirSync(path.join(uploadRoot, 'studio'), { recursive: true }); fs.chmodSync(path.join(uploadRoot, 'studio'), 0o000);
+  try {
+    const c = await call('POST', `/api/operator/test-mode/workspaces/${o}/cleanup`, { code: '123456' });
+    assert.equal(c.status, 409); assert.match(c.body.error, /cannot be read/); assert.equal(stateOf(o), 'blocked');
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM organisations WHERE id=?').get(o).n, 1, 'nothing was removed');
+  } finally { fs.chmodSync(path.join(uploadRoot, 'studio'), 0o755); }
+});
+
+test('cleanup is never marked complete when the upload root cannot be verified', async () => {
+  const o = await freshRevoked('NoRoot');
+  for (const bad of [null, path.join(dir, 'does-not-exist'), path.join(dir, 'oprun.db')]) {
+    const r = cleanupTestWorkspace(db, o, { uploadRoot: bad });
+    assert.equal(r.ok, false); assert.equal(r.status, 409); assert.match(r.error, /upload folder/);
+    assert.notEqual(stateOf(o), 'cleaned');
+  }
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM memberships WHERE organisation_id=?').get(o).n > 0, true, 'no record was removed');
 });
