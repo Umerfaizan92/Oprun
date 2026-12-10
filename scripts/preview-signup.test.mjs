@@ -4,7 +4,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
 import { startServer } from './test-server.mjs';
+import fs from 'node:fs';
 import { assertIsolatedPreview } from '../src/preview-preflight.js';
+// Isolated preview storage must live under /tmp itself (src/preview-preflight.js); these servers use a /tmp folder whatever TMPDIR is.
+const previewStorage = () => { const d = fs.mkdtempSync('/tmp/preview-signup-'); return { DATABASE_PATH: d + '/app.sqlite', UPLOAD_DIR: d + '/uploads' }; };
 
 const PW = 'Preview-signup-pass-2026!';
 const preview = { SUPERPRO_ISOLATED_PREVIEW: '1', PREVIEW_BUSINESS_PASSWORD: 'synthetic-preview-password-1234567890' };
@@ -16,13 +19,13 @@ test('the safety check names blocked settings without their values', () => {
 });
 
 test('test sign-up is off unless PREVIEW_ALLOW_SIGNUP=1', async () => {
-  const s = await startServer(preview);
+  const s = await startServer({ ...preview, ...previewStorage() });
   try { assert.equal((await s.call('POST', '/api/saas/registration/start', { body: body('off@thamestest.example') })).status, 403); }
   finally { await s.stop(); }
 });
 
 test('with PREVIEW_ALLOW_SIGNUP=1 an account is created with on-screen codes', async () => {
-  const s = await startServer({ ...preview, PREVIEW_ALLOW_SIGNUP: '1' });
+  const s = await startServer({ ...preview, ...previewStorage(), PREVIEW_ALLOW_SIGNUP: '1' });
   try {
     const r = await s.call('POST', '/api/saas/registration/start', { body: body('on@thamestest.example') });
     assert.equal(r.status, 202, r.text); assert.equal(r.json.test_mode, true);
@@ -35,7 +38,7 @@ test('with PREVIEW_ALLOW_SIGNUP=1 an account is created with on-screen codes', a
 });
 
 test('with a Telnyx Verify profile present, test sign-up still accepts the latest on-screen codes after resends', async () => {
-  const s = await startServer({ ...preview, PREVIEW_ALLOW_SIGNUP: '1', TELNYX_VERIFY_PROFILE_ID: 'profile-id-from-production-env' });
+  const s = await startServer({ ...preview, ...previewStorage(), PREVIEW_ALLOW_SIGNUP: '1', TELNYX_VERIFY_PROFILE_ID: 'profile-id-from-production-env' });
   try {
     const r = await s.call('POST', '/api/saas/registration/start', { body: body('resend@thamestest.example') });
     assert.equal(r.status, 202, r.text);

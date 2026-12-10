@@ -15,7 +15,12 @@ const PUBLIC_OK = new Set([
   'GET /api/social-stats',
   // S5b: anonymous website visit counter. Always answers 204 with no body, stores daily totals only, and
   // counts nothing unless the request comes from the business's verified website.
-  'POST /api/public/visit/:slug'
+  'POST /api/public/visit/:slug',
+  // CENTRAL-285: operator passkey sign-in must start before a session exists. Reviewed: rate limited, takes no account
+  // identifier (nothing to enumerate), issues only a random 32-byte challenge bound to purpose "login" that is single use
+  // (deleted as read) and expires in 5 minutes; POST /api/operator/passkeys/login still verifies origin, challenge,
+  // passkey, user handle, signature and counter, and answers 401 with one generic message.
+  'POST /api/operator/passkeys/login/options'
 ]);
 const ID = '00000000-0000-4000-8000-000000000000';
 

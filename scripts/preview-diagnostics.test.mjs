@@ -7,7 +7,7 @@ import { createDb } from '../src/db.js';
 import { prepareStorage, runDiagnostics } from '../src/diagnostics.js';
 
 test('only a validated synthetic preview reports intentional ephemeral storage as a warning', () => {
- const temp=fs.mkdtempSync(path.join(os.tmpdir(),'preview-diagnostics-'));
+ const temp=fs.mkdtempSync('/tmp/preview-diagnostics-')/* isolated preview storage must be under /tmp itself, whatever TMPDIR is */;
  const env={NODE_ENV:'production',RENDER:'true',SUPERPRO_ISOLATED_PREVIEW:'1',DATABASE_PATH:path.join(temp,'app.sqlite'),UPLOAD_DIR:path.join(temp,'uploads'),PREVIEW_BUSINESS_PASSWORD:'synthetic-preview-password-only'};
  for(const key of ['ADMIN_API_KEY','SESSION_SECRET','SAAS_SESSION_SECRET','ADMIN_SESSION_SECRET','INTEGRATION_ENCRYPTION_KEY'])env[key]='synthetic-secret-'.repeat(4);
  const db=createDb(':memory:');

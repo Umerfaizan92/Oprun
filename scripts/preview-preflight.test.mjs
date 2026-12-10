@@ -26,7 +26,7 @@ test('preview paths and password fail closed; production behavior is preserved',
   const env = safe(); assertIsolatedPreview(env); assert.equal(env.SUPERPRO_SKIP_DOTENV, '1');
 });
 test('preview rejects symlink escape from ephemeral storage', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'preflight-link-'));
+  const dir = fs.mkdtempSync('/tmp/preflight-link-');
   try { fs.symlinkSync('/var', path.join(dir, 'escape')); assert.throws(() => assertIsolatedPreview({ ...safe(), UPLOAD_DIR: path.join(dir, 'escape', 'uploads') }), /symlink/); }
   finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
@@ -39,7 +39,7 @@ test('real startup aborts before application imports, backup access or child pro
   }
 });
 test('safe startup reaches only the server and suppresses dotenv, unsafe startup never imports storage', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'preflight-start-'));
+  const dir = fs.mkdtempSync('/tmp/preflight-start-');
   try {
     fs.mkdirSync(path.join(dir, 'scripts')); fs.mkdirSync(path.join(dir, 'src'));
     fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
@@ -60,7 +60,7 @@ test('safe real preview starts on synthetic storage and serves health without pr
   const { spawn } = await import('node:child_process');
   const { randomBytes } = await import('node:crypto');
   const net = await import('node:net');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'preflight-live-'));
+  const dir = fs.mkdtempSync('/tmp/preflight-live-');
   const socket = net.createServer();
   await new Promise((resolve) => socket.listen(0, '127.0.0.1', resolve));
   const port = socket.address().port;
