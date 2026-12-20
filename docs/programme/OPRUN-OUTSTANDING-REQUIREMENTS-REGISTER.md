@@ -262,3 +262,34 @@ Storage failure fallback is limited to the current page. Existing visitors whose
 No production activation, external provider activation, push, merge or deployment is authorised by this correction.
 
 Production release remains HOLD.
+
+
+## OPRUN-LOCAL-001 — AUD-09 Public Section Visibility
+
+Date: 20 December 2026
+Status: CORRECTED — LOCALLY QUALIFIED
+
+- Baseline pricing regression: 6/9 cases passed; normal animation failed across all three viewport sizes.
+- Corrected public reveal opacity in saas/ds/lux-site.css.
+- Essential reveal content remains fully opaque.
+- Entrance movement reduced from 18px to 6px.
+- Reduced-motion preferences preserved.
+- Shared animation engine unchanged.
+- Pricing regression after correction: 9/9 cases passed.
+- Comprehensive public qualification: 414/414 cases passed.
+- Coverage: 23 pages, three viewport sizes, two themes and three motion conditions.
+- Reveal-element inspections: 2,646.
+- Unexpected transparent reveal elements: zero.
+- Horizontal overflow, JavaScript errors and HTTP failures: zero.
+- Brotli and Gzip source equivalence: PASS.
+- Permanent regression tests:
+  - scripts/public-visibility.test.mjs
+  - scripts/public-section-visibility.test.mjs
+- Original baseline failures retained as qualification findings.
+- Observer-failure simulation passed before and after correction.
+- Physical-device testing, intentionally hidden content, complete
+  accessibility, graphical quality and interactive functionality
+  remain outside this bounded qualification.
+- No production changes, provider activation, push, merge or deployment.
+
+Production release: HOLD.

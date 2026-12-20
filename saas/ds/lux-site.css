@@ -402,3 +402,17 @@ html[data-theme="light"] .sp-site .sp-pagehead .lx-industry-feature { background
   .lx-hb--caps{grid-template-columns:repeat(4,minmax(0,1fr));padding:4px}
   .lx-hb--caps a{padding:8px 2px}.lx-hb--caps small{display:none}.lx-hb--caps strong{font-size:.72rem;line-height:1.2}
 }
+
+
+/* AUD-09: Keep public content readable throughout reveal animations. */
+html.sp-motion body.sp-site [data-reveal]:not(.is-in) {
+  opacity: 1;
+  transform: translateY(6px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.sp-motion body.sp-site [data-reveal]:not(.is-in) {
+    opacity: 1;
+    transform: none;
+  }
+}
