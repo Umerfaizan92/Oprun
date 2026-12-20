@@ -334,3 +334,33 @@ Preservation:
 - No push, merge or deployment.
 
 Production release remains HOLD.
+### OPRUN-LOCAL-001 — NEW-05 Command Centre greeting readability
+
+Date: 20 December 2026
+Status: Bounded local qualification passed.
+
+Implemented:
+- Theme-specific greeting and supporting text colours.
+- Background gradient to improve text readability.
+- Responsive wrapping for long subscriber names.
+- Existing transport imagery and layout preserved.
+
+Verification:
+- Responsive browser regression: 20/20 passed.
+- Five viewport widths: 320, 390, 640, 768 and 1440px.
+- Dark and light themes, short and long subscriber names.
+- Refined contrast screening: 100 measurements, zero potential findings.
+- Zero unresolved measurements or execution failures.
+- No detected text clipping or horizontal overflow.
+- Brotli and Gzip assets match source.
+- Git whitespace validation passed.
+
+Limitations:
+- Original diagnostic findings of 94 and 96 retained in historical results.
+- Refined contrast sampling has limitations and is not full WCAG certification.
+- Mobile hero shortcuts remain hidden; alternative navigation requires testing.
+- Other industry imagery, physical devices and Founder visual acceptance remain outstanding.
+- Solid gold name styling replaces the previous metallic gradient locally.
+
+No production changes, external provider activation, push, merge or deployment.
+Production release remains HOLD.

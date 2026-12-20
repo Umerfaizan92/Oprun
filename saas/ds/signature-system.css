@@ -352,3 +352,67 @@ html body.portal-workspace #lx-finance-hero > .lx-hero p { font-size: 14px; }
   html body.portal-workspace #dialer-view .ph-key { width: 54px; height: 54px; min-height: 44px; }
   html body.portal-workspace #dialer-view .ph-dial { width: 52px; height: 52px; }
 }
+
+
+/* OPRUN-LOCAL-001 / NEW-05
+   Command Centre greeting readability.
+   Preserve industry imagery and existing layout. */
+
+#lx-command-deck .lx-hero.cc3-mast::before {
+  content: "" !important;
+  display: block !important;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    var(--s-page) 0%,
+    var(--s-page) 38%,
+    transparent 100%
+  );
+}
+
+#lx-command-deck .cc3-kicker {
+  color: #F0CE83;
+}
+
+#lx-command-deck .cc3-date,
+#lx-command-deck .lx-hero.cc3-mast p.cc3-org {
+  color: #E4DED3 !important;
+}
+
+#lx-command-deck .cc3-mast h2 em {
+  background: none !important;
+  color: #F0CE83 !important;
+  -webkit-text-fill-color: #F0CE83 !important;
+}
+
+[data-theme="light"] #lx-command-deck .cc3-kicker {
+  color: #704B0B;
+}
+
+[data-theme="light"] #lx-command-deck .cc3-date,
+[data-theme="light"] #lx-command-deck .lx-hero.cc3-mast p.cc3-org {
+  color: #40382D !important;
+}
+
+[data-theme="light"] #lx-command-deck .cc3-mast h2 em {
+  color: #704B0B !important;
+  -webkit-text-fill-color: #704B0B !important;
+}
+
+@media (max-width: 760px) {
+  #lx-command-deck .lx-hero.cc3-mast::before {
+    background: linear-gradient(
+      90deg,
+      var(--s-page) 0%,
+      var(--s-page) 55%,
+      transparent 100%
+    );
+  }
+
+  #lx-command-deck .cc3-mast h2 {
+    overflow-wrap: anywhere;
+  }
+}
