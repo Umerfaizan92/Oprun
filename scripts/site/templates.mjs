@@ -22,8 +22,7 @@ export function page({ path, title, seoTitle = null, description, body, graph = 
   // T-050: search titles between 20 and 60 characters; a page can give a longer search title than its short name.
   const fullTitle = path === '/' ? `${SITE.name}: ${SITE.tagline}` : `${seoTitle || title} | ${SITE.name}`;
   return `<!doctype html>
-<html lang="en-AU" data-theme="dark">
-<head>
+<html lang="en-AU" data-theme="dark" data-appearance-default="dark"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${esc(fullTitle)}</title>

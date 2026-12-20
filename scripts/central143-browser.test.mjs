@@ -56,7 +56,8 @@ test('integrated desktop and mobile homepage, workspace and independent receipt 
       await home.goto(server.base+'/',{waitUntil:'load'});
       assert.ok(await home.locator('h1').first().isVisible());
       assert.ok(await home.locator('a[href*="pricing"]:visible').count());
-      assert.equal(await home.locator('html').getAttribute('data-theme'),colorScheme);
+      assert.equal(await home.locator('html').getAttribute('data-theme'),'dark');
+      assert.equal(await home.locator('html').getAttribute('data-appearance'),'dark');
       await capture(home,'homepage-'+width);
       await home.getByRole('link',{name:'Compare plans and add-ons'}).click();
       await home.waitForURL(server.base+'/pricing');

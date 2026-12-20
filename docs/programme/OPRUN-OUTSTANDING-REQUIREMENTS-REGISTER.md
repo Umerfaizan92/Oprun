@@ -235,3 +235,30 @@ Central approved STRICT in CENTRAL-086. Recording requires reviewed consent word
 - RR-SO-09–10 restrict officers to verification and keep incomplete, unverified or revoked authorisations inactive.
 
 Production receipt dispatch stays disabled. This decision authorises neither provider activation nor broader financial entitlements. [EXEC-08 reconciliation](OPRUN-EXEC08-RECONCILIATION.md)
+
+
+### OPRUN-LOCAL-001 — Public appearance and contrast correction
+
+Date: 20 December 2026.
+
+Founder decision: NEW-01 approves a premium dark default for the public website, with selectable System, Light and Dark appearance preferences. Existing subscriber workspace and Founder Console appearance policies remain unchanged.
+
+- NEW-01: Public appearance implementation completed across all 23 generated public website pages.
+- LOCAL-AUD-003: Homepage primary-button contrast corrected in both dark and light themes.
+- Public responsive screening: 69/69 passed.
+- Homepage button contrast verification: 48/48 passed.
+- Permanent appearance regression: 41/41 appearance-state checks passed, covering desktop, tablet, mobile and storage failure handling.
+- CENTRAL-143 integrated browser regression: 1/1 passed.
+- Brotli and Gzip appearance assets match their source.
+- Structural preservation audit passed without unexpected removals.
+- Source syntax and tracked whitespace checks passed.
+
+Qualification is bounded to the tested functionality. The earlier timing-related appearance test failure remains part of the historical evidence.
+
+Complete accessibility, typography, graphical quality, section visibility, interactive controls, AI demonstrations, physical-device compatibility and comprehensive product acceptance remain outstanding.
+
+Storage failure fallback is limited to the current page. Existing visitors whose historical System preference was represented by an absent storage key cannot be distinguished from new visitors.
+
+No production activation, external provider activation, push, merge or deployment is authorised by this correction.
+
+Production release remains HOLD.
