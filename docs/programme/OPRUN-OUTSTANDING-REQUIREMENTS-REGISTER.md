@@ -497,3 +497,59 @@ Preserved limitations:
 
 Production release: HOLD.
 No push, merge, deployment or live commercial activation authorized.
+
+### OPRUN-LOCAL-001 — AUD-04 / AUD-05 — 20 December 2026
+
+Status: IMPLEMENTED AND QUALIFIED — BOUNDED LOCAL ACCEPTANCE.
+
+AUD-04 implementation:
+- Structured objects and arrays render as readable text.
+- Nested records preserve their labels and values.
+- Empty arrays and nested empty objects display None.
+- Numeric zero, null and Boolean values remain distinguishable.
+- HTML-like content is rendered as text rather than executable markup.
+- Shared rendering covers subscriber summaries, staff permission
+  references and read-only support views.
+
+AUD-05 implementation:
+- Added a billing-read-protected receipt availability endpoint.
+- Disabled receipt recovery displays an explicit availability message.
+- Disabled and unknown availability states do not request receipt scopes.
+- Denied access, service failure and empty scopes remain distinguishable.
+- Existing receipt authorization and organisation boundaries are preserved
+  in the unchanged receipt-processing routes.
+- No receipt capture, dispatch or worker activation was introduced.
+
+Qualification:
+- AUD-04 interface and viewport combinations: 9/9 passed.
+- AUD-04 tested viewport widths: 390, 768 and 1440 pixels.
+- AUD-04 tested browser errors and horizontal overflow: none detected
+  within the asserted scope.
+- AUD-05 backend availability authorization: 12/12 passed.
+- AUD-05 browser availability configurations: 18/18 passed.
+- Synthetic organisation selection and request targeting passed.
+- Founder Console regression: 108/108 page checks passed.
+- JavaScript syntax and patch whitespace validation passed.
+
+Regression evidence:
+- scripts/console-object-rendering.test.mjs
+- scripts/receipt-availability.test.mjs
+- scripts/receipt-availability-ui.test.mjs
+- scripts/test-console-all-tabs.mjs
+- scripts/test-console-platform.mjs
+
+Preserved limitations:
+- Structured-data rendering uses synthetic API responses.
+- Entirely empty root payloads remain unqualified.
+- Actual support-access authorization is not established by these tests.
+- Enabled receipt-service browser responses are synthetic.
+- Actual enabled receipt runtime, provider readiness and delivery
+  remain unqualified.
+- Individual Founder-session compatibility remains under AUD-01/AUD-06.
+- Full accessibility, physical-device testing and Founder visual
+  acceptance remain outstanding.
+- Independent evidence backup remains pending.
+- Fifteen unrelated compressed asset modifications are excluded.
+
+Production release: HOLD.
+No push, merge, deployment or live commercial activation authorized.

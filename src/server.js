@@ -6591,6 +6591,11 @@ installPlatformAssignments(app,{db,platform:platformIdentity});
 // Phase 02: durable background jobs (retries, idempotency, dead letters) and founder-only operational views.
 // CENTRAL-273: only these job types may run without a workspace; every other job runs bound to its own workspace.
 const jobQueue=createJobQueue({db,platformJobs:{'audit.verify_chain':null,'campaign.send':null,'automation.execute':(p)=>{const r=db.prepare('SELECT organisation_id,scope FROM automation_runs WHERE id=?').get(String(p?.run_id||''));return Boolean(r)&&r.scope==='platform'&&!r.organisation_id}}});
+// AUD-05: report availability without activating receipt processing.
+app.get('/api/operator/billing/receipt-availability',
+  platformIdentity.identity,
+  platformIdentity.permit('billing'),
+  (req,res)=>res.json({ok:true,enabled:Boolean(managedReceiptRuntime)}));
 if(managedReceiptRuntime){
   const receiptQueue=registerPlatformReceiptWorker({db,jobQueue,transportFactory:managedReceiptRuntime.transportFactory,
     processingEnabled:env.PLATFORM_RECEIPT_WORKER!=='0',dispatchEnabled:false});

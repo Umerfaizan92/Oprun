@@ -86,7 +86,15 @@
     register.append(status);
     host.append(register);
     let organisations;
-    try { ({ organisations } = await api('/api/operator/billing/receipt-scopes')); }
+    try {
+      const availability = await api('/api/operator/billing/receipt-availability');
+      if (availability.enabled === false) {
+        status.textContent = 'Receipt recovery is not enabled.';
+        return;
+      }
+      if (availability.enabled !== true) throw new Error('Receipt availability unknown.');
+      ({ organisations } = await api('/api/operator/billing/receipt-scopes'));
+    }
     catch (error) {
       status.textContent = error.message === 'Receipt action unavailable.'
         ? 'Receipt recovery is unavailable for this account.' : 'Could not load receipt recovery.';

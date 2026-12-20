@@ -219,13 +219,17 @@
             ? "Ready"
             : "Setup required"
           : Array.isArray(v)
-            ? v.map(readable).join(", ")
-            : String(v);
+            ? (v.length ? v.map(readable).join("; ") : "None")
+            : typeof v === "object"
+              ? (Object.entries(v).map(([key, item]) =>
+                  key.replaceAll("_", " ") + ": " + readable(item)
+                ).join("; ") || "None")
+              : String(v);
     function add(object, prefix = "") {
       for (const [key, v] of Object.entries(object || {})) {
         const label = key.replaceAll("_", " "),
           name = prefix ? prefix + " · " + label : label;
-        if (v && typeof v === "object" && !Array.isArray(v)) {
+        if (v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length) {
           add(v, name);
           continue;
         }
