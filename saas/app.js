@@ -1211,7 +1211,7 @@ function maybeStartTour(me){
   }
   window.addEventListener('superpro:ask',event=>{const q=String(event.detail?.question||'').trim();if(!q)return;panel.hidden=false;launch.hidden=true;syncFloatingChats('copilot');stopVoice();reply(q)});
   window.addEventListener('pagehide',()=>stopVoice(true));
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)shell.querySelector('[data-copilot-close]').click()});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented&&!document.querySelector('dialog:modal')&&!panel.hidden)shell.querySelector('[data-copilot-close]').click()});
   mic.onclick=()=>{const runtime=window.SuperProAIClient;if(runtime?.isListening?.()){runtime.stopListening();return}stopVoice();if(copilotListening){try{browserRecognition?.stop()}catch{};return}copilotAutoListen()};
 })();
 

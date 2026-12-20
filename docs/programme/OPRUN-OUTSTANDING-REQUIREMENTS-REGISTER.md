@@ -364,3 +364,55 @@ Limitations:
 
 No production changes, external provider activation, push, merge or deployment.
 Production release remains HOLD.
+
+### OPRUN-LOCAL-001 — AUD-11 Workspace assistance and navigation
+
+Date: 20 December 2026
+Status: Bounded local qualification passed.
+
+Original findings:
+- Eight Command Centre cases failed maximised chat restoration.
+- Initial cross-module regression passed 320/342 cases.
+- Twenty-two cross-module cases failed assistance interactions.
+- Initial modal priority regression failed all 22 targeted cases.
+
+Implemented:
+- Raised open assistance panels above contextual navigation.
+- Preserved original closed-panel stacking behaviour.
+- Protected native modal dialogs from underlying chat Escape handlers.
+- Respected previously prevented keyboard events.
+- Preserved existing chat controls and navigation architecture.
+
+Verification:
+- Comprehensive workspace regression: 342/342 passed.
+- Targeted interaction regression: 22/22 passed.
+- Modal priority regression: 22/22 passed.
+- Final Command Centre regression: 22/22 passed.
+- Total: 408 successful overlapping test-case executions.
+- Cross-module coverage: 57 routes, three widths, two themes.
+- Command Centre coverage: 11 widths, 320px to 1920px.
+- Zero recorded final interaction failures.
+- Zero cross-module obstructions, overflow or page errors.
+- JavaScript syntax validation passed.
+- Brotli and Gzip layout assets match source.
+
+Regression sources:
+- scripts/workspace-chat-layout.test.mjs
+- scripts/workspace-chat-modules.test.mjs
+- scripts/workspace-chat-targeted.test.mjs
+- scripts/workspace-chat-modal.test.mjs
+
+Limitations:
+- Synthetic browser qualification only.
+- Physical devices and custom overlays remain outstanding.
+- Additional restricted-role scenarios require qualification.
+- Full accessibility and Founder visual acceptance remain outstanding.
+- Original failure evidence retained in local diagnostic logs.
+
+Preservation:
+- No backend, authentication or permission logic changes.
+- No production configuration or external provider changes.
+- Unrelated regenerated assets excluded from intended commit.
+- No push, merge or deployment.
+
+Production release remains HOLD.

@@ -107,7 +107,7 @@ body[data-auth-page="login"] #preview-data-note {
    pills at the right end of the first navigation row instead of occupying a band of their own. They stay in the page flow
    (no fixed positioning); the open panels keep their overlay. Subtitles stay in the accessible name. */
 @media (min-width:1180px){
-  html body.portal-workspace:is(:has(.content-wrap > .view:not([hidden]) .context-section-tabs),:has(.content-wrap > #workspace-workflows:not([hidden]))) #workspace-assistance.workspace-assistance{height:0;padding:6px clamp(.75rem,2vw,2rem) 0!important;position:relative;z-index:6;overflow:visible;align-items:flex-start;gap:8px}
+  html body.portal-workspace:is(:has(.content-wrap > .view:not([hidden]) .context-section-tabs),:has(.content-wrap > #workspace-workflows:not([hidden]))) #workspace-assistance.workspace-assistance{height:0;padding:6px clamp(.75rem,2vw,2rem) 0!important;position:relative;z-index:var(--workspace-assistance-layer,6);overflow:visible;align-items:flex-start;gap:8px}
   html body.portal-workspace #workspace-assistance :is(.sc-launch,.copilot-launch){min-height:44px!important;max-height:44px;padding-block:4px!important}
   html body.portal-workspace #workspace-assistance :is(.sc-launch-text small,.copilot-launch > i){display:none!important}
   html body.portal-workspace .content-wrap > #workspace-workflows,
@@ -176,4 +176,12 @@ html body.auth-page.lx-auth[data-auth-page] .auth-trust-footer a{font-weight:400
 @media (min-width:700px) and (max-width:900px){
   html body.auth-page.lx-auth[data-auth-page] .auth-layout{padding-block-start:4px;row-gap:8px}
   html body.auth-page.lx-auth[data-auth-page="login"] .auth-story{min-block-size:2.25rem}
+}
+
+/* AUD-11: keep open assistance panels above workspace navigation. */
+@media (min-width:1180px) {
+  html body.portal-workspace
+    #workspace-assistance.workspace-assistance:has(.sc-shell:is([data-state="normal"],[data-state="min"],[data-state="max"]),.copilot-panel:not([hidden])) {
+    --workspace-assistance-layer: 160;
+  }
 }
