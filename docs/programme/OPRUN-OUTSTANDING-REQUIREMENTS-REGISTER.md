@@ -416,3 +416,41 @@ Preservation:
 - No push, merge or deployment.
 
 Production release remains HOLD.
+
+### OPRUN-LOCAL-001 — AUD-14 navigation qualification
+Date: 2026-12-20
+Baseline: b7b3403
+Disposition: QUALIFIED — BOUNDED
+
+- Email and Reports navigation: 44/44 responsive cases passed.
+- Functional navigation: 44/44 cases passed.
+- Combined targeted control checks: 660/660 passed.
+- Broader navigation regression: 652 route/section checks passed.
+- Coverage: 60 business and 42 Founder pages at mobile and desktop widths.
+- Restricted-role and state-management tests passed.
+- No missing expected sections or recorded regression errors.
+- Desktop persistent navigation and mobile drawer assertions reconciled.
+- Historical GST (BAS draft) label explicitly mapped to GST summary.
+- Original navigation specification and financial implementation preserved.
+- No application source correction required within the tested scope.
+
+Evidence:
+- /tmp/oprun-aud14-baseline.log
+- /tmp/oprun-aud14-baseline-v2.log
+- /tmp/oprun-aud14-functional.log
+- ~/oprun-aud14-evidence.tJnc66Oi
+- ~/oprun-aud14-evidence.eq4HZMqi
+- ~/oprun-aud14-evidence.AFUJMjRl
+- ~/oprun-aud14-evidence.suhBdneC
+
+Reservations:
+- Earlier failed executions preserved.
+- Test counts include overlapping coverage.
+- Dedicated keyboard and physical-device qualification outstanding.
+- Financial calculation accuracy and international tax variants not qualified.
+- Founder visual acceptance outstanding.
+- Local evidence has not been independently archived.
+- Fifteen unrelated compressed asset modifications excluded.
+- No push, merge or deployment authorised.
+
+Production release: HOLD.
