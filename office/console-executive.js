@@ -69,6 +69,13 @@
     if (s.subscribers) {
       tiles.append(tile('Businesses', num(s.subscribers.total), s.subscribers.new_7_days ? `${s.subscribers.new_7_days} new this week` : 'None new this week', 'f02/subscribers'));
       tiles.append(tile('Trials ending', num(s.subscribers.trials_ending_7_days), 'In the next 7 days', 'f02/subscribers', s.subscribers.trials_ending_7_days ? 'info' : ''));
+      tiles.append(tile(
+        'Expired trials',
+        num(s.subscribers.trials_expired),
+        'Still recorded as trialing',
+        'f02/subscribers',
+        s.subscribers.trials_expired ? 'warning' : ''
+      ));
     }
     if (s.revenue) {
       tiles.append(tile('Monthly recurring revenue', money(s.revenue.mrr_cents), `${num(s.revenue.paying_subscribers)} paying`, 'f01/platform/revenue'));
@@ -80,6 +87,16 @@
       const j = s.operations.jobs;
       tiles.append(tile('Failed jobs', j ? num(j.failed_24_hours) : 'Not recorded', 'Last 24 hours', 'f01/system', j?.failed_24_hours ? 'warning' : ''));
       tiles.append(tile('Open incidents', num(s.operations.open_incidents), '', 'f07/records:incident', s.operations.open_incidents ? 'critical' : ''));
+      const r = s.operations.reliability_alerts;
+      tiles.append(tile(
+        'Reliability alerts',
+        r == null ? 'Unavailable' : num(r.total),
+        r == null
+          ? 'Alert data could not be read'
+          : `${num(r.critical)} critical · ${num(r.warning)} warning`,
+        'f07/platform/reliability',
+        r?.critical ? 'critical' : (r == null || r.total ? 'warning' : '')
+      ));
     }
     if (tiles.childElementCount) wrap.append(tiles);
     if (s.subscribers) { const row = el('div', 'ex-row'); row.append(signups(s.subscribers.signups_by_week || []), statuses(s.subscribers.by_status)); wrap.append(row); }

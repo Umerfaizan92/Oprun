@@ -16,6 +16,7 @@ const iso = (ms) => new Date(ms).toISOString();
 function setup(env = {}) {
   const db = createDb(':memory:');
   const policy = createSubscriptionPolicy({ db });
+  db.exec("CREATE TABLE IF NOT EXISTS reliability_alerts (id TEXT PRIMARY KEY, component TEXT NOT NULL, severity TEXT NOT NULL, title TEXT NOT NULL, detail TEXT NOT NULL, status TEXT NOT NULL, opened_at TEXT NOT NULL, last_seen_at TEXT NOT NULL)");
   db.exec(`CREATE TABLE IF NOT EXISTS platform_records(id TEXT PRIMARY KEY,kind TEXT NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'open',assigned_to TEXT,revision INTEGER NOT NULL DEFAULT 1,created_by TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS support_access_requests(id TEXT PRIMARY KEY,organisation_id TEXT NOT NULL,requested_by TEXT NOT NULL,purpose TEXT NOT NULL,scope_json TEXT NOT NULL,hours INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',approved_by TEXT,expires_at TEXT,revoked_at TEXT,created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS platform_invoices(id TEXT PRIMARY KEY,organisation_id TEXT NOT NULL,number TEXT NOT NULL,total_cents INTEGER NOT NULL,status TEXT NOT NULL,due_at TEXT,paid_at TEXT,created_at TEXT NOT NULL);
@@ -126,4 +127,84 @@ test('console loads the dashboard script and keeps its fallback', () => {
   assert.ok(html.indexOf('console-executive.js') > -1 && html.indexOf('console-executive.js') < html.indexOf('console.js?v'), 'dashboard script loads before console.js');
   assert.match(js, /\/api\/operator\/executive/);
   assert.match(js, /else for \(const r of d\.counts\)/, 'status panels remain if the dashboard cannot load');
+});
+
+test('AUD-02: unresolved reliability alerts respect severity and permissions', async () => {
+  const { db, app } = setup({ BACKUP_S3_BUCKET: 'backups-test' });
+  db.exec(`CREATE TABLE IF NOT EXISTS reliability_alerts (
+    id TEXT PRIMARY KEY, component TEXT NOT NULL,
+    severity TEXT NOT NULL, title TEXT NOT NULL,
+    detail TEXT NOT NULL, status TEXT NOT NULL,
+    opened_at TEXT NOT NULL, last_seen_at TEXT NOT NULL
+  )`);
+  const insert = db.prepare(`INSERT INTO reliability_alerts
+    (id,component,severity,title,detail,status,opened_at,last_seen_at)
+    VALUES (?,?,?,?,?,?,?,?)`);
+  for (const [id, severity, status] of [
+    ['a1','critical','open'],
+    ['a2','critical','acknowledged'],
+    ['a3','warning','open'],
+    ['a4','warning','acknowledged'],
+    ['a5','critical','resolved']
+  ]) {
+    insert.run(id,id,severity,'Private alert title','Private detail',
+      status,iso(NOW),iso(NOW));
+  }
+  const maint = staff(db,'maintenance',['overview.read','operations.read']);
+  const support = staff(db,'support',['overview.read','support.read']);
+  await withServer(app, async (get) => {
+    for (const headers of [founder,maint]) {
+      const { status,data } = await get(headers);
+      assert.equal(status,200);
+      assert.deepEqual(data.sections.operations.reliability_alerts,
+        { critical:2, warning:2, total:4 });
+      const alerts = data.attention.filter(x =>
+        x.route === 'f07/platform/reliability');
+      assert.ok(alerts.some(x => x.level === 'critical'));
+      assert.ok(alerts.some(x => x.level === 'warning'));
+      assert.doesNotMatch(JSON.stringify(data),/Private alert title|Private detail/);
+    }
+    const restricted = (await get(support)).data;
+    assert.equal(restricted.sections.operations,undefined);
+    assert.ok(!restricted.attention.some(x =>
+      x.route === 'f07/platform/reliability'));
+  });
+});
+
+test('AUD-03: expired trials are reported separately from upcoming trials', async () => {
+  const { db,app } = setup({});
+  for (const trialEnds of [
+    NOW-3600000, NOW-2*DAY, NOW, NOW+DAY,
+    NOW+7*DAY, NOW+7*DAY+1, null
+  ]) {
+    org(db,{created:NOW-30*DAY,trialEnds});
+  }
+  org(db,{created:NOW-30*DAY,status:'active',trialEnds:NOW-DAY});
+  await withServer(app,async (get) => {
+    const {status,data} = await get(founder);
+    assert.equal(status,200);
+    assert.equal(data.sections.subscribers.trials_ending_7_days,3);
+    assert.equal(data.sections.subscribers.trials_expired,2);
+    assert.ok(data.attention.some(x =>
+      x.key === 'trials-expired' && x.level === 'warning'));
+  });
+});
+
+test('AUD-02: unavailable reliability data is not reported as healthy', async () => {
+  const { db, app } = setup({ BACKUP_S3_BUCKET: 'backups-test' });
+  db.exec('DROP TABLE reliability_alerts');
+  const support = staff(db,'support',['overview.read','support.read']);
+  await withServer(app, async (get) => {
+    const { status, data } = await get(founder);
+    assert.equal(status,200);
+    assert.equal(data.sections.operations.reliability_alerts,null);
+    assert.ok(data.attention.some(x =>
+      x.key === 'reliability-unavailable' &&
+      x.level === 'warning' &&
+      x.route === 'f07/platform/reliability'));
+    const restricted = (await get(support)).data;
+    assert.equal(restricted.sections.operations,undefined);
+    assert.ok(!restricted.attention.some(x =>
+      x.key === 'reliability-unavailable'));
+  });
 });

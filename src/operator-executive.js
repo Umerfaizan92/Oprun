@@ -32,6 +32,12 @@ export function installOperatorExecutive(app, { db, env, platform, policy, now =
       new_7_days: newer(7),
       new_30_days: newer(30),
       trials_ending_7_days: subs.filter((s) => s.status === 'trialing' && s.trial_ends_at && Date.parse(s.trial_ends_at) >= t && Date.parse(s.trial_ends_at) <= t + 7 * DAY).length,
+      trials_expired: subs.filter(s =>
+        s.status === 'trialing' &&
+        s.trial_ends_at &&
+        Number.isFinite(Date.parse(s.trial_ends_at)) &&
+        Date.parse(s.trial_ends_at) < t
+      ).length,
       complimentary: free.size,
       signups_by_week: weeks
     };
@@ -78,6 +84,14 @@ export function installOperatorExecutive(app, { db, env, platform, policy, now =
         failed_24_hours: one("SELECT COUNT(*) n FROM background_jobs WHERE status IN ('failed','dead') AND updated_at>=?", iso(t - DAY))?.n ?? 0,
         dead: by.dead || 0
       } : null,
+      reliability_alerts: one(`
+        SELECT
+          COUNT(CASE WHEN severity = 'critical' THEN 1 END) AS critical,
+          COUNT(CASE WHEN severity = 'warning' THEN 1 END) AS warning,
+          COUNT(*) AS total
+        FROM reliability_alerts
+        WHERE status IN ('open', 'acknowledged')
+      `),
       backups_configured: has(backupBucket(env)) && !/^(1|true|yes)$/i.test(String(env.BACKUP_DISABLED || ''))
     };
   }
@@ -95,6 +109,19 @@ export function installOperatorExecutive(app, { db, env, platform, policy, now =
     const n = (v, one, many) => `${v} ${v === 1 ? one : many}`;
     if (s.operations) {
       const o = s.operations;
+      const r = o.reliability_alerts;
+      if (r == null) {
+        add('warning', 'reliability-unavailable',
+          'Reliability alert data is unavailable.',
+          'f07/platform/reliability');
+      } else {
+        if (r.critical) add('critical', 'reliability-critical',
+          `${n(r.critical, 'unresolved critical Reliability alert', 'unresolved critical Reliability alerts')}.`,
+          'f07/platform/reliability');
+        if (r.warning) add('warning', 'reliability-warning',
+          `${n(r.warning, 'unresolved Reliability warning', 'unresolved Reliability warnings')}.`,
+          'f07/platform/reliability');
+      }
       if (!o.backups_configured) add('critical', 'backups', 'Database backups are not configured.', 'f01/platform/backups');
       if (o.open_incidents) add('critical', 'incidents', `${n(o.open_incidents, 'open incident', 'open incidents')}.`, 'f07/records:incident');
       if (o.agent_escalations) add('critical', 'agent-escalations', `${n(o.agent_escalations, 'AI agent problem needs', 'AI agent problems need')} someone to look at it.`, 'f07/agents/center');
@@ -111,6 +138,11 @@ export function installOperatorExecutive(app, { db, env, platform, policy, now =
     if (s.support) {
       if (s.support.pending_access_requests) add('warning', 'access', `${n(s.support.pending_access_requests, 'support access request is', 'support access requests are')} waiting for the business owner.`, 'f04/support-access');
       if (s.support.open_tickets) add('info', 'tickets', `${n(s.support.open_tickets, 'support ticket is', 'support tickets are')} open.`, 'f04/records:ticket');
+    }
+    if (s.subscribers?.trials_expired) {
+      add('warning', 'trials-expired',
+        `${n(s.subscribers.trials_expired, 'expired trial remains', 'expired trials remain')} recorded as trialing.`,
+        'f02/subscribers');
     }
     if (s.subscribers?.trials_ending_7_days) add('info', 'trials', `${n(s.subscribers.trials_ending_7_days, 'trial ends', 'trials end')} in the next 7 days.`, 'f02/subscribers');
     const rank = { critical: 0, warning: 1, info: 2 };

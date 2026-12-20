@@ -454,3 +454,46 @@ Reservations:
 - No push, merge or deployment authorised.
 
 Production release: HOLD.
+
+### OPRUN-LOCAL-001 — AUD-02 / AUD-03 — 20 December 2026
+
+Status: IMPLEMENTED AND QUALIFIED — BOUNDED LOCAL ACCEPTANCE.
+
+Implementation:
+- Executive Overview reports unresolved critical and warning Reliability alerts.
+- Open and acknowledged alerts are included; resolved alerts are excluded.
+- Unavailable Reliability data is distinguished from zero alerts.
+- Existing platform permission boundaries are preserved.
+- Expired trials remain visible while recorded as trialing.
+- Existing subscription status and entitlement behaviour are preserved.
+- Legacy billing attention includes expired trials as informational items.
+- Daily digest wording accurately describes action-item summaries.
+- Legacy module initialization waits for deferred scripts.
+- Missing and invalid credentials redirect to operator sign-in.
+- Unsupported legacy routes fall back to Subscribers.
+- Responsive header, payment and connection overflow defects corrected.
+
+Qualification:
+- Backend regression: 9/9 passed.
+- Executive Console browser configurations: 8/8 passed.
+- Legacy billing browser configurations: 8/8 passed.
+- Legacy module initialization: 12/12 passed.
+- Internal table scroll reachability: 6/6 passed.
+- Authentication and route fallback: 5/5 scenarios passed.
+- Executive effective light/dark appearance: 8/8 passed.
+- Executive automated contrast: zero confirmed violations;
+  456 incomplete measurements remain outstanding.
+- JavaScript syntax and patch whitespace validation passed.
+
+Preserved limitations:
+- Legacy selectable light appearance is not qualified.
+- Full accessibility and physical-device testing remain outstanding.
+- Individual Founder-session compatibility remains under AUD-01/AUD-06.
+- Live payments, integrations and provider operations are not qualified.
+- Actual daily digest delivery was not tested.
+- Broader legacy contrast screening remains outstanding.
+- Founder visual acceptance and independent evidence backup remain pending.
+- Fifteen unrelated compressed asset modifications are excluded.
+
+Production release: HOLD.
+No push, merge, deployment or live commercial activation authorized.

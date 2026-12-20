@@ -151,6 +151,24 @@ export function createBillingOps({ db, env, lifecycle, entitlements, audit = (e)
     for (const i of db.prepare(`SELECT * FROM platform_invoices WHERE status='approved' AND send_at<=? ORDER BY send_at`).all(soon)) items.push({ kind: 'invoice_scheduled', level: 'info', org: i.organisation_id, invoice_id: i.id, text: `${biz(i.organisation_id)}: invoice ${i.number} sends ${new Date(i.send_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}${i.last_error ? ' (last try failed: ' + i.last_error + ')' : ''}`, when: i.send_at });
     for (const i of db.prepare(`SELECT * FROM platform_invoices WHERE status='sent' AND due_at<? ORDER BY due_at`).all(iso(now))) items.push({ kind: 'invoice_overdue', level: 'action', org: i.organisation_id, invoice_id: i.id, text: `${biz(i.organisation_id)}: invoice ${i.number} is overdue (${money(i.total_cents)})`, when: i.due_at });
     for (const s of db.prepare(`SELECT organisation_id,trial_ends_at FROM organisation_subscriptions WHERE status='trialing' AND trial_ends_at IS NOT NULL AND trial_ends_at BETWEEN ? AND ?`).all(iso(now), iso(new Date(t + 3 * DAY)))) items.push({ kind: 'trial_ending', level: 'action', org: s.organisation_id, text: `${biz(s.organisation_id)}: trial ends ${new Date(s.trial_ends_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}. A good time to check in.`, when: s.trial_ends_at });
+    // AUD-03: retain expired trials in operator attention without adding digest actions.
+    for (const s of db.prepare(`
+      SELECT organisation_id, trial_ends_at
+      FROM organisation_subscriptions
+      WHERE status = 'trialing'
+        AND trial_ends_at IS NOT NULL
+    `).all()) {
+      const expiry = Date.parse(s.trial_ends_at);
+      if (!Number.isFinite(expiry) || expiry >= t) continue;
+
+      items.push({
+        kind: 'trial_expired',
+        level: 'info',
+        org: s.organisation_id,
+        text: `${biz(s.organisation_id)}: trial has expired but remains recorded as trialing. Review subscription status.`,
+        when: s.trial_ends_at
+      });
+    }
     for (const a of db.prepare(`SELECT organisation_id,addon_id,requested_at FROM organisation_addons WHERE status='requested'`).all()) items.push({ kind: 'addon_request', level: 'action', org: a.organisation_id, text: `${biz(a.organisation_id)}: asked for ${ADDONS[a.addon_id]?.name || 'an add-on'}`, when: a.requested_at });
     for (const r of db.prepare(`SELECT * FROM operator_reminders WHERE done_at IS NULL AND due_at<=? ORDER BY due_at`).all(soon)) items.push({ kind: 'reminder', level: Date.parse(r.due_at) <= t ? 'action' : 'info', org: r.organisation_id, reminder_id: r.id, text: r.title, when: r.due_at });
     try { items.push(...extraAttention()); } catch { /* optional source */ }
