@@ -293,3 +293,44 @@ Status: CORRECTED — LOCALLY QUALIFIED
 - No production changes, provider activation, push, merge or deployment.
 
 Production release: HOLD.
+
+### OPRUN-LOCAL-001 — AUD-12 Authentication Readability
+
+Date: 20 December 2026
+Status: QUALIFIED — BOUNDED LOCAL CORRECTION
+
+Corrections:
+- Improved authentication form background opacity.
+- Improved light-theme gold text and link contrast.
+- Improved authentication keyboard-focus styling.
+- Preserved premium metallic gold primary buttons.
+- Preserved existing authentication and security logic.
+
+Qualification:
+- Three authentication pages, two themes, three viewports.
+- Browser cases: 18/18 passed.
+- Primary-button interaction checks: 18/18 passed.
+- Registration-state checks: 6/6 passed.
+- Rendered contrast measurements: 352.
+- Potential low-contrast findings: 0.
+- Unresolved rendered measurements: 0.
+- Authentication functional tests: 15/15 across runs.
+- BE-08 fixture dependency restored and test passed.
+- Brotli and Gzip assets match CSS source.
+- Final rendered regression: zero failures.
+
+Outstanding:
+- 918 inconclusive automated accessibility inspections.
+- Full WCAG qualification.
+- Australian-specific field contrast.
+- Gradient text and focus-outline contrast.
+- Physical-device and Founder visual acceptance.
+
+Preservation:
+- No authentication backend changes.
+- No production configuration changes.
+- No live provider activation.
+- Unrelated Gzip modifications excluded.
+- No push, merge or deployment.
+
+Production release remains HOLD.

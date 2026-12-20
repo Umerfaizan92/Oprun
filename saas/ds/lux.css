@@ -664,3 +664,52 @@ body.portal-workspace .content-wrap:has(> #dashboard-view:not([hidden])) {
 @media (pointer: coarse) {
   #lx-command-deck .lx-hero-meta .lx-btn { min-block-size: 44px; }
 }
+
+
+/* AUD-12: Authentication readability and contrast. */
+
+/* Restore the intended form surface above cinematic imagery. */
+body.auth-page.lx-auth[data-auth-page] .auth-form-side {
+  background-color: #101722 !important;
+}
+
+html[data-theme="light"]
+body.auth-page.lx-auth[data-auth-page] .auth-form-side {
+  background-color: #fffdf7 !important;
+}
+
+/* Preserve gold branding with readable light-theme text. */
+html[data-theme="light"]
+body.auth-page.lx-auth[data-auth-page] {
+  --lx-gold: #704b0b;
+  --lx-gold-2: #704b0b;
+}
+
+/* Consistent wordmark contrast across authentication pages. */
+html[data-theme="light"]
+body.auth-page.lx-auth[data-auth-page] .auth-wordmark > span {
+  color: #704b0b !important;
+}
+
+/* Maintain readable headings without pale gradient text. */
+html[data-theme="light"]
+body.auth-page.lx-auth[data-auth-page]
+.auth-story-copy h1 :is(em, span, strong) {
+  background: none;
+  color: #704b0b;
+  -webkit-text-fill-color: #704b0b;
+}
+
+/* Keep navigation and legal links readable. */
+html[data-theme="light"]
+body.auth-page.lx-auth[data-auth-page]
+:is(.auth-form-top, .auth-form-card, .auth-trust-footer) a {
+  color: #704b0b;
+}
+
+/* Preserve visible keyboard focus in both themes. */
+body.auth-page.lx-auth[data-auth-page]
+:is(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--lx-gold);
+  outline-offset: 3px;
+}
