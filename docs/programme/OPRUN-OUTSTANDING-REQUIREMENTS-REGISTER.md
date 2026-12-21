@@ -623,3 +623,28 @@ Preserved limitations and outstanding requirements:
 
 Production release: HOLD.
 No push, merge, deployment or live commercial activation authorized.
+
+### OPRUN-LOCAL-001 — NEW-04 — 21 December 2026
+
+Status: LOCALLY QUALIFIED — bounded synthetic acceptance.
+
+- Founder-approved policy: automatic product-update dialogs are eligible only for releases aged less than 30 days.
+- Expired, future and invalid publication dates are suppressed.
+- Historical release records and operational notification mechanisms are preserved.
+- Deferred product updates revalidate eligibility before presentation.
+- Responsive release dialog includes scrollable content and accessible dismissal positioning with a minimum 44px button height.
+- Baseline reproduced off-screen dismissal controls in three of four viewports. Historical tour overlap was not reproduced.
+- Final sequential regression: five tests passed, zero failures, zero skipped, duration 295783ms.
+- Backend eligibility: nine condition checks passed.
+- Historical release suppression: four viewport scenarios passed.
+- Recent release presentation, dismissal and reload persistence: four viewport scenarios passed.
+- Deferred eligibility revalidation: four viewport scenarios passed.
+- Guided tour navigation: 18 displayed steps across four viewports passed.
+- Tested viewports: 320x568, 390x844, 844x390 and 1440x900.
+- Zero browser page errors reported in the tested scenarios.
+- No production database changes, external provider activation, push or deployment.
+- Remaining limitations: physical devices, full accessibility, keyboard focus management, complete coverage of all defined tour steps and live production verification.
+- Existing latest-release selection and browser-local acknowledgement semantics retained.
+- Fifteen unrelated gzip modifications excluded from this correction.
+
+Disposition: NEW-04 locally qualified. Production release remains HOLD.

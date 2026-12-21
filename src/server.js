@@ -3568,7 +3568,9 @@ app.post('/api/saas/regulatory/check',requireSaasUser,async(req,res)=>{
 app.get('/api/saas/releases/latest',requireSaasUser,(req,res)=>{
   const row=db.prepare(`SELECT * FROM product_release_events ORDER BY released_at DESC LIMIT 1`).get();
   if(!row)return res.json({ok:true,release:null});
-  res.json({ok:true,release:{...row,details:safeJson(row.details_json,[])}});
+  const age=Date.now()-Date.parse(row.released_at);
+  const popupEligible=Number.isFinite(age)&&age>=0&&age<30*86400000;
+  res.json({ok:true,release:{...row,details:safeJson(row.details_json,[]),popup_eligible:popupEligible}});
 });
 
 app.get('/api/saas/announcements',requireSaasUser,(req,res)=>{

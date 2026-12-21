@@ -157,3 +157,26 @@ body:not([data-support-placement="nav"]){padding-bottom:96px}
 html{overflow-x:clip}
 small{font-size:max(12px,.85em)}
 #mfa-details.signin-card{background:rgba(255,255,255,.03);border-color:var(--line,#202836)}
+
+/* NEW-04: keep product-update dismissal accessible on short screens. */
+dialog.release-dialog{
+  max-height:86dvh;
+  overflow:hidden;
+  box-sizing:border-box;
+}
+.release-dialog .release-card{
+  box-sizing:border-box;
+  max-height:calc(86dvh - 2px);
+  overflow-y:auto;
+  overscroll-behavior:contain;
+}
+.release-dialog .release-card .dialog-actions{
+  position:sticky;
+  bottom:0;
+  padding:12px 0 4px;
+  background:var(--panel,#0e131b);
+  z-index:1;
+}
+.release-dialog [data-release-ok]{
+  min-height:44px;
+}
