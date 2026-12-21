@@ -553,3 +553,73 @@ Preserved limitations:
 
 Production release: HOLD.
 No push, merge, deployment or live commercial activation authorized.
+
+### OPRUN-LOCAL-001 — AUD-01 / AUD-06 — 21 December 2026
+
+Status: IMPLEMENTED AND QUALIFIED — BOUNDED LOCAL ACCEPTANCE.
+
+Implementation:
+- Individual Founder authentication supports six legacy modules.
+- Explicit method and path allowlists protect compatibility endpoints.
+- Existing administrator authentication is not globally widened.
+- Individual authentication takes precedence over stored shared keys.
+- Conflicting credentials and invalid session fallback are refused.
+- Staff permissions, session expiry and revocation remain enforced.
+- Founder-only navigation and modern-to-legacy handoff are restored.
+- Logout failures preserve recoverable session state.
+- Successful logout revokes the individual session.
+- Follow-up drafts support creation, editing, persistence and discard.
+- Invalid draft updates preserve existing database records.
+- Individual Founder drafts use local templates without external AI.
+- Sensitive commercial and external execution operations remain restricted.
+- Corresponding interface controls display availability restrictions.
+- Historical routes and tested historical controls are preserved.
+
+Qualification:
+- Final integrated regression: 22/22 tests passed.
+- Failed, cancelled and skipped tests: zero.
+- HTTP authorization and restriction checks: 96/96 passed.
+- Founder and historical module initialization: 24/24 passed.
+- Navigation permission checks: 84/84 passed.
+- Modern-to-legacy navigation: 12/12 passed.
+- Populated Founder commercial restrictions: 30/30 passed.
+- Historical commercial control preservation: 30/30 passed.
+- Credential precedence: 14/14 passed.
+- Invalid session fallback refusals: 12/12 passed.
+- Follow-up browser lifecycle: 2/2 viewport scenarios passed.
+- Secure logout failure, retry and revocation: 2/2 passed.
+- Historical commercial backend regression: 13/13 passed.
+- Shared interface regression: 37/37 passed.
+- Tested business route coverage: 62 routes.
+- Browser qualification used synthetic isolated environments.
+- Scenario counts overlap and must not be summed as unique tests.
+
+Regression evidence:
+- scripts/legacy-founder-*.test.mjs
+- scripts/legacy-initialization.test.mjs
+- scripts/founder-identity.test.mjs
+- scripts/platform-credential-conflict.test.mjs
+- scripts/platform-session-fallback.test.mjs
+- scripts/followup-integrity.test.mjs
+- scripts/test-ui.mjs
+
+Preserved limitations and outstanding requirements:
+- Founder-approved bounded compatibility scope is retained.
+- Dedicated commercial mutation safety qualification remains pending.
+- Durable follow-up delivery, concurrency, idempotency and ambiguous
+  provider outcome reconciliation require separate qualification.
+- External AI generation and email sending remain restricted in the
+  new individual Founder compatibility routes.
+- Payment configuration, provider testing, invoice mutations,
+  add-on mutations, reminders and external execution remain restricted.
+- Historical behaviour preservation does not establish live safety.
+- Production credentials and provider readiness remain unverified.
+- Actual passkey runtime qualification remains outstanding.
+- Some tables require contained horizontal scrolling.
+- Full accessibility, physical-device testing and Founder visual
+  acceptance remain outstanding.
+- Independent evidence backup remains pending.
+- Fifteen unrelated compressed asset modifications are excluded.
+
+Production release: HOLD.
+No push, merge, deployment or live commercial activation authorized.

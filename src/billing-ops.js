@@ -218,14 +218,18 @@ export function createBillingOps({ db, env, lifecycle, entitlements, audit = (e)
     return { business: o, owner: { name: owner.full_name || null, email: owner.email || null, phone: owner.phone || null, last_login_at: owner.last_login_at || null }, usage, channels, invoices, addons, emails, timeline: rows, reminders, health: { score: Math.max(0, score), reasons: why }, suggestions };
   }
 
-  function install(app, { requireAdmin }) {
-    app.get('/api/admin/attention', requireAdmin, (req, res) => res.json({ ok: true, items: attention(), digest_email_set: Boolean(String(env.OPERATOR_EMAIL || '').trim()), tax_invoice_ready: Boolean(String(env.PLATFORM_ABN || '').trim()) }));
-    app.get('/api/admin/subscribers/:id/profile', requireAdmin, (req, res) => { const p = profile(req.params.id); p ? res.json({ ok: true, ...p }) : res.status(404).json({ ok: false, error: 'Subscriber not found.' }); });
-    app.get('/api/admin/invoices', requireAdmin, (req, res) => {
+  function install(app, { requireAdmin, legacyRegistry }) {
+    const register = (method, path, ...handlers) => {
+      if (legacyRegistry) legacyRegistry.capture(method, path, handlers);
+      return app[method](path, ...handlers);
+    };
+    register('get', '/api/admin/attention', requireAdmin, (req, res) => res.json({ ok: true, items: attention(), digest_email_set: Boolean(String(env.OPERATOR_EMAIL || '').trim()), tax_invoice_ready: Boolean(String(env.PLATFORM_ABN || '').trim()) }));
+    register('get', '/api/admin/subscribers/:id/profile', requireAdmin, (req, res) => { const p = profile(req.params.id); p ? res.json({ ok: true, ...p }) : res.status(404).json({ ok: false, error: 'Subscriber not found.' }); });
+    register('get', '/api/admin/invoices', requireAdmin, (req, res) => {
       const rows = db.prepare(`SELECT i.*,COALESCE(o.display_name,o.name) business FROM platform_invoices i JOIN organisations o ON o.id=i.organisation_id ORDER BY i.period_start DESC, i.created_at DESC LIMIT 300`).all();
       res.json({ ok: true, invoices: rows.map((r) => ({ id: r.id, organisation_id: r.organisation_id, business: r.business, number: r.number, period_start: r.period_start, lines: JSON.parse(r.lines_json), subtotal_cents: r.subtotal_cents, gst_cents: r.gst_cents, total_cents: r.total_cents, note: r.note, status: r.status, send_at: r.send_at, due_at: r.due_at, sent_at: r.sent_at, paid_at: r.paid_at, last_error: r.last_error })) });
     });
-    app.post('/api/admin/invoices/prepare', requireAdmin, (req, res) => {
+    register('post', '/api/admin/invoices/prepare', requireAdmin, (req, res) => {
       const p = z.object({ organisation_id: z.string().uuid().optional(), period: z.string().regex(/^\d{4}-\d{2}$/).optional() }).safeParse(req.body || {});
       if (!p.success) return res.status(400).json({ ok: false, error: 'Check the month.' });
       if (p.data.organisation_id) {
@@ -236,7 +240,7 @@ export function createBillingOps({ db, env, lifecycle, entitlements, audit = (e)
       for (const s of db.prepare(`SELECT organisation_id FROM organisation_subscriptions WHERE status='active'`).all()) if (createDraft(s.organisation_id, next)) n++;
       res.json({ ok: true, created: n });
     });
-    app.post('/api/admin/invoices/:id/adjust', requireAdmin, (req, res) => {
+    register('post', '/api/admin/invoices/:id/adjust', requireAdmin, (req, res) => {
       const p = z.object({ adjustment_cents: z.number().int().min(-10000000).max(10000000), description: z.string().trim().min(2).max(120) }).safeParse(req.body);
       const inv = db.prepare(`SELECT * FROM platform_invoices WHERE id=? AND status='draft'`).get(req.params.id);
       if (!p.success || !inv) return res.status(400).json({ ok: false, error: 'Only a draft can be changed. Enter a description and an amount.' });
@@ -246,7 +250,7 @@ export function createBillingOps({ db, env, lifecycle, entitlements, audit = (e)
       auditFor(inv.organisation_id, 'billing.invoice_adjusted', { kind: inv.number });
       res.json({ ok: true });
     });
-    app.post('/api/admin/invoices/:id/approve', requireAdmin, async (req, res) => {
+    register('post', '/api/admin/invoices/:id/approve', requireAdmin, async (req, res) => {
       const p = z.object({ send_at: z.string().datetime().optional() }).safeParse(req.body || {});
       const inv = db.prepare(`SELECT * FROM platform_invoices WHERE id=? AND status='draft'`).get(req.params.id);
       if (!p.success || !inv) return res.status(409).json({ ok: false, error: 'Only a draft can be approved.' });
@@ -256,7 +260,7 @@ export function createBillingOps({ db, env, lifecycle, entitlements, audit = (e)
       const sent = Date.parse(at) <= Date.now() ? await sendDue() : 0;
       res.json({ ok: true, send_at: at, sent_now: sent > 0 });
     });
-    app.post('/api/admin/invoices/:id/:action', requireAdmin, async (req, res) => {
+    register('post', '/api/admin/invoices/:id/:action', requireAdmin, async (req, res) => {
       const inv = db.prepare(`SELECT * FROM platform_invoices WHERE id=?`).get(req.params.id);
       if (!inv) return res.status(404).json({ ok: false, error: 'Invoice not found.' });
       if (req.params.action === 'void') {
@@ -272,13 +276,13 @@ export function createBillingOps({ db, env, lifecycle, entitlements, audit = (e)
       }
       res.status(404).json({ ok: false, error: 'Unknown action.' });
     });
-    app.post('/api/admin/reminders', requireAdmin, (req, res) => {
+    register('post', '/api/admin/reminders', requireAdmin, (req, res) => {
       const p = z.object({ title: z.string().trim().min(2).max(160), due_at: z.string().datetime(), organisation_id: z.string().uuid().optional() }).safeParse(req.body);
       if (!p.success) return res.status(400).json({ ok: false, error: 'Add a short title and a date.' });
       const id = crypto.randomUUID(); db.prepare(`INSERT INTO operator_reminders (id,organisation_id,title,due_at,created_at) VALUES (?,?,?,?,?)`).run(id, p.data.organisation_id || null, p.data.title, p.data.due_at, iso());
       res.status(201).json({ ok: true, id });
     });
-    app.post('/api/admin/reminders/:id/done', requireAdmin, (req, res) => { db.prepare(`UPDATE operator_reminders SET done_at=? WHERE id=?`).run(iso(), req.params.id); res.json({ ok: true }); });
+    register('post', '/api/admin/reminders/:id/done', requireAdmin, (req, res) => { db.prepare(`UPDATE operator_reminders SET done_at=? WHERE id=?`).run(iso(), req.params.id); res.json({ ok: true }); });
   }
   return { install, settle, prepareDrafts, sendDue, remindOverdue, attention, sendDigest, profile, createDraft };
 }

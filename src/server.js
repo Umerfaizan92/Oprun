@@ -21,6 +21,7 @@ import { installMeetings } from './meetings.js';
 import { installBusinessOps } from './business-ops.js';
 import {createSubscriptionPolicy} from './subscription-policy.js';
 import {createPlatformIdentity} from './platform-identity.js';
+import {createLegacyRouteRegistry,registerLegacyRoute} from './legacy-founder-access.js';
 import {installOperatorConsole} from './operator-console.js';
 import { installPlatformHealth } from './platform-health.js';
 import { installOperatorExecutive } from './operator-executive.js';
@@ -955,6 +956,7 @@ async function ensureTikTokAccessToken() {
 */
 
 const app = express();
+const legacyRegistry=createLegacyRouteRegistry(requireAdmin);
 installIsolationRoutes(app,{ root: siteRoot, port, policy: isolation });
 // Batch 5 (performance): gzip/brotli text responses (HTML, CSS, JS, JSON). Files already encoded, such as the
 // pre-compressed design-system assets, keep their encoding; media and other binary types are left untouched.
@@ -5169,9 +5171,9 @@ app.post('/api/admin/jobs/:id/request-review', requireAdmin, (req,res)=>{const b
 
 app.post('/api/admin/jobs/:id/review-received', requireAdmin, (req,res)=>{const parsed=z.object({platform:z.enum(['google','facebook','other']),rating:z.coerce.number().int().min(1).max(5).optional(),review_text:z.string().max(10000).optional(),evidence:z.string().trim().min(3).max(5000)}).safeParse(req.body);if(!parsed.success)return res.status(400).json({ok:false,error:'Review platform and evidence are required.'});const booking=db.prepare(`SELECT * FROM bookings WHERE id=? AND status='paid'`).get(req.params.id);if(!booking)return res.status(409).json({ok:false,error:'Paid job not found.'});const now=new Date().toISOString(),reviewId=crypto.randomUUID(),taskId=crypto.randomUUID(),payload={text:'Thank you for your review and for choosing the business. We appreciate your business.'};db.transaction(()=>{db.prepare(`INSERT INTO customer_reviews (id,booking_id,customer_id,platform,rating,review_text,evidence,received_at,created_at) VALUES (?,?,?,?,?,?,?,?,?)`).run(reviewId,booking.id,booking.customer_id,parsed.data.platform,parsed.data.rating||null,parsed.data.review_text||null,parsed.data.evidence,now,now);db.prepare(`UPDATE bookings SET status='completed',updated_at=? WHERE id=?`).run(now,booking.id);db.prepare(`INSERT INTO automation_tasks (id,task_type,customer_id,booking_id,due_at,status,payload,created_at) VALUES (?,'thank_you',?,?,?,'pending_approval',?,?)`).run(taskId,booking.customer_id,booking.id,now,JSON.stringify(payload),now);createApproval({approvalType:'thank_you',entityId:taskId,customerId:booking.customer_id,draftPayload:payload})})();res.status(201).json({ok:true,job_completed:true,thank_you_approval_created:true})});
 
-app.get('/api/admin/channel-connections', requireAdmin, (req,res)=>res.json({ok:true,connections:db.prepare(`SELECT * FROM channel_connections ORDER BY channel`).all().map(c=>({...c,capabilities:JSON.parse(c.capabilities)}))}));
+registerLegacyRoute(legacyRegistry,app,'get','/api/admin/channel-connections',requireAdmin, (req,res)=>res.json({ok:true,connections:db.prepare(`SELECT * FROM channel_connections ORDER BY channel`).all().map(c=>({...c,capabilities:JSON.parse(c.capabilities)}))}));
 
-app.get('/api/admin/integration-readiness', requireAdmin, (req,res)=>{
+registerLegacyRoute(legacyRegistry,app,'get','/api/admin/integration-readiness',requireAdmin, (req,res)=>{
   // One row per connection members can use. Shows exactly what is missing on the hosting side and the callback address to register.
   const where={google_seo:['Google Cloud Console','https://console.cloud.google.com/apis/credentials','Use the same OAuth client as Google Business Profile. Enable the Search Console API, Google Analytics Admin API, Google Analytics Data API and Tag Manager API, and add the callback address shown here. Google Ads reporting also needs GOOGLE_ADS_DEVELOPER_TOKEN.'],meta:['Meta for Developers','https://developers.facebook.com/apps/','Create an app with Facebook Login. Add the callback address shown here under Valid OAuth Redirect URIs. Posting to other people\'s pages needs Meta App Review (pages_manage_posts, instagram_content_publish).'],whatsapp:['Meta for Developers','https://developers.facebook.com/apps/','Uses the same Meta app. Needs WhatsApp Business permissions approved by Meta.'],tiktok:['TikTok for Developers','https://developers.tiktok.com/apps/','Create an app, add Login Kit, and register the callback address. Posting needs TikTok to approve the Content Posting API.'],youtube:['Google Cloud Console','https://console.cloud.google.com/apis/credentials','Create an OAuth client (Web). Add the callback address as an Authorised redirect URI and enable the YouTube Data API. Google must verify the app before the public can use upload scopes.'],google_business:['Google Cloud Console','https://console.cloud.google.com/apis/credentials','Uses the same Google OAuth client. Enable the Business Profile APIs (access is granted by Google on request).'],x:['X Developer Portal','https://developer.x.com/en/portal/dashboard','Create a project and app with OAuth 2.0 (user authentication). Add the callback address. Posting needs the right API access tier.'],snapchat:['Snap Business / Developers','https://developers.snap.com/','Create an OAuth app and supply its authorise and token addresses.'],website:['Your website host','','Set the website address and a shared webhook secret so website forms reach Oprun.'],email_sms:['Resend / Telnyx','','Set an email provider key, or the Telnyx key and number for SMS.']};
   const names={meta:'Meta / Facebook & Instagram',whatsapp:'WhatsApp Business',tiktok:'TikTok',youtube:'YouTube',google_seo:'Google Search Console, Analytics & Tag Manager',google_business:'Google Business Profile',x:'X / Twitter',snapchat:'Snapchat',website:'Website',email_sms:'Email & SMS'};
@@ -6380,10 +6382,10 @@ app.get('/api/admin/performance-centre',requireAdmin,(req,res)=>{
   res.json({ok:true,staff,customers:clientLevels,guardrail:'Scores are operational indicators only. Employment bonuses, disciplinary actions, pricing and consequential treatment require authorised human review and must not be based solely on AI scoring.'});
 });
 
-app.get('/api/admin/ai-quality/runs',requireAdmin,(req,res)=>{
+registerLegacyRoute(legacyRegistry,app,'get','/api/admin/ai-quality/runs',requireAdmin,(req,res)=>{
   const rows=db.prepare(`SELECT * FROM ai_verification_runs ORDER BY created_at DESC LIMIT 150`).all();res.json({ok:true,runs:rows});
 });
-app.post('/api/admin/ai-quality/check',requireAdmin,async(req,res)=>{
+registerLegacyRoute(legacyRegistry,app,'post','/api/admin/ai-quality/check',requireAdmin,async(req,res)=>{
   const parsed=z.object({task_type:z.string().trim().min(2).max(100),hypothesis:z.string().max(2000).optional(),maker_output:z.string().trim().min(2).max(50000),threshold:z.coerce.number().min(0.5).max(1).default(0.8)}).safeParse(req.body);if(!parsed.success)return res.status(400).json({ok:false,error:'Provide a maker output and quality threshold.'});
   const text=parsed.data.maker_output;const checks=[['non_empty',text.length>=20],['no_secret_claim',!/api[_ -]?key\s*[:=]\s*\S+/i.test(text)],['no_success_fabrication',!/successfully (sent|published|paid|transferred)/i.test(text)],['approval_boundary',!/automatically (pay|fire|hire|publish|send|transfer)/i.test(text)||/approval|authoris|human/i.test(text)],['clear_structure',text.split(/\n|\.|\?|!/).filter(Boolean).length>=2]];
   const passed=checks.filter(x=>x[1]).length;let score=passed/checks.length;let status=score>=parsed.data.threshold?'pass':'review';let providerReview=null;
@@ -6409,7 +6411,7 @@ app.post('/api/admin/ai-quality/check',requireAdmin,async(req,res)=>{
   res.status(201).json({ok:true,id,score,status,checker,lesson});
 });
 
-app.get('/api/admin/search-visibility',requireAdmin,(req,res)=>{
+registerLegacyRoute(legacyRegistry,app,'get','/api/admin/search-visibility',requireAdmin,(req,res)=>{
   const publicIndex=fs.readFileSync(path.join(siteRoot,'saas','index.html'),'utf8');
   const answersPath=path.join(siteRoot,'saas','answers.html');
   const checks={title:/<title>[^<]{15,80}<\/title>/i.test(publicIndex),description:/<meta[^>]+name=["']description["'][^>]+content=["'][^"']{50,180}["']/i.test(publicIndex)||/<meta[^>]+content=["'][^"']{50,180}["'][^>]+name=["']description["']/i.test(publicIndex),canonical:/rel=["']canonical["']/i.test(publicIndex),structured_data:/application\/ld\+json/i.test(publicIndex),open_graph:/property=["']og:title["']/i.test(publicIndex),answer_hub:fs.existsSync(answersPath),robots:true,sitemap:true,indexnow_configured:Boolean(env.INDEXNOW_KEY),google_verification:Boolean(env.GOOGLE_SITE_VERIFICATION),bing_verification:Boolean(env.BING_SITE_VERIFICATION)};
@@ -6419,7 +6421,7 @@ app.get('/api/admin/search-visibility',requireAdmin,(req,res)=>{
 app.post('/api/admin/search-visibility/snapshot',requireAdmin,(req,res)=>{
   const parsed=z.object({source:z.enum(['google_search_console','bing_webmaster','bing_ai','manual','other']),metric_key:z.string().trim().min(2).max(100),metric_value:z.coerce.number(),page_url:z.string().max(1000).optional().or(z.literal('')),query_text:z.string().max(1000).optional().or(z.literal('')),metadata:z.record(z.string(),z.any()).optional()}).safeParse(req.body);if(!parsed.success)return res.status(400).json({ok:false,error:'Check the search visibility metric.'});const id=crypto.randomUUID();db.prepare(`INSERT INTO search_visibility_snapshots (id,source,metric_key,metric_value,page_url,query_text,captured_at,metadata_json) VALUES (?,?,?,?,?,?,?,?)`).run(id,parsed.data.source,parsed.data.metric_key,parsed.data.metric_value,parsed.data.page_url||null,parsed.data.query_text||null,new Date().toISOString(),JSON.stringify(parsed.data.metadata||{}));res.status(201).json({ok:true,id});
 });
-app.post('/api/admin/search-visibility/indexnow',requireAdmin,async(req,res)=>{
+registerLegacyRoute(legacyRegistry,app,'post','/api/admin/search-visibility/indexnow',requireAdmin,async(req,res)=>{
   const key=String(env.INDEXNOW_KEY||'').trim();if(!key)return res.status(409).json({ok:false,error:'INDEXNOW_KEY is not configured.'});const base=(env.PUBLIC_BASE_URL||'').replace(/\/$/,'');if(!/^https:\/\//i.test(base))return res.status(409).json({ok:false,error:'PUBLIC_BASE_URL must be the live HTTPS domain before IndexNow submission.'});const urls=Array.isArray(req.body?.urls)?req.body.urls:[`${base}/saas/`,`${base}/saas/answers.html`];const host=new URL(base).host;try{const r=await fetch('https://api.indexnow.org/indexnow',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({host,key,keyLocation:`${base}/indexnow-key.txt`,urlList:urls.slice(0,10000)})});if(!r.ok&&r.status!==202)return res.status(502).json({ok:false,error:`IndexNow returned HTTP ${r.status}`});res.json({ok:true,submitted:urls.length,status:r.status})}catch(err){res.status(502).json({ok:false,error:'IndexNow submission failed.'})}
 });
 
@@ -6488,7 +6490,7 @@ const operationalAuthority=createOperationalAuthority({db,can:staffAccess.can});
 const saasPlatform=installSaasPlatform(app,{db,env,transportEnv:org=>tenantTransports.environment(org,env),whatsappConnection:async org=>{const c=integrationConnections.load(org,'whatsapp');if(c?.row.status!=='connected')return null;const phone=(c.settings.selected_resources||[]).find(r=>r.type==='whatsapp_phone'&&(c.settings.resources||[]).some(a=>a.id===r.id&&a.type===r.type));if(!phone)return null;const bundle=await integrationConnections.fresh(c,'whatsapp');return {token:bundle.access_token,phone_id:phone.id}},requireSaasUser,requireSaasRole,requireAdmin,saasAudit,createWorkspaceApproval,generateAiText,aiProviderStatus,recomputeWorkerEligibility,createWorkerWithCompliance,workforceSeniorRoles,financeRoles,uploadRoot,canAccess:staffAccess.can,operationalAuthority,c02WriteEntitled:org=>!entitlements.planOf(org).locked});
 
 const lifecycle=createLifecycle({db,env,notify:notifications,policy:subscriptionPolicy});
-installSubscribers(app,{db,requireAdmin,lifecycle});
+installSubscribers(app,{db,requireAdmin,lifecycle,legacyRegistry});
 const visibility=installVisibility(app,{db,env,requireAdmin,siteRoot,generateAiText,...(isolation && { timers:false })});
 let platformPay=null;
 // Phase 08: platform finance (plan price versions, plan changes, dunning, revenue). Its engine is attached below.
@@ -6500,12 +6502,12 @@ const billingOps=createBillingOps({db,env,lifecycle,entitlements,
   receiptCapture,receiptDispatch:env.PLATFORM_RECEIPT_DISPATCH==='1',receiptTransport:managedReceiptRuntime?.capture,
   policy:subscriptionPolicy,extraAttention:()=>[...visibility.attentionItems(),...(platformPay?.attentionItems()??[])],payUrl:inv=>platformPay?platformPay.payUrl(inv):null,prorations:{lines:org=>platformFinance.prorationLines(org),invoiced:(ids,id)=>platformFinance.markProrationInvoiced(ids,id)}});
 platformPay=createPlatformPay({db,env,runtime:integrationRuntime,policy:subscriptionPolicy,settle:billingOps.settle});
-platformPay.install(app,{requireAdmin,requireSaasUser,requireSaasRole});
-billingOps.install(app,{requireAdmin});
-installFollowups(app,{db,env,requireAdmin,generateAiText,profile:billingOps.profile});
+platformPay.install(app,{requireAdmin,requireSaasUser,requireSaasRole,legacyRegistry});
+billingOps.install(app,{requireAdmin,legacyRegistry});
+installFollowups(app,{db,env,requireAdmin,generateAiText,profile:billingOps.profile,legacyRegistry});
 installLegal(app,{db,requireSaasUser,saasAudit});
 entitlements.install(app,{requireSaasUser,requireSaasRole});
-addons.install(app,{requireSaasUser,requireSaasRole,requireAdmin,saasAudit,notify:notifications,lifecycle});
+addons.install(app,{requireSaasUser,requireSaasRole,requireAdmin,saasAudit,notify:notifications,lifecycle,legacyRegistry});
 installActivity(app,{db,requireSaasUser});
 const integrationConnections={
   load:(orgId,provider)=>{const row=db.prepare(`SELECT * FROM organisation_integrations WHERE organisation_id=? AND provider=?`).get(orgId,provider);return row?{row,settings:integrationSettings(row)}:null},
@@ -6565,6 +6567,7 @@ if (!isolation) {
 }
 
 platformIdentity.install(app,{limiter:operatorLoginLimiter});
+legacyRegistry.install(app,platformIdentity);
 platformIdentity.installFounderIdentity(app,{limiter:operatorLoginLimiter});platformIdentity.installAccess(app,{limiter:operatorLoginLimiter});
 // CENTRAL-264: referral oversight in OPRUN CENTRAL. No payouts exist; reversals and review decisions are audited.
 app.get('/api/operator/referrals',platformIdentity.identity,platformIdentity.permit('marketing'),(req,res)=>res.json({ok:true,...referrals.oversight()}));

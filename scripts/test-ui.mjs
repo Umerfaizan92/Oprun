@@ -77,7 +77,7 @@ try{
       await screenshot(page,'compact-terms-'+width);await dialog.locator('#legal-agree').check();await dialog.getByRole('button',{name:'I agree and continue'}).click();await dialog.waitFor({state:'hidden'});
       if(width===390){const d=createDb(dbPath);try{d.prepare('DELETE FROM legal_acceptances').run()}finally{d.close()}}
     }
-    await page.setViewportSize({width:1440,height:900});await page.locator('#logout:visible, .navigation-business-trigger:visible').first().waitFor();/* the pinned or drawer navigation settles after the media-query change */if(!await page.locator('#logout').isVisible())await page.locator((await page.viewportSize()).width<=760?'[data-dock-key=menu]':'.navigation-business-trigger').click();assert.ok(await page.locator('#logout').isVisible());
+    await page.setViewportSize({width:1440,height:900});await page.locator("body[data-lux-rail=pinned]").waitFor();await page.locator("#business-navigation:not([inert]) #logout").waitFor({state:"visible"});assert.ok(await page.locator("#logout").isEnabled());
   });
   // Dismiss first-run notices in this throwaway workspace; no production records are touched.
   await page.evaluate(()=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close());document.querySelector('[data-tour-skip]')?.click()});

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import Database from "better-sqlite3";
+import { seedOwner } from "./visual/session.mjs";
 import { startServer } from './test-server.mjs';
 
 test('Legacy console: automatic module initialization', {
@@ -24,6 +26,45 @@ test('Legacy console: automatic module initialization', {
   const results = [];
 
   try {
+    const owner = await seedOwner(server);
+    const db = new Database(server.dbPath);
+    try {
+      const now = new Date().toISOString();
+
+      const addon = db.prepare(`
+        INSERT INTO organisation_addons
+        (id,organisation_id,addon_id,quantity,status,price_cents,requested_at)
+        VALUES (?,?,'storage_1gb',1,?,75,?)
+      `);
+      addon.run('fixture-requested',owner.org,'requested',now);
+      addon.run('fixture-active',owner.org,'active',now);
+
+      db.prepare(`
+        INSERT INTO operator_reminders
+        (id,organisation_id,title,due_at,created_at)
+        VALUES (?,?,?,?,?)
+      `).run('fixture-reminder',owner.org,'Synthetic reminder',now,now);
+
+      const invoice = db.prepare(`
+        INSERT INTO platform_invoices
+        (id,organisation_id,number,period_start,period_end,
+        lines_json,subtotal_cents,gst_cents,total_cents,
+        status,due_at,created_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+      `);
+
+      for (const [i,status] of ['draft','approved','sent'].entries()) {
+        const start = new Date(Date.UTC(2025,i,1)).toISOString();
+        const end = new Date(Date.UTC(2025,i+1,1)-1000).toISOString();
+        invoice.run(
+          'fixture-invoice-'+status,owner.org,'TEST-INV-'+i,
+          start,end,JSON.stringify([{description:'Synthetic service',cents:1000}]),
+          1000,100,1100,status,now,now
+        );
+      }
+    } finally {
+      db.close();
+    }
     browser = await chromium.launch({ headless: true });
 
     for (const width of [390, 1440]) {
@@ -82,6 +123,43 @@ test('Legacy console: automatic module initialization', {
             state: 'visible',
             timeout: 15000
           });
+
+          if (view === 'subscribers') {
+            await page.locator('.sub-row').first().click();
+            for (const control of ["[data-plan]","[data-apply-plan]","[data-pay]","#rem-form button","#inv-prepare"]) {
+              const controls = page.locator(control);
+              await controls.first().waitFor({state:'visible'});
+              assert.ok(await controls.count() > 0, control);
+              for (const el of await controls.all()) {
+                assert.ok(await el.isEnabled(), control);
+              }
+            }
+            for (const control of [
+              '[data-addon="activate"][data-id="fixture-requested"]',
+              '[data-addon="decline"][data-id="fixture-requested"]',
+              '[data-addon="cancel"][data-id="fixture-active"]',
+              '[data-rem-done="fixture-reminder"]',
+              '#rem-form input[name="title"]',
+              '#rem-form input[name="due"]',
+              '[data-inv="approve"][data-id="fixture-invoice-draft"]',
+              '[data-inv="adjust"][data-id="fixture-invoice-draft"]',
+              '[data-inv="void"][data-id="fixture-invoice-draft"]',
+              '[data-inv="paid"][data-id="fixture-invoice-approved"]',
+              '[data-inv="void"][data-id="fixture-invoice-approved"]',
+              '[data-inv="paid"][data-id="fixture-invoice-sent"]',
+              '[data-inv="void"][data-id="fixture-invoice-sent"]',
+              '#invoice-panel [data-ref]',
+              '#invoice-panel [data-send-at]'
+            ]) {
+              const controls = page.locator(control);
+              await controls.first().waitFor({state:'visible'});
+              assert.ok(await controls.count() > 0, control);
+              for (const el of await controls.all()) {
+                assert.ok(await el.isEnabled(), control);
+              }
+            }
+            console.log('PASS historical commercial controls', width);
+          }
 
           console.log("LAYOUT", label, JSON.stringify(await page.evaluate(() => ({ viewport: innerWidth, document: document.documentElement.scrollWidth, overflowing: [...document.querySelectorAll("main *")].filter(e => e.getBoundingClientRect().right > innerWidth + 1).map(e => ({ tag: e.tagName, id: e.id, class: String(e.className), width: Math.round(e.getBoundingClientRect().width), right: Math.round(e.getBoundingClientRect().right) })).slice(0, 20) }))));
           assert.equal(await page.evaluate(() =>

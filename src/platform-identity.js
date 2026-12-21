@@ -89,6 +89,13 @@ export function createPlatformIdentity({
   }
   function identity(req, res, next) {
     res.set("Cache-Control", "no-store");
+    if (req.get("x-admin-key") && readToken(req)) {
+      return res.status(403).json({
+        ok: false,
+        code: "PLATFORM_CREDENTIAL_CONFLICT",
+        error: "Conflicting operator credentials. Sign in again.",
+      });
+    }
     if (req.get("x-admin-key"))
       return founderAuthenticate(req, res, () => {
         req.platform = {
@@ -110,7 +117,11 @@ export function createPlatformIdentity({
     if (!u)
       return res
         .status(401)
-        .json({ ok: false, error: "Platform sign-in required." });
+        .json({
+          ok: false,
+          error: "Platform sign-in required.",
+          code: token ? "PLATFORM_SESSION_INVALID" : "PLATFORM_SESSION_MISSING",
+        });
     let grants = [];
     try {
       grants = JSON.parse(u.grants_json);

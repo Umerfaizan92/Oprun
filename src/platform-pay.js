@@ -300,7 +300,11 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
     return [...refundAttention, ...existingAttention];
   }
 
-  function install(app, { requireAdmin, requireSaasUser, requireSaasRole }) {
+  function install(app, { requireAdmin, requireSaasUser, requireSaasRole, legacyRegistry }) {
+    const register = (method, path, ...handlers) => {
+      if (legacyRegistry) legacyRegistry.capture(method, path, handlers);
+      return app[method](path, ...handlers);
+    };
     const limiter = rateLimit({ windowMs: 60 * 1000, limit: 40, standardHeaders: true, legacyHeaders: false, message: { ok: false, error: 'Too many requests. Please wait a minute.' } });
     // ----- the page the invoice email links to -----
     app.get('/pay/:token', (req, res) => { res.set('X-Robots-Tag', 'noindex, nofollow'); res.set('Cache-Control', 'no-store'); res.sendFile('pay.html', { root: fileURLToPath(new URL('../saas/', import.meta.url)) }); });
@@ -400,12 +404,12 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
 
     // ----- operator controls -----
     const hintOf = (p) => { const c = config(p); return Object.fromEntries(PROVIDERS[p].fields.map((f) => [f, PROVIDERS[p].secret.includes(f) ? (c[f] ? '••••' + String(c[f]).slice(-4) : '') : (typeof c[f] === 'boolean' ? c[f] : c[f] || '')])); };
-    app.get('/api/admin/platform-pay', requireAdmin, (req, res) => {
+    register('get', '/api/admin/platform-pay', requireAdmin, (req, res) => {
       const items = order().map((p) => ({ provider: p, label: PROVIDERS[p].label, kind: PROVIDERS[p].kind, fields: PROVIDERS[p].fields, secret_fields: PROVIDERS[p].secret, enabled: Boolean(row(p)?.enabled), complete: complete(p), live: usable(p), values: hintOf(p), webhook_url: p === 'stripe' ? `${base()}/api/webhooks/payments/platform-stripe` : p === 'square' ? `${base()}/api/webhooks/payments/platform-square` : null }));
       const recent = db.prepare(`SELECT a.provider,a.status,a.error,a.created_at,i.number FROM platform_pay_attempts a JOIN platform_invoices i ON i.id=a.invoice_id ORDER BY a.created_at DESC LIMIT 15`).all();
       res.json({ ok: true, providers: items, recent, base_url_ok: /^https:\/\//.test(base()), live_count: items.filter((x) => x.live).length });
     });
-    app.put('/api/admin/platform-pay/:provider', requireAdmin, (req, res) => {
+    register('put', '/api/admin/platform-pay/:provider', requireAdmin, (req, res) => {
       const p = req.params.provider; if (!PROVIDERS[p]) return res.status(404).json({ ok: false, error: 'Unknown payment method.' });
       const body = z.object({ enabled: z.boolean().optional(), values: z.record(z.string(), z.union([z.string().max(300), z.boolean()])).optional() }).safeParse(req.body);
       if (!body.success) return res.status(400).json({ ok: false, error: 'Check what you entered.' });
@@ -434,14 +438,14 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
       if (wantsOn && !ok) db.prepare(`UPDATE platform_pay_providers SET enabled=0 WHERE provider=?`).run(p);
       res.json({ ok: true, enabled: wantsOn && ok, complete: ok, message: wantsOn && !ok ? 'Saved, but it stays off until every field is filled in.' : 'Saved.' });
     });
-    app.put('/api/admin/platform-pay-order', requireAdmin, (req, res) => {
+    register('put', '/api/admin/platform-pay-order', requireAdmin, (req, res) => {
       const body = z.object({ order: z.array(z.enum(Object.keys(PROVIDERS))).min(1).max(5) }).safeParse(req.body);
       if (!body.success) return res.status(400).json({ ok: false, error: 'Send the methods in the order you want.' });
       const ordered = [...new Set([...body.data.order, ...DEFAULT_ORDER])];
       ordered.forEach((p, i) => db.prepare(`INSERT INTO platform_pay_providers (provider,enabled,position,updated_at) VALUES (?,0,?,?) ON CONFLICT(provider) DO UPDATE SET position=excluded.position`).run(p, i, iso()));
       res.json({ ok: true });
     });
-    app.post('/api/admin/platform-pay/:provider/test', requireAdmin, async (req, res) => {
+    register('post', '/api/admin/platform-pay/:provider/test', requireAdmin, async (req, res) => {
       const p = req.params.provider, c = config(p);
       try {
         if (!PROVIDERS[p]) return res.status(404).json({ ok: false, error: 'Unknown payment method.' });

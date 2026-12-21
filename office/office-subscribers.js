@@ -32,6 +32,7 @@
       document.body.append(a); a.click(); a.remove();
     };
     $$('.sub-row').forEach((tr) => { const open = () => { const m = $(`[data-manage="${tr.dataset.row}"]`); m.hidden = !m.hidden; }; tr.onclick = open; tr.onkeydown = (e) => { if (e.key === 'Enter') open(); }; });
+    if (state.individualFounder) { $("#subscribers-body").insertAdjacentHTML("afterbegin", "<p class=\"panel muted\" role=\"status\">Commercial changes are temporarily unavailable pending safety qualification. Account information and follow-up drafts remain available.</p>"); $$("[data-plan],[data-apply-plan],[data-pay],[data-manage] [data-ref],[data-amount]").forEach(el => el.disabled = true); }
     $$('[data-apply-plan]').forEach((b) => b.onclick = async () => {
       const tr = b.closest('tr');
       try { const r = await api(`/api/admin/subscribers/${b.dataset.applyPlan}/plan`, { method: 'POST', body: JSON.stringify({ plan_id: tr.querySelector('[data-plan]').value }) }); notice(`Plan set to ${r.plan}. Email: ${String(r.email).replaceAll('_', ' ')}.`); await load(); } catch (e) { notice(e.message, true); }
@@ -44,6 +45,7 @@
   function renderAddons(a) {
     const rows = a.addons.map((r) => `<tr><td>${esc(r.business)}</td><td>${esc(r.quantity)} × ${esc(r.name)} (${esc(r.unit)})</td><td>${money(r.monthly_cents)}</td><td>${r.status === 'requested' ? 'Waiting' : 'Active'}</td><td>${r.status === 'requested' ? `<button type="button" data-addon="activate" data-id="${esc(r.id)}">Confirm and email</button> <button type="button" data-addon="decline" data-id="${esc(r.id)}">Decline</button>` : `<button type="button" data-addon="cancel" data-id="${esc(r.id)}">Cancel</button>`}</td></tr>`).join('');
     $('#subscribers-body').insertAdjacentHTML('beforeend', `<div class="panel" id="addon-panel"><div class="panel-head"><div><h2>Add-ons</h2><span>Extra storage, AI requests and logins. Active add-ons bring ${money(a.monthly_cents)} a month.</span></div></div><div class="table-wrap"><table><thead><tr><th>Business</th><th>Add-on</th><th>Per month</th><th>Status</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="5">No add-on requests yet.</td></tr>'}</tbody></table></div></div>`);
+    if (state.individualFounder) $$("[data-addon]").forEach(el => el.disabled = true);
     $$('[data-addon]').forEach((b) => b.onclick = async () => {
       try { const r = await api(`/api/admin/addons/${b.dataset.id}/${b.dataset.addon}`, { method: 'POST', body: '{}' }); notice(b.dataset.addon === 'activate' ? `Add-on active. Email: ${r.email}.` : 'Done.'); load(); } catch (e) { notice(e.message, true); }
     });
@@ -54,6 +56,7 @@
     $('#subscribers-body').insertAdjacentHTML('afterbegin', `<div class="panel" id="attention-panel"><div class="panel-head"><div><h2>Needs your attention</h2><span>${a.digest_email_set ? 'A daily summary of action items is emailed to you.' : 'Set OPERATOR_EMAIL to receive a daily summary of action items.'}${a.tax_invoice_ready ? '' : ' Set PLATFORM_ABN so invoices are valid tax invoices.'}</span></div></div>
       <ul class="att-list">${rows || '<li>All clear. Nothing needs you right now.</li>'}</ul>
       <form id="rem-form" class="sub-actions"><label>Remind me to <input name="title" maxlength="160" required placeholder="e.g. Check in with Smith Plumbing"></label><label>On <input name="due" type="datetime-local" required></label><button type="submit">Set reminder</button></form></div>`);
+    if (state.individualFounder) $$("#rem-form input,#rem-form button,[data-rem-done]").forEach(el => el.disabled = true);
     $('#rem-form').onsubmit = async (e) => { e.preventDefault(); const f = e.target.elements; try { await api('/api/admin/reminders', { method: 'POST', body: JSON.stringify({ title: f.title.value, due_at: new Date(f.due.value).toISOString() }) }); notice('Reminder set.'); load(); } catch (err) { notice(err.message, true); } };
     $$('[data-rem-done]').forEach((b) => b.onclick = async () => { await api(`/api/admin/reminders/${b.dataset.remDone}/done`, { method: 'POST', body: '{}' }); load(); });
     $$('[data-open-profile]').forEach((b) => b.onclick = () => openProfile(b.dataset.openProfile));
@@ -65,6 +68,7 @@
       return `<tr><td>${esc(i.number)}</td><td>${esc(i.business)}</td><td>${esc(i.lines.map((l) => l.description).join(', '))}</td><td>${money(i.total_cents)}<br><small>incl. ${money(i.gst_cents)} GST</small></td><td>${esc(i.status)}${i.status === 'approved' ? `<br><small>sends ${when(i.send_at)}</small>` : ''}${i.last_error ? `<br><small>${esc(i.last_error)}</small>` : ''}</td><td>${act}</td></tr>`;
     }).join('');
     $('#subscribers-body').insertAdjacentHTML('beforeend', `<div class="panel" id="invoice-panel"><div class="panel-head"><div><h2>Invoices</h2><span>Drafts are prepared before each month. You approve each one and choose when it goes out.</span></div><button type="button" id="inv-prepare">Prepare next month</button></div><div class="table-wrap"><table><thead><tr><th>No.</th><th>Business</th><th>For</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="6">No invoices yet.</td></tr>'}</tbody></table></div></div>`);
+    if (state.individualFounder) $$("#inv-prepare,[data-inv],#invoice-panel [data-ref],#invoice-panel [data-send-at]").forEach(el => el.disabled = true);
     $('#inv-prepare').onclick = async () => { try { const r = await api('/api/admin/invoices/prepare', { method: 'POST', body: '{}' }); notice(`${r.created} draft${r.created === 1 ? '' : 's'} prepared.`); load(); } catch (e) { notice(e.message, true); } };
     $$('[data-inv]').forEach((b) => b.onclick = async () => {
       const tr = b.closest('tr'), id = b.dataset.id, act = b.dataset.inv;
@@ -80,9 +84,12 @@
   function wireFollowups(id) {
     const panel = $('#profile-panel'); panel.insertAdjacentHTML('beforeend', '<div class="panel" id="fu-box"><h3>Follow-up emails</h3><p class="muted">Drafted from account details only. Nothing is sent until you read it and press Send.</p><div id="fu-list"></div></div>');
     const list = $('#fu-list');
-    const card = (f) => { const d = document.createElement('div'); d.className = 'fu-card'; d.innerHTML = `<small>${f.status === 'sent' ? 'Sent ' + when(f.sent_at) + ' to ' + esc(f.sent_to || '') : 'Draft' + (f.source === 'ai' ? ' written by AI' : ' from a template') + (f.to ? ' · to ' + esc(f.to) : '')}</small><input ${f.status === 'sent' ? 'disabled' : ''} value="${esc(f.subject)}"><textarea rows="8" ${f.status === 'sent' ? 'disabled' : ''}>${esc(f.body)}</textarea>${f.status === 'sent' ? '' : '<div class="row-actions"><button class="primary fu-send">Send email</button><button class="ghost fu-discard">Discard</button></div>'}`;
+    if (state.individualFounder) $("#fu-box .muted").textContent = "Create, edit and save follow-up drafts using local templates. External AI generation and email sending are temporarily unavailable pending safety qualification.";
+    const card = (f) => { const d = document.createElement('div'); d.className = 'fu-card'; d.innerHTML = `<small>${f.status === 'sent' ? 'Sent ' + when(f.sent_at) + ' to ' + esc(f.sent_to || '') : 'Draft' + (f.source === 'ai' ? ' written by AI' : ' from a template') + (f.to ? ' · to ' + esc(f.to) : '')}</small><input ${f.status === 'sent' ? 'disabled' : ''} value="${esc(f.subject)}"><textarea rows="8" ${f.status === 'sent' ? 'disabled' : ''}>${esc(f.body)}</textarea>${f.status === 'sent' ? '' : '<div class="row-actions"><button type="button" class="ghost fu-save">Save draft</button><button class="primary fu-send">Send email</button><button class="ghost fu-discard">Discard</button></div>'}`;
       if (f.status === 'sent') return d; const [subj, body] = [d.querySelector('input'), d.querySelector('textarea')];
       const save = () => api(`/api/admin/followups/${f.id}`, { method: 'PATCH', body: JSON.stringify({ subject: subj.value, body: body.value }) });
+      d.querySelector(".fu-save").onclick = async () => { try { await save(); notice("Draft saved."); } catch (e) { notice(e.message || "Could not save draft.", true); } };
+      if (state.individualFounder) { const send = d.querySelector(".fu-send"); send.disabled = true; send.textContent = "Sending temporarily unavailable"; send.title = "Email delivery safeguards require qualification."; }
       d.querySelector('.fu-discard').onclick = async () => { await api(`/api/admin/followups/${f.id}/discard`, { method: 'POST' }); d.remove(); };
       d.querySelector('.fu-send').onclick = async () => { try { await save(); let r; try { r = await api(`/api/admin/followups/${f.id}/send`, { method: 'POST', body: JSON.stringify({}) }); } catch (e) { if (e.needs_confirm || /last 2 days/.test(e.message || '')) { if (!confirm(e.message)) return; r = await api(`/api/admin/followups/${f.id}/send`, { method: 'POST', body: JSON.stringify({ confirm_again: true }) }); } else throw e; } notice('Email sent.'); load(); } catch (e) { notice(e.message || 'Could not send.'); } };
       return d; };

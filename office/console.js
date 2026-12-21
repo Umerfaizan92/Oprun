@@ -18,6 +18,7 @@
         ["system", "Infrastructure"],
         ["platform/backups", "Storage & backups"],
         ["platform/ai-usage", "AI usage"],
+        ["legacy:aiquality", "AI quality checks", "platform/ai-usage"],
       ],
     ],
     // TR-32: every signed-in staff member has "My work" (section "self").
@@ -118,6 +119,7 @@
         ["complimentary", "Complimentary grants"],
         ["staff", "Operator staff & roles"],
         ["legacy-inventory", "Legacy inventory"],
+        ["legacy:help", "Help & governance"],
         ["platform/configuration", "Feature access & configuration"],
       ],
     ],
@@ -135,12 +137,13 @@
     check: "M4 4h16v16H4zM8 12l3 3 5-6",
   };
   // TR-33: merged pages. A tab with a main page (t[2]) is listed under it and shown as a tab on it.
+  const visiblePages = group => group[4].filter(t => !t[0].startsWith("legacy:") || me?.role === "founder");
   const mainOf = (group, t) => (t[2] ? group[4].find((x) => x[0] === t[2]) || t : t);
   const tabLabel = (t) => t[3] || t[1];
   const pageTrail = (group, t) => { const m = mainOf(group, t); return m === t ? (t[3] && group[4].some((x) => x[2] === t[0]) ? t[1] + ' / ' + t[3] : t[1]) : m[1] + ' / ' + t[1]; };
   function pageTabs(group, t) {
     const box = document.getElementById("console-pages"); if (!box) return;
-    const m = mainOf(group, t), members = [m, ...group[4].filter((x) => x[2] === m[0])];
+    const m = mainOf(group, t), members = [m, ...visiblePages(group).filter((x) => x[2] === m[0])];
     box.replaceChildren();
     box.hidden = members.length < 2;
     if (members.length < 2) return;
@@ -157,7 +160,8 @@
     tab,
     sequence = 0,
     navigation;
-  const key = () => sessionStorage.getItem("fp-admin-key") || "";
+  let historicalKey = "";
+  const key = () => historicalKey;
   const api = async (url, opt = {}) => {
     const r = await fetch(url, {
         credentials: "same-origin",
@@ -299,14 +303,14 @@
   async function show() {
     const seq = ++sequence,
       hash = decodeURIComponent(location.hash.slice(1).split("?")[0]).split("/"),
-      visible = definitions.filter((d) => can(d[1]));
+      visible = definitions.filter((d) => can(d[1]) && visiblePages(d).length);
     current = visible.find((d) => d[0] === hash[0]) || visible[0];
     if (!current) {
       notify("No platform sections have been granted.");
       return;
     }
     tab =
-      current[4].find((t) => t[0] === hash.slice(1).join("/")) || current[4][0];
+      visiblePages(current).find((t) => t[0] === hash.slice(1).join("/")) || visiblePages(current)[0];
     $("#console-title").textContent = current[2];
     navigation?.setActive(current[0] + '/' + tab[0]);
     const crumb = document.getElementById('console-breadcrumb');
@@ -811,6 +815,27 @@
     }
   }
   async function boot() {
+    const identity = await fetch("/api/operator/me", {
+      credentials: "same-origin",
+      cache: "no-store"
+    });
+
+    if (identity.ok) {
+      const principal = await identity.json();
+      if (!principal.user?.id || principal.user.id === "founder") {
+        throw Error("Individual operator identity could not be verified.");
+      }
+      sessionStorage.removeItem("fp-admin-key");
+    } else {
+      const failure = await identity.json().catch(() => ({}));
+      if (identity.status !== 401 || failure.code !== "PLATFORM_SESSION_MISSING") {
+        sessionStorage.removeItem("fp-admin-key");
+        location.replace("/saas/operator-sign-in.html");
+        return;
+      }
+      historicalKey = sessionStorage.getItem("fp-admin-key") || "";
+    }
+
     const preview = await api("/api/public/preview-status");
     if (preview.isolated_preview) {
       const banner = el(
@@ -833,11 +858,11 @@
       triggerHost: document.querySelector('.portal-topbar'), key: 'sp-nav:founder:' + (me.id || me.name),
       background: [document.querySelector('.console-header'), document.getElementById('console-main')]
     });
-    navigation.setGroups(definitions.filter(d => can(d[1])).map(d => ({
+    navigation.setGroups(definitions.filter(d => can(d[1]) && visiblePages(d).length).map(d => ({
       id: d[0], label: d[2], attribute: 'data-section', icon: () => {
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS(svg.namespaceURI, 'path');
         svg.setAttribute('viewBox', '0 0 24 24'); path.setAttribute('d', paths[d[3]]); svg.append(path); return svg;
-      }, pages: d[4].map(t => ({ id: d[0] + '/' + t[0], path: d[0] + '/' + t[0], label: t[1], parent: t[2] ? d[0] + '/' + t[2] : undefined }))
+      }, pages: visiblePages(d).map(t => ({ id: d[0] + '/' + t[0], path: d[0] + '/' + t[0], label: t[1], parent: t[2] ? d[0] + '/' + t[2] : undefined }))
     })));
     const crumb = el('nav', 'navigation-breadcrumb'); crumb.id = 'console-breadcrumb'; crumb.setAttribute('aria-label', 'Breadcrumb'); document.getElementById('console-title').before(crumb);
     window.addEventListener('superpro:sectionchange', e => { crumb.textContent = current[2] + ' / ' + pageTrail(current, tab) + (e.detail.label ? ' / ' + e.detail.label : ''); });
@@ -845,10 +870,12 @@
     $("#console-logout").onclick = async () => {
       try {
         await api("/api/operator/logout", { method: "POST", body: "{}" });
-      } finally {
-        sessionStorage.removeItem("fp-admin-key");
-        location.replace("/saas/operator-sign-in.html");
+      } catch {
+        notify("Sign-out failed. Please try again.");
+        return;
       }
+      sessionStorage.removeItem("fp-admin-key");
+      location.replace("/saas/operator-sign-in.html");
     };
     $("#console-live").onclick = () => show();
     $("#console-update").onclick = () => {
