@@ -839,3 +839,49 @@ Representative section visibility and focus are verified; exact final section al
 Outstanding findings remain open and are not confirmed production incidents.
 No production activation, push, merge or deployment authorised.
 Production release remains HOLD.
+## OPRUN-LOCAL-001 — AUD-15 Branding and Trust Centre Correction
+
+**Date:** 22 December 2026
+**Disposition:** Bounded local qualification passed; production qualification pending.
+
+### Completed corrections
+
+- Founder-approved official slogan: RUN THE WORLD.
+- Standardised active brand definitions, public website wording, manifest and supporting product descriptions.
+- Regenerated all 23 public website pages.
+- Corrected repeated globe backgrounds across the shared graphical layout.
+- Synchronized GZIP and Brotli stylesheet assets.
+- Revised general product guide telephony descriptions while retaining provider search keywords, connection verification and security protections.
+
+### Verification evidence
+
+- Brand library: 8/8 tests passed.
+- Public responsive regression: 414/414 scenarios passed.
+- Shared background regression: 78/78 scenarios passed.
+- Repeated backgrounds reduced from 30 to zero.
+- Workspace context regression: 6/6 tests passed.
+- Zero HTTP failures, horizontal overflow, browser errors or execution failures in the final background regression.
+- GZIP and Brotli exact source equality confirmed.
+- Git patch formatting check passed.
+
+### Founder decision — Professional video production deferred
+
+All existing brand films, product demonstrations, AI agent introductions, tutorials and other videos are not Founder-approved.
+
+Stop video production, rendering and narration work until the remaining functional product is completed. Preserve all existing media and historical source assets. Professional video production will be undertaken as a separate final assignment.
+
+The existing eight-second MP4 and WebM brand films contain no audio tracks. All three preserved CENTRAL-166 brand narration checksums matched the authoritative inventory. The original opening uses the retired slogan; the closing uses the approved slogan. No media replacement or regeneration was performed.
+
+### Outstanding requirements
+
+- AUD15-F01: Investigate 24 existing theme mismatches.
+- AUD15-F02: Assess mobile floating support control overlap.
+- AUD15-F03: Complete physical-device, accessibility and graphical acceptance.
+- AUD15-F04: Preserve provider transparency and verify actual integration readiness.
+- AUD15-F05: Deferred professional video production and pre-release disposition of unapproved media.
+
+These proposed follow-up identifiers preserve outstanding findings and do not represent completed qualifications.
+
+No production changes, external provider activation, paid narration, push, merge or deployment performed.
+
+**Production release: HOLD pending essential functional, security and operational qualification and Founder approval.**

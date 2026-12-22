@@ -6,7 +6,7 @@ export const BRAND = Object.freeze({
   shortName: 'Oprun',
   site: 'https://oprun.ai',
   email: 'hello@oprun.ai',
-  tagline: 'Run your world.',
+  tagline: 'RUN THE WORLD.',
   colors: Object.freeze({ gold: '#E6B455', goldDeep: '#A87829', midnight: '#070B14', onGold: '#17120A' }),
   assets: Object.freeze({
     mark: '/saas/oprun-icon.svg',          // the O mark, any size

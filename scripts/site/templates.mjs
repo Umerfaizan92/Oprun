@@ -71,7 +71,7 @@ function nav(current) {
   const link = (n) => `<li><a href="${n.href}"${current === n.href || (n.href !== '/' && current.startsWith(n.href + '/')) ? ' aria-current="page"' : ''}>${esc(n.label)}</a></li>`;
   return `<header class="sp-nav" data-nav>
   <div class="sp-nav__inner">
-    <a class="sp-brand" href="/"><img src="/saas/oprun-icon-34.webp" srcset="/saas/oprun-icon-34.webp 1x, /saas/oprun-icon-68.webp 2x, /saas/oprun-icon-102.webp 3x" alt="" width="34" height="34"><span class="sp-brand__lockup"><span>${esc(SITE.name)}</span><span class="sp-brand__slogan" aria-hidden="true">Run the world.</span></span></a>
+    <a class="sp-brand" href="/"><img src="/saas/oprun-icon-34.webp" srcset="/saas/oprun-icon-34.webp 1x, /saas/oprun-icon-68.webp 2x, /saas/oprun-icon-102.webp 3x" alt="" width="34" height="34"><span class="sp-brand__lockup"><span>${esc(SITE.name)}</span><span class="sp-brand__slogan" aria-hidden="true">RUN THE WORLD.</span></span></a>
     <nav aria-label="Main"><ul class="sp-nav__links" id="sp-nav-links">${NAV.map(link).join('')}<li class="sp-nav__signin"><a href="/saas/sign-in.html">Sign in</a></li></ul></nav>
     <div class="sp-nav__actions">
       <button class="sp-appearance" type="button" data-appearance-toggle aria-label="Appearance: System. Change appearance"><span class="sp-appearance__glyph" aria-hidden="true"></span><span data-appearance-label>System</span></button>
@@ -96,7 +96,7 @@ function footer() {
     </div>
     <hr class="sp-rule" style="margin-block:var(--sp-6) var(--sp-4)">
     <p>© <span data-year>2026</span> Oprun. ${esc(SITE.tagline)}</p>
-    <p class="sp-footer__slogan">Oprun — Run the world.</p>
+    <p class="sp-footer__slogan">Oprun — RUN THE WORLD.</p>
   </div>
 </footer>`;
 }
@@ -316,7 +316,7 @@ function recordedProductTours() {
 // product screens, routes and industry artwork. No statistics, testimonials or performance claims.
 function homeShowcase() {
   const films = [
-    ['#brand-film', '/saas/media/brand/oprun-globe-poster-960.webp', 'Brand film', 'Run the world.'],
+    ['#brand-film', '/saas/media/brand/oprun-globe-poster-960.webp', 'Brand film', 'RUN THE WORLD.'],
     ['#product', '/saas/media/product/command-centre-720.webp', 'Command Centre', 'Recorded walkthrough'],
     ['#product', '/saas/media/product/finance-desktop.webp', 'Finance', 'Recorded walkthrough'],
     ['#demo', '/saas/media/cinematic/ai-orb.webp', 'Oprun guide', 'Ask it by text or voice'],
@@ -363,7 +363,7 @@ function homeShowcase() {
       <span class="lx-hb__tag">${icon('wallet')}</span><div><h2>Flexible pricing</h2><p>Plans for solo operators, growing teams and larger organisations. From A$49 a month, plus GST.</p></div>
       <a class="sp-btn sp-btn--primary" href="/pricing">View plans</a>
     </div>
-    <div class="lx-hb lx-hb--lockup"><img src="/saas/media/brand/oprun-lockup-343.webp" srcset="/saas/media/brand/oprun-lockup-343.webp 343w, /saas/media/brand/oprun-lockup-686.webp 686w" sizes="300px" alt="OPRUN — Run the world." width="343" height="403" loading="lazy" decoding="async"></div>
+    <div class="lx-hb lx-hb--lockup"><img src="/saas/media/brand/oprun-lockup-343.webp" srcset="/saas/media/brand/oprun-lockup-343.webp 343w, /saas/media/brand/oprun-lockup-686.webp 686w" sizes="300px" alt="OPRUN — RUN THE WORLD." width="343" height="403" loading="lazy" decoding="async"></div>
   </div>
 </section>`;
 }
@@ -411,7 +411,7 @@ export function home() {
   </picture>
   <div class="sp-page sp-hero__inner sp-cine">
     <div class="sp-hero__copy sp-cine__copy">
-      <h1 class="sp-display" id="hero-title">Run the world.</h1>
+      <h1 class="sp-display" id="hero-title">RUN THE WORLD.</h1>
       <p class="sp-hero__approve">You approve.</p>
       <p class="sp-lede">Manage customers, jobs and finances in one workspace. AI can help prepare drafts for review.</p>
       <div class="sp-actions">
@@ -440,9 +440,9 @@ export function home() {
 ${homeShowcase()}
 <section class="sp-section lx-film-section" id="brand-film" aria-labelledby="lx-film-title">
   <div class="sp-page lx-film-layout">
-    <div><h2 class="sp-h2" id="lx-film-title">Run the world.</h2><p class="sp-lede">The Oprun brand film</p></div>
+    <div><h2 class="sp-h2" id="lx-film-title">RUN THE WORLD.</h2><p class="sp-lede">The Oprun brand film</p></div>
     <div class="sp-cine__stage">
-      <video class="lx-brand-film" controls playsinline preload="none" data-film-poster="/saas/media/brand/oprun-globe-poster-960.webp" aria-label="OPRUN — Run the World">
+      <video class="lx-brand-film" controls playsinline preload="none" data-film-poster="/saas/media/brand/oprun-globe-poster-960.webp" aria-label="OPRUN — RUN THE WORLD.">
         <source src="/saas/media/demos/oprun-brand.webm" type="video/webm">
         <source src="/saas/media/demos/oprun-brand.mp4" type="video/mp4">
         <track kind="captions" src="/saas/media/demos/oprun-brand.vtt" srclang="en" label="English" default>

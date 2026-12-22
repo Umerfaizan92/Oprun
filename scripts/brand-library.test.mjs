@@ -66,3 +66,42 @@ test('MB-23: gold and black only; the old cyan and purple accents do not come ba
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   assert.ok(Math.max(r, g, b) - Math.min(r, g, b) <= 40, `--sp-cyan ${hex} is a neutral silver, not a colour`);
 });
+
+test('AUD-15: official slogan remains RUN THE WORLD.', async () => {
+  const approved = 'RUN THE WORLD.';
+  const { SITE } = await import('./site/content.mjs');
+
+  assert.equal(BRAND.tagline, approved);
+  assert.equal(SITE.tagline, approved);
+
+  const manifest = JSON.parse(
+    fs.readFileSync('saas/manifest.webmanifest', 'utf8')
+  );
+  assert.ok(manifest.description.startsWith(approved));
+
+  const publicPages = pages.filter(
+    (p) => p.startsWith('saas/site/')
+  );
+
+  assert.ok(publicPages.length >= 23);
+
+  for (const p of publicPages) {
+    const html = fs.readFileSync(p, 'utf8');
+
+    assert.ok(html.includes(approved), p);
+    assert.doesNotMatch(html, /run your world/i, p);
+    assert.doesNotMatch(html, /Run the world\./, p);
+
+    assert.ok(
+      html.includes(
+        'class="sp-brand__slogan" aria-hidden="true">RUN THE WORLD.'
+      ),
+      `${p}: header slogan`
+    );
+
+    assert.ok(
+      html.includes('Oprun — RUN THE WORLD.'),
+      `${p}: footer slogan`
+    );
+  }
+});

@@ -6,7 +6,7 @@ Short description: Your customers, jobs, team and approvals in one workspace.
 
 Description:
 
-Run your world with Oprun, the AI-assisted office manager for service businesses.
+RUN THE WORLD. Oprun is the AI-assisted office manager for service businesses.
 Manage enquiries, organise jobs and keep your team connected from your phone.
 Review drafts and proposed actions before they leave your business.
 

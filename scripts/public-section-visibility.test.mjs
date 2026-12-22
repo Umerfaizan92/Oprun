@@ -186,6 +186,78 @@ test('AUD-09: comprehensive public section visibility', async () => {
                 assert.ok(result.headings > 0, 'Missing H1');
                 assert.equal(result.overflow, false);
                 assert.deepEqual(result.hidden, []);
+
+                // AUD-15: rendered official slogan consistency.
+                const branding = await page.evaluate(() => {
+                  const selectors = [
+                    '.sp-brand__slogan',
+                    '.sp-footer__slogan'
+                  ];
+
+                  if (location.pathname === '/') {
+                    selectors.push('#hero-title');
+                  }
+
+                  return selectors.map(selector => {
+                    const element =
+                      document.querySelector(selector);
+
+                    if (!element) {
+                      return { selector, missing: true };
+                    }
+
+                    const rect =
+                      element.getBoundingClientRect();
+
+                    const visible =
+                      element.getClientRects().length > 0 &&
+                      getComputedStyle(element).visibility !==
+                        'hidden' &&
+                      rect.width > 0 &&
+                      rect.height > 0;
+
+                    return {
+                      selector,
+                      text: element.textContent.trim(),
+                      visible,
+                      clipped: visible && (
+                        rect.left < -1 ||
+                        rect.right > innerWidth + 1 ||
+                        element.scrollWidth >
+                          element.clientWidth + 1
+                      )
+                    };
+                  });
+                });
+
+                for (const item of branding) {
+                  assert.ok(
+                    !item.missing,
+                    `Missing slogan: ${item.selector}`
+                  );
+
+                  assert.equal(
+                    item.text,
+                    item.selector === '.sp-footer__slogan'
+                      ? 'Oprun — RUN THE WORLD.'
+                      : 'RUN THE WORLD.'
+                  );
+
+                  assert.equal(
+                    item.clipped,
+                    false,
+                    `Clipped slogan: ${item.selector}`
+                  );
+
+                  if (item.selector !== '.sp-brand__slogan') {
+                    assert.equal(
+                      item.visible,
+                      true,
+                      `Hidden slogan: ${item.selector}`
+                    );
+                  }
+                }
+
                 assert.deepEqual(errors, []);
 
                 passed++;

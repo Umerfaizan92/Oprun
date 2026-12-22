@@ -4,7 +4,7 @@
 export const SITE = {
   name: 'Oprun',
   short: 'Oprun',
-  tagline: 'Run your world.',
+  tagline: 'RUN THE WORLD.',
   slogan: 'Your office runs. You approve.',
   descriptor: 'AI Office Manager',
   trialDays: 14
