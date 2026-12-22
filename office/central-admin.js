@@ -24,7 +24,7 @@
     try {
       const f = await api('/api/operator/founder-identity');
       const s = $('#founder-status');
-      if (f.individual_founder?.status === 'active') s.textContent = `Enrolled: ${f.individual_founder.name} (${f.individual_founder.email}). Recovery codes left: ${f.recovery_codes_remaining}. Shared-key sign-in for people: ${f.shared_key_human_login || 'enabled'}.`;
+      if (f.individual_founder?.status === 'active') s.textContent = `Enrolled: ${f.individual_founder.name} (${f.individual_founder.email}). Recovery codes left: ${f.recovery_codes_remaining}. Shared-key sign-in for people: ${f.shared_key_human_login || 'unavailable'}.`;
       else { s.textContent = f.individual_founder ? 'Enrolment started but not confirmed. Start again to get a new authenticator code.' : 'No individual Founder sign-in yet.'; $('#founder-enrol-form').hidden = false; }
     } catch (e) { $('#founder-status').textContent = e.status === 403 || e.status === 401 ? 'Founder sign-in is needed to manage Founder identity.' : e.message; }
     form('#founder-enrol-form', async (d) => {

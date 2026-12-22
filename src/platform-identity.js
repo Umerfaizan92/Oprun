@@ -45,6 +45,7 @@ export function createPlatformIdentity({
   db,
   env,
   validTotp,
+  readOperatorSharedState,
   founderAuthenticate,
   audit,
   onFounderLogout = () => {},
@@ -462,6 +463,46 @@ export function createPlatformIdentity({
   const otpauth = (email, secret) => `otpauth://totp/${encodeURIComponent("OPRUN CENTRAL:" + email)}?secret=${secret}&issuer=${encodeURIComponent("OPRUN CENTRAL")}&period=30&digits=6`;
   const setting = (k) => db.prepare("SELECT value FROM platform_settings WHERE key=?").get(k)?.value || null;
   const setSetting = (k, v, by) => db.prepare("INSERT INTO platform_settings(key,value,updated_by,updated_at) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_by=excluded.updated_by,updated_at=excluded.updated_at").run(k, v, by, new Date().toISOString());
+  // Invalidate pre-upgrade historical sessions on installations
+  // with an existing shared-key retirement or reinstatement record.
+  db.prepare(`
+    INSERT OR IGNORE INTO platform_settings
+      (key, value, updated_by, updated_at)
+    SELECT ?, ?, ?, ?
+    WHERE EXISTS (
+      SELECT 1 FROM platform_settings
+      WHERE key = 'shared_key_human_login'
+    )
+  `).run(
+    "shared_key_session_generation",
+    crypto.randomBytes(32).toString("hex"),
+    "system-migration",
+    new Date().toISOString()
+  );
+  // Rotate historical sessions whenever emergency access changes.
+  db.transaction(() => {
+    const mode = env.OPERATOR_SHARED_KEY_BREAK_GLASS === "1"
+      ? "enabled"
+      : "disabled";
+
+    const previous = setting("shared_key_break_glass_mode");
+
+    if (previous !== mode) {
+      if (previous !== null || mode === "enabled") {
+        setSetting(
+          "shared_key_session_generation",
+          crypto.randomBytes(32).toString("hex"),
+          "system-break-glass"
+        );
+      }
+
+      setSetting(
+        "shared_key_break_glass_mode",
+        mode,
+        "system-break-glass"
+      );
+    }
+  }).immediate();
   // A code is accepted once: replaying a seen code within its validity window is refused.
   function freshCode(userId, secret, code) {
     if (!/^\d{6}$/.test(String(code || "")) || !validTotp(secret, String(code))) return false;
@@ -480,7 +521,27 @@ export function createPlatformIdentity({
   }
   const recoveryLeft = (userId) => db.prepare("SELECT COUNT(*) n FROM platform_recovery_codes WHERE user_id=? AND used_at IS NULL").get(userId).n;
   const individualFounder = () => db.prepare("SELECT id,email,name,status FROM platform_users WHERE role='founder' ORDER BY created_at LIMIT 1").get();
-  const sharedKeyRetired = () => setting("shared_key_human_login") === "retired" && env.OPERATOR_SHARED_KEY_BREAK_GLASS !== "1";
+  const sharedKeyStatus = () => {
+    try {
+      const state = readOperatorSharedState();
+
+      return {
+        shared_key_human_login: state.retired
+          ? "retired"
+          : "enabled",
+        break_glass_active:
+          env.OPERATOR_SHARED_KEY_BREAK_GLASS === "1"
+      };
+    } catch {
+      return {
+        shared_key_human_login: "unavailable",
+        break_glass_active: false
+      };
+    }
+  };
+
+  const sharedKeyRetired = () =>
+    sharedKeyStatus().shared_key_human_login !== "enabled";
   const isIndividualFounder = (req) => req.platform?.role === "founder" && req.platform.id !== "founder" && !req.get("x-admin-key");
   // Individual Founder plus a fresh authenticator code (each code accepted once). Used by Founder-only controls elsewhere.
   const founderStepUp = (req) => { if (!isIndividualFounder(req)) return null; const u = db.prepare("SELECT * FROM platform_users WHERE id=? AND role='founder' AND status='active'").get(req.platform.id); return u && freshCode(u.id, vault.decryptBundle(u.totp_secret).secret, req.body?.code) ? u : null; };
@@ -489,7 +550,7 @@ export function createPlatformIdentity({
   function installFounderIdentity(app, { limiter }) {
     app.get("/api/operator/founder-identity", identity, founder, (req, res) => {
       const f = individualFounder();
-      res.json({ ok: true, individual_founder: f ? { email: f.email, name: f.name, status: f.status } : null, signed_in_individually: isIndividualFounder(req), recovery_codes_remaining: f ? recoveryLeft(f.id) : 0, shared_key_human_login: sharedKeyRetired() ? "retired" : "enabled", break_glass_active: env.OPERATOR_SHARED_KEY_BREAK_GLASS === "1" });
+      res.json({ ok: true, individual_founder: f ? { email: f.email, name: f.name, status: f.status } : null, signed_in_individually: isIndividualFounder(req), recovery_codes_remaining: f ? recoveryLeft(f.id) : 0, ...sharedKeyStatus() });
     });
     app.post("/api/operator/founder-identity/enrol", limiter, identity, founder, async (req, res) => {
       const p = z.object({ email: z.email(), name: z.string().trim().min(2).max(120), password: z.string().min(14).max(200) }).strict().safeParse(req.body);
@@ -562,7 +623,14 @@ export function createPlatformIdentity({
       const u = db.prepare("SELECT * FROM platform_users WHERE id=? AND role='founder' AND status='active'").get(req.platform.id);
       if (!u || !freshCode(u.id, vault.decryptBundle(u.totp_secret).secret, req.body?.code)) return res.status(401).json({ ok: false, error: "Enter a current code from your authenticator." });
       if (value === "retired" && recoveryLeft(u.id) < 1) return res.status(409).json({ ok: false, error: "Create recovery codes first, so you can never be locked out." });
-      setSetting("shared_key_human_login", value, u.id);
+          db.transaction(() => {
+        setSetting("shared_key_human_login", value, u.id);
+        setSetting(
+          "shared_key_session_generation",
+          crypto.randomBytes(32).toString("hex"),
+          u.id
+        );
+      })();
       log(u.id, action, "founder", "shared_key_human_login");
       res.json({ ok: true, shared_key_human_login: value, machine_access: "unchanged" });
     };

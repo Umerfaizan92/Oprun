@@ -2269,22 +2269,141 @@ app.post(
 // receives a 12-hour session token, which the console sends in the same header. Without that setting nothing changes.
 db.exec('CREATE TABLE IF NOT EXISTS revoked_operator_sessions(token_hash TEXT PRIMARY KEY,expires_at TEXT NOT NULL)');
 const OPERATOR_SESSION_MS=12*60*60*1000;
-const operatorSessionKey=()=>crypto.createHash('sha256').update('operator-session:'+String(env.ADMIN_API_KEY||'')+':'+String(env.ADMIN_SESSION_SECRET||env.SESSION_SECRET||'')).digest();
-function operatorSessionIssue(){const exp=Date.now()+OPERATOR_SESSION_MS,mac=crypto.createHmac('sha256',operatorSessionKey()).update(String(exp)).digest('hex');return `sps.${exp}.${mac}`}
-function operatorSessionValid(token){const m=/^sps\.(\d{10,15})\.([0-9a-f]{64})$/.exec(String(token||''));if(!m||Number(m[1])<Date.now()||db.prepare('SELECT 1 FROM revoked_operator_sessions WHERE token_hash=?').get(crypto.createHash('sha256').update(String(token)).digest('hex')))return false;const mac=crypto.createHmac('sha256',operatorSessionKey()).update(m[1]).digest('hex');return crypto.timingSafeEqual(Buffer.from(mac),Buffer.from(m[2]))}
-const operatorMfaRequired=()=>Boolean(String(env.OPERATOR_TOTP_SECRET||'').trim())||operatorMfaEnforced(env);
-// True when the request carries valid Founder credentials; used where a public route offers the Founder something extra.
-function isAdminRequest(req){let ok=false;try{requireAdmin(req,{status:()=>({json:()=>null})},()=>{ok=true})}catch{ok=false}return ok}
-// CENTRAL-263: set by the individual Founder in OPRUN CENTRAL; OPERATOR_SHARED_KEY_BREAK_GLASS=1 reopens it (lockout recovery).
-function sharedKeyHumanLoginRetired(){try{return db.prepare("SELECT value FROM platform_settings WHERE key='shared_key_human_login'").get()?.value==='retired'&&env.OPERATOR_SHARED_KEY_BREAK_GLASS!=='1'}catch{return false}}
-function requireAdmin(req,res,next){
-  const expected=env.ADMIN_API_KEY,provided=req.get('x-admin-key');
-  const deny=()=>res.status(401).json({ok:false,error:'Unauthorized'});
-  if(!expected||!provided)return deny();
-  if(provided.startsWith('sps.'))return !sharedKeyHumanLoginRetired()&&operatorSessionValid(provided)?next():deny();
-  if(operatorMfaRequired())return deny();
-  const a=Buffer.from(provided),b=Buffer.from(String(expected));
-  if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return deny();
+function readOperatorSharedState() {
+  const rows = db.prepare(`
+    SELECT key, value FROM platform_settings
+    WHERE key IN (
+      'shared_key_session_generation',
+      'shared_key_human_login',
+      'shared_key_break_glass_mode'
+    )
+  `).all();
+
+  const settings = Object.fromEntries(
+    rows.map(row => [row.key, row.value])
+  );
+
+  const generation = settings.shared_key_session_generation;
+  const state = settings.shared_key_human_login;
+  const expectedMode =
+    env.OPERATOR_SHARED_KEY_BREAK_GLASS === '1'
+      ? 'enabled'
+      : 'disabled';
+
+  if (settings.shared_key_break_glass_mode !== expectedMode) {
+    throw new Error('Invalid shared-key emergency configuration');
+  }
+
+  if (state !== undefined &&
+      state !== 'enabled' &&
+      state !== 'retired') {
+    throw new Error('Invalid shared-key authentication state');
+  }
+
+  if ((state !== undefined || generation !== undefined) &&
+      !/^[0-9a-f]{64}$/.test(generation || '')) {
+    throw new Error('Invalid shared-key session generation');
+  }
+
+  const base = 'operator-session:' +
+    String(env.ADMIN_API_KEY || '') + ':' +
+    String(env.ADMIN_SESSION_SECRET || env.SESSION_SECRET || '');
+
+  const key = crypto.createHash('sha256')
+    .update(generation === undefined
+      ? base
+      : base + ':generation:' + generation)
+    .digest();
+
+  return {
+    key,
+    retired: state === 'retired' && expectedMode !== 'enabled'
+  };
+}
+
+function operatorSessionIssue(key) {
+  const exp = Date.now() + OPERATOR_SESSION_MS;
+  const mac = crypto.createHmac('sha256', key)
+    .update(String(exp)).digest('hex');
+
+  return `sps.${exp}.${mac}`;
+}
+
+function operatorSessionValid(token) {
+  try {
+    const m = /^sps\.(\d{10,15})\.([0-9a-f]{64})$/
+      .exec(String(token || ''));
+
+    if (!m || Number(m[1]) <= Date.now()) return false;
+
+    const state = readOperatorSharedState();
+
+    if (state.retired) return false;
+
+    const revoked = db.prepare(
+      'SELECT 1 FROM revoked_operator_sessions WHERE token_hash=?'
+    ).get(
+      crypto.createHash('sha256')
+        .update(String(token)).digest('hex')
+    );
+
+    if (revoked) return false;
+
+    const mac = crypto.createHmac('sha256', state.key)
+      .update(m[1]).digest('hex');
+
+    return crypto.timingSafeEqual(
+      Buffer.from(mac),
+      Buffer.from(m[2])
+    );
+  } catch {
+    return false;
+  }
+}
+
+const operatorMfaRequired = () =>
+  Boolean(String(env.OPERATOR_TOTP_SECRET || '').trim()) ||
+  operatorMfaEnforced(env);
+
+// Preserve Founder detection for public routes.
+function isAdminRequest(req) {
+  let ok = false;
+
+  try {
+    requireAdmin(
+      req,
+      { status: () => ({ json: () => null }) },
+      () => { ok = true; }
+    );
+  } catch {
+    ok = false;
+  }
+
+  return ok;
+}
+
+function requireAdmin(req, res, next) {
+  const expected = env.ADMIN_API_KEY;
+  const provided = req.get('x-admin-key');
+  const deny = () =>
+    res.status(401).json({ ok: false, error: 'Unauthorized' });
+
+  if (!expected || !provided) return deny();
+
+  if (provided.startsWith('sps.')) {
+    return operatorSessionValid(provided) ? next() : deny();
+  }
+
+  if (operatorMfaRequired()) return deny();
+
+  const a = Buffer.from(provided);
+  const b = Buffer.from(String(expected));
+
+  if (a.length !== b.length ||
+      !crypto.timingSafeEqual(a, b)) {
+    return deny();
+  }
+
   next();
 }
 const authLimiter=rateLimit({windowMs:15*60*1000,limit:20,standardHeaders:true,legacyHeaders:false,message:{ok:false,error:'Too many authentication attempts. Try again later.'}});
@@ -2390,19 +2509,88 @@ function consumeTotp(purpose,subject,secret,code){
 }
 
 const operatorLoginLimiter=rateLimit({windowMs:15*60*1000,limit:12,standardHeaders:true,legacyHeaders:false,message:{ok:false,error:'Too many sign-in attempts. Try again later.'}});
-app.post('/api/operator/login',operatorLoginLimiter,(req,res)=>{
-  res.set('Cache-Control','no-store');
-  if(sharedKeyHumanLoginRetired())return res.status(410).json({ok:false,retired:true,error:'Founder sign-in now uses your individual OPRUN CENTRAL account (email, password and authenticator).'});
-  const expected=String(env.ADMIN_API_KEY||''),key=String(req.body?.key||''),code=String(req.body?.code||'').replace(/\s/g,'');
-  const a=Buffer.from(key),b=Buffer.from(expected);
-  if(!expected||a.length!==b.length||!crypto.timingSafeEqual(a,b))return res.status(401).json({ok:false,error:'That admin key is not right.'});
-  if(operatorMfaEnforced(env)&&!String(env.OPERATOR_TOTP_SECRET||'').trim())return res.status(503).json({ok:false,error:'Founder sign-in needs an authenticator. Set OPERATOR_TOTP_SECRET in the server settings (REQUIRE_OPERATOR_MFA is on).'});
-  if(operatorMfaRequired()){
-    if(!/^\d{6}$/.test(code))return res.status(401).json({ok:false,code_required:true,error:'Enter the 6-digit code from your authenticator app.'});
-    if(!consumeTotp('operator-shared','env',String(env.OPERATOR_TOTP_SECRET).trim(),code))return res.status(401).json({ok:false,code_required:true,error:'That code is not right. Check the time on your phone and try the next code.'});
-    return res.json({ok:true,mfa:true,token:operatorSessionIssue(),expires_in:OPERATOR_SESSION_MS/1000});
+app.post('/api/operator/login', operatorLoginLimiter, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+
+  let state;
+
+  try {
+    state = readOperatorSharedState();
+  } catch {
+    return res.status(503).json({
+      ok: false,
+      error_code: 'OPERATOR_AUTH_UNAVAILABLE',
+      error: 'Operator sign-in is temporarily unavailable. Please try again later.'
+    });
   }
-  res.json({ok:true,mfa:false,token:operatorSessionIssue(),note:'Add OPERATOR_TOTP_SECRET to require an authenticator code for the operator console.'});
+
+  if (state.retired) {
+    return res.status(410).json({
+      ok: false,
+      retired: true,
+      error: 'Founder sign-in now uses your individual OPRUN CENTRAL account (email, password and authenticator).'
+    });
+  }
+
+  const expected = String(env.ADMIN_API_KEY || '');
+  const key = String(req.body?.key || '');
+  const code = String(req.body?.code || '').replace(/\s/g, '');
+
+  const a = Buffer.from(key);
+  const b = Buffer.from(expected);
+
+  if (!expected || a.length !== b.length ||
+      !crypto.timingSafeEqual(a, b)) {
+    return res.status(401).json({
+      ok: false,
+      error: 'That admin key is not right.'
+    });
+  }
+
+  if (operatorMfaEnforced(env) &&
+      !String(env.OPERATOR_TOTP_SECRET || '').trim()) {
+    return res.status(503).json({
+      ok: false,
+      error: 'Founder sign-in needs an authenticator. Set OPERATOR_TOTP_SECRET in the server settings (REQUIRE_OPERATOR_MFA is on).'
+    });
+  }
+
+  if (operatorMfaRequired()) {
+    if (!/^\d{6}$/.test(code)) {
+      return res.status(401).json({
+        ok: false,
+        code_required: true,
+        error: 'Enter the 6-digit code from your authenticator app.'
+      });
+    }
+
+    if (!consumeTotp(
+      'operator-shared',
+      'env',
+      String(env.OPERATOR_TOTP_SECRET).trim(),
+      code
+    )) {
+      return res.status(401).json({
+        ok: false,
+        code_required: true,
+        error: 'That code is not right. Check the time on your phone and try the next code.'
+      });
+    }
+
+    return res.json({
+      ok: true,
+      mfa: true,
+      token: operatorSessionIssue(state.key),
+      expires_in: OPERATOR_SESSION_MS / 1000
+    });
+  }
+
+  res.json({
+    ok: true,
+    mfa: false,
+    token: operatorSessionIssue(state.key),
+    note: 'Add OPERATOR_TOTP_SECRET to require an authenticator code for the operator console.'
+  });
 });
 function configuredValue(value){
   const v=String(value||'').trim();
@@ -6551,7 +6739,7 @@ installTeamAccounts(app,{db,requireSaasUser,requireSaasRole,authLimiter,password
 |--------------------------------------------------------------------------
 */
 
-const platformIdentity=createPlatformIdentity({db,env,validTotp,founderAuthenticate:requireAdmin,onFounderLogout:req=>{const token=String(req.get('x-admin-key')||'');if(token.startsWith('sps.'))db.prepare('INSERT OR IGNORE INTO revoked_operator_sessions VALUES (?,?)').run(crypto.createHash('sha256').update(token).digest('hex'),new Date(Number(token.split('.')[1])).toISOString())}});
+const platformIdentity=createPlatformIdentity({db,env,validTotp,readOperatorSharedState,founderAuthenticate:requireAdmin,onFounderLogout:req=>{const token=String(req.get('x-admin-key')||'');if(token.startsWith('sps.'))db.prepare('INSERT OR IGNORE INTO revoked_operator_sessions VALUES (?,?)').run(crypto.createHash('sha256').update(token).digest('hex'),new Date(Number(token.split('.')[1])).toISOString())}});
 platformPay.installReviews(app,platformIdentity);
 if (!isolation) {
   const recipients = createReceiptRecipientProvisioning(db,{ platform:platformIdentity });

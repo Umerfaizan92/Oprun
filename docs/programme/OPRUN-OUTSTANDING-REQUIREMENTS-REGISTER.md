@@ -974,3 +974,51 @@ These are proposed local tracking identifiers, not independently approved closur
 No production rate-limit increase, authentication bypass, provider activation, push, merge or deployment performed.
 
 Production release remains HOLD.
+
+## OPRUN-LOCAL-001 — NEW-03 Shared Operator Authentication Security
+
+**Date:** 22 December 2026
+**Disposition:** Implemented and locally qualified — bounded.
+**Founder decision:** Option A approved. Permanently invalidate historical browser sessions following retirement, preserve individual Founder authentication and existing machine-access policy, and require fresh authentication for emergency recovery.
+
+### Implemented controls
+
+- Generation-bound historical session signatures.
+- Permanent invalidation following retirement and reinstatement.
+- Migration of installations with existing retirement records.
+- Persistent emergency configuration tracking and generation rotation.
+- Fail-closed authentication for unavailable, malformed or inconsistent settings.
+- Consolidated authentication-state reads.
+- Atomic retirement and generation updates.
+- Preservation of MFA enforcement and authenticator replay protection.
+- Accurate enabled, retired and unavailable Founder status reporting.
+
+### Qualification evidence
+
+Final isolated integrated regression: 15 passed, 0 failed, 0 skipped. Duration: 159729.648169 ms.
+
+Test suites:
+
+- scripts/shared-key-retirement.test.mjs
+- scripts/founder-identity.test.mjs
+- scripts/central-access.test.mjs
+- scripts/legacy-founder-browser.test.mjs
+
+All 12 legacy desktop and mobile module scenarios passed. Existing commercial restrictions were preserved in tested scenarios.
+
+### Outstanding requirements
+
+| ID | Requirement | Status |
+|---|---|---|
+| NEW03-F01 | Complete migration away from historical browser-stored credentials and review raw-key entry paths. | Open |
+| NEW03-F02 | Multi-instance authentication concurrency and configuration transition qualification. | Open |
+| NEW03-F03 | Production emergency recovery procedure, configuration verification and Founder approval. | Open |
+| NEW03-F04 | Backup, restore and rollback protection against historical session reactivation. | Open |
+| NEW03-F05 | Rendered status-specific acceptance, physical-device and accessibility qualification. | Open |
+| NEW03-F06 | Authentication audit durability, failed reinstatement rollback and remaining configuration corruption scenarios. | Open |
+
+### Preservation and release controls
+
+No production retirement, emergency override, credential rotation, push, merge or deployment authorised or performed. Fifteen unrelated compressed asset modifications remain outside this assignment.
+
+Production release remains HOLD.
