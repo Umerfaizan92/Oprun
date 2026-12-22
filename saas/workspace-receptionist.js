@@ -42,7 +42,7 @@
   const busy = async (s, btn, fn) => { if (btn) btn.disabled = true; try { await fn(); } catch (e) { say(s, e.message, true); } finally { if (btn) btn.disabled = false; } };
 
   async function render(startAt = null) {
-    const s = shell('receptionist', 'AI Receptionist', 'Phone, SMS and calls are set up here, in one place: your number, what callers hear, call handling and alerts. Every call lands in your Unified Inbox with the caller saved as a customer and an enquiry.');
+    const s = shell('receptionist', 'AI Receptionist', 'Phone, SMS and calls are set up here, in one place: your number, what callers hear, call handling and alerts. Review call outcomes and eligible customer and enquiry records in your Unified Inbox.');
     const body = el('div', { class: 'rx-body' }, el('p', { class: 'pl-meta', text: 'Loading…' }));
     s.append(body);
     const owner = role() === 'owner';
@@ -126,18 +126,84 @@
     if (window.SuperProComms?.mountCallHandling) window.SuperProComms.mountCallHandling(handling).catch((e) => say(s, e.message, true));
     else handling.append(el('p', { class: 'portal-note', text: 'Call settings could not load. Refresh the page.' }));
 
-    // ---------- 4. Alerts ----------
-    body.append(card(4, 'Alerts for every call',
-      el('p', { text: 'After each call, owners and admins get an alert in Oprun, a phone notification, and a text message with the caller\'s name, what they need and their call-back number. The caller is saved as a customer and an enquiry is opened, linked in the Unified Inbox.' }),
-      el('p', { class: 'sx-source', text: 'Texts go to the mobile number on each person\'s profile, unless they switched texts off in notification settings.' }),
-      el('div', { class: 'pl-actions' }, el('a', { class: 'portal-button', href: '#communications/inbox', text: 'Open Unified Inbox' }))));
+    // ---------- 4. Alerts and call review ----------
+    body.append(card(4, 'Call alerts and review',
+      el('p', {
+        text: 'Eligible calls can create or update customer and enquiry records and appear in the Unified Inbox. Notifications depend on your settings and available delivery channels.'
+      }),
+      el('p', {
+        text: 'When speaker attribution is uncertain, automatic customer and enquiry processing is withheld. Review the existing call record before taking action.'
+      }),
+      el('p', {
+        class: 'sx-source',
+        text: 'Text notifications depend on the mobile number, notification preferences and delivery availability.'
+      }),
+      el('div', { class: 'pl-actions' },
+        el('a', {
+          class: 'portal-button',
+          href: '#communications/inbox',
+          text: 'Open Unified Inbox'
+        }))));
 
     // ---------- 5. Test ----------
     const calls = voice?.calls || [];
+
+    const callHistory = !voice
+      ? el('p', {
+          class: 'portal-note',
+          text: 'Call history is unavailable. Check your access permissions or refresh the page.'
+        })
+      : calls.length
+        ? el('ul', { class: 'rx-calls' },
+            calls.slice(0, 5).map(c => {
+              const outcome = c.voicemail
+                ? 'Voicemail'
+                : c.transferred_to_human
+                  ? 'Transferred'
+                  : c.answered_at
+                    ? 'Answered'
+                    : 'Missed';
+
+              const reviewRequired =
+                c.review_required === true &&
+                c.review_reason === 'ambiguous_speaker_attribution';
+
+              return el('li', {},
+                el('span', {
+                  text: `${when(c.started_at)} · ${c.from_number || 'Unknown caller'} · ${outcome}${c.failures?.length ? ' · problem: ' + c.failures.map(f => f.step).join(', ') : ''}`
+                }),
+                reviewRequired
+                  ? el('div', {
+                      class: 'portal-note rx-review-required',
+                      'data-tone': 'bad'
+                    },
+                    el('strong', {
+                      text: 'Review required'
+                    }),
+                    el('p', {
+                      text: 'Speaker attribution is uncertain. Review the existing call record before taking action.'
+                    }))
+                  : null);
+            }))
+        : el('p', {
+            class: 'portal-empty',
+            text: 'No calls yet.'
+          });
+
     body.append(card(5, 'Test your receptionist',
-      el('p', { text: tx.status === 'connected' && tx.number ? `Call ${tx.number} from your mobile. Ask a question, give your name and number, and hang up. Within a minute the call appears below and in the Unified Inbox, and you get an alert.` : 'Connect your number first (step 1), then call it from your mobile.' }),
-      calls.length ? el('ul', { class: 'rx-calls' }, calls.slice(0, 5).map((c) => el('li', {}, `${when(c.started_at)} · ${c.from_number || 'Unknown caller'} · ${c.voicemail ? 'Voicemail' : c.transferred_to_human ? 'Transferred' : c.answered_at ? 'Answered' : 'Missed'}${c.failures?.length ? ' · problem: ' + c.failures.map((f) => f.step).join(', ') : ''}`))) : el('p', { class: 'portal-empty', text: 'No calls yet.' }),
-      el('div', { class: 'pl-actions' }, el('button', { type: 'button', class: 'portal-button', text: 'Refresh', onclick: (e) => busy(s, e.target, render) }))));
+      el('p', {
+        text: tx.status === 'connected' && tx.number
+          ? `Call ${tx.number} from your mobile to test your configured call handling. Refresh this page after the call to check its recorded outcome. Processing and notifications depend on your configuration and available services.`
+          : 'Connect your number first (step 1), then call it from your mobile.'
+      }),
+      callHistory,
+      el('div', { class: 'pl-actions' },
+        el('button', {
+          type: 'button',
+          class: 'portal-button',
+          text: 'Refresh',
+          onclick: e => busy(s, e.target, render)
+        }))));
     // R-15/R-16/R-18: the live AI receptionist steps. Shown only once Oprun's voice service is switched on.
     const rx = await api('/api/saas/receptionist').catch(() => null);
     if (rx?.enabled && ['owner', 'admin', 'manager', 'super_admin', 'director'].includes(role())) liveSteps(s, body, rx);

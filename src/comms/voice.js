@@ -256,6 +256,52 @@ export function createVoice({ db, env, fetchImpl = globalThis.fetch, recordInbou
     db.prepare('INSERT OR IGNORE INTO voice_calls(call_control_id,call_session_id,organisation_id,scope,from_number,to_number,stage,route,account,started_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(id, j.data.call_session_id || null, org, 'business', customer, cr.number, 'c2c', 'outgoing', 'tenant', iso(), iso());
     return { call_id: id };
   }
+
+  // AUD-07: expose recognised review metadata without leaking internal summaries.
+  function calls(org, limit = 50) {
+    const hasSummary = db.prepare('PRAGMA table_info(voice_calls)')
+      .all().some(c => c.name === 'summary_json');
+
+    const summaryColumn = hasSummary
+      ? 'summary_json'
+      : 'NULL AS summary_json';
+
+    return db.prepare(`
+      SELECT call_control_id, from_number, to_number,
+        stage, route, voicemail, transferred_to_human,
+        recording_url, transcript, failures_json,
+        started_at, answered_at, ended_at,
+        duration_seconds, hangup_cause, ${summaryColumn}
+      FROM voice_calls
+      WHERE organisation_id IS ?
+      ORDER BY started_at DESC
+      LIMIT ?
+    `).all(org, limit).map(row => {
+      const { summary_json, failures_json, ...call } = row;
+
+      let summary = null;
+      try {
+        summary = JSON.parse(summary_json || 'null');
+      } catch {
+        // Historical malformed summaries must not break call history.
+      }
+
+      const reviewRequired =
+        summary?.method === 'owner_review' &&
+        summary?.review_required === true &&
+        summary?.review_reason === 'ambiguous_speaker_attribution';
+
+      return {
+        ...call,
+        failures: JSON.parse(failures_json),
+        review_required: reviewRequired,
+        review_reason: reviewRequired
+          ? 'ambiguous_speaker_attribution'
+          : null
+      };
+    });
+  }
+
   return { handle, transfer, warmTransfer, transferStatus, settings, businessNumber, clickToCall, setSettings: (k, s, by) => db.prepare('INSERT INTO voice_settings(owner_key,mode,transfer_number,recording_notice,voicemail_greeting,transfer_when,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(owner_key) DO UPDATE SET mode=excluded.mode,transfer_number=COALESCE(excluded.transfer_number,voice_settings.transfer_number),recording_notice=excluded.recording_notice,voicemail_greeting=excluded.voicemail_greeting,transfer_when=excluded.transfer_when,updated_by=excluded.updated_by,updated_at=excluded.updated_at').run(k, s.mode, s.transfer_number || null, s.recording_notice ? 1 : 0, s.voicemail_greeting || null, s.transfer_when || 'on_request', by, iso()),
-    publicSettings: (k) => { const s = settings(k); return { mode: s.mode, recording_notice: Boolean(s.recording_notice), voicemail_greeting: s.voicemail_greeting || '', transfer_when: s.transfer_when, transfer_number: s.transfer_number ? '••• ' + String(s.transfer_number).slice(-3) : null }; }, calls: (org, limit = 50) => db.prepare('SELECT call_control_id,from_number,to_number,stage,route,voicemail,transferred_to_human,recording_url,transcript,failures_json,started_at,answered_at,ended_at,duration_seconds,hangup_cause FROM voice_calls WHERE organisation_id IS ? ORDER BY started_at DESC LIMIT ?').all(org, limit).map((c) => ({ ...c, failures: JSON.parse(c.failures_json), failures_json: undefined })), call };
+    publicSettings: (k) => { const s = settings(k); return { mode: s.mode, recording_notice: Boolean(s.recording_notice), voicemail_greeting: s.voicemail_greeting || '', transfer_when: s.transfer_when, transfer_number: s.transfer_number ? '••• ' + String(s.transfer_number).slice(-3) : null }; }, calls, call };
 }

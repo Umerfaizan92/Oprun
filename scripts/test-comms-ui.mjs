@@ -33,6 +33,21 @@ try {
   db.prepare("UPDATE organisations SET abn='51824753556', address_formatted='1 Beach Rd, Fremantle WA 6160' WHERE id=?").run(owner.org);
   db.prepare("INSERT INTO comms_channels(organisation_id,channel,address,status,activated_at,created_at) VALUES (?,'sms','+61400000000','active',?,?)").run(owner.org, now, now);
   db.prepare("INSERT INTO tenant_customers(id,organisation_id,name,phone,status,source,created_at,updated_at) VALUES (?,?,?,?,'current','manual',?,?)").run(crypto.randomUUID(), owner.org, 'Riley Quinn', '0412 345 678', now, now);
+  // Synthetic loopback provider rate for the isolated communications test.
+  const { createAiUsage } = await import('../src/ai-usage.js');
+  const meter = createAiUsage({ db, requireApprovedRates: true });
+  const founder = { role: 'founder', id: 'synthetic-test-founder' };
+  const proposal = meter.setRate({
+    operation: 'unclassified',
+    provider: '127.0.0.1',
+    microcents_per_unit: 5,
+    source: 'Synthetic loopback provider test only'
+  }, founder);
+  assert.equal(proposal.ok, true);
+  assert.equal(meter.setRate({
+    status: 'active',
+    proposal_id: proposal.proposal_id
+  }, founder).ok, true);
   db.close();
   const body = JSON.stringify({ data: { id: crypto.randomUUID(), event_type: 'message.received', payload: { from: { phone_number: '+61412345678' }, to: [{ phone_number: '+61400000000' }], text: 'The hot water you fixed is leaking again and I smell gas. Not happy, please call today.', id: 'in-1' } } }), ts = String(Math.floor(Date.now() / 1000));
   const hr = await fetch(s.base + '/api/webhooks/telnyx', { method: 'POST', headers: { 'content-type': 'application/json', 'telnyx-signature-ed25519': crypto.sign(null, Buffer.from(`${ts}|${body}`), privateKey).toString('base64'), 'telnyx-timestamp': ts }, body });
@@ -48,7 +63,28 @@ try {
   await page.locator('#workspace').waitFor({ state: 'visible' });
   await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach((d) => d.close()));
   const go = async (hash, id) => { await page.evaluate((h) => { location.hash = h; }, hash); const v = page.locator(`#${id}-view`); await v.waitFor({ state: 'visible' }); await v.locator('[data-cx-body]').waitFor(); await page.waitForFunction((i) => { const b = document.querySelector(`#${i}-view [data-cx-body]`); return b && !b.querySelector(':scope > .pl-meta'); }, id); return v; };
-  const statusIs = (id, re) => page.waitForFunction(([i, src]) => new RegExp(src).test(document.querySelector(`#${i}-view [data-cx-status]`)?.textContent || ''), [id, re.source]);
+  const statusIs = async (id, re) => {
+    try {
+      await page.waitForFunction(([i, src]) =>
+        new RegExp(src).test(
+          document.querySelector(`#${i}-view [data-cx-status]`)?.textContent || ''
+        ), [id, re.source]);
+    } catch (error) {
+      const status = await page.locator(`#${id}-view [data-cx-status]`)
+        .evaluateAll(nodes => nodes.map(node => ({
+          text: node.textContent,
+          tone: node.dataset.tone
+        })));
+      console.error('STATUS TIMEOUT:', JSON.stringify({
+        view: id,
+        expected: re.source,
+        actual: status,
+        providerRequests: sent.map(x => x.path),
+        browserErrors: errors
+      }));
+      throw error;
+    }
+  };
 
   await check('Unified Inbox lists SMS and website messages, flags the escalation and summarises the conversation', async () => {
     const v = await go('b04/unified', 'unifiedinbox');

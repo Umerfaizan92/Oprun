@@ -685,3 +685,83 @@ These findings remain open and are not resolved by the bounded interface qualifi
 Disposition: AUD-13 locally qualified within the tested scope. Production release remains HOLD.
 
 No production database changes, push, merge, deployment or live commercial activation authorised.
+
+
+
+## OPRUN-LOCAL-001 — AUD-07 Speaker Attribution
+Date: 2026-12-22
+Status: BOUNDED LOCAL QUALIFICATION PASSED
+Production release: HOLD
+
+### Original requirement
+CENTRAL-332 AUD-07 — Correct caller and AI speaker attribution.
+Priority: High.
+Original live finding was not reproduced because customer transcripts were deliberately not opened.
+
+### Founder-approved disposition
+Option A: Preserve ambiguous calls and original Unified Inbox messages for owner review. Withhold automatic customer and enquiry creation or modification, reply generation and follow-up links. Preserve normal labelled conversation processing and existing consent safeguards.
+
+### Implemented corrections
+- Restrict deterministic extraction and summaries to explicitly labelled caller speech.
+- Remove fallback extraction from unlabelled receptionist speech.
+- Detect ambiguous, missing, unknown and mixed speaker labels.
+- Preserve original transcripts and Inbox messages.
+- Mark ambiguous calls for owner review and Inbox threads as needs_reply.
+- Prevent repeated processing of already flagged calls.
+- Bound AI extraction to complete transcript lines within 12,000 characters.
+- Use caller-only deterministic extraction when bounded AI input contains no caller speech.
+- Expose only recognised review metadata through tenant-scoped call history.
+- Preserve compatibility with standalone voice database schemas.
+- Display review warnings in the AI Receptionist interface.
+- Distinguish unavailable call history from empty call history.
+- Correct responsive receptionist wizard navigation.
+- Preserve existing role, permission and tenant boundaries.
+- Preserve existing transcription consent and commercial safeguards.
+
+### Qualification evidence
+- Initial speaker attribution tests: 3 passed, 4 failed.
+- Final speaker attribution, intake and internal tests: 39 passed.
+- Call routing and schema compatibility: 6 passed.
+- Targeted HTTP permission and tenant isolation: 1 passed.
+- Strict consent regression: 2 passed.
+- Communications backend regression: 13 passed.
+- Receptionist review browser regression: 1 passed.
+- Original receptionist settings API regression: 2 passed.
+- Total automated tests: 64 passed, zero failures.
+- Historical receptionist browser regression: passed.
+- Historical communications browser checks: 10 passed.
+- Responsive review interface: 320, 390, 820 and 1440 pixels passed.
+- Flagged call visibility in Unified Inbox: passed.
+- Browser page errors: zero.
+- Targeted accessibility screening: zero confirmed violations, one incomplete check.
+
+### Evidence and preservation notes
+- All qualification used isolated synthetic fixtures.
+- No actual customer transcripts were opened.
+- An accidental duplicate test insertion was identified, backed up, verified and removed from the incorrect file.
+- Original API regression tests passed after restoration.
+- Communications browser fixture required a synthetic approved loopback rate to exercise the existing commercial gate.
+- The synthetic rate is not a real provider price or Founder-approved production rate.
+- No production financial safeguards were bypassed.
+- Fifteen unrelated compressed asset modifications remain outside this correction.
+
+### Outstanding requirements — proposed local tracking IDs
+The following findings require further qualification or Founder disposition. They are not confirmed production incidents.
+
+- AUD07-F01: Qualify actual provider and worker speaker attribution, including malformed labels and multilingual conversations.
+- AUD07-F02: Review caller identity verification and inherited customer matching before exposing customer-specific information.
+- AUD07-F03: Review fuzzy name, telephone and email matching, existing customer contact mutations and consent attribution.
+- AUD07-F04: Verify customer and enquiry relationship consistency and tenant-scoped relationship enforcement.
+- AUD07-F05: Review automatic follow-up link destinations and caller-supplied callback numbers.
+- AUD07-F06: Review call update scoping, worker idempotency binding and concurrent processing.
+- AUD07-F07: Establish a durable owner review workflow beyond the five most recent calls, including explicit review reasons and resolution history.
+- AUD07-F08: Verify the deployed voice worker source, actual provider integration and caller-facing information disclosure boundaries.
+- AUD07-F09: Complete physical-device, accessibility, multilingual, concurrency and live integration qualification.
+- AUD07-F10: Reconcile transcription notice wording with existing strict consent requirements.
+- AUD07-F11: Qualify actual AI extraction accuracy and production SMS accounting and delivery.
+
+### Release disposition
+AUD-07 local mitigation is qualified within the tested synthetic scope.
+End-to-end live speaker attribution and caller identity verification remain unqualified.
+No production activation, push, merge or deployment authorised.
+Production release remains HOLD.
