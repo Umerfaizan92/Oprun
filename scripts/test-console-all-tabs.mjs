@@ -20,7 +20,48 @@ try {
     const p = await ctx.newPage();
     let current = '';
     p.on('pageerror', (e) => problems.push(`${width} ${current} pageerror ${e.message}`));
-    p.on('response', (r) => { if (/\/api\/operator\//.test(r.url()) && r.status() >= 400) problems.push(`${width} ${current} ${r.status()} ${new URL(r.url()).pathname}`); });
+
+    let missingSessionProbes = 0;
+    let authenticatedIdentity = false;
+    const responseChecks = [];
+
+
+    p.on("response", (r) => {
+      const path = new URL(r.url()).pathname;
+      if (!path.startsWith('/api/operator/')) return;
+
+      if (path === '/api/operator/me' && r.status() === 200) {
+        authenticatedIdentity = true;
+      }
+
+      if (r.status() < 400) return;
+
+      const label = `${width} ${current} ${r.status()} ${path}`;
+
+      if (
+        path === '/api/operator/me' &&
+        r.status() === 401 &&
+        !authenticatedIdentity &&
+        missingSessionProbes === 0
+      ) {
+        missingSessionProbes++;
+
+        responseChecks.push(
+          r.json().then(body => {
+            if (body.code !== 'PLATFORM_SESSION_MISSING') {
+              problems.push(label + ' unexpected authentication code');
+            } else {
+              console.log(width, 'Expected missing-session startup probe');
+            }
+          }).catch(() => {
+            problems.push(label + ' unreadable authentication response');
+          })
+        );
+        return;
+      }
+
+      problems.push(label);
+    });
     await p.goto(s.base + '/saas/operator-sign-in.html');
     await p.locator('#operator-form input[name=key]').fill(s.adminKey);
     await Promise.all([p.waitForURL(s.base + '/office/'), p.locator('#operator-form button[type=submit]').click()]);
@@ -53,6 +94,9 @@ try {
         if (width < 761 && t.cards && (t.display !== 'block' || t.overflow)) problems.push(`${width} ${route} table ${i} not shown as fitting cards`);
       });
     }
+    await Promise.all(responseChecks);
+    assert.equal(missingSessionProbes, 1);
+    assert.equal(authenticatedIdentity, true);
     await ctx.close();
   }
   if (problems.length) console.log(problems.join('\n'));

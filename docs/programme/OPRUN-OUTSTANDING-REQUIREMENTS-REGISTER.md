@@ -885,3 +885,40 @@ These proposed follow-up identifiers preserve outstanding findings and do not re
 No production changes, external provider activation, paid narration, push, merge or deployment performed.
 
 **Production release: HOLD pending essential functional, security and operational qualification and Founder approval.**
+
+## OPRUN-LOCAL-001 — AUD-16 Labels and Date Consistency
+
+**Date:** 22 December 2026
+
+**Disposition:** Confirmed corrections locally qualified; original heading discrepancy remains outstanding.
+
+### Completed corrections
+
+- Corrected singular and plural wording in the Founder Console legacy inventory.
+- Standardised Activity Log and notification timestamp formatting using Australian English.
+- Preserved viewer-local timezone behaviour and original stored timestamps.
+- Updated the historical Founder Console regression to recognise exactly one authorised missing-session startup probe followed by successful identity verification.
+- Preserved existing application authentication and permission protections.
+
+### Verification evidence
+
+- Targeted browser regression: 6/6 scenarios passed.
+- Australian, American and German browser locales verified across mobile and desktop viewports.
+- Inventory counts of zero, one and two verified.
+- Founder Console regression: 108/108 page checks passed across 36 pages and three viewport widths.
+- Three expected missing-session startup probes verified.
+- Zero unexpected HTTP errors or browser rendering failures within the tested scope.
+- Tracked patch formatting check passed.
+
+### Outstanding requirements
+
+- AUD16-F01: Recover original incorrect heading evidence and correct the confirmed discrepancy.
+- AUD16-F02: Complete physical-device, accessibility and production qualification.
+
+The original CENTRAL-331 report was not located in the checked preservation directory. No speculative heading changes were made.
+
+These proposed follow-up identifiers do not represent completed qualifications. Browser testing used synthetic data and the historical shared-key Founder fixture.
+
+No production changes, authentication policy changes, push, merge or deployment performed.
+
+**Production release: HOLD.**

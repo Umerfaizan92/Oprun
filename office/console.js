@@ -506,7 +506,7 @@
           ),
         );
         for (const r of d.inventory)
-          host.append(panel(r.table, String(r.count) + " records retained"));
+          host.append(panel(r.table, String(r.count) + (Number(r.count) === 1 ? " record retained" : " records retained")));
       } else if (route === "complimentary") {
         const f = el("form", "portal-panel portal-form");
         f.append(el("h2", "", "Grant a software waiver"));
@@ -898,7 +898,7 @@
               NOTICE[e.action] || e.action,
               e.section +
                 " · " +
-                new Date(e.created_at).toLocaleString() +
+                new Date(e.created_at).toLocaleString("en-AU", { dateStyle: "medium", timeStyle: "medium" }) +
                 (e.read_at ? " · read" : ""),
             ),
           );
