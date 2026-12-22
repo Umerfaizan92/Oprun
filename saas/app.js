@@ -312,9 +312,18 @@ $('#confirm-account-deletion')?.addEventListener('click',async()=>{
     note(d.message);accountDeletionRequestId='';$('#account-deletion-confirm').hidden=true;await loadAccountLifecycle();
   }catch(err){note(err.message,true)}
 });
-$('#cancel-account-deletion')?.addEventListener('click',async()=>{
-  if(!confirm('Cancel the scheduled account deletion and keep this workspace and all data?'))return;
+$('#cancel-account-deletion')?.addEventListener('click',async event=>{
+  const button=event.currentTarget;
+  if(button.disabled)return;
+  button.disabled=true;
+  try{
+  if(!await window.oprunActionDialog({
+    title:'Cancel scheduled account deletion',
+    message:'Keep this workspace and all its data by cancelling the scheduled account deletion.',
+    submitLabel:'Keep workspace'
+  }))return;
   try{const d=await api('/api/saas/account/deletion/cancel',{method:'POST',body:JSON.stringify({})});note(d.message);await loadAccountLifecycle()}catch(err){note(err.message,true)}
+  }finally{button.disabled=false}
 });
 $('#close-account-deletion')?.addEventListener('click',()=>{$('#account-deletion-confirm').hidden=true;accountDeletionRequestId=''});
 const workspaceRoles = new Set(['owner', 'admin', 'manager', 'super_admin', 'director']);
@@ -749,11 +758,26 @@ async function openWorkerCompliance(id){
       <section class="workforce-review-section"><h3>Document checklist</h3><div class="record-list">${(x.documents||[]).map(doc=>`<article class="row-card"><header><div><b>${esc(doc.document_type.replaceAll('_',' '))}</b><div class="muted">${doc.required?'Required':'Optional'} · ${esc(doc.document_name||'No evidence uploaded')}</div></div><span class="status ${workforceStatusClass(doc.verification_status||'pending')}">${esc(doc.verification_status||'pending')}</span></header><form class="row-actions" data-staff-doc-upload="${esc(doc.id)}" data-worker-id="${esc(id)}"><input type="file" name="file" accept=".pdf,image/jpeg,image/png,image/webp"><button type="submit">Upload / replace evidence</button><button type="button" data-review-document="${esc(doc.id)}" data-worker-id="${esc(id)}">Review document</button></form></article>`).join('')}</div></section>`;
   }catch(err){body.innerHTML='<div class="empty-state">'+esc(err.message)+'</div>'}
 }
+const pendingWorkforceReviews=new Set();
 async function reviewComplianceRequirement(workerId,requirementId){
-  const evidence=prompt('Evidence / official verification reference (do not enter passwords):','');if(evidence===null)return;
-  const decision=String(prompt('Status: verified, review_required, restricted, rejected or expired','verified')||'').trim().toLowerCase();
-  if(!['verified','review_required','restricted','rejected','expired','pending'].includes(decision)){note('Invalid compliance status.',true);return}
+  const lock=`compliance:${workerId}:${requirementId}`;
+  if(pendingWorkforceReviews.has(lock))return;
+  pendingWorkforceReviews.add(lock);
+  try{
+  const review=await window.oprunActionDialog({
+    title:'Review compliance requirement',
+    message:'Record the compliance decision and official verification reference. Do not enter passwords or credentials.',
+    fields:[
+      {name:'evidence',label:'Evidence / official verification reference',maxLength:500},
+      {name:'decision',label:'Compliance status',required:true,options:['pending','review_required','verified','restricted','rejected','expired']}
+    ],
+    submitLabel:'Save compliance review'
+  });
+  if(!review)return;
+  const evidence=review.evidence.trim();
+  const decision=review.decision;
   try{await api(`/api/saas/workers/${workerId}/compliance/${requirementId}`,{method:'PATCH',body:JSON.stringify({status:decision,evidence_reference:evidence,evidence_note:'Authorised workforce review'})});note('Compliance requirement updated.');await Promise.all([openWorkerCompliance(workerId),loadWorkers(),loadDashboard()])}catch(err){note(err.message,true)}
+  }finally{pendingWorkforceReviews.delete(lock)}
 }
 async function addWorkerSkill(id){
   const d=ensureWorkforceDialog(),body=d.querySelector('#workforce-dialog-body');d.querySelector('#workforce-dialog-title').textContent='Add / verify worker skill';
@@ -761,10 +785,24 @@ async function addWorkerSkill(id){
   body.querySelector('#worker-skill-form').onsubmit=async e=>{e.preventDefault();const payload=obj(e.target);try{await api(`/api/saas/workers/${id}/skills`,{method:'POST',body:JSON.stringify(payload)});d.close();note('Worker skill record saved.');await loadWorkers()}catch(err){note(err.message,true)}};
 }
 async function reviewWorkerDocument(workerId,documentId){
-  const evidence=prompt('Document / official verification reference:','');if(evidence===null)return;
-  const status=String(prompt('Status: verified, review_required, rejected or expired','verified')||'').trim().toLowerCase();
-  if(!['verified','review_required','rejected','expired','pending'].includes(status)){note('Invalid document status.',true);return}
+  const lock=`document:${workerId}:${documentId}`;
+  if(pendingWorkforceReviews.has(lock))return;
+  pendingWorkforceReviews.add(lock);
+  try{
+  const review=await window.oprunActionDialog({
+    title:'Review worker document',
+    message:'Record the document verification decision. Do not enter passwords or credentials.',
+    fields:[
+      {name:'evidence',label:'Evidence / verification reference',maxLength:500},
+      {name:'status',label:'Document verification status',required:true,options:['pending','review_required','verified','rejected','expired']}
+    ],
+    submitLabel:'Save document review'
+  });
+  if(!review)return;
+  const evidence=review.evidence.trim();
+  const status=review.status;
   try{await api(`/api/saas/workers/${workerId}/documents/${documentId}`,{method:'PATCH',body:JSON.stringify({verification_status:status,evidence_reference:evidence,notes:'Authorised document review'})});note('Worker document review saved.');await Promise.all([openWorkerCompliance(workerId),loadWorkers(),loadDashboard()])}catch(err){note(err.message,true)}
+  }finally{pendingWorkforceReviews.delete(lock)}
 }
 async function uploadWorkerDocument(form){
   const workerId=form.dataset.workerId,documentId=form.dataset.staffDocUpload,file=form.elements.file?.files?.[0];if(!file){note('Choose a PDF or image first.',true);return}
@@ -772,14 +810,34 @@ async function uploadWorkerDocument(form){
   try{const r=await fetch(`/api/saas/workers/${encodeURIComponent(workerId)}/documents/${encodeURIComponent(documentId)}/upload`,{method:'POST',credentials:'same-origin',body:fd});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Evidence upload failed.');note('Worker evidence uploaded for review.');await openWorkerCompliance(workerId)}catch(err){note(err.message,true)}finally{b.disabled=false}
 }
 async function inviteWorker(button){
-  const id=button.dataset.workerInvite,email=prompt('Worker email address (leave blank if using mobile only):',button.dataset.workerEmail||'');if(email===null)return;
-  const phone=prompt('Worker mobile number (leave blank if using email only):',button.dataset.workerPhone||'');if(phone===null)return;
+  if(button.disabled)return;
+  button.disabled=true;
+  try{
+  const id=button.dataset.workerInvite;
+  const invitation=await window.oprunActionDialog({
+    title:'Invite worker',
+    message:'Create a secure onboarding invitation valid for seven days. Stored contact details may be reused when fields are blank. Creating a new invitation replaces previous active invitations.',
+    fields:[
+      {name:'email',label:'Worker email address',type:'email',value:button.dataset.workerEmail||'',maxLength:254},
+      {name:'phone',label:'Worker mobile number',type:'tel',value:button.dataset.workerPhone||'',maxLength:50}
+    ],
+    submitLabel:'Create invitation'
+  });
+  if(!invitation)return;
+  const {email,phone}=invitation;
   try{
     const d=await api(`/api/saas/workers/${id}/invite`,{method:'POST',body:JSON.stringify({email:email.trim(),phone:phone.trim(),expires_days:7})});
     const delivered=[d.delivery?.email?.sent?'email':null,d.delivery?.sms?.sent?'SMS':null].filter(Boolean).join(' and ');
-    await navigator.clipboard?.writeText(d.invite_url).catch(()=>{});
-    note((delivered?'Secure onboarding link sent by '+delivered+'. ':'Secure onboarding link created. ')+(navigator.clipboard?'Link copied to clipboard.':'Copy the link from the response if needed.'));
+    let copied=false;
+    try{
+      if(navigator.clipboard&&d.invite_url){
+        await navigator.clipboard.writeText(d.invite_url);
+        copied=true;
+      }
+    }catch{}
+    note((delivered?'Secure onboarding link sent by '+delivered+'. ':'Secure onboarding link created. ')+(copied?'Link copied to clipboard.':'The link could not be copied automatically.'));
   }catch(err){note(err.message,true)}
+  }finally{button.disabled=false}
 }
 $('#workers')?.addEventListener('click',e=>{
   const compliance=e.target.closest('[data-worker-compliance]');if(compliance){e.preventDefault();openWorkerCompliance(compliance.dataset.workerCompliance);return}

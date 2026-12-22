@@ -429,7 +429,11 @@
             body.append(row);
           }
           if (mutable) body.append(act(tr('cancelRest','Cancel all remaining quantities'),async ()=>{
-            if (!window.confirm(tr('cancelConfirm','Cancel remaining quantities and release their reservations?'))) return;
+            if (!await window.oprunActionDialog({
+        title:tr('cancelRest','Cancel all remaining quantities'),
+        message:tr('cancelConfirm','Cancel remaining quantities and release their reservations?'),
+        submitLabel:tr('cancelRest','Cancel all remaining quantities')
+      })) return;
             await orderAction('cancel_remainder',{orderId:order.id});refresh();
           }));
           if (order.billing_job_id && ['fulfilled','partially_fulfilled_remainder_cancelled'].includes(order.state)) {
@@ -585,7 +589,15 @@
         acts.append(el('details',{},el('summary',{text:ct('withdrawApproval','Withdraw approval')}),form));
       }
       if (d.abandon_order_revision && d.stored_status === 'draft') acts.append(act(ct('abandonDraft','Abandon draft'), async () => {
-        const reason = window.prompt(ct('abandonReason','Give a reason to abandon this unissued draft. Its original lines and history will be kept.'));
+        const review = await window.oprunActionDialog({
+        title:ct('abandonDraft','Abandon draft'),
+        message:ct('abandonReason','Give a reason to abandon this unissued draft. Its original lines and history will be kept.'),
+        fields:[
+          {name:'reason',label:'Reason',multiline:true,required:true,minLength:3,maxLength:300}
+        ],
+        submitLabel:ct('abandonDraft','Abandon draft')
+      });
+      const reason = review?.reason;
         if (!reason?.trim()) return;
         await command(`/api/saas/finance/documents/${id}/cancel`,{action:'abandon_draft',revision:d.revision,
           order_revision:d.abandon_order_revision,reason:reason.trim()});

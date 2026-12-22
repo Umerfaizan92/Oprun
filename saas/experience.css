@@ -180,3 +180,51 @@ dialog.release-dialog{
 .release-dialog [data-release-ok]{
   min-height:44px;
 }
+
+/* OPRUN-LOCAL-001 — AUD-13 action dialogs */
+dialog.workspace-action-dialog {
+  width: min(520px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.workspace-action-dialog form {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.workspace-action-dialog h2,
+.workspace-action-dialog p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.workspace-action-dialog label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.workspace-action-dialog :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+}
+.workspace-action-dialog textarea {
+  min-height: 100px;
+  resize: vertical;
+}
+.workspace-action-dialog .dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.workspace-action-dialog .dialog-actions button {
+  min-height: 44px;
+}
+@media (max-width: 480px) {
+  .workspace-action-dialog .dialog-actions button {
+    flex: 1 1 120px;
+  }
+}

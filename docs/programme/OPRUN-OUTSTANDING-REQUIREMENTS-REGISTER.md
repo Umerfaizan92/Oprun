@@ -648,3 +648,40 @@ Status: LOCALLY QUALIFIED — bounded synthetic acceptance.
 - Fifteen unrelated gzip modifications excluded from this correction.
 
 Disposition: NEW-04 locally qualified. Production release remains HOLD.
+
+
+### OPRUN-LOCAL-001 — AUD-13 — 22 December 2026
+
+Status: LOCALLY QUALIFIED — bounded synthetic acceptance.
+
+- Staff invitation button corrected to use the branded primary-button styling.
+- Six native browser prompt and confirmation workflows replaced with branded responsive action dialogs.
+- Compliance and document reviews require explicit status selection without automatically selecting verified.
+- Worker invitation validation, cancellation, API submission and database persistence qualified.
+- Invitation clipboard feedback accurately distinguishes successful copying from copying failure.
+- Account deletion cancellation qualified with organisation and user preservation.
+- Commercial remainder cancellation qualified with reservation release and completed delivery preservation.
+- Invoice draft abandonment qualified with mandatory reason validation and financial history preservation.
+- Replacement invoice eligibility and identical $77.00 invoice totals verified.
+- Zero duplicate stock consumption in tested financial scenarios.
+- Zero native browser prompts in tested workflows.
+- Permanent dual-viewport financial regression: two tests passed, zero failures, zero skipped, duration 72662ms.
+- Staff, Workforce and account regression: one test passed, zero failures, zero skipped, duration 56213ms.
+- Tested viewport widths: 390px and 1440px.
+- Existing API endpoints, financial revision controls and backend authorisation mechanisms retained.
+- Fifteen unrelated gzip modifications excluded from this correction.
+
+#### Outstanding safeguard findings
+
+- AUD13-F01: Compliance and document review updates can clear existing dates when omitted.
+- AUD13-F02: Document review updates can clear an existing official source URL.
+- AUD13-F03: Verified status can be accepted without an evidence reference.
+- AUD13-F04: Invitation link recovery requires improvement when delivery and clipboard copying both fail.
+- AUD13-F05: Dialog focus restoration, stale workspace protection, failed submission recovery and cross-session concurrency require further qualification.
+- AUD13-F06: Full accessibility, physical-device testing and live provider delivery remain unverified.
+
+These findings remain open and are not resolved by the bounded interface qualification.
+
+Disposition: AUD-13 locally qualified within the tested scope. Production release remains HOLD.
+
+No production database changes, push, merge, deployment or live commercial activation authorised.
