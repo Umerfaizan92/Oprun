@@ -922,3 +922,55 @@ These proposed follow-up identifiers do not represent completed qualifications. 
 No production changes, authentication policy changes, push, merge or deployment performed.
 
 **Production release: HOLD.**
+
+## OPRUN-LOCAL-001 — NEW-02 Shared API Rate-Limit Error Handling
+
+Date: 22 December 2026
+
+Disposition: BOUNDED LOCAL QUALIFICATION PASSED. Production capacity qualification remains outstanding.
+
+### Implemented corrections
+
+- Structured HTTP 429 responses with API_RATE_LIMIT error code, retry_after_seconds, Retry-After and Cache-Control: no-store.
+- Consistent retry guidance across subscriber workspace, modern Founder Console and legacy Founder interfaces.
+- Accurate singular and plural retry-time wording.
+- Safe fallback messages for unavailable retry timing and non-JSON rate-limit responses.
+- Existing specialised usage-limit messages preserved within the tested scope.
+- Founder startup credentials preserved during rate limiting without shared-key fallback or automatic identity retries.
+- Existing shared API thresholds, dedicated limits, authentication requirements and Telnyx webhook exemptions preserved.
+
+### Qualification evidence
+
+Final isolated regression execution: 9/9 automated tests passed, zero failures, zero skipped, duration 104497 ms.
+
+- Backend enforcement: 4/4 tests, 16 HTTP requests.
+- Founder startup: 4/4 browser scenarios.
+- Authenticated Founder notification actions: 16/16 scenarios.
+- Subscriber API helpers: 16/16 scenarios.
+- Legacy API helpers: 16/16 scenarios.
+- Individual Founder session recovery: 4/4 scenarios.
+- Total browser scenarios: 56/56.
+- No unintended notification writes in the tested failure scenarios.
+- No observed immediate automatic retries.
+- Existing authentication rejection and unsigned webhook refusal preserved.
+
+Permanent regression files:
+
+- scripts/api-rate-limit.test.mjs
+- scripts/api-rate-limit-ui.test.mjs
+
+### Outstanding qualification requirements
+
+NEW02-F01: Verify production reverse-proxy topology, client-IP attribution, shared-IP capacity and legitimate concurrent subscriber usage.
+
+NEW02-F02: Assess polling frequency, sustained traffic, actual cooldown recovery, multi-instance rate-limit consistency and longer-duration retry behaviour.
+
+NEW02-F03: Qualify screen-specific error presentation, accessibility, physical mobile devices and additional browser engines.
+
+NEW02-F04: Verify live provider webhook signatures and operational delivery independently of synthetic exemption tests.
+
+These are proposed local tracking identifiers, not independently approved closure decisions.
+
+No production rate-limit increase, authentication bypass, provider activation, push, merge or deployment performed.
+
+Production release remains HOLD.

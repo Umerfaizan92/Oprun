@@ -1153,6 +1153,22 @@ app.use(
 
     legacyHeaders:
       false,
+    handler: (req, res) => {
+      const retryAfter = Number(res.getHeader('Retry-After'));
+      const seconds = Number.isFinite(retryAfter) && retryAfter >= 0
+        ? Math.max(1, Math.ceil(retryAfter))
+        : 900;
+
+      res.setHeader('Retry-After', String(seconds));
+      res.setHeader('Cache-Control', 'no-store');
+
+      return res.status(429).json({
+        ok: false,
+        error: 'Too many requests. Please wait before trying again.',
+        error_code: 'API_RATE_LIMIT',
+        retry_after_seconds: seconds
+      });
+    },
 
     // Voice webhooks can generate several events for one call. Provider
     // authenticity is checked with the Telnyx signature instead of this limiter.

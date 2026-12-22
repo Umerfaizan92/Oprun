@@ -3,7 +3,7 @@ const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
 const esc=v=>String(v??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
 const fmt=v=>v?new Intl.DateTimeFormat('en-AU',{dateStyle:'medium',timeStyle:'short',timeZone:'Australia/Perth'}).format(new Date(v)):'—';
 const money=cents=>new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format((cents||0)/100);
-async function api(url,options={}){const target=state.individualFounder?url.replace(/^\/api\/admin\//,'/api/operator/legacy/'):url;const response=await fetch(target,{...options,credentials:'same-origin',headers:{'content-type':'application/json',...(state.individualFounder?{}:{'x-admin-key':state.key}),...options.headers}}),data=await response.json().catch(()=>({}));if(!response.ok){if(response.status===401&&(state.individualFounder||sessionStorage.getItem('fp-admin-key'))){sessionStorage.removeItem('fp-admin-key');location.replace('/saas/operator-sign-in.html');throw new Error('Your operator session ended. Sign in again.')}if(response.status===429)throw new Error('Too many requests for a moment. Please wait a few seconds and try again.');throw new Error(data.error||'The requested action could not be completed.')}return data}
+async function api(url,options={}){const target=state.individualFounder?url.replace(/^\/api\/admin\//,'/api/operator/legacy/'):url;const response=await fetch(target,{...options,credentials:'same-origin',headers:{'content-type':'application/json',...(state.individualFounder?{}:{'x-admin-key':state.key}),...options.headers}}),data=await response.json().catch(()=>({}));if(!response.ok){if(response.status===401&&(state.individualFounder||sessionStorage.getItem('fp-admin-key'))){sessionStorage.removeItem('fp-admin-key');location.replace('/saas/operator-sign-in.html');throw new Error('Your operator session ended. Sign in again.')}if(response.status===429){const s=Number(data.retry_after_seconds);const n=Math.ceil(s<60?s:s/60);const unit=s<60?"second":"minute";throw new Error(data.error_code==="API_RATE_LIMIT"&&Number.isFinite(s)&&s>0?`Request limit reached. Please try again in ${n} ${unit}${n===1?"":"s"}.`:data.error_code==="API_RATE_LIMIT"?"Request limit reached. Please wait before trying again.":data.error||"Too many requests. Please wait before trying again.");}throw new Error(data.error||'The requested action could not be completed.')}return data}
 function notice(message,error=false){const el=$('#notice');el.textContent=message;el.className=error?'notice error':'notice';setTimeout(()=>{if(el.textContent===message)el.textContent=''},5000)}
 function enquiryRows(items){return `<table><thead><tr><th>Reference</th><th>Customer</th><th>Service</th><th>Area</th><th>Status</th><th>Priority</th><th>Received</th></tr></thead><tbody>${items.map(e=>`<tr data-enquiry="${esc(e.id)}"><td>${esc(e.reference_code)}</td><td><b>${esc(e.full_name)}</b><br>${esc(e.phone)}</td><td>${esc(e.service_required)}</td><td>${esc(e.suburb_postcode)}</td><td><span class="badge">${esc(e.status)}</span></td><td>${esc(e.priority||'normal')}</td><td>${fmt(e.created_at)}</td></tr>`).join('')||'<tr><td colspan="7">No enquiries yet.</td></tr>'}</tbody></table>`}
 const dashboardIconPaths=['M4 5h16v14H4zM4 6l8 7 8-7','M12 3v18M3 12h18','M15 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8','M6 3h12v18H6zM9 8h6m-6 4h6m-6 4h3','M4 6h16v15H4zM8 3v6m8-6v6M4 11h16','M4 20V10m5 10V4m6 16v-7m5 7V7'];
@@ -117,6 +117,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
       } else {
         const failure = await response.json().catch(() => ({}));
+        if (response.status === 429) {
+          state.key = "";
+          const warning = document.createElement("p");
+          warning.setAttribute("role", "alert");
+          warning.textContent = "Request limit reached. Please wait before reloading this page. Your credentials have been preserved.";
+          $("#login .login-card").append(warning);
+          return;
+        }
         if (response.status !== 401 || failure.code !== 'PLATFORM_SESSION_MISSING') {
           throw new Error('Identity verification unavailable.');
         }

@@ -49,7 +49,45 @@ function enhanceShell(){
 }
 enhanceShell();
 
-async function api(url, options={}){const r=await fetch(url,{credentials:'same-origin',...options,headers:{...(options.body&&!(options.body instanceof FormData)?{'content-type':'application/json'}:{}),...options.headers}});const d=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(r.status===429&&!d.error_code?'This feature is receiving several requests at once. Please wait a few seconds and try again.':(d.error||'The requested action could not be completed.'));e.status=r.status;e.payload=d;throw e}return d}
+async function api(url, options = {}) {
+  const r = await fetch(url, {
+    credentials: 'same-origin',
+    ...options,
+    headers: {
+      ...(options.body && !(options.body instanceof FormData)
+        ? {'content-type': 'application/json'} : {}),
+      ...options.headers
+    }
+  });
+
+  const d = await r.json().catch(() => ({}));
+
+  if (!r.ok) {
+    let message = d.error || 'The requested action could not be completed.';
+
+    if (r.status === 429 && d.error_code === 'API_RATE_LIMIT') {
+      const seconds = Number(d.retry_after_seconds);
+      const wait = Number.isFinite(seconds) && seconds > 0
+        ? (seconds < 60
+          ? `${Math.ceil(seconds)} second${Math.ceil(seconds) === 1 ? "" : "s"}`
+          : `${Math.ceil(seconds / 60)} minute${Math.ceil(seconds / 60) === 1 ? "" : "s"}`)
+        : null;
+
+      message = wait
+        ? `Request limit reached. Please try again in ${wait}.`
+        : 'Request limit reached. Please wait before trying again.';
+    } else if (r.status === 429 && !d.error_code && !d.error) {
+      message = 'Too many requests. Please wait before trying again.';
+    }
+
+    const e = new Error(message);
+    e.status = r.status;
+    e.payload = d;
+    throw e;
+  }
+
+  return d;
+}
 window.SuperProApi=api;
 // No rejected promise or stray error may surface as a console error or a blank screen: show a calm notice instead.
 let lastFault=0;

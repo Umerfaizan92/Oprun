@@ -172,9 +172,11 @@
           ...opt.headers,
         },
       }),
-      d = await r.json();
+      d = await r.json().catch(error => { if (r.ok) throw error; return {}; });
     if (!r.ok) {
       if (r.status === 401) location.replace("/saas/operator-sign-in.html");
+      if (r.status === 429 && d.error_code === "API_RATE_LIMIT") { const s = Number(d.retry_after_seconds); const n = Math.ceil(s < 60 ? s : s / 60); const unit = s < 60 ? "second" : "minute"; throw Error(Number.isFinite(s) && s > 0 ? `Request limit reached. Please try again in ${n} ${unit}${n === 1 ? "" : "s"}.` : "Request limit reached. Please wait before trying again."); }
+      if (r.status === 429 && !d.error) throw Error("Too many requests. Please wait before trying again.");
       throw Error(d.error || "Action unavailable");
     }
     return d;
@@ -828,6 +830,10 @@
       sessionStorage.removeItem("fp-admin-key");
     } else {
       const failure = await identity.json().catch(() => ({}));
+      if (identity.status === 429) {
+        notify("Request limit reached. Please wait before reloading this page. Your credentials have been preserved.");
+        return;
+      }
       if (identity.status !== 401 || failure.code !== "PLATFORM_SESSION_MISSING") {
         sessionStorage.removeItem("fp-admin-key");
         location.replace("/saas/operator-sign-in.html");
