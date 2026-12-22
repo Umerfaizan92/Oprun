@@ -765,3 +765,77 @@ AUD-07 local mitigation is qualified within the tested synthetic scope.
 End-to-end live speaker attribution and caller identity verification remain unqualified.
 No production activation, push, merge or deployment authorised.
 Production release remains HOLD.
+
+## AUD-08 — Workspace Route Scroll Correction
+Date: 22 December 2026
+Status: BOUNDED LOCAL QUALIFICATION PASSED
+
+### Original finding
+- Source: CENTRAL-332 prioritised correction register.
+- Expected behaviour: destination pages open at the top.
+- Historical audit recorded one displaced page among 58.
+- Visible page flashing was not independently measured.
+
+### Baseline verification
+- Initial baseline completed 134 of 232 measurements before a loading timeout.
+- Original baseline evidence preserved.
+- Improved diagnostic baseline used independent synthetic servers.
+- Completed measurements: 232 of 232.
+- Initial scroll-position failures: 30.
+- Settled scroll-position failures: 2.
+- Browser errors: zero.
+- Recorded HTTP errors and loading timeouts: zero.
+- Original interruption cause remains unconfirmed.
+
+### Implemented correction
+- File: saas/app.js.
+- Replaced delayed smooth route scrolling with an immediate scroll reset before the navigation event.
+- Preserved navigation permissions, route mappings, lazy loading, history handlers and intentional section scrolling.
+- Global smooth-scrolling CSS remains unchanged.
+- Existing instant parameter retained for compatibility.
+
+### Final qualification
+- Route scroll measurements: 232 of 232 passed.
+- Active routes: 58.
+- Configurations: desktop and mobile, normal and reduced motion.
+- Initial scroll failures: zero.
+- Settled scroll failures: zero.
+- Browser errors: zero.
+- Recorded HTTP errors and loading timeouts: zero.
+- Comprehensive navigation regression: 652 checks passed in each of two executions.
+- Coverage: 60 business pages and 42 Founder pages.
+- Existing history, deep-link, reload, keyboard, restricted-role and state checks passed within their tested scope.
+- Targeted section scrolling: four of four scenarios passed.
+- Desktop section: Campaigns.
+- Mobile section: Marketing consent.
+- Destination visibility, panel focus and selected-section state passed.
+- Subsequent route reset: zero pixels in all four scenarios.
+
+### Evidence and preservation
+- Original router backup: ~/OPRUN-LOCAL-TOOLS/aud08-app-before.js
+- Original router SHA-256: b2c024efaf3b46104a477dd3bb4e59c4ece8a4df6ff368031d952be6938fd94f
+- Original baseline: ~/OPRUN-LOCAL-TOOLS/aud08-baseline-original.log
+- Original test: ~/OPRUN-LOCAL-TOOLS/aud08-original.test.mjs
+- Complete diagnostic baseline: ~/aud08-diagnostic-baseline.log
+- Corrected regression: ~/aud08-corrected.log
+- Navigation evidence: ~/oprun-aud08-evidence.ZYXLPPGV
+- Additional navigation evidence: ~/oprun-aud08-evidence.Xingttkj
+- Primary test: scripts/workspace-scroll-navigation.test.mjs
+- Targeted test: scripts/workspace-section-scroll.test.mjs
+- Targeted test execution output recorded in coordination conversation.
+- Duplicate navigation execution resulted from an accidental repeated command.
+- Unexpected zero-byte file preserved outside the repository.
+- Fifteen unrelated compressed asset modifications remain excluded.
+- All runtime qualification used isolated synthetic fixtures.
+
+### Outstanding requirements — proposed local tracking IDs
+- AUD08-F01: Independently reproduce and resolve Receptionist initial loading failure handling when mandatory API requests fail. Original timeout cause remains unconfirmed.
+- AUD08-F02: Verify actual rendered page flashing, physical-device behaviour and cross-browser compatibility.
+- AUD08-F03: Complete exhaustive section alignment, focus restoration, lazy-loading race and accessibility qualification.
+
+### Release disposition
+AUD-08 route scroll correction is qualified within the tested local synthetic scope.
+Representative section visibility and focus are verified; exact final section alignment is not established.
+Outstanding findings remain open and are not confirmed production incidents.
+No production activation, push, merge or deployment authorised.
+Production release remains HOLD.
