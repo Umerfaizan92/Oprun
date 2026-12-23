@@ -384,3 +384,56 @@ test('quotes and invoices can be emailed to the customer from the record, only o
   r = await s.call('POST', `/api/saas/finance/documents/${inv.id}/send`, { cookie: other.cookie, body: {} }); assert.equal(r.status, 404);
   assert.ok(cust);
 });
+
+test('AUD-17: payment overview totals exceed display limit and preserve tenant isolation', async (t) => {
+  const { s, owner, O, sql, job, stop } = await setup();
+  t.after(stop);
+
+  const before = await O('GET', '/api/saas/payments/overview');
+  assert.equal(before.status, 200, before.text);
+  const base = before.json.totals;
+
+  const past = new Date(Date.now() - 86400000).toISOString();
+  const future = new Date(Date.now() + 86400000).toISOString();
+
+  for (let i = 0; i < 205; i++) {
+    const id = job(`AUD17 synthetic job ${i}`, 10000);
+    sql(
+      'UPDATE work_orders SET paid_cents=?,late_fee_cents=?,due_at=? WHERE id=? AND organisation_id=?',
+      2000, 500, i < 100 ? past : future, id, owner.org
+    );
+  }
+
+  // Fully paid records must not increase outstanding totals.
+  const settled = job('AUD17 settled job', 10000);
+  sql(
+    'UPDATE work_orders SET paid_cents=10000 WHERE id=? AND organisation_id=?',
+    settled, owner.org
+  );
+
+  const r = await O('GET', '/api/saas/payments/overview');
+  assert.equal(r.status, 200, r.text);
+
+  assert.equal(r.json.unpaid.length, 200);
+  assert.equal(r.json.totals.unpaid_count, base.unpaid_count + 205);
+  assert.equal(r.json.totals.unpaid_cents, base.unpaid_cents + 1742500);
+  assert.equal(r.json.totals.overdue_count, base.overdue_count + 100);
+  assert.equal(r.json.totals.overdue_cents, base.overdue_cents + 850000);
+  assert.equal(r.json.totals.late_fees_cents, base.late_fees_cents + 102500);
+  assert.equal(r.json.totals.paid_30d_cents, base.paid_30d_cents);
+
+  const other = await seedOwner(s, {
+    business: 'AUD17 Isolated Business',
+    email: 'aud17-isolation@example.test'
+  });
+
+  const isolated = await s.call(
+    'GET', '/api/saas/payments/overview',
+    { cookie: other.cookie }
+  );
+
+  assert.equal(isolated.status, 200, isolated.text);
+  assert.equal(isolated.json.totals.unpaid_cents, 0);
+  assert.equal(isolated.json.totals.unpaid_count, 0);
+  assert.equal(isolated.json.unpaid.length, 0);
+});

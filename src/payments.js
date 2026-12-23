@@ -499,10 +499,25 @@ export function installPayments(app, { db, env, runtime, requireSaasUser, requir
       (SELECT COUNT(*) FROM job_payments p WHERE p.work_order_id=w.id AND p.status='pending') pending_requests FROM work_orders w LEFT JOIN tenant_customers c ON c.id=w.customer_id AND c.organisation_id=w.organisation_id
       WHERE w.organisation_id=? AND w.price_cents>0 AND w.price_cents+w.late_fee_cents-w.paid_cents>0 ORDER BY COALESCE(w.due_at,'9999') LIMIT 200`).all(org)
       .map((j) => ({ ...j, owing_cents: owingOf(j), overdue: Boolean(j.due_at && j.due_at < now), days_overdue: j.due_at && j.due_at < now ? Math.floor((Date.now() - new Date(j.due_at)) / DAY) : 0 }));
-    const sum = (a) => a.reduce((t, j) => t + j.owing_cents, 0), overdue = unpaid.filter((j) => j.overdue);
+    // AUD-17: aggregate all eligible tenant records,
+    // independently of the bounded display list.
+    const balanceTotals = db.prepare(`
+      SELECT
+        COALESCE(SUM(price_cents+late_fee_cents-paid_cents),0) unpaid_cents,
+        COUNT(*) unpaid_count,
+        COALESCE(SUM(CASE WHEN due_at IS NOT NULL AND due_at<>'' AND due_at<?
+          THEN price_cents+late_fee_cents-paid_cents ELSE 0 END),0) overdue_cents,
+        COALESCE(SUM(CASE WHEN due_at IS NOT NULL AND due_at<>'' AND due_at<?
+          THEN 1 ELSE 0 END),0) overdue_count,
+        COALESCE(SUM(late_fee_cents),0) late_fees_cents
+      FROM work_orders
+      WHERE organisation_id=?
+        AND price_cents>0
+        AND price_cents+late_fee_cents-paid_cents>0
+    `).get(now, now, org);
     const paid30 = db.prepare(`SELECT COALESCE(SUM(amount_cents),0) c FROM job_payments WHERE organisation_id=? AND status='paid' AND paid_at>?`).get(org, iso(new Date(Date.now() - 30 * DAY))).c;
     const notices = db.prepare(`SELECT id,work_order_id,kind,channel,recipient,subject,body,status,detail,created_at,read_at FROM payment_notices WHERE organisation_id=? ORDER BY created_at DESC LIMIT 40`).all(org);
-    res.json({ ok: true, unpaid, totals: { unpaid_cents: sum(unpaid), unpaid_count: unpaid.length, overdue_cents: sum(overdue), overdue_count: overdue.length, paid_30d_cents: paid30, late_fees_cents: unpaid.reduce((t, j) => t + (j.late_fee_cents || 0), 0) }, notices, unread_notices: notices.filter((n) => n.channel === 'in_app' && !n.read_at).length, terms: { days: s.terms_days, late_fee_enabled: Boolean(s.late_fee_enabled && s.late_fee_ack_at), late_fee_percent: s.late_fee_percent } });
+    res.json({ ok: true, unpaid, totals: { ...balanceTotals, paid_30d_cents: paid30 }, notices, unread_notices: notices.filter((n) => n.channel === 'in_app' && !n.read_at).length, terms: { days: s.terms_days, late_fee_enabled: Boolean(s.late_fee_enabled && s.late_fee_ack_at), late_fee_percent: s.late_fee_percent } });
   });
   app.post('/api/saas/payments/notices/read', money_roles, (req, res) => { db.prepare(`UPDATE payment_notices SET read_at=? WHERE organisation_id=? AND channel='in_app' AND read_at IS NULL`).run(iso(), req.saas.organisation_id); res.json({ ok: true }); });
   app.post('/api/saas/payments/run-cycle', money_roles, noTestWorkspace, limiter, async (req, res) => {
