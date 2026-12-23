@@ -1,6 +1,7 @@
 // Phase 04: Founder Console data for revenue, storage and backups, AI usage, compliance and platform configuration.
 // Read-only. Founder or permitted operator staff only (platform identity). Reports names and yes/no readiness, never
 // secret values. Infrastructure and background jobs come from the Phase 02 routes /api/operator/system and /jobs.
+import { operatorMfaEnforced, operatorTotpConfigured } from './security-policy.js';
 import { backupBucket } from './backup-env.js';
 import { BACKUP_POLICY } from './reliability/backup.js';
 import { storageConfig } from './object-storage.js';
@@ -85,12 +86,15 @@ export function installPlatformHealth(app, { db, env, platform, policy, legalVer
     const checks = one(`SELECT COUNT(*) n,SUM(CASE WHEN status='passed' THEN 1 ELSE 0 END) passed,AVG(score) avg FROM ai_verification_runs WHERE created_at>=?`, since(30));
     res.json({
       ok: true,
-      note: 'Counts of AI requests recorded by Oprun in the last 30 days. Provider costs are billed by the AI provider and are not recorded here.',
+      note: 'AI activity recorded in the last 30 days. This endpoint does not report reconciled provider invoices. Rate-based cost estimates and their coverage are available in the dedicated billing-authorised AI usage report.',
       ai_requests_30_days: total30, by_business: byOrg.map((r) => ({ business: r.business || 'Unknown business', requests: r.n })),
       usage_by_kind_30_days: kinds.map((k) => ({ kind: k.kind, count: k.n })),
       quality_checks_30_days: checks ? { runs: checks.n || 0, passed: checks.passed || 0, average_score: checks.avg === null ? null : Math.round(checks.avg * 100) / 100 } : null,
       providers: { text: has(env.AI_PROVIDER_API_KEY) || has(env.OPENAI_API_KEY) || has(env.GEMINI_API_KEY) || has(env.GOOGLE_AI_API_KEY), checker: has(env.AI_CHECKER_API_KEY), speech: has(env.AI_TTS_API_KEY) || has(env.GEMINI_API_KEY), free_mode: /^(1|true)$/i.test(String(env.FREE_AI_MODE || '')) },
-      cost_recorded: false
+      cost_recorded: false,
+      cost_estimates_reported_here: false,
+      cost_estimates_endpoint: '/api/operator/ai-usage',
+      cost_estimates_access: 'billing.read'
     });
   });
 
@@ -107,7 +111,7 @@ export function installPlatformHealth(app, { db, env, platform, policy, legalVer
       support_cases: cases ? cases.map((r) => ({ category: r.category, status: r.status, count: r.n })) : null,
       account_deletions: deletions ? deletions.map((r) => ({ status: r.status, count: r.n })) : null,
       legal: { current_version: legalVersion, business_owners: owners, accepted_current_version: accepted },
-      operator_mfa_required: /^(1|true|yes)$/i.test(String(env.REQUIRE_OPERATOR_MFA || '')) || env.NODE_ENV === 'production'
+      operator_mfa_required: (operatorMfaEnforced(env) || operatorTotpConfigured(env))
     });
   });
 
@@ -123,7 +127,7 @@ export function installPlatformHealth(app, { db, env, platform, policy, legalVer
         ai: has(env.AI_PROVIDER_API_KEY) || has(env.OPENAI_API_KEY) || has(env.GEMINI_API_KEY) || has(env.GOOGLE_AI_API_KEY),
         file_storage_s3: storageConfig(env).ready, database_backup: has(backupBucket(env))
       },
-      security: { operator_mfa_required: /^(1|true|yes)$/i.test(String(env.REQUIRE_OPERATOR_MFA || '')) || env.NODE_ENV === 'production', admin_key_set: has(env.ADMIN_API_KEY) },
+      security: { operator_mfa_required: (operatorMfaEnforced(env) || operatorTotpConfigured(env)), admin_key_set: has(env.ADMIN_API_KEY) },
       feature_access: { model: 'Features are unlocked per plan (limits below) and per business through complimentary grants. There are no separate runtime on/off switches.', plans, complimentary_grants_by_profile: grants.map((g) => ({ profile: g.feature_profile, count: g.n })) }
     });
   });

@@ -76,19 +76,26 @@ export function priceSheet(set = 'current') {
 // Cost headroom at the required margin. Every cost input must be supplied with its verification state; the result
 // never says the margin is achieved while any input is unverified.
 export function marginCheck(monthlyExGstCents, costs = []) {
-  const ceiling = round(monthlyExGstCents * (1 - MINIMUM_OPERATING_MARGIN));
-  const total = costs.reduce((s, c) => s + Number(c.cents || 0), 0);
-  const unverified = costs.filter((c) => !c.verified).map((c) => c.name);
+  const revenueValid = Number.isFinite(monthlyExGstCents) && monthlyExGstCents > 0;
+  const ceiling = revenueValid ? round(monthlyExGstCents * (1 - MINIMUM_OPERATING_MARGIN)) : null;
+  const inputs = Array.isArray(costs) ? costs : [];
+  const validCost = (c) => c != null && Number.isFinite(c.cents) && c.cents >= 0;
+  const complete = inputs.length > 0 && inputs.every(validCost);
+  const total = complete ? inputs.reduce((s, c) => s + c.cents, 0) : null;
+  const unverified = inputs.filter((c) => !validCost(c) || c.verified !== true).map((c) => c?.name || 'Unnamed cost');
+  if (!inputs.length) unverified.push('No cost inputs supplied');
+  if (!revenueValid) unverified.push('Invalid or missing revenue');
+  const verified = revenueValid && complete && unverified.length === 0;
   return {
-    revenue_ex_gst_cents: monthlyExGstCents,
+    revenue_ex_gst_cents: revenueValid ? monthlyExGstCents : null,
     cost_ceiling_cents: ceiling,
     attributable_cost_cents: total,
-    headroom_cents: ceiling - total,
-    margin: monthlyExGstCents ? 1 - total / monthlyExGstCents : 0,
-    meets_minimum: total <= ceiling,
-    verified: unverified.length === 0,
+    headroom_cents: revenueValid && complete ? ceiling - total : null,
+    margin: verified ? 1 - total / monthlyExGstCents : null,
+    meets_minimum: verified ? total <= ceiling : null,
+    verified,
     unverified_inputs: unverified,
-    statement: unverified.length ? 'Not verified: one or more cost inputs are estimates.' : total <= ceiling ? 'Minimum margin met on verified costs.' : 'Minimum margin NOT met.',
+    statement: !verified ? 'Not verified: cost or revenue evidence is missing or unverified.' : total <= ceiling ? 'Minimum margin met on verified supplied costs.' : 'Minimum margin NOT met.',
   };
 }
 
