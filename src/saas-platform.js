@@ -489,8 +489,40 @@ export function installSaasPlatform(app, deps) {
       profit_cents: incomplete ? null : j.paid_cents - (counted ? materials + labour : 0), ...(incomplete && { costing_status:'purchase_tax_unresolved' }), owing_cents: Math.max(0, j.price_cents + j.late_fee_cents - j.paid_cents), late_fee_cents: j.late_fee_cents, due_at: j.due_at, invoice_issued_at: j.invoice_issued_at };
   };
   app.get('/api/saas/finance/jobs', requireSaasUser, requireSaasRole(...ADMINS), (req, res) => {
-    const rows = db.prepare(`SELECT * FROM work_orders WHERE organisation_id=? ORDER BY start_at DESC LIMIT 300`).all(req.saas.organisation_id);
-    ok(res, { jobs: rows.map(jobMoney) });
+    const org = req.saas.organisation_id;
+    const rows = db.prepare(`SELECT * FROM work_orders WHERE organisation_id=? ORDER BY start_at DESC LIMIT 300`).all(org);
+
+    // AUD-17: reporting totals are independent of the display limit.
+    const summary = db.prepare(`
+      SELECT
+        COUNT(*) AS total_jobs,
+        COALESCE(SUM(CASE
+          WHEN invoice_issued_at IS NULL
+            AND status != 'cancelled'
+          THEN price_cents ELSE 0 END),0) AS booked_cents,
+        COALESCE(SUM(CASE
+          WHEN invoice_issued_at IS NULL
+            AND status != 'cancelled'
+          THEN 1 ELSE 0 END),0) AS booked_count,
+        COALESCE(SUM(CASE
+          WHEN invoice_issued_at IS NOT NULL
+          THEN price_cents ELSE 0 END),0) AS invoiced_cents,
+        COALESCE(SUM(CASE
+          WHEN invoice_issued_at IS NOT NULL
+          THEN paid_cents ELSE 0 END),0) AS paid_on_invoiced_cents,
+        COALESCE(SUM(CASE
+          WHEN invoice_issued_at IS NOT NULL
+          THEN 1 ELSE 0 END),0) AS invoiced_job_count
+      FROM work_orders
+      WHERE organisation_id=?
+    `).get(org);
+
+    ok(res, {
+      jobs: rows.map(jobMoney),
+      summary,
+      display_limit: 300,
+      truncated: summary.total_jobs > rows.length
+    });
   });
   app.put('/api/saas/finance/jobs/:id', requireSaasUser, requireSaasRole(...ADMINS), (req, res) => {
     const org = req.saas.organisation_id;

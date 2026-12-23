@@ -124,6 +124,210 @@ try {
     const body = JSON.stringify({ id: 'evt_ui_1', type: 'checkout.session.completed', data: { object: { id: pay.provider_ref, payment_status: 'paid', amount_total: pay.amount_cents, currency: 'aud', payment_intent: 'pi_ui_1' } } }), t = Math.floor(Date.now() / 1000);
     const r = await fetch(`${s.base}/api/webhooks/payments/stripe/${owner.org}`, { method: 'POST', headers: { 'content-type': 'application/json', 'stripe-signature': `t=${t},v1=${crypto.createHmac('sha256', WHSEC).update(`${t}.${body}`).digest('hex')}` }, body });
     assert.equal(r.status, 200);
+    // AUD-17: qualify the premium dashboard with recorded synthetic revenue.
+    const overview = await O('GET', '/api/saas/payments/overview');
+    assert.equal(overview.status, 200);
+    const revenue = overview.json.revenue;
+    assert.equal(revenue.available, true);
+    assert.ok(revenue.current_cents > 0);
+    assert.equal(revenue.series.reduce((n,v)=>n+v.amount_cents,0),
+      revenue.current_cents);
+
+    for (const [width,height,label] of [
+      [1440,900,'desktop'],
+      [820,1180,'tablet'],
+      [390,844,'mobile']
+    ]) {
+      const dc = await ownerContext(browser, s, owner, {
+        viewport: {width,height},
+        reducedMotion: 'reduce'
+      });
+
+      try {
+        const dp = await dc.newPage();
+        dp.on('pageerror', e => errors.push('AUD17: '+e.message));
+
+        await dp.goto(s.base+'/saas/workspace.html#money/ledger');
+        await dp.locator('#workspace').waitFor({state:'visible'});
+        await dp.evaluate(() =>
+          document.querySelectorAll('dialog[open]').forEach(d=>d.close())
+        );
+
+        // AUD17: qualify the native workspace appearance controls.
+        for(const theme of ['dark','light']){
+          const segment = dp.locator(
+            `.appearance-segmented [data-appearance="${theme}"]:visible`
+          ).first();
+
+          if(await segment.count()){
+            await segment.click();
+
+            assert.equal(
+              await segment.getAttribute('aria-checked'),
+              'true',
+              `${label}: selected appearance`
+            );
+          }else{
+            const toggle = dp.locator(
+              '#workspace .theme-toggle:visible'
+            ).first();
+
+            await toggle.waitFor({
+              state:'visible',
+              timeout:10000
+            });
+
+            await toggle.click();
+
+            const dialog = dp.locator(
+              'dialog.workspace-appearance[open]'
+            );
+
+            await dialog.waitFor({state:'visible'});
+
+            await dialog.locator(
+              `input[name="appearance"][value="${theme}"]`
+            ).check();
+
+            await dialog.locator(
+              'button[type="submit"]'
+            ).click();
+
+            await dialog.waitFor({state:'hidden'});
+          }
+
+          await dp.waitForFunction(
+            expected =>
+              document.documentElement.dataset.theme === expected,
+            theme,
+            {timeout:10000}
+          );
+
+          const themedChart = dp.locator(
+            'svg.lx-chart[aria-label^="Payments received"]:visible'
+          ).first();
+
+          await themedChart.waitFor({state:'visible'});
+
+          assert.equal(
+            await dp.locator('html').getAttribute('data-theme'),
+            theme,
+            `${label}: workspace appearance mismatch`
+          );
+
+          const themedOverflow = await dp.evaluate(() =>
+            document.documentElement.scrollWidth-window.innerWidth
+          );
+
+          assert.ok(
+            themedOverflow<=1,
+            `${label}/${theme}: ${themedOverflow}px overflow`
+          );
+
+          await themedChart.scrollIntoViewIfNeeded();
+
+          if(shots){
+            await dp.screenshot({
+              path:`${shots}/aud17-final-${label}-${theme}-viewport.png`,
+              animations:'disabled'
+            });
+
+            await dp.screenshot({
+              path:`${shots}/aud17-final-${label}-${theme}-full.png`,
+              fullPage:true,
+              animations:'disabled'
+            });
+          }
+
+          console.log(
+            `PASS AUD17 appearance ${label}/${theme}: overflow=${themedOverflow}`
+          );
+        }
+
+        const figure = dp.locator('.lx-figure:visible').first();
+        await figure.waitFor({state:'visible',timeout:30000});
+
+        const expected = await dp.evaluate(
+          ({amount,currency}) => new Intl.NumberFormat(
+            document.documentElement.lang||'en-AU',
+            {style:'currency',currency,currencyDisplay:'code'}
+          ).format(amount/100),
+          {amount:revenue.current_cents,currency:revenue.currency}
+        );
+
+        assert.equal(await figure.textContent(),expected);
+
+        const chart = dp.locator(
+          'svg.lx-chart[aria-label^="Payments received"]:visible'
+        ).first();
+
+        await chart.waitFor({state:'visible'});
+        assert.ok((await chart.getAttribute('aria-label')).includes(expected));
+
+        const activityTable = dp.locator(
+          '#lx-finance-deck .lx-activity-table'
+        );
+
+        const activityMobile = dp.locator(
+          '#lx-finance-deck .lx-activity-mobile'
+        );
+
+        if(width <= 760){
+          assert.equal(await activityTable.isVisible(),false);
+          assert.equal(await activityMobile.isVisible(),true);
+
+          const rows = activityMobile.locator('.lx-transaction');
+          assert.ok(await rows.count() >= 2);
+
+          const dimensions = await rows.evaluateAll(items =>
+            items.map(row => ({
+              width:row.getBoundingClientRect().width,
+              detail:row.querySelector('.lx-transaction-detail')
+                .getBoundingClientRect().width,
+              value:row.querySelector('.lx-transaction-value')
+                .getBoundingClientRect().width,
+              overflow:row.scrollWidth-row.clientWidth
+            }))
+          );
+
+          for(const row of dimensions){
+            assert.ok(row.detail >= 70,JSON.stringify(row));
+            assert.ok(row.value >= 65,JSON.stringify(row));
+            assert.ok(row.overflow <= 1,JSON.stringify(row));
+          }
+        }else{
+          assert.equal(await activityTable.isVisible(),true);
+          assert.equal(await activityMobile.isVisible(),false);
+        }
+
+        console.log(
+          `PASS AUD17 transaction layout ${label}`
+        );
+
+        const overflow = await dp.evaluate(() =>
+          document.documentElement.scrollWidth-window.innerWidth
+        );
+        assert.ok(overflow<=1,`${label}: ${overflow}px overflow`);
+
+        if(shots) await dp.screenshot({
+          path:`${shots}/aud17-populated-${label}.png`,
+          fullPage:true
+        });
+
+        await dp.locator('[data-lx-chart="jobs"]:visible').first().click();
+        await dp.locator('[data-lx-view="jobs"]:visible').first().waitFor();
+
+        if(shots) await dp.screenshot({
+          path:`${shots}/aud17-by-job-${label}.png`,
+          fullPage:true
+        });
+
+        console.log(`PASS AUD17 populated ${label}: ${expected}; overflow=${overflow}`);
+      } finally {
+        await dc.close();
+      }
+    }
+
     const v = await go('b07/payments-refunds', 'finpayments');
     await v.getByText(/R-\d{4}-0001/).waitFor();
     await v.getByText('Refund', { exact: true }).click();

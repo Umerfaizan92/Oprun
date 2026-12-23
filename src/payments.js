@@ -291,7 +291,7 @@ export function installPayments(app, { db, env, runtime, requireSaasUser, requir
     audit(org, 'payment.requested', p.id, { work_order_id: j.id, provider: p.provider, amount_cents: p.amount_cents, by: user?.user_id || null, sent_to_customer: Boolean(input.send_to_customer) });
     return { payment: publicPayment(p), bank: p.provider === 'bank' ? { details: bankDetails(s), reference: p.reference } : undefined, sent };
   }
-  const publicPayment = (p) => ({ id: p.id, work_order_id: p.work_order_id, provider: p.provider, method: p.method, status: p.status, amount_cents: p.amount_cents, checkout_url: p.checkout_url, receipt_no: p.receipt_no, reference: p.reference, note: p.note, failure_reason: p.failure_reason, created_at: p.created_at, paid_at: p.paid_at });
+  const publicPayment = (p) => ({ id: p.id, work_order_id: p.work_order_id, provider: p.provider, method: p.method, status: p.status, amount_cents: p.amount_cents, currency: p.currency || null, checkout_url: p.checkout_url, receipt_no: p.receipt_no, reference: p.reference, note: p.note, failure_reason: p.failure_reason, created_at: p.created_at, paid_at: p.paid_at });
 
   // ---------- reminders, late fee, expiry ----------
   async function runCycle(onlyOrg = null, nowDate = new Date()) {
@@ -515,9 +515,80 @@ export function installPayments(app, { db, env, runtime, requireSaasUser, requir
         AND price_cents>0
         AND price_cents+late_fee_cents-paid_cents>0
     `).get(now, now, org);
-    const paid30 = db.prepare(`SELECT COALESCE(SUM(amount_cents),0) c FROM job_payments WHERE organisation_id=? AND status='paid' AND paid_at>?`).get(org, iso(new Date(Date.now() - 30 * DAY))).c;
+    // AUD-17: authoritative rolling reporting periods.
+    const reportEnd = now;
+    const reportStart = iso(new Date(Date.parse(now) - 30 * DAY));
+    const previousStart = iso(new Date(Date.parse(now) - 60 * DAY));
+    const reportCurrency = currencyOf(org);
+
+    const revenueRows = db.prepare(`
+      SELECT UPPER(TRIM(COALESCE(currency,''))) currency,
+        SUM(CASE WHEN julianday(paid_at)>julianday(?)
+          THEN amount_cents ELSE 0 END) current_cents,
+        SUM(CASE WHEN julianday(paid_at)<=julianday(?)
+          THEN amount_cents ELSE 0 END) previous_cents,
+        SUM(CASE WHEN julianday(paid_at)>julianday(?)
+          THEN 1 ELSE 0 END) current_count
+      FROM job_payments
+      WHERE organisation_id=?
+        AND status='paid'
+        AND julianday(paid_at)>julianday(?)
+        AND julianday(paid_at)<=julianday(?)
+      GROUP BY UPPER(TRIM(COALESCE(currency,'')))
+    `).all(reportStart, reportStart, reportStart,
+      org, previousStart, reportEnd);
+
+    const currencyConflict = revenueRows.some(
+      (r) => r.currency !== reportCurrency
+    );
+
+    const paid30 = currencyConflict ? null :
+      revenueRows.reduce((n,r) => n + r.current_cents, 0);
+
+    // Thirty consecutive rolling 24-hour reporting intervals.
+    const revenueBins = currencyConflict ? null : db.prepare(`
+      WITH RECURSIVE intervals(n) AS (
+        SELECT 0
+        UNION ALL
+        SELECT n+1 FROM intervals WHERE n<29
+      )
+      SELECT intervals.n AS interval_index,
+        COALESCE(SUM(p.amount_cents),0) AS amount_cents,
+        COUNT(p.id) AS payment_count
+      FROM intervals
+      LEFT JOIN job_payments p
+        ON p.organisation_id=?
+        AND p.status='paid'
+        AND julianday(p.paid_at)>julianday(?)+intervals.n
+        AND julianday(p.paid_at)<=julianday(?)+intervals.n+1
+      GROUP BY intervals.n
+      ORDER BY intervals.n
+    `).all(org, reportStart, reportStart);
+
+    const series = revenueBins?.map((row) => ({
+      interval_end: iso(new Date(
+        Date.parse(reportStart) + (row.interval_index+1)*DAY
+      )),
+      amount_cents: row.amount_cents,
+      payment_count: row.payment_count
+    })) || null;
+
+    const revenue = {
+      currency: reportCurrency,
+      available: !currencyConflict,
+      reason: currencyConflict ? 'currency_conflict' : null,
+      period_start: reportStart,
+      period_end: reportEnd,
+      previous_period_start: previousStart,
+      current_cents: paid30,
+      series,
+      previous_cents: currencyConflict ? null :
+        revenueRows.reduce((n,r) => n + r.previous_cents, 0),
+      current_count: currencyConflict ? null :
+        revenueRows.reduce((n,r) => n + r.current_count, 0)
+    };
     const notices = db.prepare(`SELECT id,work_order_id,kind,channel,recipient,subject,body,status,detail,created_at,read_at FROM payment_notices WHERE organisation_id=? ORDER BY created_at DESC LIMIT 40`).all(org);
-    res.json({ ok: true, unpaid, totals: { ...balanceTotals, paid_30d_cents: paid30 }, notices, unread_notices: notices.filter((n) => n.channel === 'in_app' && !n.read_at).length, terms: { days: s.terms_days, late_fee_enabled: Boolean(s.late_fee_enabled && s.late_fee_ack_at), late_fee_percent: s.late_fee_percent } });
+    res.json({ ok: true, currency: reportCurrency, revenue, unpaid, totals: { ...balanceTotals, paid_30d_cents: paid30 }, notices, unread_notices: notices.filter((n) => n.channel === 'in_app' && !n.read_at).length, terms: { days: s.terms_days, late_fee_enabled: Boolean(s.late_fee_enabled && s.late_fee_ack_at), late_fee_percent: s.late_fee_percent } });
   });
   app.post('/api/saas/payments/notices/read', money_roles, (req, res) => { db.prepare(`UPDATE payment_notices SET read_at=? WHERE organisation_id=? AND channel='in_app' AND read_at IS NULL`).run(iso(), req.saas.organisation_id); res.json({ ok: true }); });
   app.post('/api/saas/payments/run-cycle', money_roles, noTestWorkspace, limiter, async (req, res) => {

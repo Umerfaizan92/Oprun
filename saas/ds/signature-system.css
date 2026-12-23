@@ -804,3 +804,194 @@ html[data-theme="light"] body.portal-workspace
     display: none;
   }
 }
+
+
+/* AUD-17: Responsive transaction presentation */
+
+#lx-finance-deck .lx-activity-table {
+  overflow-x: auto;
+}
+
+#lx-finance-deck .lx-activity-mobile {
+  display: none;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+#lx-finance-deck .lx-revenue-chart .axis {
+  font-family: var(--lx-ui) !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  stroke: none !important;
+  paint-order: normal !important;
+  fill: var(--lx-text-2) !important;
+}
+
+#lx-finance-deck .lx-revenue-chart .lx-callout text {
+  font-family: var(--lx-ui) !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  stroke: none !important;
+}
+
+#lx-finance-deck .lx-revenue-chart .line {
+  filter: none;
+}
+
+@media (max-width: 760px) {
+  #lx-finance-deck .lx-activity-table {
+    display: none;
+  }
+
+  #lx-finance-deck .lx-activity-mobile {
+    display: grid;
+    gap: 0;
+  }
+
+  #lx-finance-deck .lx-transaction {
+    display: grid;
+    grid-template-columns: 36px minmax(0,1fr) minmax(0,auto);
+    align-items: start;
+    gap: 10px;
+    padding: 15px 0;
+    border-bottom: 1px solid var(--lx-line);
+    min-width: 0;
+  }
+
+  #lx-finance-deck .lx-transaction:last-child {
+    border-bottom: 0;
+  }
+
+  #lx-finance-deck .lx-transaction-icon {
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    background: var(--lx-metal-soft);
+    color: var(--lx-gold);
+  }
+
+  #lx-finance-deck .lx-transaction-icon svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  #lx-finance-deck .lx-transaction-detail,
+  #lx-finance-deck .lx-transaction-value {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+    font-size: 13px;
+    line-height: 1.45;
+    word-break: normal;
+    overflow-wrap: break-word;
+  }
+
+  #lx-finance-deck .lx-transaction-detail span,
+  #lx-finance-deck .lx-transaction-detail small {
+    color: var(--lx-text-2);
+    font-size: 12px;
+  }
+
+  #lx-finance-deck .lx-transaction-value {
+    text-align: end;
+    justify-items: end;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #lx-finance-deck .lx-revenue-chart .axis {
+    font-size: 20px !important;
+  }
+
+  #lx-finance-deck .lx-revenue-chart .lx-callout text {
+    font-size: 18px !important;
+  }
+}
+
+@media (max-width: 360px) {
+  #lx-finance-deck .lx-transaction {
+    grid-template-columns: 30px minmax(0,1fr);
+  }
+
+  #lx-finance-deck .lx-transaction-value {
+    grid-column: 2;
+    text-align: start;
+    justify-items: start;
+  }
+}
+
+
+/* AUD-17: Finance visual harmonisation */
+
+#finance-view #fin-kpis .finance-kpi,
+#finance-view #fin-breakdown .row-card {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.06);
+  min-width: 0;
+}
+
+#finance-view #fin-kpis .finance-kpi {
+  padding: clamp(14px,2vw,22px);
+  gap: 6px;
+}
+
+#finance-view #fin-kpis .finance-kpi strong {
+  font-size: clamp(20px,2vw,28px);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+#finance-view #fin-kpis .finance-kpi span {
+  line-height: 1.5;
+}
+
+#finance-view #fin-breakdown .row-card {
+  box-shadow: none;
+}
+
+#finance-view .fin-trend {
+  height: clamp(150px,20vw,210px);
+}
+
+#finance-view .fin-bar {
+  min-width: 0;
+}
+
+#finance-view .fin-bar small {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+#finance-view .fin-tabs button {
+  min-height: 44px;
+}
+
+html[data-theme="light"] #finance-view .fin-good strong {
+  color: #18734c;
+}
+
+html[data-theme="light"] #finance-view .fin-bad strong {
+  color: #a72d27;
+}
+
+html[data-theme="light"] #finance-view .fin-warn strong {
+  color: #805817;
+}
+
+@media (max-width: 760px) {
+  #finance-view #fin-kpis .finance-kpi {
+    padding: 14px;
+  }
+
+  #finance-view #fin-kpis .finance-kpi strong {
+    font-size: clamp(18px,5vw,24px);
+  }
+
+  #finance-view .fin-trend {
+    gap: 6px;
+  }
+}
