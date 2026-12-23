@@ -89,6 +89,10 @@ test('runtime tenant boundaries and atomic offer allocation',async()=>{
   assert.equal((await request(owner,adminPermissionPath,'PUT',{mode:'custom',revision:0,grants:['dashboard.read']})).status,200);
   const adminDashboard=await (await request(restrictedAdmin,'/api/saas/dashboard')).json();assert.deepEqual(adminDashboard.metrics,{workers:0,ready:0,attention:0,jobs:0,expiring:0},'dashboard must not disclose denied workforce or jobs');
   const adminBoard=await (await request(restrictedAdmin,'/api/saas/command-centre')).json();assert.equal(adminBoard.finance,null);assert.equal(adminBoard.team.total,0);assert.equal(adminBoard.inbox.week,0);
+  assert.equal(adminBoard.availability.finance,false);
+  assert.equal(adminBoard.availability.team,false);
+  assert.equal(adminBoard.availability.inbox,false);
+
   assert.equal((await request(restrictedAdmin,'/api/saas/message-delivery')).status,403,'old admin role does not override individual restrictions');
   assert.equal((await request(owner,'/api/saas/team-accounts/members/'+owner.id+'/permissions','PUT',{mode:'custom',revision:0,grants:[]})).status,409,'staff editor cannot remove owner authority');
   db.prepare("UPDATE memberships SET status='suspended' WHERE user_id=?").run(restrictedAdmin.id);

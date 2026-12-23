@@ -38,7 +38,7 @@
     inbox: '<path d="M3 13h5l2 3h4l2-3h5"/><path d="M5 5h14l2 8v6H3v-6z"/>', spark: '<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>',
   };
   const icon = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
-  const get = async (url) => { try { const r = await fetch(url, { credentials: 'same-origin', headers: { accept: 'application/json' } }); return r.ok ? await r.json() : { forbidden: r.status === 403 }; } catch { return null; } };
+  const get = async (url) => { try { const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' } }); return r.ok ? await r.json() : { forbidden: r.status === 403 }; } catch { return null; } };
 
   // The Jobs view can use an image from the business’s declared sector.
   const INDUSTRY = [
@@ -163,17 +163,82 @@
       <circle class="val" cx="75" cy="75" r="${r}" fill="none" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(c * v) / 100} ${c}" transform="rotate(-90 75 75)"/>
       <text x="75" y="80" text-anchor="middle">${v}%</text><text class="cap" x="75" y="100" text-anchor="middle">${esc(caption)}</text></svg>`;
   }
-  const when = (iso) => { const d = new Date(iso); return { time: d.toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' }), day: d.toLocaleDateString(lang, { weekday: 'short', day: 'numeric', month: 'short' }) }; };
+  const when = (iso, zone) => { const d = new Date(iso); return { time: d.toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit', timeZone: zone }), day: d.toLocaleDateString(lang, { weekday: 'short', day: 'numeric', month: 'short', timeZone: zone }) }; };
   const STATUS = { awaiting_allocation: ['Awaiting team', 'warn'], scheduled: ['Scheduled', 'info'], in_progress: ['In progress', 'info'], completed: ['Completed', 'ok'], cancelled: ['Cancelled', 'bad'] };
 
   let cache = null, cacheAt = 0, scopeRevision = 0, retired = false;
   async function load(revision) {
-    if (cache && cache.finance && Date.now() - cacheAt < 60000) return cache;
-    const [overview, fin, pays, onboarding, notes] = await Promise.all([get('/api/saas/payments/overview'), get('/api/saas/finance/jobs'), get('/api/saas/payments'), get('/api/saas/onboarding'), get('/api/saas/notifications')]);
+    // Revalidate permission-sensitive data on every dashboard load.
+    const calendarQuery = new URLSearchParams({
+      from: new Date(Date.now() - 30 * 86400000).toISOString(),
+      to: new Date(Date.now() + 30 * 86400000).toISOString()
+    });
+
+    const [overview, fin, pays, onboarding, notes, calendar] = await Promise.all([get('/api/saas/payments/overview'), get('/api/saas/finance/jobs'), get('/api/saas/payments'), get('/api/saas/onboarding'), get('/api/saas/notifications'),
+      get('/api/saas/calendar?' + calendarQuery.toString())]);
     if (revision !== scopeRevision || retired) return null;
+    const calendarAvailable = !!(
+      calendar?.ok &&
+      Array.isArray(calendar.events) &&
+      calendar.events.every(e =>
+        e &&
+        typeof e.title === 'string' &&
+        Number.isFinite(Date.parse(e.start)) &&
+        Number.isFinite(Date.parse(e.end))
+      )
+    );
+
+    const jobsAvailable = calendarAvailable;
+
+    const recentBookingNow = Date.now();
+    const recentBookingSince = recentBookingNow - 30 * 86400000;
+
+    const recentJobs = calendarAvailable
+      ? calendar.events.filter(e =>
+          e.type === 'booking' &&
+          Date.parse(e.start) >= recentBookingSince &&
+          Date.parse(e.start) <= recentBookingNow
+        ).sort((a,b) =>
+          Date.parse(b.start) - Date.parse(a.start)
+        ).slice(0,5).map(e => ({
+          id: e.id,
+          title: e.title,
+          status: e.status,
+          start_at: e.start
+        }))
+      : [];
+
+    const notificationsAvailable = !!(
+      notes?.ok &&
+      Array.isArray(notes.notifications) &&
+      notes.notifications.every(n =>
+        n && typeof n.title === 'string' &&
+        Number.isFinite(Date.parse(n.created_at))
+      ) &&
+      Number.isSafeInteger(notes.unread) &&
+      notes.unread >= 0
+    );
+
+    let calendarZone;
+    try {
+      if (calendarAvailable && calendar.timezone) {
+        new Intl.DateTimeFormat('en-AU', {
+          timeZone: calendar.timezone
+        });
+        calendarZone = calendar.timezone;
+      }
+    } catch {}
+
     const paymentsAvailable = !!(pays?.ok && Array.isArray(pays.payments));
-    const finance = !!(overview?.ok && fin?.ok && paymentsAvailable);
-    const jobs = fin?.jobs || [], payments = pays?.payments || [], totals = overview?.totals || {};
+    const finance = !!(
+      overview?.ok &&
+      fin?.ok &&
+      Array.isArray(fin.jobs) &&
+      paymentsAvailable
+    );
+    const jobs = finance ? fin.jobs : [];
+    const payments = finance ? pays.payments : [];
+    const totals = finance ? (overview.totals || {}) : {};
     const summary = fin?.summary;
     const summaryReady = !!summary && [
       'total_jobs',
@@ -193,8 +258,23 @@
       invoicedCents: summaryReady ? summary.invoiced_cents : null,
       invoiceCount: summaryReady ? summary.invoiced_job_count : null,
       paidOnInvoiced: summaryReady ? summary.paid_on_invoiced_cents : null,
-      upcoming: jobs.filter((j) => j.start_at && new Date(j.start_at) > Date.now() - 3600000 && !['completed', 'cancelled'].includes(j.status)).sort((a, b) => new Date(a.start_at) - new Date(b.start_at)).slice(0, 4),
-      zone: zoneOf(onboarding), notes: notes?.ok ? (notes.notifications || []).slice(0, 4) : null, unread: Number(notes?.unread || 0),
+      jobsAvailable,
+      recentJobs,
+      calendarAvailable,
+      notificationsAvailable,
+      upcoming: calendarAvailable
+        ? calendar.events.filter(e =>
+            Date.parse(e.end) > Date.now() &&
+            !['completed','cancelled','closed'].includes(e.status)
+          ).sort((a,b) =>
+            Date.parse(a.start) - Date.parse(b.start)
+          ).slice(0,4)
+        : [],
+      zone: calendarZone || zoneOf(onboarding),
+      notes: notificationsAvailable
+        ? notes.notifications.slice(0,4)
+        : null,
+      unread: notificationsAvailable ? notes.unread : null,
     };
     cacheAt = Date.now(); return cache;
   }
@@ -212,15 +292,42 @@
   // The workspace's own time zone decides what "today" means; the browser's is the fallback.
   function zoneOf(ob) { const z = ob?.organisation?.timezone || ob?.profile?.timezone || ''; try { if (z) { new Intl.DateTimeFormat('en-AU', { timeZone: z }); return z; } } catch {} return undefined; }
   const dayKey = (t, zone) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
-  const ago = (iso) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)); return m < 1 ? 'Just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(iso).toLocaleDateString(lang, { day: 'numeric', month: 'short' }); };
+  const ago = (iso, zone) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)); return m < 1 ? 'Just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(iso).toLocaleDateString(lang, { day: 'numeric', month: 'short', timeZone: zone }); };
   function notePanel(d) {
-    if (!d.notes) return '';
-    const items = d.notes.map((n) => `<li class="${n.read_at ? '' : 'unread'}"><span class="cc3-note-ico">${icon(n.urgent ? 'alert' : 'bell')}</span><div><b>${esc(n.title || 'Notification')}</b><small>${esc(ago(n.created_at))}</small></div></li>`).join('');
-    return `<section class="lx-card lx-panel cc3-notes"><header><h3>${icon('bell')}Notifications</h3>${d.unread ? `<span class="lx-tag warn">${d.unread} new</span>` : ''}</header>
+    if (!d.notificationsAvailable) return `<section class="lx-card lx-panel cc3-notes"><header><h3>${icon('bell')}Notifications</h3></header><p class="lx-empty" role="status">Notifications are currently unavailable.</p></section>`;
+    const items = d.notes.map((n) => `<li class="${n.read_at ? '' : 'unread'}"><span class="cc3-note-ico">${icon(n.urgent ? 'alert' : 'bell')}</span><div><b>${esc(n.title || 'Notification')}</b><small>${esc(ago(n.created_at, d.zone))}</small></div></li>`).join('');
+    return `<section class="lx-card lx-panel cc3-notes"><header><h3>${icon('bell')}Notifications</h3>${d.unread ? `<span class="lx-tag warn">${d.unread} unread</span>` : ''}</header>
       ${items ? `<ul class="cc3-note-list">${items}</ul>` : '<p class="lx-empty">No notifications yet.</p>'}
       <button type="button" class="cc3-link" data-lx-open-notes>View all notifications →</button></section>`;
   }
-  const scheduleList = (d) => d.upcoming.length ? `<ul class="lx-list">${d.upcoming.map((j) => { const w = when(j.start_at), [s, c] = STATUS[j.status] || [String(j.status || '').replace(/_/g, ' '), 'info']; return `<li><time>${esc(w.time)}<small style="display:block">${esc(w.day)}</small></time><div><b>${esc(j.title)}</b><small>${esc(money(j.price_cents, false, d.currency))}</small></div><span class="lx-tag ${c}">${esc(s)}</span></li>`; }).join('')}</ul>` : '<p class="lx-empty">No upcoming jobs are booked.</p>';
+  const scheduleList = (d) => {
+    if (!d.calendarAvailable) {
+      return '<p class="lx-empty" role="status">Calendar unavailable or access restricted.</p>';
+    }
+
+    if (!d.upcoming.length) {
+      return '<p class="lx-empty">No visible upcoming events in the next 30 days.</p>';
+    }
+
+    const types = {
+      booking: 'Job booking',
+      appointment: 'Appointment',
+      meeting: 'OPRUN meeting',
+      zoom: 'Zoom meeting'
+    };
+
+    return `<ul class="lx-list">${d.upcoming.map(e => {
+      const w = when(e.start, d.zone);
+      const [status, colour] = (Object.hasOwn(STATUS,e.status) ? STATUS[e.status] : null) ||
+        [String(e.status || '').replace(/_/g,' '),'info'];
+
+      return `<li>
+        <time>${esc(w.time)}<small style="display:block">${esc(w.day)}</small></time>
+        <div><b>${esc(e.title)}</b><small>${esc(Object.hasOwn(types,e.type) ? types[e.type] : 'Calendar event')}</small></div>
+        <span class="lx-tag ${colour}">${esc(status)}</span>
+      </li>`;
+    }).join('')}</ul>`;
+  };
   const collection = (d) => {
     if (!d.finance || !d.summaryReady ||
         !Number.isSafeInteger(d.invoicedCents) ||
@@ -239,10 +346,12 @@
     hospitality: 'industry/hospitality-1400.webp', professional: 'industry/professional-1400.webp' };
   function commandDeck(d) {
     const first = ($('#first-name')?.textContent || '').trim(), org = ($('#org-name-side')?.textContent || '').trim();
-    const hour = new Date().getHours(), greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+    const hour = Number(new Intl.DateTimeFormat('en-GB', {
+      hour: '2-digit', hourCycle: 'h23', timeZone: d.zone
+    }).format(new Date())), greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
     const fin = d.finance;
     const industry = d.industry || INDUSTRY.find(([, pattern]) => pattern.test(org))?.[0] || '';
-    const scene = SCENE[industry] || 'signature/central-1440.webp';
+    const scene = 'earth-horizon-1600.webp';
     const today = new Date().toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: d.zone });
     const jobsOpen = d.bookedCount;
     const tile = (href, ico, label) => `<a href="${href}">${icon(ico)}<span>${esc(label)}</span></a>`;
@@ -258,7 +367,7 @@
       ${kpi('#work/jobs', 'quote', 'Booked work', money(d.booked, true, d.currency), d.summaryReady ? `${jobsOpen} ${jobsOpen === 1 ? 'job' : 'jobs'} not yet invoiced` : 'Reporting unavailable', 'lead')}
       ${kpi('#money/invoices', 'invoice', 'Invoiced', money(d.invoicedCents, true, d.currency), d.summaryReady ? `${d.invoiceCount} ${d.invoiceCount === 1 ? 'job' : 'jobs'} invoiced` : 'Reporting unavailable', 'tone-blue')}
       ${kpi('#money/payments', 'card', 'Paid, last 30 days', money(revenueReady(d) ? d.revenue.current_cents : null, true, d.currency), `${revenueReady(d) ? d.revenue.current_count + ' payments in this period' : 'Reporting unavailable'}`, 'tone-green', paidChange(d))}
-      ${kpi('#money/payments', 'alert', 'Outstanding', money(d.totals.unpaid_cents, true, d.currency), d.totals.overdue_count ? `${d.totals.overdue_count} overdue` : `${d.totals.unpaid_count || 0} unpaid, none overdue`, d.totals.overdue_count ? 'alert tone-red' : 'tone-red')}
+      ${kpi('#money/payments', 'alert', 'Outstanding', money(d.totals.unpaid_cents, true, d.currency), (!Number.isSafeInteger(d.totals.overdue_count) || !Number.isSafeInteger(d.totals.unpaid_count) || d.totals.overdue_count < 0 || d.totals.unpaid_count < 0 || d.totals.overdue_count > d.totals.unpaid_count) ? 'Payment status unavailable' : d.totals.overdue_count ? `${d.totals.overdue_count} overdue` : `${d.totals.unpaid_count} unpaid, none overdue`, d.totals.overdue_count ? 'alert tone-red' : 'tone-red')}
     </div>` : ''}
     <nav class="cc3-tiles" aria-label="Go to">
       ${tile('#work/enquiries', 'inbox', 'Enquiries')}${tile('#work/quotes', 'quote', 'Quotes')}${tile('#work/jobs', 'case', 'Jobs')}
@@ -278,14 +387,33 @@
         <button type="button" class="lx-btn lx-btn-gold cc3-talk" data-lx-proxy="assistant">${icon('spark')}<span>Talk to Oprun AI</span></button>
         <nav class="cc3-ai-tiles" aria-label="Ask Oprun AI to">${tile('#work/quotes', 'quote', 'Create quote')}${tile('#work/bookings', 'cal', 'Schedule job')}${fin ? tile('#money/reports', 'invoice', 'Reports') : tile('#today/assistant', 'spark', 'Ask AI')}</nav>
       </aside>
-      ${fin && d.jobs.length ? `<section class="lx-card lx-panel cc3-jobs"><header><h3>${icon('case')}Recent jobs</h3><a href="#work/jobs">View all jobs</a></header>
-        <div class="cc3-table-wrap"><table class="lx-table"><thead><tr><th>Job</th><th>When</th><th>Status</th><th>Value (ex GST)</th></tr></thead><tbody>
-        ${[...d.jobs].sort((a, b) => new Date(b.start_at || b.created_at || 0) - new Date(a.start_at || a.created_at || 0)).slice(0, 5).map((j) => { const [st, c] = STATUS[j.status] || [String(j.status || '').replace(/_/g, ' '), 'info'];
-          return `<tr><td><b>${esc(j.title || 'Job')}</b></td><td>${j.start_at ? esc(when(j.start_at).day) : ''}</td><td><span class="lx-tag ${c}">${esc(st)}</span></td><td><b>${esc(money(j.price_cents || 0, false, d.currency))}</b></td></tr>`; }).join('')}
-        </tbody></table></div></section>` : `<section class="lx-card lx-panel cc3-jobs"><header><h3>${icon('case')}Recent jobs</h3><a href="#work/jobs">Jobs</a></header><p class="lx-empty">No jobs yet. New enquiries become quotes, bookings and jobs here.</p></section>`}
-      ${(() => { const todayKey = dayKey(Date.now(), d.zone), todays = d.upcoming.filter((j) => dayKey(j.start_at, d.zone) === todayKey);
-        const title = todays.length ? 'Today’s schedule' : 'Upcoming appointments', list = todays.length ? { ...d, upcoming: todays } : d;
-        return `<section class="lx-card lx-panel cc3-schedule"><header><h3>${icon('cal')}${title}</h3><a href="#work/bookings">Calendar</a></header>${fin ? (todays.length || !d.upcoming.length ? scheduleList(list) : `<p class="lx-sub cc3-sched-note">Nothing is booked for today.</p>${scheduleList(list)}`) : '<p class="lx-empty">Your jobs and schedule are in Work.</p>'}</section>`; })()}
+      <section class="lx-card lx-panel cc3-jobs">
+        <header><h3>${icon('case')}Recent bookings</h3><a href="#work/jobs">View jobs</a></header>
+        ${!d.jobsAvailable
+          ? '<p class="lx-empty" role="status">Bookings unavailable or access restricted.</p>'
+          : !d.recentJobs.length
+            ? '<p class="lx-empty">No visible recent bookings in the past 30 days.</p>'
+             : `<ul class="cc4-bookings" aria-label="Recent bookings">
+                ${d.recentJobs.map(j => {
+                  const [st,c] = (Object.hasOwn(STATUS,j.status) ? STATUS[j.status] : null) ||
+                    [String(j.status).replace(/_/g,' '),'info'];
+                  const scheduled = Number.isFinite(Date.parse(j.start_at))
+                    ? when(j.start_at,d.zone).day
+                    : 'Not scheduled';
+                  return `<li>
+                    <div class="cc4-booking-copy">
+                      <b>${esc(j.title)}</b>
+                      <small>${esc(scheduled)}</small>
+                    </div>
+                    <span class="lx-tag ${c}">${esc(st)}</span>
+                  </li>`;
+                }).join('')}
+              </ul>`}
+      </section>
+      <section class="lx-card lx-panel cc3-schedule">
+        <header><h3>${icon('cal')}Upcoming schedule</h3><a href="#work/bookings">Calendar</a></header>
+        ${scheduleList(d)}
+      </section>
       ${notePanel(d)}
       <section class="lx-card lx-panel cc3-quick"><header><h3>${icon('spark')}Quick actions</h3></header><nav class="lx-actions cc3-actions" aria-label="Quick actions">
         <a class="cc3-action-primary" href="#work/enquiries">${icon('plus')}New enquiry</a><a href="#work/quotes">${icon('quote')}Create quote</a>
@@ -370,9 +498,9 @@
     const command = !hash || /^#(?:today(?:\/home)?|dashboard)$/.test(hash);
     const finance = /^#(?:money\/ledger|finance)$/.test(hash);
     const prior = document.getElementById('lx-finance-deck');
-    if (prior) prior.hidden = !finance;
+    if (prior) prior.hidden = true;
     const priorHero = document.getElementById('lx-finance-hero');
-    if (priorHero) priorHero.hidden = !finance;
+    if (priorHero) priorHero.hidden = true;
     if (!command && !finance) return;
     const revision = scopeRevision;
     busy = true;
@@ -385,6 +513,11 @@
         const deck = mount('dashboard-view', 'lx-command-deck', '.dashboard-heading');
         if (deck) deck.innerHTML = commandDeck(data);
       }
+      if (finance && !data.finance) {
+        document.getElementById('lx-finance-deck')?.remove();
+        document.getElementById('lx-finance-hero')?.remove();
+      }
+
       if (finance && data.finance && !$('#finance-view')?.hidden) {
         const view = document.getElementById('finance-view');
         const tabs = view.querySelector('.fin-tabs');
@@ -396,14 +529,31 @@
           tabs.before(hero);
         }
         hero.innerHTML = financeHero();
+        hero.hidden = false;
         const deck = mount('finance-view', 'lx-finance-deck', '.fin-tabs');
-        if (deck) deck.innerHTML = financeDeck(data);
+        if (deck) {
+          deck.innerHTML = financeDeck(data);
+          deck.hidden = false;
+        }
       }
     } finally {
       busy = false;
       if (queued) { queued = false; void render(); }
     }
   }
+
+  addEventListener('superpro:access-changed', () => {
+    scopeRevision++;
+    cache = null;
+    cacheAt = 0;
+    $('#jobs-view')?.removeAttribute('data-lx-industry');
+    for (const id of [
+      'lx-command-deck',
+      'lx-finance-deck',
+      'lx-finance-hero'
+    ]) document.getElementById(id)?.remove();
+    if (!retired) void render();
+  });
 
   addEventListener('superpro:context-invalidated', () => {
     scopeRevision++;

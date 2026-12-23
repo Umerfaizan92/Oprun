@@ -814,7 +814,24 @@ export function installSaasPlatform(app, deps) {
       const incomplete=hasUnresolvedC02ProductCost(db,org);
       data.finance = { month, revenue_cents: rev, expense_cents: exp, profit_cents: incomplete ? null : rev - exp, ...(incomplete && { costing_status:'purchase_tax_unresolved' }), daily_revenue_cents: series(`SELECT substr(occurred_on,1,10) d,COALESCE(SUM(amount_cents),0) c FROM organisation_finance_entries WHERE organisation_id=? AND entry_type='revenue' AND substr(occurred_on,1,10)>=? GROUP BY d`, -6, 7) };
     }
-    if(canAccess){if(!canAccess(req,'inbox','read'))data.inbox={needs_reply:0,week:0,daily:[],channels:[],drafts_waiting:0};if(!canAccess(req,'approvals','read'))data.approvals={pending:0};if(!canAccess(req,'jobs','read'))data.jobs={today:0,awaiting:0,allocated:0,next7:[]};if(!canAccess(req,'workforce','read'))data.team={total:0,ready:0,attention:0,expiring:0}}
+    data.availability = {
+      inbox: !canAccess || !!canAccess(req,'inbox','read'),
+      approvals: !canAccess || !!canAccess(req,'approvals','read'),
+      jobs: !canAccess || !!canAccess(req,'jobs','read'),
+      team: !canAccess || !!canAccess(req,'workforce','read'),
+      finance: data.finance !== null
+    };
+
+    // Retain legacy response shapes for existing consumers.
+    // Availability distinguishes restricted data from genuine zero values.
+    if (!data.availability.inbox)
+      data.inbox={needs_reply:0,week:0,daily:[],channels:[],drafts_waiting:0};
+    if (!data.availability.approvals)
+      data.approvals={pending:0};
+    if (!data.availability.jobs)
+      data.jobs={today:0,awaiting:0,allocated:0,next7:[]};
+    if (!data.availability.team)
+      data.team={total:0,ready:0,attention:0,expiring:0};
     res.json(data);
   });
 
