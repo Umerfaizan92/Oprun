@@ -90,7 +90,14 @@
         <text class="axis val" x="${W}" y="${y + 20}" text-anchor="end">${esc(money(j.paid_cents || 0))} / ${esc(money(j.price_cents || 0))}</text></g>`; }).join('')}</svg>`;
   }
   function chartPanel(d, sub) {
-    const days = new Set(d.payments.filter((p) => p.status === 'paid' && p.paid_at).map((p) => String(p.paid_at).slice(0, 10))).size;
+    const end = new Date();
+    end.setHours(23, 59, 59, 999);
+    const start = end.getTime() - 30 * 86400000;
+    const days = new Set(d.payments.filter((p) => {
+      const t = new Date(p.paid_at).getTime();
+      return p.status === 'paid' && p.paid_at &&
+        Number.isFinite(t) && t >= start && t <= end.getTime();
+    }).map((p) => String(p.paid_at).slice(0, 10))).size;
     const trend = !days ? '<p class="lx-empty cc3-chart-empty">No payments were received in the last 30 days. The trend appears here as payments are recorded.</p>'
       : `${revenueChart(d.payments)}${days < 3 ? `<p class="lx-sub cc3-chart-note">Payments were received on ${days} ${days === 1 ? 'day' : 'days'} in this period, so the trend is still sparse.</p>` : ''}`;
     return `<div class="lx-seg" role="group" aria-label="Chart view"><button type="button" data-lx-chart="trend" aria-pressed="true">Trend</button><button type="button" data-lx-chart="jobs" aria-pressed="false">By job</button></div>
@@ -227,24 +234,24 @@
     return `
     <div class="lx-kpis cc3-kpis">
       ${kpi('#work/quotes', 'quote', 'Booked work', money(d.booked), 'Not yet invoiced', 'lead')}
-      ${kpi('#money/invoices', 'invoice', 'Invoiced', money(d.invoicedCents), `${d.jobs.filter((j) => j.invoice_issued_at).length} invoices`)}
-      ${kpi('#money/payments', 'card', 'Payments', money(d.totals.paid_30d_cents), 'Last 30 days', '', paidChange(d.payments))}
-      ${kpi('#money/payments', 'alert', 'Outstanding', money(d.totals.unpaid_cents), d.totals.overdue_count ? `${d.totals.overdue_count} overdue` : 'None overdue', d.totals.overdue_count ? 'alert' : '')}
+      ${kpi('#money/invoices', 'invoice', 'Invoiced', money(d.invoicedCents), `${d.jobs.filter((j) => j.invoice_issued_at).length} invoices`, 'tone-blue')}
+      ${kpi('#money/payments', 'card', 'Payments', money(d.totals.paid_30d_cents), 'Last 30 days', 'tone-green', paidChange(d.payments))}
+      ${kpi('#money/payments', 'alert', 'Outstanding', money(d.totals.unpaid_cents), d.totals.overdue_count ? `${d.totals.overdue_count} overdue` : 'None overdue', d.totals.overdue_count ? 'alert tone-red' : 'tone-red')}
     </div>
     <div class="lx-grid">
-      <section class="lx-card lx-panel"><header><h3>Revenue overview</h3>${synthetic() || '<span class="lx-tag">Last 30 days</span>'}</header>
+      <section class="lx-card lx-panel"><header><h3>${icon('card')}Revenue overview</h3>${synthetic() || '<span class="lx-tag">Last 30 days</span>'}</header>
         ${chartPanel(d, 'Payments received in the last 30 days')}</section>
       <div class="lx-finance-aside">
-        <section class="lx-card lx-panel"><header><h3>Quick actions</h3></header><nav class="lx-actions" aria-label="Finance actions">
+        <section class="lx-card lx-panel"><header><h3>${icon('spark')}Quick actions</h3></header><nav class="lx-actions cc3-actions" aria-label="Finance actions">
           <a href="#work/quotes">${icon('quote')}Create quote</a><a href="#money/invoices">${icon('invoice')}Create invoice</a><a href="#money/payments">${icon('card')}Record payment</a></nav></section>
-        <section class="lx-card lx-panel"><header><h3>Collection</h3></header><div class="lx-ring">${ring(collection(d), 'invoice collection')}<ul class="lx-legend">
+        <section class="lx-card lx-panel"><header><h3>${icon('invoice')}Invoice collection</h3></header><div class="lx-ring">${ring(collection(d), 'invoice collection')}<ul class="lx-legend">
           <li><span><i></i>Invoiced</span><b>${esc(money(d.invoicedCents))}</b></li><li><span><i style="background:var(--lx-ok)"></i>Paid</span><b>${esc(money(d.paidOnInvoiced))}</b></li>
           <li><span><i style="background:var(--lx-bad)"></i>Outstanding</span><b>${esc(money(d.totals.unpaid_cents))}</b></li></ul></div></section>
       </div>
     </div>
-    <section class="lx-card lx-panel"><header><h3>Recent activity</h3><a href="#money/payments">View all</a></header>
-      ${recent.length ? `<div style="overflow-x:auto"><table class="lx-table"><thead><tr><th>Type</th><th>Reference</th><th>Customer</th><th>Status</th><th>Amount</th></tr></thead><tbody>
-      ${recent.map((r) => `<tr><td><b>${esc(r.type)}</b></td><td>${esc(r.ref)}</td><td>${esc(r.who)}</td><td><span class="lx-tag ${r.status[1]}">${esc(r.status[0])}</span></td><td><b>${esc(money(r.amount, false))}</b></td></tr>`).join('')}</tbody></table></div>` : '<p class="lx-empty">No invoices or payments yet.</p>'}
+    <section class="lx-card lx-panel"><header><h3>${icon('card')}Recent activity</h3><a href="#money/payments">View all</a></header>
+      ${recent.length ? `<div style="overflow-x:auto"><table class="lx-table"><thead><tr><th>Type</th><th>Reference</th><th>Customer</th><th>Status</th><th>Amount</th><th>Date</th></tr></thead><tbody>
+      ${recent.map((r) => `<tr><td><b>${esc(r.type)}</b></td><td>${esc(r.ref)}</td><td>${esc(r.who)}</td><td><span class="lx-tag ${r.status[1]}">${esc(r.status[0])}</span></td><td><b>${esc(money(r.amount, false))}</b></td><td>${r.at ? esc(when(r.at).day) : "—"}</td></tr>`).join('')}</tbody></table></div>` : '<p class="lx-empty">No invoices or payments yet.</p>'}
     </section>`;
   }
 
