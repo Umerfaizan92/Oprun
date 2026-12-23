@@ -49,6 +49,27 @@ test('Signature homepage videos and live workspace overview controls', {timeout:
       await page.goto(server.base+'/',{waitUntil:'load'});
       await page.locator('.lx-hero-devices img').first().waitFor();
       assert.ok(await page.locator('.lx-hero-devices img').first().evaluate(img=>img.complete&&img.naturalWidth>0));
+      // NEW-01: Signature Dark is the default regardless of device preference.
+      assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+      assert.equal(await page.locator('html').getAttribute('data-appearance'),'dark');
+
+      // Preserve explicit light-mode qualification through the real control.
+      if (colorScheme === 'light') {
+        const appearance = page.locator('[data-appearance-toggle]:visible').first();
+
+        await appearance.click();
+        await page.waitForFunction(() =>
+          document.documentElement.dataset.appearance === 'system' &&
+          document.documentElement.dataset.theme === 'light'
+        );
+
+        await appearance.click();
+        await page.waitForFunction(() =>
+          document.documentElement.dataset.appearance === 'light' &&
+          document.documentElement.dataset.theme === 'light'
+        );
+      }
+
       assert.equal(await page.locator('html').getAttribute('data-theme'),colorScheme);
       // be55e033 retired the homepage film element; no video may download on homepage load.
       assert.equal(await page.locator('video:not([preload="none"])').count(),0,'every homepage video waits for the visitor');
