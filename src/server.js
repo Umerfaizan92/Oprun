@@ -4452,18 +4452,170 @@ app.get('/api/saas/work-orders/skill-suggestions',requireSaasUser,(req,res)=>{
 });
 
 app.get('/api/saas/work-orders',requireSaasUser,(req,res)=>{
-  // Workers only see orders explicitly offered to their linked worker account.
-  const privileged=['owner','admin','manager','super_admin'].includes(String(req.saas.role||'').toLowerCase());
-  const accessFilter=privileged?'':`AND EXISTS (SELECT 1 FROM job_offers o JOIN workers worker ON worker.id=o.worker_id AND worker.organisation_id=w.organisation_id WHERE o.work_order_id=w.id AND o.organisation_id=w.organisation_id AND worker.user_id=?)`;
-  const jobs=db.prepare(`SELECT w.*,(SELECT COUNT(*) FROM job_offers o WHERE o.work_order_id=w.id AND o.organisation_id=w.organisation_id AND o.status='accepted') accepted_workers FROM work_orders w WHERE w.organisation_id=? ${accessFilter} ORDER BY w.start_at`).all(...(privileged?[req.saas.organisation_id]:[req.saas.organisation_id,req.saas.user_id])).filter(x=>resolveC02BillingAnchor(db,req.saas.organisation_id,x.id)?.kind!=='product_fulfilment').map(x=>{const row={...x,required_skills:safeJson(x.required_skills,[])};
-    // Money and customer links belong to finance roles and senior staff; everyone else sees the job itself only.
-    if(!['owner','admin','super_admin'].includes(String(req.saas.role||'').toLowerCase()))for(const f of ['price_cents','paid_cents','paid_at','materials_cents','labour_hours','labour_rate_cents','gst_applies','late_fee_cents','late_fee_applied_at','invoice_issued_at','due_at'])delete row[f];
-    if(!privileged)delete row.customer_id;
-    return row});
-  res.json({ok:true,jobs});
+  const org=req.saas.organisation_id;
+
+  const read=ownerReview=>{
+    if(ownerReview){
+      const jobs=db.prepare(`
+        SELECT w.*,
+          (SELECT COUNT(*) FROM job_offers o
+           WHERE o.work_order_id=w.id
+             AND o.organisation_id=w.organisation_id
+             AND o.status='accepted') accepted_workers
+        FROM work_orders w
+        WHERE w.organisation_id=?
+        ORDER BY w.start_at,w.id
+      `).all(org)
+        .filter(j=>resolveC02BillingAnchor(db,org,j.id)?.kind!=='product_fulfilment')
+        .map(j=>({
+          ...j,
+          required_skills:safeJson(j.required_skills,[]),
+          scoped_read:false,
+          can_dispatch:['awaiting_allocation','offered'].includes(j.status)&&!j.completed_at,
+          can_view_media:true
+        }));
+
+      return res.json({
+        ok:true,jobs,
+        availability:{
+          full_history:true,
+          dispatch:true,
+          job_media:true
+        }
+      });
+    }
+
+    if(!staffAccess.can({saas:req.saas},'jobs','read'))
+      return res.status(403).json({
+        ok:false,error:'Work order access is restricted.'
+      });
+
+    const bookings=operationalAuthority.bookings(req)||[];
+    const jobs=[];
+    const seen=new Set();
+
+    for(const booking of bookings){
+      if(!booking.work_order_id||seen.has(booking.work_order_id))
+        continue;
+
+      const job=db.prepare(`
+        SELECT id,title,status,start_at
+        FROM work_orders
+        WHERE id=? AND organisation_id=?
+      `).get(booking.work_order_id,org);
+
+      if(!job||
+         resolveC02BillingAnchor(db,org,job.id)?.kind==='product_fulfilment')
+        continue;
+
+      seen.add(job.id);
+
+      jobs.push({
+        id:job.id,
+        title:booking.title,
+        status:booking.status,
+        start_at:booking.start_at,
+        required_skills:[],
+        required_workers:null,
+        required_level:null,
+        accepted_workers:null,
+        scoped_read:true,
+        can_dispatch:false,
+        can_view_media:false
+      });
+    }
+
+    // An authenticated worker may see their own explicit offers.
+    // This is not a site grant or access to full work-order history.
+    const ownOffers=db.prepare(`
+      SELECT j.id,j.title,j.status,j.start_at,
+             o.id AS offer_id,o.status AS offer_status,
+             o.expires_at AS offer_expires_at
+      FROM job_offers o
+      JOIN work_orders j
+        ON j.id=o.work_order_id
+        AND j.organisation_id=o.organisation_id
+      JOIN workers w
+        ON w.id=o.worker_id
+        AND w.organisation_id=o.organisation_id
+      JOIN memberships m
+        ON m.organisation_id=w.organisation_id
+        AND m.user_id=w.user_id
+        AND m.status='active'
+      JOIN users u
+        ON u.id=w.user_id
+        AND u.status='active'
+      WHERE o.organisation_id=?
+        AND w.user_id=?
+        AND w.status='active'
+        AND o.status IN ('offered','accepted')
+        AND j.status<>'cancelled'
+        AND j.completed_at IS NULL
+      ORDER BY j.start_at,j.id,o.id
+    `).all(org,req.saas.user_id);
+
+    for(const offer of ownOffers){
+      if(resolveC02BillingAnchor(db,org,offer.id)?.kind==='product_fulfilment')
+        continue;
+
+      if(offer.offer_status==='offered'&&
+         offer.offer_expires_at&&
+         !(Date.parse(offer.offer_expires_at)>Date.now()))
+        continue;
+
+      const existing=jobs.find(j=>j.id===offer.id);
+
+      const ownOffer={
+        offer_id:offer.offer_id,
+        offer_status:offer.offer_status,
+        offer_expires_at:offer.offer_expires_at||null,
+        own_offer:true
+      };
+
+      if(existing){
+        Object.assign(existing,ownOffer);
+        continue;
+      }
+
+      jobs.push({
+        id:offer.id,
+        title:offer.title,
+        status:offer.status,
+        start_at:offer.start_at,
+        required_skills:[],
+        required_workers:null,
+        required_level:null,
+        accepted_workers:null,
+        scoped_read:true,
+        can_dispatch:false,
+        can_view_media:false,
+        ...ownOffer
+      });
+    }
+
+    jobs.sort((a,b)=>
+      String(a.start_at||'').localeCompare(String(b.start_at||''))||
+      String(a.id).localeCompare(String(b.id))
+    );
+
+    return res.json({
+      ok:true,jobs,
+      availability:{
+        full_history:false,
+        dispatch:false,
+        job_media:false
+      }
+    });
+  };
+
+  return operationalAuthority.withCurrentOwner(req,read);
 });
 
 app.post('/api/saas/work-orders',requireSaasUser,requireSaasRole('owner', 'admin', 'manager', 'super_admin'),(req,res)=>{
+  if(!operationalAuthority.withCurrentOwner(req,allowed=>allowed))
+    return res.status(403).json({
+      ok:false,error:'Creating unscoped work orders requires owner authority.'
+    });
   if (Object.hasOwn(req.body ?? {}, 'product_order_id')) return res.status(400).json({ ok:false,error:'Check work order details.' });
   const parsed=z.object({
     title:z.string().trim().min(2).max(200),address:z.string().max(500).optional(),start_at:z.string().min(10).max(50),
@@ -4499,23 +4651,102 @@ function evaluateWorkOrder(org,job){
 const jobLifecycleRef={current:null};
 // T-165: offer to every eligible worker (the open pool) or only to the workers the business chose (each must be eligible).
 function offerWorkOrder(org,actorId,job,{workerIds=null}={}){
-  const evaluation=evaluateWorkOrder(org,job),{skills,evaluated}=evaluation,now=new Date().toISOString();
-  let eligible=evaluation.eligible;
-  if(workerIds){const chosen=new Set(workerIds);eligible=eligible.filter(w=>chosen.has(w.id));}
-  const ins=db.prepare(`INSERT OR IGNORE INTO job_offers (id,organisation_id,work_order_id,worker_id,status,offered_at,offered_by_user_id,work_rights_status_at_offer,vevo_status_at_offer) VALUES (?,?,?,?, 'offered',?,?,?,?)`);
-  const offered=db.transaction(()=>{
-    const changed=db.prepare(`UPDATE work_orders SET status=?,updated_at=? WHERE id=? AND organisation_id=?
-      AND status IN ('awaiting_allocation','offered') AND completed_at IS NULL`)
-      .run(eligible.length?'offered':'awaiting_allocation',now,job.id,org).changes;
-    if(!changed)return false;
-    for(const w of eligible)ins.run(crypto.randomUUID(),org,job.id,w.id,now,actorId,w.work_rights_status||null,w.vevo_status||null);
-    return true;
+  const result=db.transaction(()=>{
+    const current=db.prepare(
+      `SELECT * FROM work_orders
+       WHERE id=? AND organisation_id=?`
+    ).get(job.id,org);
+
+    if(!current ||
+       current.completed_at ||
+       !['awaiting_allocation','offered'].includes(current.status) ||
+       resolveC02BillingAnchor(db,org,current.id)?.kind==='product_fulfilment')
+      return {skills:[],evaluated:[],eligible:[],blocked:true};
+
+    const evaluation=evaluateWorkOrder(org,current);
+    const {skills,evaluated}=evaluation;
+    const chosen=workerIds?new Set(workerIds):null;
+
+    if(chosen){
+      const allowed=new Set(evaluation.eligible.map(w=>w.id));
+
+      if([...chosen].some(id=>!allowed.has(id)))
+        return {skills,evaluated,eligible:[],selectionChanged:true};
+    }
+
+    const candidates=evaluation.eligible.filter(
+      w=>!chosen||chosen.has(w.id)
+    );
+
+    const now=new Date().toISOString();
+
+    const existing=db.prepare(
+      `SELECT 1 FROM job_offers
+       WHERE organisation_id=? AND work_order_id=? AND worker_id=?`
+    );
+
+    const ins=db.prepare(
+      `INSERT OR IGNORE INTO job_offers
+       (id,organisation_id,work_order_id,worker_id,status,
+        offered_at,offered_by_user_id,
+        work_rights_status_at_offer,vevo_status_at_offer)
+       VALUES (?,?,?,?,'offered',?,?,?,?)`
+    );
+
+    const created=[];
+
+    for(const w of candidates){
+      if(existing.get(org,current.id,w.id))continue;
+
+      const inserted=ins.run(
+        crypto.randomUUID(),org,current.id,w.id,now,actorId,
+        w.work_rights_status||null,w.vevo_status||null
+      );
+
+      if(inserted.changes===1)created.push(w);
+    }
+
+    if(created.length){
+      db.prepare(
+        `UPDATE work_orders SET status='offered',updated_at=?
+         WHERE id=? AND organisation_id=?`
+      ).run(now,current.id,org);
+    }
+
+    return {
+      skills,
+      evaluated,
+      eligible:created,
+      alreadyOffered:candidates.length-created.length,
+      title:current.title
+    };
   }).immediate();
-  if(!offered)return {skills,evaluated,eligible:[],blocked:true};
-  for(const w of eligible){const workerUser=db.prepare(`SELECT user_id FROM workers WHERE id=? AND organisation_id=?`).get(w.id,org)?.user_id;if(workerUser)notifications.notifyUser(org,workerUser,{kind:'job_offered',title:`New job offered: ${job.title}`,body:'Open Oprun to accept or decline.',link:'#jobs',urgent:true,dedupe:`offer:${job.id}:${w.id}`}).catch(()=>{})}
-  return {skills,evaluated,eligible};
+
+  if(result.blocked||result.selectionChanged)return result;
+
+  for(const w of result.eligible){
+    const workerUser=db.prepare(
+      'SELECT user_id FROM workers WHERE id=? AND organisation_id=?'
+    ).get(w.id,org)?.user_id;
+
+    if(workerUser)notifications.notifyUser(org,workerUser,{
+      kind:'job_offered',
+      title:`New job offered: ${result.title}`,
+      body:'Open Oprun to accept or decline.',
+      link:'#jobs',
+      urgent:true,
+      dedupe:`offer:${job.id}:${w.id}`
+    }).catch(()=>{});
+  }
+
+  return result;
 }
+
 app.get('/api/saas/work-orders/:id/eligible',requireSaasUser,requireSaasRole('owner', 'admin', 'manager', 'super_admin'),(req,res)=>{
+  if(!operationalAuthority.withCurrentOwner(req,allowed=>allowed))
+    return res.status(403).json({
+      ok:false,error:'Dispatch requires current owner authority.'
+    });
   const job=db.prepare(`SELECT * FROM work_orders WHERE id=? AND organisation_id=?`).get(req.params.id,req.saas.organisation_id);
   if(!job)return res.status(404).json({ok:false,error:'Work order not found'});
   if(resolveC02BillingAnchor(db,req.saas.organisation_id,job.id)?.kind==='product_fulfilment')return res.status(409).json({ok:false,error:'Product fulfilment does not use worker offers.'});
@@ -4524,17 +4755,26 @@ app.get('/api/saas/work-orders/:id/eligible',requireSaasUser,requireSaasRole('ow
   res.json({ok:true,required_workers:job.required_workers,workers:evaluated.map(x=>({id:x.worker.id,full_name:x.worker.full_name,level:x.worker.worker_level,eligible:x.eligible,missing_skills:x.missing_skills,blocking_compliance:x.compliance.blocking_count,offer_status:offered.get(x.worker.id)||null}))});
 });
 app.post('/api/saas/work-orders/:id/offer',requireSaasUser,requireSaasRole('owner', 'admin', 'manager', 'super_admin'),(req,res)=>{
+  if(!operationalAuthority.withCurrentOwner(req,allowed=>allowed))
+    return res.status(403).json({
+      ok:false,error:'Dispatch requires current owner authority.'
+    });
   const job=db.prepare(`SELECT * FROM work_orders WHERE id=? AND organisation_id=?`).get(req.params.id,req.saas.organisation_id);
   if(!job)return res.status(404).json({ok:false,error:'Work order not found'});
   if(resolveC02BillingAnchor(db,req.saas.organisation_id,job.id)?.kind==='product_fulfilment')return res.status(409).json({ok:false,error:'Product fulfilment does not use worker offers.'});
   const body=z.object({worker_ids:z.array(z.string().min(1).max(64)).min(1).max(50).optional()}).strict().safeParse(req.body||{});
   if(!body.success)return res.status(400).json({ok:false,error:'Choose the workers to offer this job to, or offer it to everyone eligible.'});
   if(body.data.worker_ids){const ok=new Set(evaluateWorkOrder(req.saas.organisation_id,job).eligible.map(w=>w.id));const bad=body.data.worker_ids.filter(id=>!ok.has(id));if(bad.length)return res.status(409).json({ok:false,error:'Some chosen workers are not eligible for this job (skills, availability or compliance). Refresh and choose again.'});}
-  const {skills,evaluated,eligible,blocked}=offerWorkOrder(req.saas.organisation_id,req.saas.user_id,job,{workerIds:body.data.worker_ids||null});
+  const {skills,evaluated,eligible,blocked,selectionChanged,alreadyOffered}=offerWorkOrder(req.saas.organisation_id,req.saas.user_id,job,{workerIds:body.data.worker_ids||null});
   if(blocked)return res.status(409).json({ok:false,error:'This job is no longer open for allocation.'});
+  if(selectionChanged)return res.status(409).json({
+    ok:false,
+    error:'Worker eligibility changed. Refresh and review your selection.'
+  });
   saasAudit(req,'work_order.offered','work_order',job.id,{eligible_workers:eligible.length,required_skills:skills,mode:body.data.worker_ids?'chosen':'pool'});
   res.json({
     ok:true,eligible_workers:eligible.map(w=>({id:w.id,full_name:w.full_name,level:w.worker_level})),offered:eligible.length,
+    already_offered:alreadyOffered||0,
     evaluated:evaluated.map(x=>({id:x.worker.id,full_name:x.worker.full_name,eligible:x.eligible,missing_skills:x.missing_skills,blocking_compliance:x.compliance.blocking_count,work_rights_verified:x.compliance.work_rights_verified}))
   });
 });
@@ -4690,6 +4930,26 @@ app.post('/api/saas/job-offers/:id/respond',requireSaasUser,(req,res)=>{
   const now=new Date().toISOString();
   const org=req.saas.organisation_id;
   const accepted=db.transaction(()=>{
+    if(!authorizeC02Request(req,{
+      organisationId:org,
+      actorId:req.saas.user_id,
+      role:req.saas.role
+    },'jobs','read'))return -4;
+
+    const currentOffer=db.prepare(`
+      SELECT id,worker_id,work_order_id,status,expires_at
+      FROM job_offers
+      WHERE id=? AND organisation_id=?
+    `).get(offer.id,org);
+
+    if(!currentOffer||
+       currentOffer.status!=='offered'||
+       currentOffer.worker_id!==offer.worker_id||
+       currentOffer.work_order_id!==offer.work_order_id||
+       (currentOffer.expires_at&&
+        !(Date.parse(currentOffer.expires_at)>Date.now())))
+      return null;
+
     if (resolveC02BillingAnchor(db,org,offer.work_order_id)?.kind==='product_fulfilment') return null;
     // Recheck the actor and the committed schedule under the same write lock as acceptance.
     const job=db.prepare(`SELECT * FROM work_orders WHERE id=? AND organisation_id=?`).get(offer.work_order_id,org);
@@ -4700,20 +4960,48 @@ app.post('/api/saas/job-offers/:id/respond',requireSaasUser,(req,res)=>{
       WHERE w.id=? AND w.organisation_id=? AND w.user_id=? AND w.status='active'`).get(offer.worker_id,org,req.saas.user_id);
     if(!active||!job||job.status==='cancelled'||job.completed_at||(offer.expires_at&&!(Date.parse(offer.expires_at)>Date.parse(now)))) return null;
     if(parsed.data.status==='accepted'){
+      if(!['awaiting_allocation','offered'].includes(job.status))
+        return -1;
+
       const rights=workerComplianceState(org,offer.worker_id);
-      if(rights.work_rights_expired||(rights.vevo_required&&!rights.vevo_ok))return -2;
+
+      if(!rights.work_rights_verified||
+         rights.work_rights_expired||
+         (rights.vevo_required&&!rights.vevo_ok))
+        return -2;
+
+      const eligibility=evaluateWorkOrder(org,job);
+
+      if(!eligibility.eligible.some(w=>w.id===offer.worker_id))
+        return -5;
       const start=Date.parse(job.start_at);
+
+      if(!Number.isFinite(start))
+        return -3;
       if(active.availability_status!=='available' ||
           (['unavailable','on_leave','day_off'].includes(active.status) &&
             (!active.returns_at || !(Date.parse(active.returns_at)<=start)))) return -3;
-      const duration=Number(job.estimated_hours)*3600000;
+      const hours=job.estimated_hours==null
+        ?1:Number(job.estimated_hours);
+
+      if(!Number.isFinite(hours)||hours<=0)
+        return -3;
+
+      const duration=hours*3600000;
       const scheduled=db.prepare(`SELECT j.start_at,j.estimated_hours FROM job_offers o JOIN work_orders j
         ON j.id=o.work_order_id AND j.organisation_id=o.organisation_id
         JOIN workers w ON w.id=o.worker_id AND w.organisation_id=o.organisation_id
         WHERE o.organisation_id=? AND w.user_id=? AND o.status='accepted' AND j.id<>?
           AND j.status<>'cancelled' AND j.completed_at IS NULL`);
       for(const other of scheduled.iterate(org,req.saas.user_id,job.id)){
-        const otherStart=Date.parse(other.start_at), otherDuration=Number(other.estimated_hours)*3600000;
+        const otherStart=Date.parse(other.start_at);
+        const otherHours=other.estimated_hours==null
+          ?1:Number(other.estimated_hours);
+
+        if(!Number.isFinite(otherHours)||otherHours<=0)
+          return -3;
+
+        const otherDuration=otherHours*3600000;
         if(!Number.isFinite(start)||!Number.isFinite(otherStart)||start===otherStart||
           (duration>0&&otherStart>start&&otherStart<start+duration)||
           (otherDuration>0&&start>otherStart&&start<otherStart+otherDuration)) return -3;
@@ -4724,18 +5012,35 @@ app.post('/api/saas/job-offers/:id/respond',requireSaasUser,(req,res)=>{
     const changed=db.prepare(`UPDATE job_offers SET status=?,responded_at=? WHERE id=? AND organisation_id=? AND status='offered'`).run(parsed.data.status,now,offer.id,req.saas.organisation_id).changes;
     if(changed!==1)return null;
     const count=db.prepare(`SELECT COUNT(*) count FROM job_offers WHERE work_order_id=? AND organisation_id=? AND status='accepted'`).get(offer.work_order_id,req.saas.organisation_id).count;
-    if(count>=job.required_workers)db.prepare(`UPDATE work_orders SET status='allocated',updated_at=? WHERE id=? AND organisation_id=?`).run(now,offer.work_order_id,req.saas.organisation_id);
-    return count;
+    if(parsed.data.status==='accepted'&&
+       count>=job.required_workers)db.prepare(`UPDATE work_orders SET status='allocated',updated_at=? WHERE id=? AND organisation_id=?`).run(now,offer.work_order_id,req.saas.organisation_id);
+    return {
+      count,
+      allocated:parsed.data.status==='accepted'&&
+        count>=job.required_workers
+    };
   }).immediate();
+  if(accepted===-4)
+    return res.status(403).json({
+      ok:false,
+      error:'Your current workspace permissions do not allow this response.'
+    });
+
+  if(accepted===-5)
+    return res.status(409).json({
+      ok:false,
+      error:'Your current skills, compliance or scheduling eligibility do not meet this job’s requirements.'
+    });
+
   if(accepted===-1)return res.status(409).json({ok:false,error:'This job already has all the workers it needs.'});
   if(accepted===-2)return res.status(409).json({ok:false,error:'Your work-rights check is not current, so this job cannot be accepted. Ask your manager to update it.'});
   if(accepted===-3)return res.status(409).json({ok:false,error:'This job conflicts with your availability or another assignment.'});
   if(accepted===null)return res.status(409).json({ok:false,error:'Offer has already been answered.'});
   saasAudit(req,'job_offer.responded','job_offer',offer.id,{status:parsed.data.status});
   // T-165: the last required worker accepted: the job is confirmed, the team is told and the customer confirmation is staged.
-  if(parsed.data.status==='accepted'&&accepted>=offer.required_workers)void Promise.resolve(jobLifecycleRef.current?.onAllocated(req.saas.organisation_id,offer.work_order_id)).catch(e=>console.warn('[JOBS] confirmation:',String(e.message||e).slice(0,160)));
-  if(offer.offered_by_user_id)notifications.notifyUser(req.saas.organisation_id,offer.offered_by_user_id,{kind:'offer_response',title:`${req.saas.full_name} ${parsed.data.status} a job`,body:db.prepare(`SELECT title FROM work_orders WHERE id=?`).get(offer.work_order_id)?.title||'',link:'#jobs',dedupe:`response:${offer.id}`}).catch(()=>{});
-  res.json({ok:true,accepted_workers:accepted});
+  if(accepted.allocated)void Promise.resolve(jobLifecycleRef.current?.onAllocated(req.saas.organisation_id,offer.work_order_id)).catch(e=>console.warn('[JOBS] confirmation:',String(e.message||e).slice(0,160)));
+  if(offer.offered_by_user_id)notifications.notifyUser(req.saas.organisation_id,offer.offered_by_user_id,{kind:'offer_response',title:`${req.saas.full_name} ${parsed.data.status} a job`,body:db.prepare(`SELECT title FROM work_orders WHERE id=? AND organisation_id=?`).get(offer.work_order_id,org)?.title||'',link:'#jobs',dedupe:`response:${offer.id}`}).catch(()=>{});
+  res.json({ok:true,accepted_workers:accepted.count});
 });
 
 app.get('/api/saas/ai/threads',requireSaasUser,requireSaasRole('owner','admin','manager','super_admin','director'),(req,res)=>{
@@ -5273,13 +5578,46 @@ app.delete('/api/saas/media/:id',requireSaasUser,requireSaasRole('owner','admin'
 const JOB_MEDIA_TYPES={'image/jpeg':['photo','.jpg'],'image/png':['photo','.png'],'image/webp':['photo','.webp'],'image/heic':['photo','.heic'],'image/heif':['photo','.heif'],'video/mp4':['video','.mp4'],'video/quicktime':['video','.mov'],'video/webm':['video','.webm']};
 const JOB_MEDIA_REASONS={no_access:'Could not get access to take it',customer_declined:'Customer asked for no photos',privacy:'Privacy or sensitive site',safety:'Unsafe to take a photo',forgot:'Forgot, will add later',device_issue:'Phone or camera problem',not_applicable:'Not needed for this job',other:'Other (add a note)'};
 const SENIOR_JOB_ROLES=['owner','admin','manager','super_admin','director'];
-function jobForUser(req,jobId){
-  const org=req.saas.organisation_id,job=db.prepare(`SELECT id,title,customer_id FROM work_orders WHERE id=? AND organisation_id=?`).get(jobId,org);
-  if(!job || resolveC02BillingAnchor(db,org,job.id)?.kind==='product_fulfilment')return null;
-  if(SENIOR_JOB_ROLES.includes(String(req.saas.role||'').toLowerCase()))return job;
-  const mine=db.prepare(`SELECT 1 FROM job_offers o JOIN workers w ON w.id=o.worker_id AND w.organisation_id=o.organisation_id WHERE o.work_order_id=? AND o.organisation_id=? AND o.status='accepted' AND w.user_id=?`).get(jobId,org,req.saas.user_id);
-  return mine?job:null;
+function jobForUser(req,jobId,action='read'){
+  const fresh={saas:req.saas};
+  const {organisation_id:org,user_id:user,role,session_id:sessionId}=req.saas;
+
+  const principal=db.prepare(`
+    SELECT m.role
+    FROM memberships m
+    JOIN users u ON u.id=m.user_id
+    JOIN user_sessions s ON s.user_id=u.id
+    WHERE m.organisation_id=?
+      AND m.user_id=?
+      AND m.status='active'
+      AND u.status='active'
+      AND s.id=?
+      AND s.expires_at>?
+  `).get(org,user,sessionId,new Date().toISOString());
+
+  if(!principal ||
+     principal.role!==role ||
+     sessionTooOld(req.saas.session_created_at,env))
+    return null;
+
+  if(role!=='owner' ||
+     !staffAccess.can(fresh,'jobs','read') ||
+     !staffAccess.can(fresh,'jobs',action))
+    return null;
+
+  const job=db.prepare(`
+    SELECT id,title,customer_id
+    FROM work_orders
+    WHERE id=? AND organisation_id=?
+  `).get(jobId,org);
+
+  if(!job ||
+     resolveC02BillingAnchor(db,org,job.id)?.kind==='product_fulfilment')
+    return null;
+
+  return job;
 }
+
 const jobEvidenceUpload=multer({
   storage:multer.diskStorage({
     destination(req,file,cb){const dir=path.join(uploadRoot,'job-evidence',String(req.saas.organisation_id).replace(/[^a-zA-Z0-9-]/g,''));fs.mkdirSync(dir,{recursive:true});cb(null,dir)},
@@ -5296,11 +5634,15 @@ app.get('/api/saas/work-orders/:id/media',requireSaasUser,(req,res)=>{
     missing:db.prepare(`SELECT id,stage,reason_code,note,created_at FROM job_media_reasons WHERE work_order_id=? AND organisation_id=? ORDER BY created_at`).all(job.id,org)});
 });
 app.post('/api/saas/work-orders/:id/media',requireSaasUser,(req,res)=>{
-  const job=jobForUser(req,req.params.id);if(!job)return res.status(404).json({ok:false,error:'Job not found.'});
+  const job=jobForUser(req,req.params.id,'edit');if(!job)return res.status(404).json({ok:false,error:'Job not found.'});
   req.params.id=job.id;
   jobEvidenceUpload.array('files',10)(req,res,async err=>{
     const drop=()=>{for(const f of req.files||[])fs.rmSync(f.path,{force:true})};
     if(err){drop();return res.status(400).json({ok:false,error:err.code==='LIMIT_FILE_SIZE'?'That file is too large.':err.message})}
+    if(!jobForUser(req,job.id,'edit')){
+      drop();
+      return res.status(404).json({ok:false,error:'Job not found.'});
+    }
     const stage=String(req.body.stage||'');
     if(!['before','after'].includes(stage)){drop();return res.status(400).json({ok:false,error:'Choose before or after.'})}
     if(!req.files?.length)return res.status(400).json({ok:false,error:'Choose at least one photo or video.'});
@@ -5312,22 +5654,40 @@ app.post('/api/saas/work-orders/:id/media',requireSaasUser,(req,res)=>{
         if(!check.ok){drop();saasAudit(req,'job_media.blocked','work_order',job.id,{reason:check.reason,scan:check.scan?.status||null});return res.status(400).json({ok:false,error:check.message})}
         f.scan=check.scan?.status||'not_scanned';
       }
+      if(!jobForUser(req,job.id,'edit')){
+        drop();
+        return res.status(404).json({ok:false,error:'Job not found.'});
+      }
+
       if(objectStorage.config.ready)for(const f of req.files){
+        if(!jobForUser(req,job.id,'edit')){
+          drop();
+          return res.status(404).json({ok:false,error:'Job not found.'});
+        }
         const stored=await objectStorage.put({organisationId:req.saas.organisation_id,category:'job-evidence',body:fs.readFileSync(f.path),contentType:f.mimetype,actorId:req.saas.user_id,scan:{status:f.scan}});
         fs.rmSync(f.path,{force:true});f.filename='s3:'+stored.key;
       }
     }catch(e){drop();console.error('[storage] job evidence upload failed:',e.message);return res.status(502).json({ok:false,error:'The file could not be stored. Please try again.'})}
     const now=new Date().toISOString(),ins=db.prepare(`INSERT INTO job_photos (id,organisation_id,work_order_id,stage,kind,original_name,stored_name,mime_type,size_bytes,caption,created_by_user_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`);
     const ids=[],caption=String(req.body.caption||'').slice(0,300)||null;
-    db.transaction(()=>{for(const f of req.files){const id=crypto.randomUUID();ids.push(id);ins.run(id,req.saas.organisation_id,job.id,stage,JOB_MEDIA_TYPES[f.mimetype][0],String(f.originalname||'file').replace(/[\u0000-\u001f]/g,'').slice(0,200),f.filename,f.mimetype,f.size,caption,req.saas.user_id,now)}
+    const saved=db.transaction(()=>{
+      if(!jobForUser(req,job.id,'edit'))return false;
+      for(const f of req.files){const id=crypto.randomUUID();ids.push(id);ins.run(id,req.saas.organisation_id,job.id,stage,JOB_MEDIA_TYPES[f.mimetype][0],String(f.originalname||'file').replace(/[\u0000-\u001f]/g,'').slice(0,200),f.filename,f.mimetype,f.size,caption,req.saas.user_id,now)}
       // Adding the real thing makes the "why missing" note for that stage obsolete.
-      db.prepare(`DELETE FROM job_media_reasons WHERE work_order_id=? AND organisation_id=? AND stage=?`).run(job.id,req.saas.organisation_id,stage)})();
+      db.prepare(`DELETE FROM job_media_reasons WHERE work_order_id=? AND organisation_id=? AND stage=?`).run(job.id,req.saas.organisation_id,stage);
+      return true;
+    }).immediate();
+
+    if(!saved){
+      drop();
+      return res.status(404).json({ok:false,error:'Job not found.'});
+    }
     saasAudit(req,'job_media.uploaded','work_order',job.id,{stage,count:ids.length});
     res.status(201).json({ok:true,saved:ids.length});
   });
 });
 app.post('/api/saas/work-orders/:id/media-reason',requireSaasUser,(req,res)=>{
-  const job=jobForUser(req,req.params.id);if(!job)return res.status(404).json({ok:false,error:'Job not found.'});
+  const job=jobForUser(req,req.params.id,'edit');if(!job)return res.status(404).json({ok:false,error:'Job not found.'});
   const p=z.object({stage:z.enum(['before','after']),reason_code:z.enum(Object.keys(JOB_MEDIA_REASONS)),note:z.string().trim().max(500).optional()}).safeParse(req.body);
   if(!p.success)return res.status(400).json({ok:false,error:'Choose before or after and pick a reason.'});
   if(p.data.reason_code==='other'&&!p.data.note)return res.status(400).json({ok:false,error:'Add a short note for "Other".'});
@@ -5343,7 +5703,20 @@ app.get('/api/saas/job-media/:id/file',requireSaasUser,(req,res)=>{
   if(String(m.stored_name).startsWith('s3:')){
     // Private object: a link valid for a couple of minutes, issued only after the organisation and job checks above.
     return objectStorage.signedUrl({organisationId:req.saas.organisation_id,key:String(m.stored_name).slice(3),filename:m.original_name,contentType:m.mime_type,actorId:req.saas.user_id})
-      .then(({url})=>{res.set('cache-control','no-store');res.redirect(302,url)})
+      .then(({url})=>{
+        const current=db.prepare(
+          'SELECT work_order_id,stored_name FROM job_photos WHERE id=? AND organisation_id=?'
+        ).get(m.id,req.saas.organisation_id);
+
+        if(!current ||
+           current.stored_name!==m.stored_name ||
+           current.work_order_id!==m.work_order_id ||
+           !jobForUser(req,current.work_order_id))
+          return res.status(404).json({ok:false,error:'Media not found.'});
+
+        res.set('cache-control','no-store');
+        res.redirect(302,url);
+      })
       .catch(e=>res.status(e.status===404?404:502).json({ok:false,error:e.status===404?'Media not found.':'The file is temporarily unavailable.'}));
   }
   const file=path.join(uploadRoot,'job-evidence',String(req.saas.organisation_id).replace(/[^a-zA-Z0-9-]/g,''),m.stored_name);
@@ -5353,7 +5726,8 @@ app.get('/api/saas/job-media/:id/file',requireSaasUser,(req,res)=>{
 });
 app.delete('/api/saas/job-media/:id',requireSaasUser,requireSaasRole(...SENIOR_JOB_ROLES),(req,res)=>{
   const m=db.prepare(`SELECT * FROM job_photos WHERE id=? AND organisation_id=?`).get(req.params.id,req.saas.organisation_id);
-  if(!m)return res.status(404).json({ok:false,error:'Media not found.'});
+  if(!m||!jobForUser(req,m.work_order_id,'delete'))
+    return res.status(404).json({ok:false,error:'Media not found.'});
   db.prepare(`DELETE FROM job_photos WHERE id=? AND organisation_id=?`).run(m.id,req.saas.organisation_id);
   if(!String(m.stored_name).startsWith('s3:'))fs.rmSync(path.join(uploadRoot,'job-evidence',String(req.saas.organisation_id).replace(/[^a-zA-Z0-9-]/g,''),m.stored_name),{force:true});
   saasAudit(req,'job_media.deleted','work_order',m.work_order_id,{stage:m.stage});
@@ -6982,7 +7356,19 @@ app.post('/api/webhooks/communications/telnyx-voice/:organisationId',(req,res)=>
 const receptionistOwner=[requireSaasUser,requireSaasRole('owner')];
 const receptionistSend=(res,fn)=>Promise.resolve().then(fn).then(d=>res.json({ok:true,telnyx:d})).catch(e=>{if(!e.status)console.error('[RECEPTIONIST] request failed:',e.message);res.status(e.status&&e.status<600?e.status:500).json({ok:false,error:e.status?e.message:'Something went wrong. Please try again.'})});
 installMeetingExtras(app,{db,env,requireSaasUser,requireSaasRole,saasAudit,runtime:integrationRuntime,dispatch:saasPlatform.dispatch,voice:voiceFlow,webphone:receptionistTelnyx,uploadRoot});
-installAppointments(app,{db,env,requireSaasUser,requireSaasRole,saasAudit,dispatch:saasPlatform.dispatch,notifications,operationalAuthority});
+installAppointments(app,{
+  db,env,requireSaasUser,requireSaasRole,saasAudit,
+  dispatch:saasPlatform.dispatch,
+  notifications,operationalAuthority,
+  authorizeMutation:(req,action)=>{
+    const context={
+      organisationId:req.saas.organisation_id,
+      actorId:req.saas.user_id,
+      role:req.saas.role
+    };
+    return authorizeC02Request(req,context,'jobs',action);
+  }
+});
 installAiVideo(app,{db,env,uploadRoot,requireSaasUser,requireSaasRole,saasAudit,runtime:integrationRuntime,generateAiText,notify:notifications});
 installStudioProjects(app,{db,requireSaasUser,requireSaasRole,saasAudit,generateAiText});
 installStudioLibrary(app,{db,env,uploadRoot,requireSaasUser,requireSaasRole,saasAudit});

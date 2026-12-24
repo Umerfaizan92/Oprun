@@ -49,6 +49,14 @@ try{
   // 3. VEVO result record and the offer gate
   const visa=randomUUID(),visaUser=ids.worker,wo=randomUUID(),offer=randomUUID();
   db.prepare("INSERT INTO workers (id,organisation_id,user_id,full_name,status,declared_work_status,created_at,updated_at) VALUES (?,?,?,?,'active','visa_holder',?,?)").run(visa,A,visaUser,'Visa Worker',now,now);
+  db.prepare(`INSERT INTO worker_compliance_requirements
+    (id,organisation_id,worker_id,requirement_code,category,label,
+     required,status,verification_method,evidence_reference,
+     verified_at,created_at,updated_at)
+    VALUES (?,?,?,'synthetic_work_rights','work_rights',
+    'Synthetic work rights evidence',1,'verified',
+    'authorised_review','TEST-FIXTURE-ONLY',?,?,?)`)
+    .run(randomUUID(),A,visa,now,now,now);
   db.prepare('INSERT INTO work_orders (id,organisation_id,title,start_at,created_at,updated_at) VALUES (?,?,?,?,?,?)').run(wo,A,'Gate job','2026-12-01T08:00:00+08:00',now,now);
   db.prepare('INSERT INTO job_offers (id,organisation_id,work_order_id,worker_id,offered_at) VALUES (?,?,?,?,?)').run(offer,A,wo,visa,now);
   assert.equal((await call('POST',`/api/saas/job-offers/${offer}/respond`,cookies.worker,{status:'accepted'})).status,409,'visa holder without VEVO must be blocked');
@@ -60,8 +68,13 @@ try{
   const w=db.prepare('SELECT vevo_status,vevo_consent_id FROM workers WHERE id=?').get(visa);
   assert.equal(w.vevo_status,'verified');
   assert.equal(db.prepare("SELECT record_type FROM privacy_governance WHERE id=?").get(w.vevo_consent_id).record_type,'consent');
-  // Recording VEVO re-evaluates eligibility; this fixture has no document requirements, so restore the active state a fully onboarded worker would have.
-  db.prepare("UPDATE workers SET status='active' WHERE id=?").run(visa);
+  // VEVO verification must activate the fully qualified synthetic worker.
+  const qualified=db.prepare(
+    'SELECT status,approved_for_scheduling,work_rights_status FROM workers WHERE id=? AND organisation_id=?'
+  ).get(visa,A);
+  assert.equal(qualified.status,'active');
+  assert.equal(qualified.approved_for_scheduling,1);
+  assert.equal(qualified.work_rights_status,'verified');
   assert.equal((await call('POST',`/api/saas/job-offers/${offer}/respond`,cookies.worker,{status:'accepted'})).status,200);
 
   // 4. channels, signed webhooks, tenant routing

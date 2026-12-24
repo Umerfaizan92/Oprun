@@ -45,6 +45,15 @@ test('runtime tenant boundaries and atomic offer allocation',async()=>{
  function offer(userId,email){
   const worker=crypto.randomUUID(),id=crypto.randomUUID();
   db.prepare("INSERT INTO workers (id,organisation_id,user_id,full_name,email,status,declared_work_status,created_at,updated_at) VALUES (?,?,?,?,?,'active','australian_citizen',?,?)").run(worker,orgA,userId,'Test worker',email,now,now);
+  db.prepare("UPDATE workers SET approved_for_scheduling=1,work_rights_status='verified' WHERE id=? AND organisation_id=?").run(worker,orgA);
+  db.prepare(`INSERT INTO worker_compliance_requirements
+    (id,organisation_id,worker_id,requirement_code,category,label,
+     required,status,verification_method,evidence_reference,
+     verified_at,created_at,updated_at)
+    VALUES (?,?,?,'synthetic_work_rights','work_rights',
+    'Synthetic work rights evidence',1,'verified',
+    'authorised_review','TEST-FIXTURE-ONLY',?,?,?)`)
+    .run(crypto.randomUUID(),orgA,worker,now,now,now);
   db.prepare('INSERT INTO job_offers (id,organisation_id,work_order_id,worker_id,offered_at) VALUES (?,?,?,?,?)').run(id,orgA,job,worker,now);
   return id;
  }

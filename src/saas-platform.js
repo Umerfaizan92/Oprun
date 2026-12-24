@@ -1334,6 +1334,21 @@ export function installSaasPlatform(app, deps) {
     return bindWorkspace(db, msg?.organisation_id, { actor: 'scheduled_job', source: 'dispatch.' + String(msg?.channel || 'unknown') }, () => dispatchBound(msg));
   }
   async function dispatchBound(msg) {
+    const appointmentReminder=
+      msg.purpose==='appointment_reminder';
+
+    if(appointmentReminder&&(
+      !['email','sms'].includes(msg.channel)||
+      typeof msg.subject!=='string'||
+      !msg.subject.startsWith('Reminder: ')||
+      typeof msg.body!=='string'||
+      !msg.body.trim()
+    )){
+      throw new Error(
+        'Invalid approved appointment reminder.'
+      );
+    }
+
     const deliveryEnv=['email','sms'].includes(msg.channel)?transportEnv(msg.organisation_id):env;
     const notConfigured = (what) => Object.assign(new Error(`${what} is not configured, so the approved message could not be sent.`), { code: 'NOT_CONFIGURED' });
     const set = (v) => Boolean(String(v || '').trim());
@@ -1369,7 +1384,9 @@ export function installSaasPlatform(app, deps) {
       if (!set(resendOutboundKey(deliveryEnv)) || !set(deliveryEnv.SAAS_VERIFY_FROM)) throw notConfigured('Email');
       const brand=tenantBrandFor(db,uploadRoot,msg.organisation_id),rendered=renderEmail(brand,{heading:msg.subject||'Message from '+brand.name,paragraphs:[msg.body]});
       const replyTo=db.prepare("SELECT address FROM comms_channels WHERE organisation_id=? AND channel='email' AND status='active' LIMIT 1").get(msg.organisation_id)?.address;
-      const r = await fetch(`${String(deliveryEnv.RESEND_API_BASE_URL || 'https://api.resend.com').replace(/\/$/, '')}/emails`, { method: 'POST', headers: { authorization: `Bearer ${resendOutboundKey(deliveryEnv)}`, 'content-type': 'application/json' }, body: JSON.stringify({ from: deliveryEnv.SAAS_VERIFY_FROM, to: [msg.contact_address], subject: msg.subject ? `Re: ${msg.subject}` : 'Reply from us', text: rendered.text,html:rendered.html,...(replyTo?{reply_to:replyTo}:{}) }) });
+      const r = await fetch(`${String(deliveryEnv.RESEND_API_BASE_URL || 'https://api.resend.com').replace(/\/$/, '')}/emails`, { method: 'POST', headers: { authorization: `Bearer ${resendOutboundKey(deliveryEnv)}`, 'content-type': 'application/json' }, body: JSON.stringify({ from: deliveryEnv.SAAS_VERIFY_FROM, to: [msg.contact_address], subject: appointmentReminder
+        ?msg.subject
+        :(msg.subject ? `Re: ${msg.subject}` : 'Reply from us'), text: rendered.text,html:rendered.html,...(replyTo?{reply_to:replyTo}:{}) }) });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(`email failed: ${String(data?.message || data?.name || 'http ' + r.status).slice(0, 160)}`);
       return data?.id || null;
