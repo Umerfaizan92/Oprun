@@ -383,7 +383,7 @@
           <li><span><i style="background:var(--lx-bad)"></i>Outstanding</span><b>${esc(money(d.totals.unpaid_cents, true, d.currency))}</b></li></ul></div></section>` : ''}
       <aside class="lx-card cc3-ai" aria-label="Oprun AI">
         <img class="cc3-orb" src="/saas/media/cinematic/ai-orb.webp" alt="" decoding="async">
-        <h3>Oprun AI</h3><p>Ask anything about your jobs, quotes, customers or money. Nothing is sent without your approval.</p>
+        <h3>Oprun AI</h3><p>Ask anything about your jobs, quotes, customers or money. Supported workflows use your configured permissions and approval controls.</p>
         <button type="button" class="lx-btn lx-btn-gold cc3-talk" data-lx-proxy="assistant">${icon('spark')}<span>Talk to Oprun AI</span></button>
         <nav class="cc3-ai-tiles" aria-label="Ask Oprun AI to">${tile('#work/quotes', 'quote', 'Create quote')}${tile('#work/bookings', 'cal', 'Schedule job')}${fin ? tile('#money/reports', 'invoice', 'Reports') : tile('#today/assistant', 'spark', 'Ask AI')}</nav>
       </aside>

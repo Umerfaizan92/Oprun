@@ -325,8 +325,8 @@ html body .platform-notice-dialog .pn-about p{margin:4px 0;line-height:1.5}
 html body .platform-notice-dialog :is(.pn-gear,.pn-close,.pn-open,[role="tab"],summary):focus-visible{outline:3px solid var(--sp-focus);outline-offset:2px}
 
 /* ---------- Footer and the space below it (T-182) ---------- */
-/* Room under the page is exactly the phone tab bar's height (it was the bar plus 64px of empty space). */
-html body.portal-workspace:has(> #mobile-workspace-dock:not([hidden])) #workspace:not([hidden]){padding-bottom:calc(var(--mobile-workspace-dock-height,64px) + 4px)!important}
+/* Reserve the measured phone dock height plus 20px of content clearance. */
+html body.portal-workspace:has(> #mobile-workspace-dock:not([hidden])) #workspace:not([hidden]){padding-bottom:calc(var(--mobile-workspace-dock-height,64px) + 20px)!important}
 html body.portal-workspace:has(> #mobile-workspace-dock[hidden]) #workspace:not([hidden]),html body.portal-workspace:not(:has(> #mobile-workspace-dock)) #workspace:not([hidden]){padding-bottom:0!important}
 html body.portal-workspace .app-main{padding-bottom:0!important;margin-bottom:0!important}
 /* One compact, quiet footer: brand and links on one line; copyright and plan status on a single small line. */
@@ -347,7 +347,7 @@ html body.portal-workspace .app-footer.oprun-footer > small + #subscription-foot
   html body.portal-workspace .app-footer.oprun-footer > small + #subscription-footer::before{content:none}
 }
 /* Short pages: the footer sits at the bottom of the screen, with no empty band under it. */
-html body.portal-workspace #workspace:not([hidden]) > .app-main{min-height:calc(100dvh - var(--mobile-workspace-dock-height,0px) - 4px)!important;display:flex;flex-direction:column}
+html body.portal-workspace #workspace:not([hidden]) > .app-main{min-height:calc(100dvh - var(--mobile-workspace-dock-height,0px) - 20px)!important;display:flex;flex-direction:column}
 html body.portal-workspace:has(> #mobile-workspace-dock[hidden]) #workspace:not([hidden]) > .app-main{min-height:100dvh!important}
 html body.portal-workspace #workspace:not([hidden]) > .app-main > .app-footer{margin-top:auto!important}
 html body.portal-workspace #workspace:not([hidden]) > .app-main > .content-wrap{flex:0 0 auto;width:100%}
