@@ -178,8 +178,19 @@
     try {
       const { stages } = await api('/api/saas/pipeline/overview');
       // MB-23: an empty pipeline shows nothing here; the empty-state guide above already says so and offers the first step.
-      if (stages.length && stages.every((st) => !st.count)) { host.hidden = true; host.dataset.empty = 'true'; }
+      if (stages.length && stages.every((st) => st.available!==false && !st.count)) { host.hidden = true; host.dataset.empty = 'true'; }
       for (const st of stages) {
+        if(st.available===false){
+          host.append(el('div',{
+            class:'pl-stage',
+            'data-stage':st.key,
+            'aria-label':st.label+' · restricted'
+          },
+            el('b',{text:'—'}),
+            el('span',{text:st.label}),
+            el('small',{text:'Restricted'})));
+          continue;
+        }
         host.append(el('a', { class: 'pl-stage' + (st.count ? ' has' : ''), href: '#' + STAGE_VIEW[st.key], 'data-stage': st.key },
           el('b', { text: String(st.count) }), el('span', { text: st.label }), st.total_cents ? el('small', { text: money(st.total_cents) }) : null));
       }
@@ -217,7 +228,7 @@
   // ---------- trail ----------
   async function showTrail(section, id) {
     const box = section.querySelector('.pl-trail') || section.appendChild(el('aside', { class: 'pl-trail portal-panel', 'aria-live': 'polite' }));
-    box.replaceChildren(el('p', { class: 'portal-note', text: 'Loading the full history…' }));
+    box.replaceChildren(el('p', { class: 'portal-note', text: 'Loading authorised history…' }));
     try {
       const t = await api('/api/saas/pipeline/trail/' + encodeURIComponent(id));
       box.replaceChildren(el('div', { class: 'pl-trail-head' }, el('h2', { text: 'History of this work' }), el('button', { type: 'button', class: 'portal-button', text: 'Close', onclick: () => box.remove() })));
@@ -228,6 +239,11 @@
           c.job ? el('small', { text: ` Job: ${JOB_STATUS[c.job.status] || c.job.status}${c.job.completed_at ? ', completed ' + day(c.job.completed_at) : ''}` }) : null));
       }
       for (const p of t.payments) ol.append(el('li', {}, el('b', { text: 'Payment' }), ` ${money(p.amount_cents)} · ${p.status === 'paid' ? 'received ' + day(p.paid_at) : p.status}${p.receipt_no ? ' · receipt ' + p.receipt_no : ''}`));
+      if(t.availability?.full_history===false)
+        box.append(el('p',{
+          class:'portal-note',
+          text:'History is limited to your authorised records.'
+        }));
       box.append(ol, docFiles(id, el));
       if (t.events.length) box.append(el('details', {}, el('summary', { text: `Activity log (${t.events.length})` }), el('ul', { class: 'pl-events' }, t.events.map((e) => el('li', { text: `${date(e.created_at)} · ${e.action.replace(/[._]/g, ' ')}${e.user_name ? ' · ' + e.user_name : ''}` })))));
       box.scrollIntoView({ block: 'nearest', behavior: window.SPMotion?.allowed?.() ? 'smooth' : 'auto' });
@@ -257,7 +273,10 @@
     if (r.review) meta.push(`Customer rated ${'★'.repeat(r.review.rating)}${'☆'.repeat(5 - r.review.rating)}${r.review.comment ? ': “' + String(r.review.comment).slice(0, 120) + '”' : ''}`);
     if (r.kind === 'quote' && r.start_at && ['approved', 'accepted'].includes(r.status)) meta.push('Proposed time ' + date(r.start_at));
     if (r.kind === 'invoice' && r.job && ['issued', 'part_paid', 'paid'].includes(r.status)) meta.push(`Paid ${money(r.job.paid_cents)}, owing ${money(r.job.owing_cents)}`);
-    if (r.kind === 'invoice' && !r.work_order_id) meta.push('Not linked to a job: payments cannot be tracked. Create invoices from a completed job in Bookings.');
+    if (r.kind === 'invoice' && r.operational_history_available===false)
+      meta.push('Linked operational history is restricted.');
+    else if (r.kind === 'invoice' && !r.work_order_id)
+      meta.push('Not linked to a job: payments cannot be tracked. Create invoices from a completed job in Bookings.');
     meta.push('Created ' + day(r.created_at));
     c.append(el('p', { class: 'pl-meta', text: meta.filter(Boolean).join(' · ') }));
     const actions = el('div', { class: 'pl-actions' });

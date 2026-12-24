@@ -96,12 +96,53 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
     };
   }
 
+  // AUD-17C.2: independent commercial and operational authority.
+  const pipelineReadView = (org, d, ownerReview) => {
+    const record = view(org,d);
+    if (ownerReview) return record;
+
+    // Invoice routes independently require finance.read.
+    // Retain only the financial fields needed by existing
+    // invoice and payment workflows.
+    const financialJob = d.kind==='invoice' && record.job
+      ? {
+          id:record.job.id,
+          price_cents:record.job.price_cents,
+          paid_cents:record.job.paid_cents,
+          owing_cents:record.job.owing_cents,
+          invoice_issued_at:record.job.invoice_issued_at,
+          due_at:record.job.due_at
+        }
+      : null;
+
+    return {
+      ...record,
+      job: financialJob,
+      work_order_id: financialJob?.id ?? null,
+      operating_site: null,
+      review: null,
+      can_reschedule: false,
+      source_id: d.kind==='invoice' ? null : record.source_id,
+      issued_at: d.kind==='invoice' ? record.issued_at : null,
+      due_at: d.kind==='invoice' ? record.due_at : null,
+      paid_at: d.kind==='invoice' ? record.paid_at : null,
+      operational_history_available: false
+    };
+  };
+
   // ---------- read ----------
   app.get('/api/saas/pipeline/:kind(enquiry|quote|booking|invoice)', requireSaasUser, (req, res, next) => can({ enquiry: 'customers', quote: 'customers', booking: 'jobs', invoice: 'finance' }[req.params.kind], 'read')(req, res, next), (req, res) => {
     const org = req.saas.organisation_id;
-    const read = () => db.prepare('SELECT * FROM tenant_documents WHERE organisation_id=? AND kind=? ORDER BY created_at DESC LIMIT 200')
-      .all(org,req.params.kind).map(r => view(org,refreshInvoice(org,r)));
-    const records = operationalAuthority && req.params.kind === 'booking' ? operationalAuthority.bookingList(req,read) : read();
+    const read = ownerReview => db.prepare('SELECT * FROM tenant_documents WHERE organisation_id=? AND kind=? ORDER BY created_at DESC LIMIT 200')
+      .all(org,req.params.kind)
+      .map(r => pipelineReadView(org,refreshInvoice(org,r),ownerReview));
+    const records = req.params.kind === 'booking'
+      ? operationalAuthority
+        ? operationalAuthority.bookingList(req,()=>read(true))
+        : []
+      : operationalAuthority
+        ? operationalAuthority.withCurrentOwner(req,read)
+        : read(false);
     res.json({ ok: true, records });
   });
 
@@ -109,19 +150,52 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
   app.get('/api/saas/pipeline/trail/:id', requireSaasUser, can('customers', 'read'), (req, res) => {
     const org = req.saas.organisation_id;
     const read = ownerReview => {
+      const financeRead = ownerReview ||
+        staffAccess.can(req,'finance','read');
+      const permitted = x => !!x && (
+        ['enquiry','quote'].includes(x.kind) ||
+        (x.kind==='booking' && ownerReview) ||
+        (x.kind==='invoice' && financeRead)
+      );
+
       let d = doc(org, req.params.id);
-      if (!d || (!ownerReview && d.kind === 'booking')) return null;
-      while (d.source_id) { const up = doc(org, d.source_id); if (!up) break; d = up; }
-      const chain = [];
-      const walk = (x) => { if (!ownerReview && x.kind === 'booking') return; chain.push(view(org, refreshInvoice(org, x))); for (const c of db.prepare('SELECT * FROM tenant_documents WHERE organisation_id=? AND source_id=? ORDER BY created_at').all(org, x.id)) walk(c); };
+      if (!permitted(d)) return null;
+
+      const ancestors = new Set([d.id]);
+      while (d.source_id) {
+        const up = doc(org,d.source_id);
+        if (!permitted(up) || ancestors.has(up.id)) break;
+        ancestors.add(up.id);
+        d=up;
+      }
+
+      const chain = [], visited = new Set();
+      const walk = x => {
+        if (!permitted(x) || visited.has(x.id)) return;
+        visited.add(x.id);
+        chain.push(pipelineReadView(
+          org,refreshInvoice(org,x),ownerReview));
+        for (const c of db.prepare(
+          'SELECT * FROM tenant_documents WHERE organisation_id=? AND source_id=? ORDER BY created_at'
+        ).all(org,x.id)) walk(c);
+      };
       walk(d);
       if (!chain.length) return null;
       const ids = chain.map((c) => c.id), jobs = [...new Set(chain.map((c) => c.work_order_id).filter(Boolean))];
-      const payments = jobs.length ? db.prepare(`SELECT id,work_order_id,provider,method,status,amount_cents,receipt_no,paid_at,created_at FROM job_payments WHERE organisation_id=? AND work_order_id IN (${jobs.map(() => '?').join(',')}) ORDER BY created_at`).all(org, ...jobs) : [];
-      const events = db.prepare(`SELECT action,entity_type,entity_id,user_name,created_at FROM audit_logs WHERE organisation_id=? AND entity_id IN (${[...ids, ...jobs].map(() => '?').join(',')}) ORDER BY created_at LIMIT 200`).all(org, ...ids, ...jobs);
-      return { ok: true, chain, payments, events };
+      const payments = ownerReview && financeRead && jobs.length ? db.prepare(`SELECT id,work_order_id,provider,method,status,amount_cents,receipt_no,paid_at,created_at FROM job_payments WHERE organisation_id=? AND work_order_id IN (${jobs.map(() => '?').join(',')}) ORDER BY created_at`).all(org, ...jobs) : [];
+      const events = ownerReview
+        ? db.prepare(`SELECT action,entity_type,entity_id,user_name,created_at FROM audit_logs WHERE organisation_id=? AND entity_id IN (${[...ids, ...jobs].map(() => '?').join(',')}) ORDER BY created_at LIMIT 200`).all(org, ...ids, ...jobs)
+        : [];
+      return {
+        ok:true,chain,payments,events,
+        availability:{
+          full_history:ownerReview,
+          payments:ownerReview && financeRead,
+          activity:ownerReview
+        }
+      };
     };
-    const response = operationalAuthority ? operationalAuthority.withCurrentOwner(req,read) : read(true);
+    const response = operationalAuthority ? operationalAuthority.withCurrentOwner(req,read) : read(false);
     return response ? res.json(response) : fail(res,404,'Record not found.');
   });
 
@@ -129,7 +203,12 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
   app.get('/api/saas/pipeline/overview', requireSaasUser, can('customers', 'read'), (req, res) => {
     const org = req.saas.organisation_id;
     const read = ownerReview => {
-      const all = db.prepare('SELECT * FROM tenant_documents WHERE organisation_id=? AND kind IN (\'enquiry\',\'quote\',\'booking\',\'invoice\') ORDER BY created_at').all(org).map((r) => refreshInvoice(org, r));
+      const financeRead = ownerReview ||
+        staffAccess.can(req,'finance','read');
+      const all = db.prepare('SELECT * FROM tenant_documents WHERE organisation_id=? AND kind IN (\'enquiry\',\'quote\',\'booking\',\'invoice\') ORDER BY created_at').all(org)
+        .filter(r => r.kind!=='invoice' || financeRead)
+        .filter(r => r.kind!=='booking' || ownerReview)
+        .map(r => refreshInvoice(org,r));
       const pick = (f) => all.filter(f).map((r) => ({ id: r.id, kind: r.kind, title: r.title, status: r.status, total_cents: total(r) }));
       const bookingJobs = all.filter((r) => ownerReview && r.kind === 'booking' && r.work_order_id).map((r) => ({ r, j: job(org, r.work_order_id) })).filter((x) => x.j);
       const invoicedJobs = new Set(all.filter((r) => r.kind === 'invoice' && r.status !== 'cancelled').map((r) => r.work_order_id));
@@ -142,9 +221,26 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
         ['unpaid', 'Invoices waiting for payment', pick((r) => r.kind === 'invoice' && ['draft', 'approved', 'issued', 'part_paid'].includes(r.status))],
         ['paid', 'Paid', pick((r) => r.kind === 'invoice' && r.status === 'paid')]
       ].map(([key, label, items]) => ({ key, label, count: items.length, total_cents: items.reduce((s, i) => s + i.total_cents, 0), items: items.slice(0, 5) }));
-      return { ok: true, stages };
+      const restricted = new Set();
+      if (!ownerReview) {
+        restricted.add('bookings');
+        restricted.add('allocated');
+        restricted.add('to_invoice');
+      }
+      if (!financeRead) {
+        restricted.add('to_invoice');
+        restricted.add('unpaid');
+        restricted.add('paid');
+      }
+
+      return {
+        ok:true,
+        stages:stages.map(st => restricted.has(st.key)
+          ? {...st,available:false,count:null,total_cents:null,items:[]}
+          : {...st,available:true})
+      };
     };
-    res.json(operationalAuthority ? operationalAuthority.withCurrentOwner(req,read) : read(true));
+    res.json(operationalAuthority ? operationalAuthority.withCurrentOwner(req,read) : read(false));
   });
 
   // ---------- 1. enquiry (with a new or existing customer) ----------

@@ -106,12 +106,249 @@ test('actual application grants exact scoped reads and permanently invalidates o
   assert.equal((await grant(owner,manager,{ ...poolGrant, siteId: 'other-warehouse' })).status,422);
   assert.equal((await grant(owner,manager,{ ...siteGrant, site: { ...site, locationOrdinal: 7 } })).status,422);
 
+  // AUD-17C.2: CRM and commercial authority boundaries.
+  const crmCustomer = randomUUID();
+  const crmQuote = randomUUID();
+  const crmInvoice = randomUUID();
+
+  db.prepare(`INSERT INTO tenant_customers
+    (id,organisation_id,name,status,created_at,updated_at)
+    VALUES (?,?,?,'lead',?,?)`)
+    .run(crmCustomer,org,'CRM authority fixture',now,now);
+
+  db.prepare(`UPDATE work_orders SET customer_id=?
+    WHERE id=? AND organisation_id=?`)
+    .run(crmCustomer,target.job,org);
+
+  db.prepare(`INSERT INTO tenant_documents
+    (id,organisation_id,kind,title,status,created_by,
+     created_at,updated_at,customer_id,work_order_id,amount_cents)
+    VALUES (?,?,'quote',?,'draft',?,?,?,?,?,45000)`)
+    .run(crmQuote,org,'CRM quote fixture',owner.uid,
+      now,now,crmCustomer,target.job);
+
+  db.prepare(`INSERT INTO tenant_documents
+    (id,organisation_id,kind,title,status,created_by,
+     created_at,updated_at,customer_id,work_order_id,
+     source_id,amount_cents)
+    VALUES (?,?,'invoice',?,'draft',?,?,?,?,?,?,98765)`)
+    .run(crmInvoice,org,'Restricted invoice fixture',
+      owner.uid,now,now,crmCustomer,target.job,crmQuote);
+
+  const crmData = r => r.json?.data ?? r.json;
+
+  const ownerDirectory = await call(owner,'/customers');
+  assert.equal(ownerDirectory.status,200);
+
+  const ownerCustomer = crmData(ownerDirectory).customers
+    .find(c=>c.id===crmCustomer);
+
+  assert.equal(ownerCustomer.job_count,1);
+  assert.equal(ownerCustomer.status,'current');
+
+  const managerDirectory = await call(manager,'/customers');
+  assert.equal(managerDirectory.status,200);
+
+  const managerCustomer = crmData(managerDirectory).customers
+    .find(c=>c.id===crmCustomer);
+
+  assert.equal(managerCustomer.job_count,null);
+  assert.equal(managerCustomer.last_job_at,null);
+  assert.equal(managerCustomer.status,'lead');
+
+  assert.equal(
+    crmData(managerDirectory).availability.job_metadata,false);
+
+  const managerProfile = await call(
+    manager,'/customers/'+crmCustomer);
+
+  assert.equal(managerProfile.status,200);
+  assert.deepEqual(crmData(managerProfile).jobs,[]);
+  assert.equal(
+    crmData(managerProfile).availability.full_job_history,false);
+  assert.equal(
+    crmData(managerProfile).availability.job_media,false);
+
+  const managerQuotes = await call(manager,'/pipeline/quote');
+  assert.equal(managerQuotes.status,200);
+
+  const restrictedQuote = managerQuotes.json.records
+    .find(r=>r.id===crmQuote);
+
+  assert.ok(restrictedQuote);
+  assert.equal(restrictedQuote.job,null);
+  assert.equal(restrictedQuote.work_order_id,null);
+  assert.equal(restrictedQuote.operating_site,null);
+  assert.equal(restrictedQuote.total_cents,45000);
+
+  assert.equal(
+    (await call(manager,'/pipeline/invoice')).status,403);
+
+  const managerTrail = await call(
+    manager,'/pipeline/trail/'+crmQuote);
+
+  assert.equal(managerTrail.status,200);
+  assert.ok(managerTrail.json.chain.some(r=>r.id===crmQuote));
+  assert.ok(!managerTrail.json.chain.some(r=>r.id===crmInvoice));
+  assert.deepEqual(managerTrail.json.payments,[]);
+  assert.deepEqual(managerTrail.json.events,[]);
+  assert.equal(managerTrail.json.availability.payments,false);
+
+  const managerOverview = await call(manager,'/pipeline/overview');
+  assert.equal(managerOverview.status,200);
+
+  for(const key of [
+    'bookings','allocated','to_invoice','unpaid','paid'
+  ]){
+    const stage=managerOverview.json.stages.find(s=>s.key===key);
+    assert.ok(stage,key);
+    assert.equal(stage.available,false,key);
+    assert.equal(stage.count,null,key);
+    assert.equal(stage.total_cents,null,key);
+    assert.deepEqual(stage.items,[],key);
+  }
+
+  const refusedLink = await server.call(
+    'PUT','/api/saas/work-orders/'+target.job+'/customer',
+    {cookie:manager.cookie,body:{customer_id:null}});
+
+  assert.equal(refusedLink.status,403);
+
+  assert.equal(db.prepare(
+    'SELECT customer_id FROM work_orders WHERE id=?'
+  ).get(target.job).customer_id,crmCustomer);
+
+  assert.equal(
+    (await call(foreign,'/customers/'+crmCustomer)).status,404);
+
+  console.log('PASS: AUD-17C.2 CRM authority boundaries');
+  console.log('PASS: Restricted directory metadata');
+  console.log('PASS: Ungranted customer job history');
+  console.log('PASS: Pipeline finance isolation');
+  console.log('PASS: Restricted operational stages');
+  console.log('PASS: Unauthorised customer-link mutation refused');
+  console.log('PASS: Cross-tenant customer refusal');
+
+  // AUD-17C.2: independent delegated financial authority.
+  const financeActor = actor('manager');
+
+  const policyContext = {
+    saas:{
+      organisation_id:org,
+      user_id:financeActor.uid,
+      session_id:financeActor.session,
+      role:'manager'
+    }
+  };
+
+  const financeAccess = createStaffAccess({db});
+
+  const financeMembership = db.prepare(
+    "SELECT created_at FROM memberships WHERE organisation_id=? AND user_id=? AND status='active'"
+  ).get(org,financeActor.uid);
+
+  assert.ok(financeMembership);
+
+  db.prepare(`INSERT INTO staff_access_policies
+    (organisation_id,user_id,membership_created_at,
+     mode,grants_json,revision,updated_by,updated_at)
+    VALUES (?,?,?,'custom',?,1,?,?)`)
+    .run(org,financeActor.uid,financeMembership.created_at,
+      JSON.stringify(['finance.read']),owner.uid,now);
+
+  assert.equal(financeAccess.can(
+    policyContext,'finance','read'),true);
+
+  assert.equal(financeAccess.can(
+    policyContext,'jobs','read'),false);
+
+  assert.equal(financeAccess.can(
+    policyContext,'finance','edit'),false);
+
+  const delegatedInvoices = await call(
+    financeActor,'/pipeline/invoice');
+
+  assert.equal(delegatedInvoices.status,200);
+
+  const delegatedInvoice = delegatedInvoices.json.records
+    .find(r=>r.id===crmInvoice);
+
+  assert.ok(delegatedInvoice);
+  assert.equal(delegatedInvoice.total_cents,98765);
+  assert.equal(delegatedInvoice.work_order_id,target.job);
+  assert.equal(delegatedInvoice.job.id,target.job);
+
+  assert.deepEqual(
+    Object.keys(delegatedInvoice.job).sort(),
+    [
+      'id','price_cents','paid_cents','owing_cents',
+      'invoice_issued_at','due_at'
+    ].sort()
+  );
+
+  assert.equal(delegatedInvoice.operating_site,null);
+  assert.equal(delegatedInvoice.review,null);
+  assert.equal(delegatedInvoice.operational_history_available,false);
+
+  assert.equal(
+    (await call(financeActor,'/pipeline/booking')).status,403);
+
+  assert.equal(
+    (await call(financeActor,
+      '/pipeline/invoices/'+crmInvoice+'/issue',{})).status,403);
+
+  assert.equal(
+    (await call(manager,
+      '/documents/'+crmInvoice+'/attachments')).status,403);
+
+  assert.equal(
+    (await call(financeActor,
+      '/documents/'+crmInvoice+'/attachments')).status,200);
+
+  assert.equal(
+    (await call(foreign,
+      '/documents/'+crmInvoice+'/attachments')).status,404);
+
+  console.log('PASS: Independent finance read authority');
+  console.log('PASS: Minimal invoice financial projection');
+  console.log('PASS: Finance read cannot issue invoices');
+  console.log('PASS: Finance access does not grant booking access');
+  console.log('PASS: Independent attachment permissions');
+
   const managerExpiry = expires(30), managerKey = randomUUID();
   const managerGrant = await grant(owner,manager,siteGrant,managerExpiry,managerKey);
   assert.equal(managerGrant.status,201,managerGrant.text);
   const replay = await grant(owner,manager,siteGrant,managerExpiry,managerKey);
   assert.equal(replay.status,200,replay.text);
   assert.deepEqual(replay.json,managerGrant.json);
+
+  const grantedProfile = await call(
+    manager,'/customers/'+crmCustomer);
+
+  assert.equal(grantedProfile.status,200);
+
+  const grantedJobs = crmData(grantedProfile).jobs;
+
+  assert.deepEqual(
+    grantedJobs.map(j=>j.id),[target.job]);
+
+  assert.equal(grantedJobs[0].scoped_read,true);
+
+  assert.equal(
+    crmData(grantedProfile).availability.full_job_history,false);
+
+  assert.equal(
+    crmData(grantedProfile).availability.job_media,false);
+
+  for(const key of [
+    'address','price_cents','paid_cents',
+    'photo_count','media_count','offers'
+  ]){
+    assert.equal(Object.hasOwn(grantedJobs[0],key),false,key);
+  }
+
+  console.log('PASS: Customer profile exposes only granted booking');
+
   assert.equal((await grant(owner,manager,siteGrant)).status,422);
   assert.equal((await grant(owner,worker,siteGrant)).status,201);
   const inventoryGrant = await grant(owner,manager,poolGrant);
@@ -260,6 +497,17 @@ test('actual application grants exact scoped reads and permanently invalidates o
   } });
   assert.equal(authority.bookings(context,target.id)?.id,target.id);
   assert.equal((await detail(manager)).status,404);
+
+  const revokedProfile = await call(
+    manager,'/customers/'+crmCustomer);
+
+  assert.equal(revokedProfile.status,200);
+  assert.deepEqual(crmData(revokedProfile).jobs,[]);
+  assert.equal(
+    crmData(revokedProfile).availability.job_media,false);
+
+  console.log('PASS: Revoked booking disappears from customer profile');
+
   assert.equal((await revoke(owner,managerGrant.json.id)).status,404);
   assert.equal((await grant(owner,manager,siteGrant,managerExpiry,managerKey)).status,409);
   assert.equal((await grant(owner,manager,siteGrant)).status,201);

@@ -7,6 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import multer from 'multer';
 import { inspectUpload } from './file-safety.js';
+import { sessionTooOld } from './security-policy.js';
 
 export const ATTACHMENT_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/heic': '.heic', 'image/heif': '.heif', 'application/pdf': '.pdf' };
 export const ATTACHMENT_LABELS = { photo: 'Photo', plan: 'Plan or drawing', signed_acceptance: 'Signed acceptance', other: 'Other' };
@@ -32,10 +33,45 @@ export function installDocumentAttachments(app, { db, requireSaasUser, staffAcce
     fileFilter(req, file, cb) { ATTACHMENT_TYPES[file.mimetype] ? cb(null, true) : cb(new Error('Use a photo (JPG, PNG, WebP, HEIC) or a PDF.')); }
   });
   // The record must belong to the signed-in business, and the person needs the permission for that kind of record.
+  const currentPrincipal = req => {
+    const actor = req.saas;
+    if (!actor) return false;
+
+    const now = Date.now();
+
+    const row = db.prepare(`
+      SELECT s.created_at session_created_at,m.role
+      FROM user_sessions s
+      JOIN users u ON u.id=s.user_id
+      JOIN memberships m ON m.user_id=u.id
+      WHERE s.id=? AND s.user_id=?
+        AND m.organisation_id=?
+        AND s.expires_at>?
+        AND u.status='active'
+        AND m.status='active'
+    `).get(
+      actor.session_id,
+      actor.user_id,
+      actor.organisation_id,
+      new Date(now).toISOString()
+    );
+
+    return !!row &&
+      row.role===actor.role &&
+      !sessionTooOld(row.session_created_at,env,now);
+  };
+
   const recordFor = (req, id, action) => {
+    if (!currentPrincipal(req))
+      return { status:403, error:'Current account authority is required.' };
     const d = db.prepare('SELECT id,kind,title,number,reference FROM tenant_documents WHERE id=? AND organisation_id=?').get(String(id || ''), req.saas.organisation_id);
     if (!d || !FEATURE[d.kind]) return { status: 404, error: 'Record not found.' };
-    if (!staffAccess.can(req, FEATURE[d.kind], action)) return { status: 403, error: 'This business action is not authorised for your account.' };
+    // Never reuse permissions cached before an asynchronous
+    // scan, storage operation or signed URL generation.
+    const freshContext = { saas: req.saas };
+
+    if (!staffAccess.can(freshContext, FEATURE[d.kind], 'read') ||
+        !staffAccess.can(freshContext, FEATURE[d.kind], action)) return { status: 403, error: 'This business action is not authorised for your account.' };
     return { doc: d };
   };
   const list = (org, docId) => db.prepare('SELECT id,label,original_name,mime_type,size_bytes,created_at FROM document_attachments WHERE organisation_id=? AND document_id=? ORDER BY created_at').all(org, docId);
@@ -62,14 +98,53 @@ export function installDocumentAttachments(app, { db, requireSaasUser, staffAcce
           if (!check.ok) { drop(); saasAudit(req, 'document_attachment.blocked', r.doc.kind, r.doc.id, { reason: check.reason, scan: check.scan?.status || null }); return res.status(400).json({ ok: false, error: check.message }); }
           f.scan = check.scan?.status || 'not_scanned';
         }
+        const fresh = recordFor(req,r.doc.id,'edit');
+        if (!fresh.doc) {
+          drop();
+          return res.status(fresh.status).json({
+            ok:false,error:fresh.error
+          });
+        }
+
         if (objectStorage.config.ready) for (const f of req.files) {
+          const permitted = recordFor(req,r.doc.id,'edit');
+          if (!permitted.doc) {
+            drop();
+            return res.status(permitted.status).json({
+              ok:false,error:permitted.error
+            });
+          }
           const stored = await objectStorage.put({ organisationId: org, category: 'document-files', body: fs.readFileSync(f.path), contentType: f.mimetype, actorId: req.saas.user_id, scan: { status: f.scan } });
           fs.rmSync(f.path, { force: true }); f.filename = 's3:' + stored.key;
         }
       } catch (e) { drop(); console.error('[storage] document attachment upload failed:', e.message); return res.status(502).json({ ok: false, error: 'The file could not be stored. Please try again.' }); }
       const now = new Date().toISOString(), ids = [];
       const ins = db.prepare('INSERT INTO document_attachments (id,organisation_id,document_id,label,original_name,stored_name,mime_type,size_bytes,created_by_user_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)');
-      db.transaction(() => { for (const f of req.files) { const id = crypto.randomUUID(); ids.push(id); ins.run(id, org, r.doc.id, label, String(f.originalname || 'file').replace(/[\u0000-\u001f/\\]/g, '').slice(0, 200) || 'file', f.filename, f.mimetype, f.size, req.saas.user_id, now); } })();
+      const outcome = db.transaction(() => {
+        const fresh = recordFor(req,r.doc.id,'edit');
+
+        if (!fresh.doc) return fresh;
+
+        const count = db.prepare(
+          'SELECT COUNT(*) n FROM document_attachments WHERE organisation_id=? AND document_id=?'
+        ).get(org,r.doc.id).n;
+
+        if (count + req.files.length > MAX_PER_DOCUMENT)
+          return {
+            status:400,
+            error:`A record can hold up to ${MAX_PER_DOCUMENT} files. Remove some first.`
+          };
+
+        for (const f of req.files) { const id = crypto.randomUUID(); ids.push(id); ins.run(id, org, r.doc.id, label, String(f.originalname || 'file').replace(/[\u0000-\u001f/\\]/g, '').slice(0, 200) || 'file', f.filename, f.mimetype, f.size, req.saas.user_id, now); }
+        return {saved:true};
+      }).immediate();
+
+      if (!outcome.saved) {
+        drop();
+        return res.status(outcome.status).json({
+          ok:false,error:outcome.error
+        });
+      }
       saasAudit(req, 'document_attachment.uploaded', r.doc.kind, r.doc.id, { count: ids.length, label });
       res.status(201).json({ ok: true, saved: ids.length, attachments: list(org, r.doc.id) });
     });
@@ -86,7 +161,15 @@ export function installDocumentAttachments(app, { db, requireSaasUser, staffAcce
     const { a } = r;
     if (String(a.stored_name).startsWith('s3:')) {
       return objectStorage.signedUrl({ organisationId: req.saas.organisation_id, key: String(a.stored_name).slice(3), filename: a.original_name, contentType: a.mime_type, actorId: req.saas.user_id })
-        .then(({ url }) => { res.set('cache-control', 'no-store'); res.redirect(302, url); })
+        .then(({ url }) => {
+          const fresh = attachmentFor(req,'read');
+          if (!fresh.a || fresh.a.stored_name!==a.stored_name)
+            return res.status(fresh.status || 404).json({
+              ok:false,error:fresh.error || 'File not found.'
+            });
+          res.set('cache-control','no-store');
+          res.redirect(302,url);
+        })
         .catch((e) => res.status(e.status === 404 ? 404 : 502).json({ ok: false, error: e.status === 404 ? 'File not found.' : 'The file is temporarily unavailable.' }));
     }
     const file = path.join(dirFor(req.saas.organisation_id), path.basename(a.stored_name));

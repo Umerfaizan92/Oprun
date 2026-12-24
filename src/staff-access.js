@@ -38,6 +38,25 @@ export function accessRoute(req){
  if(path==='/api/saas/preferences/language'&&['GET','PUT'].includes(req.method))return null;
  const tail=path.slice(10),parts=tail.split('/'),first=parts[0];
  if(utility.has(first))return null;
+
+ // Document attachments resolve their feature from the
+ // tenant-owned document in recordFor(). Do not classify
+ // these exact routes as an unknown restricted feature.
+ if(parts[0]==='documents' &&
+    parts[1] &&
+    parts[2]==='attachments' &&
+    parts.length===3 &&
+    ['GET','HEAD','POST'].includes(req.method))return null;
+
+ // Individual attachment routes enforce document-specific
+ // tenant ownership and permissions in attachmentFor().
+ if(first==='document-attachments' && parts[1] && (
+    (parts.length===3 && parts[2]==='file' &&
+      ['GET','HEAD'].includes(req.method)) ||
+    (parts.length===2 && req.method==='DELETE')
+ ))return null;
+
+
  let feature=area[first]||'restricted';
  if(first==='operational-authority'&&['GET','HEAD'].includes(req.method)){
   if(parts[1]==='bookings')feature='jobs';

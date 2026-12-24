@@ -383,14 +383,103 @@ export function installSaasPlatform(app, deps) {
     status: z.enum(['lead', 'current', 'past']).default('current')
   });
   const blank = (v) => (v === '' || v === undefined ? null : v);
+  // Preserve Unicode-aware case-insensitive customer search.
+  db.function('oprun_customer_search_fold',
+    { deterministic: true },
+    value => String(value ?? '').normalize('NFC').toLowerCase());
+
+  // AUD-17C.2: authoritative tenant customer intelligence.
   app.get('/api/saas/customers', requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
-    const org = req.saas.organisation_id, q = String(req.query.q || '').trim().toLowerCase().slice(0, 100), status = String(req.query.status || '');
-    const rows = db.prepare(`SELECT c.*,(SELECT COUNT(*) FROM work_orders w WHERE w.customer_id=c.id AND w.organisation_id=c.organisation_id) job_count,(SELECT MAX(w.start_at) FROM work_orders w WHERE w.customer_id=c.id AND w.organisation_id=c.organisation_id) last_job_at FROM tenant_customers c WHERE c.organisation_id=? ORDER BY c.name COLLATE NOCASE LIMIT 1000`).all(org)
-      // A customer still marked as a future customer becomes current once they have a job; a status set by hand
-      // (current or past) is kept.
-      .map((c) => (c.status === 'lead' && Number(c.job_count) > 0 ? { ...c, status: 'current' } : c))
-      .filter((c) => (!status || c.status === status) && (!q || [c.name, c.email, c.phone, c.address].some((v) => String(v || '').toLowerCase().includes(q))));
-    ok(res, { customers: rows });
+    const read = ownerReview => {
+    const org = req.saas.organisation_id;
+    const q = String(req.query.q || '').trim().normalize('NFC').toLowerCase().slice(0, 100);
+    const status = String(req.query.status || '');
+
+
+
+    const effectiveStatus = ownerReview ? `
+      CASE WHEN c.status='lead' AND EXISTS (
+        SELECT 1 FROM work_orders w
+        WHERE w.customer_id=c.id
+          AND w.organisation_id=c.organisation_id
+      ) THEN 'current' ELSE c.status END
+    ` : 'c.status';
+
+    const summary = db.prepare(`
+      SELECT COUNT(*) total,
+        COALESCE(SUM(CASE WHEN effective_status='current' THEN 1 ELSE 0 END),0) current,
+        COALESCE(SUM(CASE WHEN effective_status='lead' THEN 1 ELSE 0 END),0) future,
+        COALESCE(SUM(CASE WHEN effective_status='past' THEN 1 ELSE 0 END),0) past
+      FROM (
+        SELECT ${effectiveStatus} effective_status
+        FROM tenant_customers c
+        WHERE c.organisation_id=?
+      )
+    `).get(org);
+
+    const filters = ['c.organisation_id=?'];
+    const params = [org];
+
+    if (status) {
+      filters.push(`(${effectiveStatus})=?`);
+      params.push(status);
+    }
+
+    if (q) {
+      filters.push(`(
+        instr(oprun_customer_search_fold(c.name),?)>0 OR
+        instr(oprun_customer_search_fold(c.email),?)>0 OR
+        instr(oprun_customer_search_fold(c.phone),?)>0 OR
+        instr(oprun_customer_search_fold(c.address),?)>0
+      )`);
+      params.push(q,q,q,q);
+    }
+
+    const where = filters.join(' AND ');
+
+    const matched = db.prepare(`
+      SELECT COUNT(*) n FROM tenant_customers c
+      WHERE ${where}
+    `).get(...params).n;
+
+    const rows = db.prepare(`
+      SELECT c.*,
+        (${effectiveStatus}) effective_status,
+        ${ownerReview ? `(SELECT COUNT(*) FROM work_orders w
+          WHERE w.customer_id=c.id
+          AND w.organisation_id=c.organisation_id)` : 'NULL'} job_count,
+        ${ownerReview ? `(SELECT MAX(w.start_at) FROM work_orders w
+          WHERE w.customer_id=c.id
+          AND w.organisation_id=c.organisation_id)` : 'NULL'} last_job_at
+      FROM tenant_customers c
+      WHERE ${where}
+      ORDER BY c.name COLLATE NOCASE,c.id
+      LIMIT 1000
+    `).all(...params).map(({effective_status,...c}) => ({
+      ...c,status:effective_status
+    }));
+
+    ok(res, {
+      customers: rows,
+      availability: {
+        job_metadata: ownerReview,
+        derived_lifecycle: ownerReview
+      },
+      summary: {
+        ...summary,
+        other: summary.total-summary.current-summary.future-summary.past
+      },
+      directory: {
+        matched,
+        returned: rows.length,
+        limit: 1000,
+        truncated: matched>rows.length
+      }
+    });
+    };
+    return operationalAuthority
+      ? operationalAuthority.withCurrentOwner(req,read)
+      : read(false);
   });
   app.post('/api/saas/customers', commsLimiter, requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
     const p = customerBody.safeParse(req.body);
@@ -402,20 +491,62 @@ export function installSaasPlatform(app, deps) {
     ok(res, { id }, 201);
   });
   app.get('/api/saas/customers/:id', requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
+    const read = ownerReview => {
     const org = req.saas.organisation_id;
     const c = db.prepare(`SELECT * FROM tenant_customers WHERE id=? AND organisation_id=?`).get(req.params.id, org);
     if (!c) return fail(res, 404, 'Customer not found.');
-    const jobs = db.prepare(`SELECT w.id,w.title,w.address,w.start_at,w.status,
-        (SELECT COUNT(*) FROM job_photos p WHERE p.work_order_id=w.id AND p.stage='before') before_count,(SELECT COUNT(*) FROM job_photos p WHERE p.work_order_id=w.id AND p.stage='after') after_count,
-        (SELECT reason_code FROM job_media_reasons r WHERE r.work_order_id=w.id AND r.stage='before') before_reason,(SELECT reason_code FROM job_media_reasons r WHERE r.work_order_id=w.id AND r.stage='after') after_reason
+
+
+    const jobsAvailable = ownerReview ||
+      (typeof canAccess === 'function' &&
+        !!canAccess(req,'jobs','read'));
+
+    const jobs = ownerReview ? db.prepare(`SELECT w.id,w.title,w.address,w.start_at,w.status,
+        (SELECT COUNT(*) FROM job_photos p WHERE p.work_order_id=w.id AND p.organisation_id=w.organisation_id AND p.stage='before') before_count,(SELECT COUNT(*) FROM job_photos p WHERE p.work_order_id=w.id AND p.organisation_id=w.organisation_id AND p.stage='after') after_count,
+        (SELECT reason_code FROM job_media_reasons r WHERE r.work_order_id=w.id AND r.organisation_id=w.organisation_id AND r.stage='before') before_reason,(SELECT reason_code FROM job_media_reasons r WHERE r.work_order_id=w.id AND r.organisation_id=w.organisation_id AND r.stage='after') after_reason
       FROM work_orders w WHERE w.customer_id=? AND w.organisation_id=? ORDER BY w.start_at DESC LIMIT 200`).all(c.id, org).map(job => {
       const anchor = resolveC02BillingAnchor(db, org, job.id);
       return anchor?.kind === 'product_fulfilment'
         ? { id:job.id, title:job.title, status:job.status, kind:'product_order' }
         : { ...job, kind:'service_job' };
-    });
-    const threads = db.prepare(`SELECT id,channel,status,last_message_at FROM comms_threads WHERE organisation_id=? AND ((?<>'' AND lower(contact_address)=lower(?)) OR (?<>'' AND contact_address=?)) ORDER BY last_message_at DESC LIMIT 20`).all(org, c.email || '', c.email || '', c.phone || '', c.phone || '');
-    ok(res, { customer: c.status === 'lead' && jobs.length ? { ...c, status: 'current' } : c, jobs, conversations: threads });
+    }) : jobsAvailable && operationalAuthority
+      ? operationalAuthority.bookings(req)?.filter(booking =>
+          db.prepare(`SELECT 1 FROM work_orders
+            WHERE id=? AND organisation_id=? AND customer_id=?`)
+            .get(booking.work_order_id,org,c.id)
+        ).map(booking => ({
+          id:booking.work_order_id,
+          title:booking.title,
+          status:booking.status,
+          start_at:booking.start_at,
+          kind:'service_job',
+          scoped_read:true
+        })) ?? []
+      : [];
+
+    const conversationsAvailable =
+      ownerReview ||
+      (typeof canAccess === 'function' &&
+        !!canAccess(req,'inbox','read'));
+
+    const threads = conversationsAvailable
+      ? db.prepare(`SELECT id,channel,status,last_message_at FROM comms_threads WHERE organisation_id=? AND ((?<>'' AND lower(contact_address)=lower(?)) OR (?<>'' AND contact_address=?)) ORDER BY last_message_at DESC LIMIT 20`).all(org, c.email || '', c.email || '', c.phone || '', c.phone || '') : [];
+    ok(res, { customer: {
+        ...c,
+        stored_status:c.status,
+        status:ownerReview && c.status === 'lead' && jobs.length
+          ? 'current' : c.status
+      }, jobs, conversations: threads,
+      availability: {
+        conversations: conversationsAvailable,
+        jobs: jobsAvailable,
+        full_job_history: ownerReview,
+        job_media: ownerReview
+      } });
+    };
+    return operationalAuthority
+      ? operationalAuthority.withCurrentOwner(req,read)
+      : read(false);
   });
   app.patch('/api/saas/customers/:id', commsLimiter, requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
     const org = req.saas.organisation_id, c = db.prepare(`SELECT * FROM tenant_customers WHERE id=? AND organisation_id=?`).get(req.params.id, org);
@@ -431,6 +562,13 @@ export function installSaasPlatform(app, deps) {
   });
   // Link a job to a customer (or clear the link).
   app.put('/api/saas/work-orders/:id/customer', requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
+    if (!operationalAuthority)
+      return fail(res,403,'Owner authority required to change job customer links.');
+
+    return operationalAuthority.withCurrentOwner(req,ownerReview=>{
+      if(!ownerReview)
+        return fail(res,403,'Owner authority required to change job customer links.');
+
     const org = req.saas.organisation_id, p = z.object({ customer_id: z.string().uuid().nullable() }).safeParse(req.body);
     if (!p.success) return fail(res, 400, 'Choose a customer.');
     if (!db.prepare(`SELECT 1 FROM work_orders WHERE id=? AND organisation_id=?`).get(req.params.id, org)) return fail(res, 404, 'Job not found.');
@@ -439,9 +577,18 @@ export function installSaasPlatform(app, deps) {
     db.prepare(`UPDATE work_orders SET customer_id=?,updated_at=? WHERE id=? AND organisation_id=?`).run(p.data.customer_id, isoNow(), req.params.id, org);
     saasAudit(req, 'work_order.customer_linked', 'work_order', req.params.id, { customer_id: p.data.customer_id });
     ok(res, { linked: true });
+    });
   });
   // Turn an inbox conversation into a customer record (no retyping).
   app.post('/api/saas/comms/threads/:id/customer', commsLimiter, requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
+    if (!(operationalAuthority &&
+          operationalAuthority.withCurrentOwner(req, owner => owner)) &&
+        !(typeof canAccess === 'function' &&
+          canAccess(req,'inbox','read') &&
+          canAccess(req,'customers','read') &&
+          canAccess(req,'customers','create')))
+      return fail(res, 403, 'Inbox and customer permissions required.');
+
     const org = req.saas.organisation_id, t = db.prepare(`SELECT * FROM comms_threads WHERE id=? AND organisation_id=?`).get(req.params.id, org);
     if (!t) return fail(res, 404, 'Conversation not found.');
     const isEmail = t.channel === 'email', isPhone = ['sms', 'whatsapp', 'voice'].includes(t.channel);

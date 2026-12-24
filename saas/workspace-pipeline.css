@@ -90,3 +90,225 @@
   .signature-record-links { display: flex; flex-wrap: wrap; }
   .signature-record-links .portal-button { flex: 1 1 max-content; min-inline-size: 0; }
 }
+
+/* AUD-17C.2: Premium connected pipeline */
+
+[data-pl-view] .pl-body-wrap {
+  min-width:0;
+  display:grid;
+  gap:20px;
+}
+
+[data-pl-view] .pl-strip:not([hidden]) {
+  display:grid;
+  grid-template-columns:repeat(7,minmax(0,1fr));
+  gap:10px;
+  padding:4px;
+  margin-bottom:4px;
+}
+
+[data-pl-view] .pl-stage {
+  min-width:0;
+  min-height:100px;
+  padding:16px 12px;
+  border:1px solid var(--line);
+  border-radius:16px;
+  text-decoration:none;
+  overflow-wrap:anywhere;
+  transition:border-color .18s ease,
+    background-color .18s ease;
+}
+
+[data-pl-view] .pl-stage b {
+  font-size:clamp(1.4rem,2vw,2rem);
+  font-weight:650;
+  line-height:1.15;
+  font-variant-numeric:tabular-nums;
+}
+
+[data-pl-view] .pl-stage span {
+  line-height:1.4;
+  font-weight:600;
+}
+
+[data-pl-view] .pl-stage small {
+  line-height:1.4;
+  font-variant-numeric:tabular-nums;
+}
+
+[data-pl-view] .pl-stage.has {
+  border-color:var(--gold,var(--sp-gold-400));
+}
+
+[data-pl-view] .pl-stage:hover {
+  border-color:var(--gold,var(--sp-gold-400));
+  transform:none;
+}
+
+[data-pl-view] .pl-toolbar {
+  display:flex;
+  flex-wrap:wrap;
+  gap:12px;
+  align-items:center;
+}
+
+[data-pl-view] .pl-toolbar input {
+  flex:1 1 240px;
+  min-width:0;
+}
+
+[data-pl-view] .pl-toolbar select {
+  flex:0 1 220px;
+  min-width:0;
+}
+
+[data-pl-view] .pl-toolbar :is(input,select) {
+  min-height:46px;
+  max-width:100%;
+}
+
+[data-pl-view] .pl-grid {
+  display:grid;
+  grid-template-columns:
+    repeat(auto-fit,minmax(min(100%,340px),1fr));
+  gap:18px;
+  align-items:start;
+}
+
+[data-pl-view] .pl-card {
+  min-width:0;
+  padding:clamp(16px,2vw,24px);
+  border:1px solid var(--line);
+  border-radius:20px;
+  overflow-wrap:anywhere;
+}
+
+[data-pl-view] .pl-card-head {
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:12px;
+}
+
+[data-pl-view] .pl-card-head h2 {
+  flex:1 1 180px;
+  min-width:0;
+  margin:0;
+  font-size:1.12rem;
+  line-height:1.45;
+}
+
+[data-pl-view] .pl-who {
+  line-height:1.6;
+  overflow-wrap:anywhere;
+}
+
+[data-pl-view] .pl-meta {
+  line-height:1.65;
+  overflow-wrap:anywhere;
+}
+
+[data-pl-view] .pl-money {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:10px 14px;
+  padding:16px;
+  border:1px solid var(--line);
+  border-radius:14px;
+  font-variant-numeric:tabular-nums;
+}
+
+[data-pl-view] .pl-money dd {
+  margin:0;
+  text-align:right;
+  overflow-wrap:anywhere;
+}
+
+[data-pl-view] .pl-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  align-items:center;
+}
+
+[data-pl-view] .pl-actions :is(button,a) {
+  min-height:44px;
+  max-width:100%;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+
+[data-pl-view] .pl-new,
+[data-pl-view] .pl-inline,
+[data-pl-view] .pl-trail {
+  min-width:0;
+  padding:clamp(16px,2vw,24px);
+  border:1px solid var(--line);
+  border-radius:18px;
+}
+
+[data-pl-view] .pl-newwrap > summary {
+  min-height:44px;
+  padding:12px;
+  cursor:pointer;
+  font-weight:650;
+}
+
+[data-pl-view] :is(.pl-new,.pl-inline)
+  :is(input:not([type="checkbox"]),select,textarea) {
+  min-width:0;
+  max-width:100%;
+  min-height:44px;
+}
+
+[data-pl-view] .pl-preview {
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+
+[data-pl-view] .pl-preview pre {
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+
+[data-pl-view] :is(a,button,input,select,summary):focus-visible {
+  outline:2px solid var(--gold,var(--sp-gold-400));
+  outline-offset:3px;
+}
+
+@media(max-width:1100px) {
+  [data-pl-view] .pl-strip:not([hidden]) {
+    grid-template-columns:repeat(4,minmax(0,1fr));
+  }
+}
+
+@media(max-width:760px) {
+  [data-pl-view] .pl-strip:not([hidden]) {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:10px;
+  }
+
+  [data-pl-view] .pl-grid {
+    grid-template-columns:minmax(0,1fr);
+  }
+
+  [data-pl-view] .pl-toolbar > :is(input,select) {
+    flex:1 1 100%;
+    width:100%;
+  }
+
+  [data-pl-view] .pl-actions > :is(button,a) {
+    flex:1 1 140px;
+  }
+
+  [data-pl-view] .pl-card {
+    border-radius:16px;
+  }
+}
+
+@media(prefers-reduced-motion:reduce) {
+  [data-pl-view] .pl-stage {
+    transition:none;
+  }
+}
