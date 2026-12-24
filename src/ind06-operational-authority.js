@@ -292,10 +292,12 @@ export function createOperationalAuthority({ db, can, clock = Date.now }) {
       return items;
     });
     app.get(root + '/stock-pools',requireUser,(req,res) => {
+      res.set('Cache-Control','no-store');
       const items = readPools(req);
       return items ? res.json({ items }) : forbidden(res);
     });
     app.get(root + '/stock-pools/:id', requireUser, (req,res) => {
+      res.set('Cache-Control','no-store');
       const item = readPool(req);
       return item ? res.json({ item }) : missing(res);
     });

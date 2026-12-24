@@ -12,7 +12,15 @@ export function createLegacyCommandRunner(db) {
   )`);
   const lookup = db.prepare('SELECT request_hash,result_json FROM legacy_command_receipts WHERE organisation_id=? AND actor_id=? AND operation=? AND command_key=?');
   const insert = db.prepare('INSERT INTO legacy_command_receipts VALUES (?,?,?,?,?,?)');
-  const run = db.transaction((scope, hash, apply) => {
+  const run = db.transaction((scope, hash, apply, authorize) => {
+    if (authorize !== undefined &&
+        (typeof authorize !== 'function' || authorize() !== true)) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Current authority does not permit this command.'
+      };
+    }
     const result = scope && lookup.get(...scope);
     if (result) {
       if (result.request_hash !== hash) return { ok: false, status: 409, error: 'This command key was used with different inputs.' };
@@ -22,9 +30,10 @@ export function createLegacyCommandRunner(db) {
     if (scope && next.ok) insert.run(...scope, hash, JSON.stringify(next));
     return next;
   });
-  return ({ org, actor, operation, key, inputs }, apply) => run.immediate(
+  return ({ org, actor, operation, key, inputs, authorize }, apply) => run.immediate(
     key ? [org, actor, operation, key.toLowerCase()] : null,
     key ? createHash('sha256').update(JSON.stringify(inputs)).digest('hex') : null,
-    apply
+    apply,
+    authorize
   );
 }

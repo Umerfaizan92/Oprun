@@ -393,6 +393,182 @@ test('actual application grants exact scoped reads and permanently invalidates o
   assert.equal((await auth(worker,'/stock-pools')).status,403);
   assert.equal((await call(owner,'/stock')).json.items.some(row => row.id === unbound),true);
   assert.deepEqual((await call(manager,'/stock')).json.items.map(row => row.id),[legacy]);
+
+  // AUD-17C.4: inventory privacy and exact stock-pool boundaries.
+  db.prepare('UPDATE stock_items SET cost_cents=? WHERE organisation_id=? AND id=?')
+    .run(123456,org,legacy);
+
+  const ownerInventory=await call(owner,'/stock');
+  assert.equal(ownerInventory.status,200);
+  assert.equal(ownerInventory.json.items.find(i=>i.id===legacy).cost_cents,123456);
+
+  const managerInventory=await call(manager,'/stock');
+  assert.equal(managerInventory.status,200);
+
+  for(const collection of ['items','most_used','reorder']){
+    for(const row of managerInventory.json[collection]){
+      assert.equal(Object.hasOwn(row,'cost_cents'),false);
+      assert.equal(Object.hasOwn(row,'value_cents'),false);
+    }
+  }
+
+  assert.equal(managerInventory.json.summary.value_cents,null);
+  assert.equal(managerInventory.json.summary.valuation_status,'restricted');
+
+  assert.equal((await call(manager,'/stock/items/'+item+'/moves')).status,404);
+  assert.equal((await call(manager,'/stock/items/'+sameSku+'/moves')).status,404);
+
+  const scopedInventory=await auth(manager,'/stock-pools');
+  assert.equal(scopedInventory.status,200);
+
+  assert.deepEqual(scopedInventory.json.items.map(i=>i.id),[item]);
+
+  assert.deepEqual(
+    Object.keys(scopedInventory.json.items[0]).sort(),
+    ['id','site_id','site_label','name','unit',
+      'available_atoms','reconciliation_required'].sort()
+  );
+
+  assert.equal((await auth(worker,'/stock-pools')).status,403);
+
+
+  // Independent financial mutation authority.
+  const costBefore=db.prepare(`
+    SELECT cost_cents FROM stock_items
+    WHERE organisation_id=? AND id=?
+  `).get(org,legacy).cost_cents;
+
+  const moveCountBefore=db.prepare(`
+    SELECT COUNT(*) n FROM stock_moves
+    WHERE organisation_id=? AND item_id=?
+  `).get(org,legacy).n;
+
+  const forbiddenCostCreation=await call(manager,'/stock/items',{
+    name:'Unauthorised financial stock fixture',
+    unit:'each',
+    cost:999
+  });
+
+  assert.equal(forbiddenCostCreation.status,403);
+
+  assert.equal(db.prepare(`
+    SELECT COUNT(*) n FROM stock_items
+    WHERE organisation_id=? AND name=?
+  `).get(org,'Unauthorised financial stock fixture').n,0);
+
+  for(const cost of [999,costBefore/100]){
+    const response=await server.call(
+      'PATCH','/api/saas/stock/items/'+legacy,{
+        cookie:manager.cookie,
+        body:{cost}
+      }
+    );
+    assert.equal(response.status,403);
+  }
+
+  const forbiddenCostMovement=await call(manager,
+    '/stock/items/'+legacy+'/move',
+    {kind:'in',qty:1,unit_cost:999},
+    {'Idempotency-Key':randomUUID()}
+  );
+
+  assert.equal(forbiddenCostMovement.status,403);
+
+  assert.equal(db.prepare(`
+    SELECT cost_cents FROM stock_items
+    WHERE organisation_id=? AND id=?
+  `).get(org,legacy).cost_cents,costBefore);
+
+  assert.equal(db.prepare(`
+    SELECT COUNT(*) n FROM stock_moves
+    WHERE organisation_id=? AND item_id=?
+  `).get(org,legacy).n,moveCountBefore);
+
+  const enrolledMoveCountBefore=db.prepare(`
+    SELECT COUNT(*) n FROM stock_moves
+    WHERE organisation_id=? AND item_id=?
+  `).get(org,unbound).n;
+
+  const forbiddenEnrolledMovement=await call(manager,
+    '/stock/items/'+unbound+'/move',
+    {kind:'in',qty:1},
+    {'Idempotency-Key':randomUUID()}
+  );
+
+  assert.equal(forbiddenEnrolledMovement.status,404);
+
+  assert.equal(db.prepare(`
+    SELECT COUNT(*) n FROM stock_moves
+    WHERE organisation_id=? AND item_id=?
+  `).get(org,unbound).n,enrolledMoveCountBefore);
+
+  const replayKey=randomUUID();
+  const replayBody={kind:'in',qty:1};
+  const replayPath='/stock/items/'+legacy+'/move';
+
+  const initialMovement=await call(manager,replayPath,
+    replayBody,{'Idempotency-Key':replayKey});
+
+  assert.equal(initialMovement.status,201);
+
+  const acceptedReplay=await call(manager,replayPath,
+    replayBody,{'Idempotency-Key':replayKey});
+
+  assert.equal(acceptedReplay.status,201);
+
+  assert.equal(db.prepare(`
+    SELECT COUNT(*) n FROM stock_moves
+    WHERE organisation_id=? AND item_id=?
+  `).get(org,legacy).n,moveCountBefore+1);
+
+  const stockManagerMembership=db.prepare(`
+    SELECT created_at FROM memberships
+    WHERE organisation_id=? AND user_id=? AND status='active'
+  `).get(org,manager.uid);
+
+  assert.ok(stockManagerMembership);
+
+  db.prepare(`
+    INSERT INTO staff_access_policies
+    (organisation_id,user_id,membership_created_at,
+     mode,grants_json,revision,updated_by,updated_at)
+    VALUES (?,?,?,'custom',?,1,?,?)
+  `).run(org,manager.uid,stockManagerMembership.created_at,
+    JSON.stringify(['stock.read']),owner.uid,now);
+
+  try{
+    const deniedReplay=await call(manager,replayPath,
+      replayBody,{'Idempotency-Key':replayKey});
+
+    assert.equal(deniedReplay.status,403);
+
+    const deniedNew=await call(manager,replayPath,
+      replayBody,{'Idempotency-Key':randomUUID()});
+
+    assert.equal(deniedNew.status,403);
+
+    assert.equal(db.prepare(`
+      SELECT COUNT(*) n FROM stock_moves
+      WHERE organisation_id=? AND item_id=?
+    `).get(org,legacy).n,moveCountBefore+1);
+  }finally{
+    db.prepare(`
+      DELETE FROM staff_access_policies
+      WHERE organisation_id=? AND user_id=?
+    `).run(org,manager.uid);
+  }
+
+  console.log('# PASS: Financial creation and cost-edit refusal');
+  console.log('# PASS: Financial movement refusal without mutation');
+  console.log('# PASS: Enrolled stock mutation refusal');
+  console.log('# PASS: Actual endpoint replay executes exactly once');
+  console.log('# PASS: Revoked edit authority refuses replay and new commands');
+
+  console.log('# PASS: Inventory financial redaction');
+  console.log('# PASS: Exact stock-pool projection');
+  console.log('# PASS: Restricted movement history');
+  console.log('# PASS: Worker stock-pool refusal');
+
   assert.deepEqual((await call(worker,'/stock/choices')).json.items.map(row => row.id),[legacy]);
   assert.equal((await call(manager,'/stock/items/' + unbound + '/moves')).status,404);
   assert.equal((await auth(worker,'/stock-pools/' + item)).status,404);
@@ -463,8 +639,81 @@ test('actual application grants exact scoped reads and permanently invalidates o
     await ctx.close();
   }
 
-  assert.equal((await revoke(owner,inventoryGrant.json.id)).status,200);
-  assert.equal((await auth(manager,'/stock-pools/' + item)).status,404);
+  // AUD-17C.4: actual delegated inventory presentation.
+  const grantedPool=(await auth(manager,'/stock-pools')).json.items
+    .find(row=>row.id===item);
+
+  assert.ok(grantedPool);
+
+  const inventoryContext=await ownerContext(browser,server,manager,{
+    viewport:{width:390,height:844}
+  });
+
+  try{
+    const page=await inventoryContext.newPage();
+    const errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+
+    await page.goto(server.base+'/saas/workspace.html#customers/stock');
+
+    const legalDialog=page.locator('dialog.legal-modal');
+
+    if(await legalDialog.isVisible())
+      await acceptFixtureTerms(page);
+
+    const scopedCard=page.locator('#stock-list .stock-product-card')
+      .filter({hasText:'Assigned stock pool'})
+      .filter({hasText:grantedPool.site_label});
+
+    await scopedCard.waitFor({timeout:15000});
+
+    assert.equal(await scopedCard.count(),1);
+
+    assert.equal(await scopedCard.getByRole('button').count(),0);
+
+    assert.doesNotMatch(await scopedCard.innerText(),
+      /Unit cost|Stock value|Movement history|1234\.56/);
+
+    await page.locator('#stock-filter').selectOption('available');
+
+    if(!grantedPool.reconciliation_required &&
+       grantedPool.available_atoms!=='0'){
+      await scopedCard.waitFor({timeout:5000});
+    }
+
+    await page.locator('#stock-filter').selectOption('all');
+
+    if(process.env.OPRUN_EVIDENCE){
+      await page.screenshot({
+        path:process.env.OPRUN_EVIDENCE+'/manager-stock-granted.png'
+      });
+    }
+
+    assert.equal((await revoke(owner,inventoryGrant.json.id)).status,200);
+    assert.equal((await auth(manager,'/stock-pools/' + item)).status,404);
+
+    // Confirm revocation is reflected without reloading the page.
+    await scopedCard.waitFor({state:'detached',timeout:40000});
+
+    assert.equal(await page.locator('#stock-list .stock-product-card')
+      .filter({hasText:'Assigned stock pool'}).count(),0);
+
+    if(process.env.OPRUN_EVIDENCE){
+      await page.screenshot({
+        path:process.env.OPRUN_EVIDENCE+'/manager-stock-revoked.png'
+      });
+    }
+
+    assert.deepEqual(errors,[]);
+
+    console.log('# PASS: Manager exact stock-pool browser projection');
+    console.log('# PASS: No delegated stock-pool mutation controls');
+    console.log('# PASS: Revoked stock pool removed by permission refresh');
+
+  }finally{
+    await inventoryContext.close();
+  }
+
   assert.equal((await grant(owner,manager,poolGrant)).status,201);
 
   // Use the assigned worker so the established manager grant remains available
