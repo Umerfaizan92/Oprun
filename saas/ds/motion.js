@@ -64,6 +64,7 @@
   /* Scroll-driven story: each [data-step] that reaches the middle of the screen becomes active;
      the story element gets data-active="<step id>" and fires sp:step. */
   function story(el) {
+    if (!allowed() || !('IntersectionObserver' in window)) return;
     const steps = [...el.querySelectorAll('[data-step]')];
     const io = new IntersectionObserver((entries) => {
       for (const e of entries) if (e.isIntersecting) {

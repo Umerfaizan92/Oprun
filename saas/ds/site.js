@@ -37,9 +37,18 @@
       const log = $('[data-ai-log]', demo), form = $('[data-ai-form]', demo), input = $('input', form), state = $('[data-ai-state]', demo), live = $('[data-ai-live]', demo);
       const add = (cls, html) => { const d = document.createElement('div'); d.className = 'sp-msg ' + cls; d.innerHTML = html; log.append(d); log.scrollTop = log.scrollHeight; return d; };
       let busy = false;
+      const submit = $('button[type="submit"]', form);
+      const prompts = $$('[data-ai-prompts] button', demo);
+      const setBusy = (on) => {
+        busy = on;
+        demo.toggleAttribute('data-busy', on);
+        demo.setAttribute('aria-busy', String(on));
+        if (submit) submit.disabled = on;
+        prompts.forEach(b => { b.disabled = on; });
+      };
       async function ask(q) {
         q = String(q || '').trim(); if (!q || busy) return;
-        busy = true; demo.setAttribute('data-busy', ''); state.textContent = 'Thinking';
+        setBusy(true); state.textContent = 'Thinking';
         add('sp-msg--me', `<p>${esc(q)}</p>`);
         const pending = add('sp-msg--ai', '<span class="sp-typing" aria-label="Writing an answer"><i></i><i></i><i></i></span>');
         try {
@@ -49,9 +58,16 @@
           pending.innerHTML = text.split(/\n{2,}/).map((p) => `<p>${esc(p)}</p>`).join('');
           voice.say(text);
         } catch { pending.innerHTML = '<p>I could not answer just now. Try again, or see the help centre.</p>'; }
-        busy = false; demo.removeAttribute('data-busy'); state.textContent = 'Ready'; window.SPMotion?.pulse(live);
+        setBusy(false); state.textContent = 'Ready'; window.SPMotion?.pulse(live);
       }
-      form.addEventListener('submit', (e) => { e.preventDefault(); const q = input.value; input.value = ''; ask(q); });
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (busy) return;
+        const q = input.value.trim();
+        if (!q) return;
+        input.value = '';
+        ask(q);
+      });
       $$('[data-ai-prompts] button', demo).forEach((b) => b.addEventListener('click', () => ask(b.textContent)));
       // Voice: speak a question (server transcription, else the browser's recogniser) and hear answers read aloud
       // (server voice, else the device voice). Nothing records until the microphone is pressed.
@@ -99,7 +115,16 @@
             recog.onresult = (e) => { const q = e.results?.[0]?.[0]?.transcript || ''; if (q.trim()) { note(''); setReading(true); ask(q); } };
             recog.onerror = () => note('Sorry, I did not catch that. Please try again or type your question.');
             recog.onend = () => { recog = null; setMic(false); };
-            recog.start(); setMic(true); note('Listening…'); return;
+            try {
+              recog.start();
+              setMic(true);
+              note('Listening…');
+            } catch {
+              recog = null;
+              setMic(false);
+              note('Voice input is unavailable. Please type your question.');
+            }
+            return;
           }
           note('Voice input is not available in this browser. Please type your question.');
         }
@@ -124,7 +149,10 @@
           it.dataset.state = at > upto ? 'hidden' : at === upto ? (/(draft|book|done)/.test(it.dataset.feed) ? 'gate' : 'ai') : 'shown';
         });
       };
-      story.addEventListener('sp:step', (e) => show(e.detail.step));
+      story.addEventListener('sp:step', (e) => {
+        if (reduce()) items.forEach(it => { it.dataset.state = 'shown'; });
+        else show(e.detail.step);
+      });
       show(order[0]);
       if (reduce()) items.forEach((it) => { it.dataset.state = 'shown'; });
     }
@@ -152,15 +180,48 @@
         $('[data-flow-reset]', panel).onclick = () => run(panel);
       };
       const select = (key) => {
-        tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.flowTab === key)));
-        panels.forEach((p) => { p.hidden = p.dataset.flowPanel !== key; if (!p.hidden) run(p); });
+        tabs.forEach((t) => {
+          const selected = t.dataset.flowTab === key;
+          t.setAttribute('aria-selected', String(selected));
+          t.tabIndex = selected ? 0 : -1;
+        });
+        panels.forEach((p) => {
+          clearTimeout(p._t);
+          p.hidden = p.dataset.flowPanel !== key;
+          if (!p.hidden) run(p);
+          else $('[data-flow-approve]', p).disabled = true;
+        });
       };
       tabs.forEach((t, idx) => {
         t.addEventListener('click', () => select(t.dataset.flowTab));
-        t.addEventListener('keydown', (e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return; const n = tabs[(idx + d + tabs.length) % tabs.length]; n.focus(); select(n.dataset.flowTab); });
+        t.tabIndex = t.getAttribute('aria-selected') === 'true' ? 0 : -1;
+        t.addEventListener('keydown', (e) => {
+          let target;
+          if (e.key === 'Home') target = tabs[0];
+          else if (e.key === 'End') target = tabs[tabs.length - 1];
+          else if (e.key === 'ArrowRight') target = tabs[(idx + 1) % tabs.length];
+          else if (e.key === 'ArrowLeft') target = tabs[(idx - 1 + tabs.length) % tabs.length];
+          if (!target) return;
+          e.preventDefault();
+          target.focus();
+          select(target.dataset.flowTab);
+        });
       });
-      const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { io.disconnect(); run(panels.find((p) => !p.hidden)); } }, { threshold: 0.35 });
-      io.observe(flow);
+      if ('IntersectionObserver' in window) {
+        try {
+          const io = new IntersectionObserver(([e]) => {
+            if (e.isIntersecting) {
+              io.disconnect();
+              run(panels.find(p => !p.hidden));
+            }
+          }, { threshold: 0.35 });
+          io.observe(flow);
+        } catch {
+          run(panels.find(p => !p.hidden));
+        }
+      } else {
+        run(panels.find(p => !p.hidden));
+      }
     }
 
     /* ---------- receptionist sample call ---------- */

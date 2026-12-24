@@ -392,7 +392,7 @@ Section heading and introduction:
 | Setup | Nothing extra to set up. |
 | Outside services | Uses Oprun's AI service; you do not need your own account. |
 | Release | Not yet release-qualified: release checks in progress |
-| Limitations | AI answers can be wrong; check anything important.<br>Anything that sends, pays, publishes or deletes needs a person to approve it. |
+| Limitations | AI answers can be wrong; check anything important.<br>Approval requirements depend on the workflow, permissions and configuration. |
 | Feature page link | AI and approvals (/features#ai) |
 | Video | None. Labelled synthetic interactive demonstration used. |
 
@@ -653,7 +653,7 @@ Section heading and introduction:
 ### S-051 · Dedicated showroom page proposal · PENDING
 
 - Proposed address: `/showroom`. Not registered; the sitemap is unchanged until approval.
-- Layout (shown in the private owner review): slogan "Run the world.", heading "See every part of Oprun at work", the introduction, the full showroom, and a closing line "Ready to try it with your own business? Start your free trial, and nothing leaves your business until you approve it."
+- Layout (shown in the private owner review): slogan "Run the world.", heading "See every part of Oprun at work", the introduction, the full showroom, and a closing line "Ready to try it with your own business? Explore Oprun with approval controls for supported workflows."
 - Implementing it needs a route in `src/public-site.js`, a sitemap entry and the normal release process after approval.
 
 **Decision:** ☐ Approve as written ☐ Approve with changes ☐ Reject  ·  **Date:** ______  ·  **Notes:** ______
