@@ -53,6 +53,160 @@ async function setup() {
 const sms = (from, text) => ({ from: { phone_number: from }, to: [{ phone_number: '+61400000000' }], text, id: 'in-' + crypto.randomUUID() });
 const approveRun = async (O, runId) => { const ap = (await O('GET', '/api/saas/approvals')).json.approvals.find((a) => a.automation_run_id === runId); assert.ok(ap, 'approval exists'); const d = await O('POST', `/api/saas/approvals/${ap.id}/decision`, { decision: 'approve' }); assert.equal(d.status, 200, d.text); return ap; };
 
+test('linking is atomic across connections, rejects conflicts and requires independent CRM and finance grants', async t => {
+  const { s, owner, O, hook, sql, stop } = await setup();
+  t.after(stop);
+  const other = await seedOwner(s,{email:'other-link@example.test',business:'Other Link'});
+  await hook('message.received',sms('+61412345678','Hi there'));
+  const [{id}] = sql('SELECT id FROM comms_threads WHERE organisation_id=?',owner.org);
+  const url = `/api/saas/comms/unified/threads/${id}/link`;
+  const link = body => O('POST',url,body);
+  const now = new Date().toISOString();
+  const doc = org => {
+    const did = crypto.randomUUID();
+    sql("INSERT INTO tenant_documents(id,organisation_id,kind,title,status,created_by,created_at,updated_at) VALUES (?,?,'invoice','Fixture','issued','test',?,?)",did,org,now,now);
+    return did;
+  };
+  const invoice = doc(owner.org), foreign = doc(other.org);
+  const create = {create_customer:{},create_enquiry:{}};
+  const counts = () => ['tenant_customers','tenant_documents'].map(table=>sql(`SELECT count(*) n FROM ${table} WHERE organisation_id=?`,owner.org)[0].n);
+  assert.equal((await link({})).status,400);
+  assert.equal((await link({customer_id:crypto.randomUUID(),create_customer:{}})).status,400);
+  assert.equal((await link({create_enquiry:{},invoice_id:foreign})).status,409);
+  assert.equal((await link({enquiry_id:invoice})).status,409);
+  assert.equal((await s.call('POST',url,{cookie:other.cookie,body:create})).status,404);
+  sql("UPDATE memberships SET role='manager' WHERE user_id=?",owner.uid);
+  sql(`INSERT INTO staff_access_policies(organisation_id,user_id,membership_created_at,mode,grants_json,updated_by,updated_at)
+    SELECT organisation_id,user_id,created_at,'custom',?,user_id,? FROM memberships WHERE user_id=?`,
+    JSON.stringify(['inbox.read','inbox.create','inbox.edit']),now,owner.uid);
+  for (const input of [create,{create_enquiry:{}},{customer_id:crypto.randomUUID()},{enquiry_id:crypto.randomUUID()},{invoice_id:invoice}])
+    assert.equal((await link(input)).status,403);
+  sql("UPDATE memberships SET role='owner' WHERE user_id=?",owner.uid);
+  assert.deepEqual(counts(),[0,1]);
+  sql("CREATE TRIGGER stop_link BEFORE UPDATE ON comms_thread_meta BEGIN SELECT RAISE(ABORT,'fixture failure'); END");
+  assert.equal((await link(create)).status,500);
+  sql('DROP TRIGGER stop_link');
+  assert.deepEqual(counts(),[0,1]);
+  const results=await Promise.all([link(create),link(create)]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+  assert.equal((await link(create)).status,409);
+  const linked=results.find(r=>r.status===200).json;
+  assert.equal((await link({customer_id:linked.customer_id,enquiry_id:linked.enquiry_id,invoice_id:invoice})).status,200);
+  assert.deepEqual(counts(),[1,2]);
+  const db=new Database(s.dbPath), writer=new Database(s.dbPath,{timeout:0});
+  t.after(()=>{db.close();writer.close()});
+  const { createCommsService }=await import('../src/comms/service.js');
+  const service=createCommsService({db});
+  assert.equal(service.linkFromInbox(owner.org,id,{invoice_id:invoice},owner.uid,()=>{
+    assert.ok(db.inTransaction);
+    assert.throws(()=>writer.prepare("UPDATE tenant_documents SET status='void' WHERE id=?").run(invoice),{code:'SQLITE_BUSY'});
+    return false;
+  }).status,403);
+  writer.prepare("UPDATE tenant_documents SET status='void' WHERE id=?").run(invoice);
+  assert.equal((await link({invoice_id:invoice})).status,409);
+  assert.deepEqual(counts(),[1,2]);
+});
+
+test('accepted reply with a failed tracking write cannot be resent or reported sent', async t => {
+  const { O, hook, sql, stop, mock } = await setup();
+  t.after(stop);
+  await hook('message.received',sms('+61412345678','Hi'));
+  const [{id}]=sql('SELECT id FROM comms_threads');
+  const draft=(await O('POST',`/api/saas/comms/unified/threads/${id}/reply`,{body:'One reply'})).json;
+  assert.equal((await O('POST',`/api/saas/approvals/${draft.approval_id}/decision`,{decision:'approve'})).status,200);
+  sql("CREATE TRIGGER stop_tracking BEFORE INSERT ON communication_deliveries BEGIN SELECT RAISE(IGNORE); END");
+  const send=()=>O('POST',`/api/saas/comms/messages/${draft.message_id}/send`,{});
+  assert.equal((await send()).status,502);
+  assert.equal((await send()).status,409);
+  assert.equal(sql('SELECT status FROM comms_messages WHERE id=?',draft.message_id)[0].status,'failed');
+  assert.equal(sql('SELECT state FROM comms_reply_delivery WHERE message_id=?',draft.message_id)[0].state,'reconciliation_required');
+  const thread=await O('GET',`/api/saas/comms/unified/threads/${id}`);
+  assert.equal(thread.json.messages.find(m=>m.id===draft.message_id).status,'reconciliation_required');
+  assert.equal(mock.calls.filter(c=>c.path==='/telnyx/messages').length,1);
+});
+
+test('manual and scheduled sends both stop on withdrawal, and uncertain scheduled replies stay held',async t=>{
+  const {O,hook,sql,stop,mock}=await setup();t.after(stop);
+  await hook('message.received',sms('+61412345678','Hi'));
+  const [{id}]=sql('SELECT id FROM comms_threads');
+  const draft=async scheduled=>{
+    const r=await O('POST',`/api/saas/comms/unified/threads/${id}/reply`,{body:'Synthetic reply',send_at:scheduled?new Date().toISOString():null});
+    assert.equal(r.status,201,r.text);
+    assert.equal((await O('POST',`/api/saas/approvals/${r.json.approval_id}/decision`,{decision:'approve'})).status,200);
+    return r.json.message_id;
+  };
+  const due=()=>O('POST','/api/saas/comms/unified/send-due',{});
+  const uncertain=await draft(true);
+  sql("CREATE TRIGGER stop_scheduled_tracking BEFORE INSERT ON communication_deliveries BEGIN SELECT RAISE(IGNORE); END");
+  assert.equal((await due()).json.sent,0);
+  sql('DROP TRIGGER stop_scheduled_tracking');
+  assert.equal(sql('SELECT state FROM comms_message_schedule WHERE message_id=?',uncertain)[0].state,'reconciliation_required');
+  const manual=await draft(false),scheduled=await draft(true);
+  assert.equal((await O('POST','/api/saas/comms/consents',{channel:'sms',address:'+61412345678',status:'withdrawn',evidence:'Synthetic withdrawal'})).status,201);
+  assert.equal((await O('POST',`/api/saas/comms/messages/${manual}/send`,{})).status,409);
+  assert.equal((await due()).json.sent,0);
+  assert.equal(sql('SELECT state FROM comms_message_schedule WHERE message_id=?',scheduled)[0].state,'failed');
+  assert.equal(mock.calls.filter(c=>c.path==='/telnyx/messages').length,1);
+});
+
+test('reply authorisation, rollback, exact approval and one-use delivery', async t => {
+  const { s, owner, O, hook, sql, stop, mock } = await setup();
+  t.after(stop);
+  await hook('message.received', sms('+61412345678', 'Please call tomorrow'));
+  const [{ id }] = sql('SELECT id FROM comms_threads WHERE organisation_id=?', owner.org);
+  const reply = extra => O('POST', `/api/saas/comms/unified/threads/${id}/reply`, { body:'Original', ...extra });
+  const decide = (a, edited_payload) => O('POST', `/api/saas/approvals/${a}/decision`, { decision:'approve', edited_payload });
+  const send = m => O('POST', `/api/saas/comms/messages/${m}/send`, {});
+  const counts = () => ['comms_messages','workspace_approvals','workspace_approval_events','comms_bindings','comms_message_schedule']
+    .map(table => sql(`SELECT count(*) n FROM ${table}`)[0].n);
+  const before = counts();
+  const db = new Database(s.dbPath);
+  t.after(() => db.close());
+  const { createCommsService } = await import('../src/comms/service.js');
+  let active = true;
+  const service = createCommsService({ db, aiAvailable:() => true, aiReply:async () => {
+    await Promise.resolve();
+    active = false;
+    return 'Synthetic AI draft';
+  } });
+  await assert.rejects(service.reply(owner.org,id,{use_ai:true},{saas:{user_id:owner.uid}},assert.fail,
+    () => { assert.ok(db.inTransaction); return active; }), {status:403});
+  assert.equal(active,false);
+  assert.deepEqual(counts(),before);
+  const send_at = new Date().toISOString();
+  for (const table of ['comms_message_schedule','workspace_approvals','comms_bindings']) {
+    sql(`CREATE TRIGGER stop_insert BEFORE INSERT ON ${table} BEGIN SELECT RAISE(ABORT,'fixture failure'); END`);
+    assert.equal((await reply({send_at})).status,500);
+    sql('DROP TRIGGER stop_insert');
+    assert.deepEqual(counts(),before);
+  }
+  const {message_id:m, approval_id:a} = (await reply()).json;
+  assert.equal((await decide(a,{body:'Changed',to:'+61400000001'})).status,409);
+  sql("UPDATE comms_threads SET contact_address='changed' WHERE id=?",id);
+  assert.equal((await decide(a)).status,409);
+  sql("UPDATE comms_threads SET contact_address='+61412345678' WHERE id=?",id);
+  sql("UPDATE comms_messages SET approval_id=NULL WHERE id=?",m);
+  assert.equal((await decide(a)).status,409);
+  sql('UPDATE comms_messages SET approval_id=? WHERE id=?',a,m);
+  const draft = JSON.parse(sql('SELECT draft_payload_json FROM workspace_approvals WHERE id=?',a)[0].draft_payload_json);
+  const patch = edited_payload => O('PATCH',`/api/saas/approvals/${a}`,{edited_payload});
+  assert.equal((await patch({...draft,channel:'email'})).status,400);
+  assert.equal((await patch({...draft,body:'Authorised'})).status,200);
+  assert.equal((await decide(a)).status,200);
+  assert.equal((await decide(a)).status,404);
+  sql("UPDATE comms_messages SET body='Changed' WHERE id=?",m);
+  assert.equal((await send(m)).status,409);
+  sql("UPDATE comms_messages SET body='Authorised' WHERE id=?",m);
+  assert.equal((await send(m)).status,200);
+  sql("UPDATE comms_messages SET status='approved' WHERE id=?",m);
+  assert.equal((await send(m)).status,409);
+  const scheduled = (await reply({send_at})).json;
+  assert.equal((await decide(scheduled.approval_id)).status,200);
+  sql("UPDATE comms_message_schedule SET send_at='2000-01-01T00:00:00.000Z' WHERE message_id=?",scheduled.message_id);
+  assert.equal((await O('POST','/api/saas/comms/unified/send-due',{})).json.sent,0);
+  assert.equal(mock.calls.filter(c => c.path === '/telnyx/messages').length,1);
+});
+
 test('unified inbox: inbound SMS is categorised, scored, linked and escalated; STOP suppresses; replies need approval and can be scheduled', async (t) => {
   const { s, mock, owner, O, hook, sql, stop } = await setup(); t.after(stop);
   sql("INSERT INTO tenant_customers(id,organisation_id,name,phone,status,source,created_at,updated_at) VALUES (?,?,?,?,'current','manual',?,?)", crypto.randomUUID(), owner.org, 'Riley Quinn', '0412 345 678', new Date().toISOString(), new Date().toISOString());
@@ -195,7 +349,7 @@ test('campaigns: consent-only audiences, approval before any send, unsubscribe a
   r = await O('POST', '/api/saas/growth/campaigns', { name: 'Spring check', channel: 'email', body: 'Hi {first_name}, time for a service.', segment: {} });
   const cid = r.json.campaign.id;
   assert.equal((await O('POST', `/api/saas/growth/campaigns/${cid}/submit`, {})).status, 409);
-  r = await O('PUT', `/api/saas/growth/campaigns/${cid}`, { name: 'Spring check', channel: 'email', subject: 'Time for your hot water service', body: 'Hi {first_name},\n\nIt is a good time for a hot water service.', cta_url: 'https://harbour.example.test/book', segment: {} });
+  r = await O('PUT', `/api/saas/growth/campaigns/${cid}`, { revision:1,name: 'Spring check', channel: 'email', subject: 'Time for your hot water service', body: 'Hi {first_name},\n\nIt is a good time for a hot water service.', cta_url: 'https://harbour.example.test/book', segment: {} });
   assert.ok(r.json.campaign.recommendations.length); assert.ok(r.json.campaign.compliance.ok, JSON.stringify(r.json.campaign.compliance));
   r = await O('POST', `/api/saas/growth/campaigns/${cid}/submit`, {});
   assert.equal(r.status, 201, r.text); assert.equal(r.json.run.status, 'awaiting_approval'); assert.equal(r.json.run.level, 3);
@@ -235,9 +389,10 @@ test('campaigns: consent-only audiences, approval before any send, unsubscribe a
   r = await O('POST', '/api/saas/growth/campaigns', { name: 'Edit me', channel: 'sms', body: 'Original text here.', segment: {} });
   const eid = r.json.campaign.id; r = await O('POST', `/api/saas/growth/campaigns/${eid}/submit`, {});
   sql('UPDATE comms_campaigns SET revision=revision+1, body=? WHERE id=?', 'Changed after approval was requested', eid);
-  await approveRun(O, r.json.run.id); await sleep(400);
-  const run = (await O('GET', `/api/saas/automation/runs/${r.json.run.id}`)).json.run;
-  assert.equal(run.status, 'failed'); assert.match(run.error, /edited after it was submitted/);
+  const stale = (await O('GET','/api/saas/approvals')).json.approvals.find(a=>a.automation_run_id===r.json.run.id);
+  assert.equal((await O('POST',`/api/saas/approvals/${stale.id}/decision`,{decision:'approve'})).status,409);
+  assert.equal(sql('SELECT status FROM workspace_approvals WHERE id=?',stale.id)[0].status,'pending');
+  assert.equal(sql('SELECT count(*) n FROM comms_campaign_recipients WHERE campaign_id=?',eid)[0].n,0);
   // Social campaign: posts join the content calendar as approved items.
   r = await O('POST', '/api/saas/growth/campaigns', { name: 'Before and after', channel: 'social', body: 'Another tidy hot water install in Cottesloe.', social_targets: ['facebook', 'instagram'], segment: {} });
   r = await O('POST', `/api/saas/growth/campaigns/${r.json.campaign.id}/submit`, {}); await approveRun(O, r.json.run.id); await sleep(300);
@@ -280,6 +435,9 @@ test('provider receipts: a Resend hard bounce or spam complaint suppresses the a
   const now = new Date().toISOString(), cid = crypto.randomUUID();
   sql("INSERT INTO comms_campaigns(id,owner_key,name,channel,status,subject,body,created_at,updated_at,sent_at) VALUES (?,?,?,?,?,?,?,?,?,?)", cid, owner.org, 'Spring', 'email', 'sent', 'Spring check', 'Hi', now, now, now);
   for (const [addr, pid] of [['bounce@example.test', 'em-b1'], ['complain@example.test', 'em-c1']]) sql("INSERT INTO comms_campaign_recipients(campaign_id,owner_key,address,status,provider_id,token,sent_at) VALUES (?,?,?,'sent',?,?,?)", cid, owner.org, addr, pid, crypto.randomUUID(), now);
+  sql(`INSERT INTO communication_deliveries(id,organisation_id,channel,recipient,provider,provider_id,status,category,created_at,account_scope,source_id)
+    SELECT token,owner_key,'email',address,'resend',provider_id,'accepted','marketing',sent_at,'shared','campaign:'||token
+    FROM comms_campaign_recipients WHERE campaign_id=?`,cid);
   const key = Buffer.from('comms-test-secret-0123456789abcdef');
   const post = async (type, emailId) => {
     const body = JSON.stringify({ type, created_at: now, data: { email_id: emailId } }), id = 'msg_' + crypto.randomUUID(), ts = String(Math.floor(Date.now() / 1000));

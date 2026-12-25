@@ -1,5 +1,5 @@
 import { applicationIsolation } from './application-isolation.js';
-import {trackCommunication} from './message-delivery.js';
+import {finishTracked} from './message-delivery.js';
 import fs from 'fs/promises';
 import { Resend } from 'resend';
 import { managedResendReceiptConfig, platformResendReceiptEndpoint, receiptLoopbackEndpoint, resendOutboundKey } from './resend-outbound.js';
@@ -308,7 +308,7 @@ export function enquirySender(env) {
 // sent for a business use that business's display name on the shared sender address. Never throws; reports why it did not send.
 export async function sendBrandedEmail(env, { to, subject, rendered, kind = 'platform', fromName = 'Oprun', replyTo = null, attachments = [], delivery = null }) {
   if (applicationIsolation()) return { sent: false, reason: 'application_isolation' };
-  const finish=result=>{trackCommunication(delivery?{...delivery,channel:'email',recipient:to}:null,result);return result};
+  const finish=result=>finishTracked(delivery?{...delivery,channel:'email',recipient:to}:null,result,env);
   if (!usableEnvValue(resendOutboundKey(env))) return finish({ sent: false, reason: 'email_not_configured' });
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(to || ''))) return finish({ sent: false, reason: 'no_valid_email_address' });
   const from = kind === 'enquiry' ? enquirySender(env)

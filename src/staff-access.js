@@ -67,6 +67,7 @@ export function accessRoute(req){
  // Phase 04 pipeline: enquiries, quotes and trails are customer work; bookings and job completion are jobs; invoices are money.
  if(first==='pipeline')feature=/^(booking|quotes)$/.test(parts[1])||parts[1]==='jobs'&&parts[3]==='complete'?'jobs':/^(invoice|invoices)$/.test(parts[1])||parts[1]==='jobs'&&parts[3]==='invoice'?'finance':'customers';
  let action=first==='mail'&&/\/send$/.test(path)?'send':req.method==='GET'||req.method==='HEAD'?'read':req.method==='DELETE'?'delete':/\/(approve|decision|decide|reject|capture|charge|record|send|publish|execute|run-cycle|offer)(\/|$)/.test(path)?'approve':['PUT','PATCH'].includes(req.method)?'edit':'create';
+ if(first==='comms' && req.method==='POST' && /^unified\/threads\/[^/]+\/link\/?$/.test(parts.slice(1).join('/')))action='edit';
  if(first==='pipeline'&&req.method==='POST'&&/\/(complete|issue|close)$/.test(path))action='edit';
  if(first==='appointments'&&
     req.method==='POST'&&

@@ -80,6 +80,9 @@ export function createReceptionistFollowups({ db, comms, booking = null, createA
   }
   // Creates the message: approved and scheduled (auto), or a draft that waits for approval. Returns what happened.
   function sendOrDraft(org, f, cls, ctx = {}) {
+    return db.transaction(() => stageFollowup(org, f, cls, ctx)).immediate();
+  }
+  function stageFollowup(org, f, cls, ctx) {
     const cust = f.customer_id ? db.prepare('SELECT * FROM tenant_customers WHERE id=? AND organisation_id=?').get(f.customer_id, org) : null;
     const ch = ctx.channelPref ? (consentFor(org, ctx.channelPref, ctx.channelPref === 'sms' ? cust?.phone : cust?.email) ? { channel: ctx.channelPref, to: ctx.channelPref === 'sms' ? normPhone(cust.phone) : String(cust.email).trim().toLowerCase() } : null) : channelFor(org, cust);
     if (!ch) return { skipped: 'no consent' };

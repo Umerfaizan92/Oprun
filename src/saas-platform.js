@@ -1,3 +1,5 @@
+import { finishReply } from './comms/delivery-recovery.js';
+import { guardDraft, decideMessage } from './comms/approval.js';
 import { hasC02ProductObligation } from './c02-service-link.js';
 import { hasStockSites, stockSiteFor } from './stock-sites.js';
 import { createLegacyCommandRunner, validLegacyCommandKey } from './legacy-command-receipts.js';
@@ -352,7 +354,11 @@ export function installSaasPlatform(app, deps) {
     const org = req.saas.organisation_id;
     const thread = db.prepare(`SELECT * FROM comms_threads WHERE id=? AND organisation_id=?`).get(req.params.id, org);
     if (!thread) return fail(res, 404, 'Thread not found.');
-    ok(res, { thread, messages: db.prepare(`SELECT id,direction,kind,body,summary,provider,duration_seconds,status,approval_id,ai_generated,occurred_at FROM comms_messages WHERE thread_id=? AND organisation_id=? ORDER BY occurred_at,created_at LIMIT 500`).all(thread.id, org) });
+    ok(res, { thread, messages: db.prepare(`SELECT m.id,m.direction,m.kind,m.body,m.summary,m.provider,m.duration_seconds,
+      CASE WHEN d.state='reconciliation_required' THEN d.state ELSE m.status END status,m.approval_id,m.ai_generated,m.occurred_at,s.send_at
+      FROM comms_messages m LEFT JOIN comms_reply_delivery d ON d.message_id=m.id AND d.organisation_id=m.organisation_id
+      LEFT JOIN comms_message_schedule s ON s.message_id=m.id AND s.organisation_id=m.organisation_id
+      WHERE m.thread_id=? AND m.organisation_id=? ORDER BY m.occurred_at,m.created_at LIMIT 500`).all(thread.id, org) });
   });
   app.patch('/api/saas/comms/threads/:id', requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
     const body = z.object({ status: z.enum(['open', 'needs_reply', 'closed']) }).safeParse(req.body);
@@ -1393,6 +1399,8 @@ export function installSaasPlatform(app, deps) {
   // ===== AI drafting behind the approvals gate =====
   // One place builds an AI draft and parks it behind the approvals gate. Used by staff ("Draft reply") and by auto-drafting.
   async function stageDraft({ org, thread, instruction, req, auto = false }) {
+    const allowed = () => auto ? deps.canApproveMessage(org,req.saas.user_id) : deps.authorizeInbox(req,'create');
+    guardDraft(db,thread,allowed());
     const history = db.prepare(`SELECT direction,body,summary,kind FROM comms_messages WHERE thread_id=? AND organisation_id=? AND status NOT IN ('rejected','draft') ORDER BY occurred_at DESC LIMIT 10`).all(thread.id, org).reverse();
     const profile = db.prepare(`SELECT o.name,p.brand_voice,p.business_type FROM organisations o LEFT JOIN onboarding_profiles p ON p.organisation_id=o.id WHERE o.id=?`).get(org) || {};
     const result = await generateAiText({
@@ -1404,10 +1412,11 @@ export function installSaasPlatform(app, deps) {
     if (!text) { const e = new Error('empty'); e.empty = true; throw e; }
     const now = isoNow(), id = crypto.randomUUID();
     const approval = db.transaction(() => {
+      guardDraft(db,thread,allowed());
       db.prepare(`INSERT INTO comms_messages (id,organisation_id,thread_id,direction,kind,body,provider,status,ai_generated,created_by_user_id,occurred_at,created_at) VALUES (?,?,?,'outbound','message',?,?,'pending_approval',1,?,?,?)`)
         .run(id, org, thread.id, text, thread.channel, req.saas.user_id, now, now);
       const a = createWorkspaceApproval(req, { approval_type: 'outbound_message', source_module: 'comms', title: `Send ${thread.channel} reply to ${thread.contact_name || thread.contact_address}`, summary: text.slice(0, 280), entity_type: 'comms_message', entity_id: id, risk_level: 'high', draft_payload: { message_id: id, thread_id: thread.id, channel: thread.channel, auto_drafted: auto } });
-      db.prepare(`UPDATE comms_messages SET approval_id=? WHERE id=? AND organisation_id=?`).run(a.id, id, org);
+
       saasAudit(req, auto ? 'comms.ai_auto_draft_staged' : 'comms.ai_draft_staged', 'comms_message', id, { channel: thread.channel, approval_id: a.id });
       return a;
     })();
@@ -1443,7 +1452,7 @@ export function installSaasPlatform(app, deps) {
     const instruction = z.string().trim().max(500).optional().safeParse(req.body?.instruction);
     let staged;
     try { staged = await stageDraft({ org, thread, instruction: instruction.success ? instruction.data : '', req }); }
-    catch (error) { return fail(res, 502, error.empty ? 'The AI provider returned an empty draft.' : 'The AI provider could not produce a draft. Try again shortly.'); }
+    catch (error) { if ([403,409].includes(error.status)) return fail(res,error.status,error.message); return fail(res, 502, error.empty ? 'The AI provider returned an empty draft.' : 'The AI provider could not produce a draft. Try again shortly.'); }
     ok(res, { message_id: staged.id, approval_id: staged.approval.id, reference_code: staged.approval.reference_code, status: 'pending_approval', executed: false, draft: staged.text }, 201);
   });
 
@@ -1465,33 +1474,42 @@ export function installSaasPlatform(app, deps) {
   // Dispatch happens only after a human approved, and only once.
   app.post('/api/saas/comms/messages/:id/send', commsLimiter, requireSaasUser, requireSaasRole(...SENIOR), async (req, res) => {
     const org = req.saas.organisation_id;
-    const msg = db.prepare(`SELECT m.*,t.contact_address,t.channel,t.subject FROM comms_messages m JOIN comms_threads t ON t.id=m.thread_id WHERE m.id=? AND m.organisation_id=? AND m.direction='outbound'`).get(req.params.id, org);
-    if (!msg) return fail(res, 404, 'Message not found.');
-    const approval = msg.approval_id ? db.prepare(`SELECT status FROM workspace_approvals WHERE id=? AND organisation_id=?`).get(msg.approval_id, org) : null;
-    if (!approval || approval.status !== 'approved' || !['approved', 'failed'].includes(msg.status)) return fail(res, 409, 'This message has not been approved by an authorised person.');
-    const claimed = db.prepare(`UPDATE comms_messages SET status='sending' WHERE id=? AND organisation_id=? AND status IN ('approved','failed')`).run(msg.id, org).changes;
-    if (!claimed) return fail(res, 409, 'This message is already being sent.');
-    let externalId = null;
+    if (!deps.authorizeInbox(req,'approve')) return fail(res,403,'Inbox permission denied.');
+    if (!db.prepare("SELECT 1 FROM comms_messages WHERE id=? AND organisation_id=? AND direction='outbound'").get(req.params.id,org)) return fail(res,404,'Message not found.');
+    const msg = deps.takeReply(org,req.params.id,false,() => deps.authorizeInbox(req,'approve'));
+    if (!msg) return fail(res,409,'No current approval for immediate delivery.');
+    let externalId = null, accountScope;
     try {
+      accountScope=deps.communicationTracking.accountScope(org,msg.channel);
       externalId = await dispatch(msg);
+      if (typeof externalId !== 'string' || !externalId.trim()) {
+        throw new Error('Provider acknowledgement missing.');
+      }
     } catch (error) {
       if(['email','sms'].includes(msg.channel))trackCommunication({organisationId:org,userId:req.saas.user_id,channel:msg.channel,recipient:msg.contact_address,category:'customer_reply',subject:msg.subject||'Customer message'},{sent:false,reason:error.code==='NOT_CONFIGURED'?'provider_not_configured':'provider_rejected'});
-      db.prepare(`UPDATE comms_messages SET status='approved' WHERE id=? AND organisation_id=?`).run(msg.id, org);
+      const retrySafe = ['NOT_CONFIGURED', 'PROVIDER_REJECTED'].includes(error.code);
+      finishReply(db,msg,retrySafe?'refused':'reconciliation_required',externalId);
+      if (!retrySafe) return fail(res, 502, 'Delivery could not be confirmed. Reconcile with your provider before sending a replacement.');
       const reason = String(error.message || '').replace(/^(sms|email) failed: /, '').slice(0, 200);
       console.warn('[COMMS] approved message not sent:', msg.channel, reason);
       db.prepare(`UPDATE comms_message_schedule SET error=?,updated_at=? WHERE message_id=?`).run(reason, new Date().toISOString(), msg.id);
       return fail(res, error.code === 'NOT_CONFIGURED' ? 409 : 502, error.code === 'NOT_CONFIGURED' ? error.message : `${msg.channel === 'sms' ? 'Telnyx' : msg.channel === 'email' ? 'The email provider' : 'The provider'} refused the message: ${reason || 'no reason given'}. It stays approved so you can fix this and try again.`);
     }
-    if(['email','sms'].includes(msg.channel)){
-      const brand=tenantBrandFor(db,uploadRoot,org),replyTo=db.prepare("SELECT address FROM comms_channels WHERE organisation_id=? AND channel='email' AND status='active' LIMIT 1").get(org)?.address;
-      trackCommunication({organisationId:org,userId:req.saas.user_id,channel:msg.channel,recipient:msg.contact_address,category:'customer_reply',subject:msg.subject||'Customer message',followUp:msg.channel==='email'?{subject:msg.subject?`Following up: ${msg.subject}`:`Following up from ${brand.name}`,brand:{name:brand.name,color:brand.color,footer:brand.footer,links:brand.links,logoSrc:''},replyTo,frame:{heading:'A quick follow-up',paragraphs:[`${brand.name} is following up on our message from yesterday. Please reply if you need help or would like to continue.`]}}:null},{sent:true,...(msg.channel==='email'?{email_id:externalId}:{message_id:externalId})});
+    try {
+      db.transaction(() => {
+        if(['email','sms'].includes(msg.channel)){
+          const brand=tenantBrandFor(db,uploadRoot,org),replyTo=db.prepare("SELECT address FROM comms_channels WHERE organisation_id=? AND channel='email' AND status='active' LIMIT 1").get(org)?.address;
+          const tracked=deps.communicationTracking.record({organisationId:org,accountScope,sourceId:'reply:'+msg.id,userId:req.saas.user_id,channel:msg.channel,recipient:msg.contact_address,category:'customer_reply',subject:msg.subject||'Customer message',followUp:msg.channel==='email'?{subject:msg.subject?`Following up: ${msg.subject}`:`Following up from ${brand.name}`,brand:{name:brand.name,color:brand.color,footer:brand.footer,links:brand.links,logoSrc:''},replyTo,frame:{heading:'A quick follow-up',paragraphs:[`${brand.name} is following up on our message from yesterday. Please reply if you need help or would like to continue.`]}}:null},{sent:true,...(msg.channel==='email'?{email_id:externalId}:{message_id:externalId})});
+          if(!tracked) throw new Error('Tracking unavailable.');
+        }
+        finishReply(db,msg,'accepted',externalId);
+        saasAudit(req, 'comms.message_sent', 'comms_message', msg.id, { channel: msg.channel });
+      }).immediate();
+    } catch {
+      finishReply(db,msg,'reconciliation_required',externalId);
+      return fail(res,502,'Provider acceptance could not be reconciled. Check delivery before sending a replacement.');
     }
-    db.transaction(() => {
-      db.prepare(`UPDATE comms_messages SET status='sent',external_message_id=COALESCE(?,external_message_id) WHERE id=? AND organisation_id=?`).run(externalId, msg.id, org);
-      db.prepare(`UPDATE comms_message_schedule SET state='sent',error=NULL,updated_at=? WHERE message_id=? AND state IN ('failed','waiting')`).run(new Date().toISOString(), msg.id);
-      saasAudit(req, 'comms.message_sent', 'comms_message', msg.id, { channel: msg.channel });
-    })();
-    ok(res, { status: 'sent' });
+    ok(res, { status: 'sent', delivery_state:'accepted' });
   });
 
   // Australian numbers written locally (0404 946 656, 61404946656) become +61404946656 for the SMS provider.
@@ -1537,7 +1555,7 @@ export function installSaasPlatform(app, deps) {
       if (!/^\+[1-9]\d{7,14}$/.test(to)) throw new Error(`sms failed: ${msg.contact_address || 'the customer'} is not a mobile number SMS can be sent to`);
       const r = await fetch(`${String(deliveryEnv.TELNYX_API_BASE_URL || 'https://api.telnyx.com/v2').replace(/\/$/, '')}/messages`, { method: 'POST', headers: { authorization: `Bearer ${deliveryEnv.TELNYX_API_KEY}`, 'content-type': 'application/json' }, body: JSON.stringify({ from: auE164(from), to, text: msg.body, ...(set(deliveryEnv.TELNYX_MESSAGING_PROFILE_ID) ? { messaging_profile_id: deliveryEnv.TELNYX_MESSAGING_PROFILE_ID } : {}) }) });
       const data = await r.json().catch(() => ({}));
-      if (!r.ok) { const e0 = data?.errors?.[0] || {}; const why = String(e0.detail || e0.title || 'http ' + r.status); throw new Error(`sms failed: ${(e0.code ? `${why} (Telnyx code ${e0.code})` : why).slice(0, 200)}${/not.*(sms|messag).*(enabled|capable)|messaging profile|unable to send from|40305|40013|40310/i.test(why + e0.code) ? '. Check in Telnyx that this number can send SMS and is attached to a messaging profile (Australian landline numbers usually cannot send SMS).' : ''}`); }
+      if (!r.ok) { const e0 = data?.errors?.[0] || {}; const why = String(e0.detail || e0.title || 'http ' + r.status); throw Object.assign(new Error(`sms failed: ${(e0.code ? `${why} (Telnyx code ${e0.code})` : why).slice(0, 200)}${/not.*(sms|messag).*(enabled|capable)|messaging profile|unable to send from|40305|40013|40310/i.test(why + e0.code) ? '. Check in Telnyx that this number can send SMS and is attached to a messaging profile (Australian landline numbers usually cannot send SMS).' : ''}`), { code: r.status === 422 ? 'PROVIDER_REJECTED' : 'DELIVERY_UNCERTAIN' }); }
       return data?.data?.id || null;
     }
     if (msg.channel === 'whatsapp') {
@@ -1566,10 +1584,4 @@ export function installSaasPlatform(app, deps) {
 }
 
 // Called inside the approval decision transaction so message state can never drift from the approval.
-export function applyApprovalToComms(db, approvalRow, status, editedPayloadJson) {
-  if (approvalRow.entity_type !== 'comms_message') return;
-  let body = null;
-  if (status === 'approved' && editedPayloadJson) { try { body = String(JSON.parse(editedPayloadJson).body || '').slice(0, 4000) || null; } catch { body = null; } }
-  db.prepare(`UPDATE comms_messages SET status=?,body=COALESCE(?,body) WHERE id=? AND organisation_id=? AND status='pending_approval'`)
-    .run(status === 'approved' ? 'approved' : 'rejected', body, approvalRow.entity_id, approvalRow.organisation_id);
-}
+export { decideMessage as applyApprovalToComms };

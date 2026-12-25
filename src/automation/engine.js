@@ -416,6 +416,11 @@ export function createAutomationEngine({ db, queue, deps, generateAiText = null,
   function onDecision(approval, { status, edited, actor, executeAfter = null }) {
     const run = runRow(approval.automation_run_id || approval.run_id);
     if (!run || run.status !== 'awaiting_approval') return { ok: false, error: 'This automation is no longer waiting.' };
+    if (run.action==='send_campaign') {
+      if(run.approval_id!==approval.id || edited || executeAfter)throw Object.assign(new Error('Campaign approval changed.'),{status:409});
+      if(status==='approved')deps.comms.registerCampaign(run,approval,actor.id);
+      else db.prepare("UPDATE comms_campaigns SET status='rejected',revision=revision+1 WHERE owner_key=? AND run_id=? AND status='pending_approval'").run(run.organisation_id || 'platform',run.id);
+    }
     if (status !== 'approved') { transition(run, status === 'expired' ? 'expired' : 'rejected', { approver_id: actor?.id || null }, {}, actor); return { ok: true, executed: false }; }
     const fields = { approver_id: actor.id, approved_at: iso(clock()) };
     if (edited) fields.edited_json = edited;
@@ -429,6 +434,7 @@ export function createAutomationEngine({ db, queue, deps, generateAiText = null,
   function validateEdit(approval, edited) {
     const run = runRow(approval.automation_run_id || approval.run_id);
     if (!run) return { ok: false, error: 'The automation run was not found.' };
+    if(run.action==='send_campaign')return {ok:false,error:'Campaign content and recipients require a new approval.'};
     const a = ACTIONS[run.action], p = a.schema.safeParse(edited);
     if (!p.success) return { ok: false, error: 'The edit does not fit this action: ' + p.error.issues.map((i) => i.path.join('.') + ' ' + i.message).join('; ').slice(0, 300) };
     const original = safe(run.proposal_json, {});
@@ -445,6 +451,7 @@ export function createAutomationEngine({ db, queue, deps, generateAiText = null,
     return { ok: true };
   }
   function retryRun(run, actor) {
+    if(run.action==='send_campaign')return {ok:false,status:409,error:'Check the campaign and its recipients before creating a replacement.'};
     if (!['failed', 'verification_failed'].includes(run.status)) return { ok: false, status: 409, error: 'Only failed runs can be retried.' };
     if (safe(run.result_json, null) && run.status === 'verification_failed') return { ok: false, status: 409, error: 'This already ran; check the result instead of running it again.' };
     if (safe(run.policy_json, {}).level >= 3 && !run.approver_id) return { ok: false, status: 409, error: 'This needs approval; it cannot be retried directly.' };

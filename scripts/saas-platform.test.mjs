@@ -138,10 +138,10 @@ try{
   assert.equal((await call('POST','/api/saas/ai/intents',cookies.worker,{intent:'totally_new_action',title:'Unknown'})).json.staged,true,'unknown intents fail closed');
   assert.equal((await call('POST','/api/saas/ai/intents',cookies.worker,{intent:'summarise',title:'Summary'})).json.staged,false);
   assert.equal((await call('POST',`/api/saas/approvals/${intent.json.approval_id}/decision`,cookies.worker,{decision:'approve'})).status,403,'worker must not approve');
-  // simulate an AI draft awaiting sign-off
-  const msg=randomUUID(),appr=randomUUID();
-  db.prepare("INSERT INTO comms_messages (id,organisation_id,thread_id,direction,body,provider,status,approval_id,ai_generated,occurred_at,created_at) VALUES (?,?,?,'outbound','Draft text','email','pending_approval',?,1,?,?)").run(msg,A,tid,appr,now,now);
-  db.prepare("INSERT INTO workspace_approvals (id,organisation_id,reference_code,approval_type,source_module,title,entity_type,entity_id,risk_level,status,draft_payload_json,required_role,requested_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(appr,A,'SP-APR-T-1','outbound_message','comms','Send reply','comms_message',msg,'high','pending','{}','senior',now,now);
+  // Use the real creation path so the proposal has a server-owned binding.
+  const reply=await call('POST',`/api/saas/comms/unified/threads/${tid}/reply`,cookies.manager,{body:'Draft text'});
+  assert.equal(reply.status,201,reply.text);
+  const {message_id:msg,approval_id:appr}=reply.json;
   assert.equal((await call('POST',`/api/saas/comms/messages/${msg}/send`,cookies.manager)).status,409,'cannot send before approval');
   assert.equal((await call('POST',`/api/saas/approvals/${appr}/decision`,cookies.ownerB,{decision:'approve'})).status,404,'cross-tenant approval');
   assert.equal((await call('POST',`/api/saas/approvals/${appr}/decision`,cookies.manager,{decision:'approve',edited_payload:{body:'Edited by human'}})).status,200);
@@ -153,6 +153,12 @@ try{
 
   // The inbox exercise is complete; restore the manager role policy for unrelated module contracts.
   assert.equal((await call('PUT',`/api/saas/team-accounts/members/${ids.manager}/permissions`,cookies.owner,{mode:'role',revision:1,grants:[]})).status,200);
+
+  const denied=await call('POST',`/api/saas/comms/messages/${msg}/send`,cookies.owner);
+  assert.equal(denied.status,409,'owner cannot use a revoked manager approval');
+  assert.match(denied.json.error,/current approval/);
+  assert.equal((await call('POST',`/api/saas/comms/unified/threads/${tid}/reply`,cookies.manager,{body:'Revoked'})).status,403);
+  assert.equal((await call('POST',`/api/saas/comms/messages/${msg}/send`,cookies.ownerB)).status,404);
 
   // 6. privacy requests and statutory erasure
   const held=randomUUID(),free=randomUUID(),past=new Date(Date.now()-86400000).toISOString(),future=new Date(Date.now()+86400000*400).toISOString();

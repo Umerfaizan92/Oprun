@@ -67,7 +67,7 @@
       a.data_involved?.length?['Data involved',a.data_involved.join(', ')]:null,
       a.expected_outcome?['Expected outcome',a.expected_outcome]:null,
       ['Estimated cost',a.estimated_cost_cents===null||a.estimated_cost_cents===undefined?'No direct cost':(a.estimated_cost_cents<0?'Reduces by '+money(-a.estimated_cost_cents):money(a.estimated_cost_cents))],
-      ['Runs',a.execute_after?'Scheduled for '+when(a.execute_after):'As soon as it is approved'],
+      ['Runs',a.approval_type==='send_campaign'&&a.draft_payload?.send_at?'Scheduled for '+when(a.draft_payload.send_at):a.execute_after?'Scheduled for '+when(a.execute_after):'As soon as it is approved'],
       a.expires_at?['Expires',when(a.expires_at)]:null,
       a.decided_by_name?['Decided by',a.decided_by_name+(a.decided_at?' · '+when(a.decided_at):'')]:null
     ].filter(Boolean);
@@ -87,8 +87,8 @@
       '<details><summary>Review action details</summary><pre class="gov-policy-detail">'+esc(payloadText)+'</pre></details>'+
       '<div class="approval-meta"><span>Status: <b>'+esc(String(a.status).replaceAll('_',' '))+'</b></span>'+(a.edited_payload?'<span>Edited before approval</span>':'')+'</div>'+
       (open&&canDecide?'<div class="approval-actions"><button type="button" class="primary-button compact" data-approval-decision="approve">Approve</button><button type="button" class="secondary-button compact" data-approval-decision="reject">Reject</button>'+
-        (auto&&editableKeys(payload).length?'<button type="button" class="secondary-button compact" data-approval-edit>Edit</button>':'')+
-        '<button type="button" class="secondary-button compact" data-approval-schedule>Schedule</button>'+
+        (auto&&a.approval_type!=='send_campaign'&&editableKeys(payload).length?'<button type="button" class="secondary-button compact" data-approval-edit>Edit</button>':'')+
+        (a.approval_type==='send_campaign'||a.entity_type==='comms_message'?'':'<button type="button" class="secondary-button compact" data-approval-schedule>Schedule</button>')+
         (a.status==='pending'?'<button type="button" class="secondary-button compact" data-approval-clarify>Request clarification</button>':'')+'</div>':'')+
       (a.status==='clarification_requested'?'<div class="approval-actions"><button type="button" class="secondary-button compact" data-approval-answer>Answer the question</button></div>':'')+
       '<button type="button" class="text-button" data-approval-history>View history</button><div class="approval-history" hidden></div>'+

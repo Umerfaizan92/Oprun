@@ -142,15 +142,15 @@ try {
     await v.getByRole('button', { name: 'Refresh' }).click();
     const d = v.locator('.cx-detail');
     await d.getByRole('button', { name: 'Send', exact: true }).click();
-    await statusIs('unifiedinbox', /^Sent\.$/);
+    await statusIs('unifiedinbox', /^Provider accepted the reply\. Delivery confirmation is pending\.$/);
     await page.waitForTimeout(300); assert.equal(sent.filter((x) => x.path === '/telnyx/messages').length, 1, 'one SMS went to the provider: ' + JSON.stringify(sent.map((x) => x.path)));
     await d.getByRole('button', { name: 'Archive' }).click();
     await statusIs('unifiedinbox', /Archived/);
-    await v.getByRole('tab', { name: /Archived/ }).click();
-    await page.waitForFunction(() => document.querySelector('#unifiedinbox-view .cx-folders [aria-selected=true]')?.textContent.startsWith('Archived'));
+    await v.getByRole('button', { name: /^Archived/ }).click();
+    await page.waitForFunction(() => document.querySelector('#unifiedinbox-view .cx-folders:not(.cx-channels) [aria-pressed=true]')?.textContent.startsWith('Archived'));
     await v.locator('.cx-item').first().waitFor();
-    await v.getByRole('tab', { name: /^Sent/ }).click();
-    await page.waitForFunction(() => document.querySelector('#unifiedinbox-view .cx-folders [aria-selected=true]')?.textContent.startsWith('Sent'));
+    await v.getByRole('button', { name: /^Sent/ }).click();
+    await page.waitForFunction(() => document.querySelector('#unifiedinbox-view .cx-folders:not(.cx-channels) [aria-pressed=true]')?.textContent.startsWith('Sent'));
     await v.locator('.cx-item').first().waitFor();
   });
 

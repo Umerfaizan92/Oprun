@@ -17,8 +17,8 @@
   };
   const when = (v) => (v ? new Date(v).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' }) : '');
   const CH = { voice: 'Call', email: 'Email', sms: 'SMS', whatsapp: 'WhatsApp', facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', x: 'X', snapchat: 'Snapchat', website: 'Website form', social: 'Social' };
-  const STATUS = { received: 'Received', needs_reply: 'Needs reply', open: 'Open', closed: 'Closed', draft: 'Draft', pending_approval: 'Waiting for approval', approved: 'Approved · not sent', rejected: 'Rejected', queued: 'Queued', sending: 'Sending', sent: 'Sent', delivered: 'Delivered', opened: 'Opened', failed: 'Failed', partly_failed: 'Partly failed', scheduled: 'Scheduled', cancelled: 'Cancelled', waiting: 'Scheduled' };
-  const TONE = { needs_reply: 'pl-issued', pending_approval: 'pl-issued', scheduled: 'pl-issued', failed: 'pl-cancelled', partly_failed: 'pl-cancelled', rejected: 'pl-cancelled', sent: 'pl-paid', delivered: 'pl-paid', approved: 'pl-issued', urgent: 'pl-cancelled', high: 'pl-issued', hot: 'pl-paid', warm: 'pl-issued', negative: 'pl-cancelled', positive: 'pl-paid' };
+  const STATUS = { received: 'Received', needs_reply: 'Needs reply', open: 'Open', closed: 'Closed', draft: 'Draft', pending_approval: 'Waiting for approval', approved: 'Approved · not sent', rejected: 'Rejected', queued: 'Queued', sending: 'Sending', sent: 'Provider accepted', reconciliation_required:'Check provider records', delivery_unknown:'Check provider records', registered:'Awaiting dispatch', skipped_no_consent:'Skipped · no consent', delivered: 'Delivered', opened: 'Opened', failed: 'Failed', partly_failed: 'Partly failed', scheduled: 'Scheduled', cancelled: 'Cancelled', waiting: 'Scheduled' };
+  const TONE = { reconciliation_required:'pl-cancelled', needs_reply: 'pl-issued', pending_approval: 'pl-issued', scheduled: 'pl-issued', failed: 'pl-cancelled', partly_failed: 'pl-cancelled', rejected: 'pl-cancelled', sent: 'pl-paid', delivered: 'pl-paid', approved: 'pl-issued', urgent: 'pl-cancelled', high: 'pl-issued', hot: 'pl-paid', warm: 'pl-issued', negative: 'pl-cancelled', positive: 'pl-paid' };
   const chip = (key, text) => el('span', { 'data-i18n': !text && ['approved','queued'].includes(key) ? 'fe05.' + key : null, class: 'portal-status ' + (TONE[key] || 'pl-draft'), text: text || STATUS[key] || key });
   const FOLDERS = [['inbox', 'Inbox'], ['sent', 'Sent'], ['drafts', 'Drafts'], ['scheduled', 'Scheduled'], ['archived', 'Archived'], ['failed', 'Failed'], ['spam', 'Spam']];
   const CHANNELS_IN = [['all', 'All channels'], ['email', 'Email'], ['sms', 'SMS'], ['whatsapp', 'WhatsApp'], ['calls', 'Calls and voicemail'], ['website', 'Website forms'], ['social', 'Social']];
@@ -101,13 +101,22 @@
       async unifiedinbox(b) {
         const qs = new URLSearchParams({ folder: state.folder, view: state.view, channel: state.channel, q: state.q });
         const [d, s] = await Promise.all([api('/api/saas/comms/unified?' + qs), api('/api/saas/comms/unified/suggestions')]);
-        const folders = el('div', { class: 'au-tabs cx-folders', role: 'tablist', 'aria-label': 'Folders' }, FOLDERS.map(([k, t]) => el('button', { type: 'button', role: 'tab', class: 'portal-button', 'aria-selected': String(k === state.folder), onclick: () => { state.folder = k; state.open = null; render('unifiedinbox'); } }, t, d.counts[k] ? el('span', { class: 'cx-count', text: String(d.counts[k]) }) : null)));
+        const folders = el('div', { class: 'au-tabs cx-folders', role: 'group', 'aria-label': 'Folders' }, FOLDERS.map(([k, t]) => el('button', { type: 'button', class: 'portal-button', 'aria-pressed': String(k === state.folder), onclick: () => { state.folder = k; state.open = null; render('unifiedinbox'); } }, t, d.counts[k] ? el('span', { class: 'cx-count', text: String(d.counts[k]) }) : null)));
         const viewSel = el('select', { id: id('cx'), onchange: (e) => { state.view = e.target.value; render('unifiedinbox'); } }, VIEWS_IN.map(([k, t]) => el('option', { value: k, text: t, selected: k === state.view || null })));
         const search = el('input', { type: 'search', id: id('cx'), value: state.q, placeholder: 'Name, number, email or subject', maxlength: '80' });
         const filters = el('form', { class: 'cx-filters', role: 'search', onsubmit: (e) => { e.preventDefault(); state.q = search.value.trim(); render('unifiedinbox'); } }, field('Show', viewSel), field('Search', search), el('button', { type: 'submit', class: 'portal-button', text: 'Search' }), el('button', { type: 'button', class: 'portal-button', text: 'Refresh', onclick: () => render('unifiedinbox') }));
         // TR-60: one inbox for every channel (the older Channel inbox address opens here); filter by channel.
         const channels = el('div', { class: 'au-tabs cx-folders cx-channels', role: 'group', 'aria-label': 'Channel' }, CHANNELS_IN.map(([k, t]) => el('button', { type: 'button', class: 'portal-button', 'data-cx-channel': k, 'aria-pressed': String(k === state.channel), onclick: () => { state.channel = k; state.open = null; render('unifiedinbox'); } }, t)));
-        b.append(suggestionsPanel(s), folders, channels, filters);
+        b.append(
+          el('div', { class: 'cx-premium-mast' },
+            el('span', { class: 'cx-premium-eyebrow', text: 'OPRUN COMMUNICATIONS' }),
+            el('h2', { text: 'Every conversation. One place.' }),
+            el('p', { text: 'Stay connected, prioritise enquiries and review replies before sending.' }),
+            el('div', { class: 'cx-premium-indicators' },
+              el('span', { text: 'Unified channels' }),
+              el('span', { text: 'AI-assisted review' }),
+              el('span', { text: 'Approval-controlled replies' }))),
+          suggestionsPanel(s), folders, channels, filters);
         const list = el('ul', { class: 'cx-list', 'aria-label': 'Conversations' });
         const detail = el('div', { class: 'cx-detail', 'aria-live': 'polite' });
         for (const it of d.items) {
@@ -144,7 +153,7 @@
         b.append(section('Call handling', form));
         const live = (c) => c.stage !== 'ended' ? el('button', { type: 'button', class: 'portal-button', text: 'Transfer to me', onclick: (e) => busy(e.target, async () => { const r = await post(`/api/saas/comms/voice/calls/${encodeURIComponent(c.call_control_id)}/transfer`); say(r.message); }) }) : null;
         const outcome = (c) => c.voicemail ? 'Voicemail' : c.transferred_to_human ? 'Transferred to a person' : c.stage === 'ended' ? (c.answered_at ? 'Answered' : 'Missed') : 'In progress';
-        b.append(section('Recent calls', table([['from_number', 'Caller'], ['started_at', 'Started', when], ['duration_seconds', 'Length', (v) => (v ? `${Math.round(v / 60)} min ${v % 60} s` : '—')], ['stage', 'Outcome', (v, c) => outcome(c)], ['failures', 'Problems', (v) => (v.length ? v.map((f) => f.step).join(', ') : 'None')], ['transcript', 'Transcript', (v) => (v ? el('details', {}, el('summary', { text: 'Read' }), el('p', { class: 'cx-transcript', text: v })) : '—')], ['call_control_id', '', (v, c) => live(c)]], d.calls, 'No calls yet.')));
+        b.append(section('Recent calls', table([['from_number', 'Caller'], ['started_at', 'Started', when], ['duration_seconds', 'Length', (v) => (v ? `${Math.floor(v / 60)} min ${v % 60} s` : '—')], ['stage', 'Outcome', (v, c) => outcome(c)], ['failures', 'Problems', (v) => (v.length ? v.map((f) => f.step).join(', ') : 'None')], ['transcript', 'Transcript', (v) => (v ? el('details', {}, el('summary', { text: 'Read' }), el('p', { class: 'cx-transcript', text: v })) : '—')], ['call_control_id', '', (v, c) => live(c)]], d.calls, 'No calls yet.')));
       },
       // ---------------- Campaign Studio ----------------
       async campaignstudio(b, editId) {
@@ -155,7 +164,7 @@
         // T-178: which channels can send now (email sender, SMS number, connected social accounts) for "Select all".
         const ready = founder ? null : await api(`${campBase}/channels`).catch(() => null);
         b.append(builder(editing, ready));
-        b.append(section(founder ? 'Oprun newsletter campaigns' : 'Campaigns', table([['name', 'Campaign'], ['channel', 'Channel', (v) => CH[v] || v], ['status', 'Status', (v) => chip(v)], ['audience', 'Audience', (v, c) => (c.channel === 'social' ? (c.social_targets || []).join(', ') || '—' : `${v.eligible} eligible`)], ['stats', 'Results', (v, c) => (c.channel === 'social' ? 'See content calendar' : `${v.sent} sent · ${v.clicked} clicked · ${v.unsubscribed} unsubscribed${v.failed ? ` · ${v.failed} failed` : ''}`)], ['id', '', (cid, c) => el('span', { class: 'pl-actions' }, el('button', { type: 'button', class: 'portal-button', text: 'Open', onclick: () => openCampaign(cid, b) }), ['draft', 'rejected', 'pending_approval', 'approved'].includes(c.status) ? el('button', { type: 'button', class: 'portal-button', text: 'Edit', onclick: () => render('campaignstudio', cid) }) : null)]], d.campaigns, 'No campaigns yet. Write one above.')));
+        b.append(section(founder ? 'Oprun newsletter campaigns' : 'Campaigns', table([['name', 'Campaign'], ['channel', 'Channel', (v) => CH[v] || v], ['status', 'Status', (v) => chip(v)], ['audience', 'Audience', (v, c) => (c.channel === 'social' ? (c.social_targets || []).join(', ') || '—' : c.frozen_count!=null && !['draft','rejected'].includes(c.status) ? `${c.frozen_count} submitted` : `${v.eligible} eligible`)], ['stats', 'Results', (v, c) => (c.channel === 'social' ? 'See content calendar' : `${v.sent} accepted · ${v.clicked} clicked · ${v.unsubscribed} unsubscribed${v.failed ? ` · ${v.failed} failed` : ''}`)], ['id', '', (cid, c) => el('span', { class: 'pl-actions' }, el('button', { type: 'button', class: 'portal-button', text: 'Open', onclick: () => openCampaign(cid, b) }), ['draft', 'rejected'].includes(c.status) ? el('button', { type: 'button', class: 'portal-button', text: 'Edit', onclick: () => render('campaignstudio', cid) }) : null)]], d.campaigns, 'No campaigns yet. Write one above.')));
         if (openId) await openCampaign(openId, b);
       },
       // ---------------- Consent ----------------
@@ -210,8 +219,8 @@
         el('p', { text: x.body }),
         x.direction === 'outbound' ? el('span', { class: 'cx-row' }, chip(x.sched_state === 'failed' ? 'failed' : x.status), x.send_at ? el('small', { text: 'Scheduled for ' + when(x.send_at) }) : null,
           x.status === 'pending_approval' ? el('a', { href: '#today/approvals', class: 'cx-linkbtn', text: 'Open approvals' }) : null,
-          (x.status === 'approved' && !x.send_at) || x.status === 'failed' ? el('button', { type: 'button', class: 'portal-button primary', text: x.status === 'failed' ? 'Try again' : 'Send', onclick: (e) => busy(e.target, async () => { await post(`/api/saas/comms/messages/${encodeURIComponent(x.id)}/send`); say('Sent.'); refresh(); }) }) : null) : null,
-        x.direction === 'outbound' && x.sched_error && ['failed', 'approved'].includes(x.status) ? el('p', { class: 'portal-note', 'data-tone': 'bad', text: 'Not sent: ' + x.sched_error.replace(/^(sms|email) failed: /, '') }) : null)));
+          x.status === 'approved' && !x.send_at ? el('button', { type: 'button', class: 'portal-button primary', text: 'Send', onclick: (e) => busy(e.target, async () => { await post(`/api/saas/comms/messages/${encodeURIComponent(x.id)}/send`); say('Provider accepted the reply. Delivery confirmation is pending.'); refresh(); }) }) : null) : null,
+        x.status==='reconciliation_required' ? el('p',{class:'portal-note','data-tone':'bad',text:'Delivery is uncertain. Check the provider before sending another reply.'}) : x.direction === 'outbound' && x.sched_error && ['failed', 'approved'].includes(x.status) ? el('p', { class: 'portal-note', 'data-tone': 'bad', text: 'Not sent: ' + x.sched_error.replace(/^(sms|email) failed: /, '') }) : null)));
       const esc = m.escalation;
       const ai = section('AI summary', el('dl', { class: 'cx-dl' },
         el('dt', { text: 'Type' }), el('dd', { text: m.category ? (m.category_label || m.category[0].toUpperCase() + m.category.slice(1).replace(/_/g, ' ')) : 'Not analysed' }),
@@ -286,8 +295,8 @@
       tie(f.allTargets, f.targets, (i) => (connectedTargets.length ? i.dataset.connected === '1' : true));
       const wrapSeg = el('fieldset', { class: 'cx-fieldset' }, el('legend', { text: 'Who receives it' }), f.statuses, field('Area', f.area), field('Service', f.service), el('p', { class: 'sx-source', text: 'Only people who agreed to marketing on this channel are included. Unsubscribed addresses are always left out.' }));
       f.channel.addEventListener('change', sync);
-      const saved = { id: c?.id || null };
-      const save = async () => { const p = payload(); if (p.channels) { if (!p.channels.length) throw new Error('Tick at least one channel.'); const r = await post(`${campBase}/bundle`, p); saved.id = r.campaigns?.[0]?.id || saved.id; r.bundle = true; return r; } if (multi && !chosen().length) throw new Error('Tick at least one channel.'); const r = saved.id ? await post(`${campBase}/${encodeURIComponent(saved.id)}`, p, 'PUT') : await post(campBase, p); saved.id = r.campaign?.id || saved.id; return r; };
+      const saved = { id: c?.id || null, revision:c?.revision };
+      const save = async () => { const p = payload(); if (p.channels) { if (!p.channels.length) throw new Error('Tick at least one channel.'); const r = await post(`${campBase}/bundle`, p); saved.id = r.campaigns?.[0]?.id || saved.id; r.bundle = true; return r; } if (multi && !chosen().length) throw new Error('Tick at least one channel.'); const r = saved.id ? await post(`${campBase}/${encodeURIComponent(saved.id)}`, {...p,revision:saved.revision}, 'PUT') : await post(campBase, p); saved.id = r.campaign?.id || saved.id; saved.revision=r.campaign?.revision; return r; };
       const form = el('form', { class: 'cx-form', onsubmit: (e) => { e.preventDefault(); busy(e.submitter || form.querySelector('[type=submit]'), async () => { const r = await save(); if (r.bundle) { say(`Drafts saved for ${r.campaigns.map((x) => CH[x.channel] || x.channel).join(', ')}. Submit them all for approval below.`); render('campaignstudio', { open: saved.id }); return; } say(c ? 'Campaign updated.' + (r.campaign?.status === 'draft' && c.status !== 'draft' ? ' It went back to draft; submit it again for approval.' : '') : 'Draft saved.'); render('campaignstudio', saved.id); }); } },
         field('Campaign name', f.name), founder ? el('p', { class: 'sx-source', text: 'Platform campaigns are email only and go to Oprun newsletter subscribers. Business customers are never included.' }) : multi ? wrapCh : field('Channel', f.channel), wrapS, field('Message', f.body, 'Use {first_name} to personalise. Your business name, address and an unsubscribe link (or "Reply STOP") are added automatically.'), picker?.element || null, wrapC, wrapT, field('Send at (optional)', f.at, 'Leave blank to send as soon as it is approved.'), wrapSeg,
         el('div', { class: 'pl-actions' },
@@ -304,14 +313,15 @@
       // T-178: drafts made together with "Select all" share a group; they can be submitted in one tap.
       const group = c.group_id ? (await api(campBase)).campaigns.filter((x) => x.group_id === c.group_id) : [];
       const box = el('div');
-      const can = ['draft', 'rejected'].includes(c.status), cancellable = ['draft', 'pending_approval', 'approved', 'scheduled'].includes(c.status);
+      const can = ['draft', 'rejected'].includes(c.status), cancellable = !(c.channel==='social' && c.status==='scheduled') && ['draft', 'pending_approval', 'approved', 'scheduled'].includes(c.status);
       box.append(section(c.name, el('p', { class: 'pl-meta' }, `${CH[c.channel]} · `, chip(c.status), c.send_at ? ` · sends ${when(c.send_at)}` : ''),
         (c.media || []).length ? el('p', { class: 'pl-meta', text: `With ${c.media.filter((m) => m.kind === 'photo').length} photo(s) and ${c.media.filter((m) => m.kind === 'video').length} video(s).` }) : null,
-        group.length > 1 ? el('p', { class: 'sx-source' }, 'Sent together on: ', ...group.map((x, i) => [i ? ', ' : '', x.id === c.id ? el('strong', { text: CH[x.channel] || x.channel }) : el('button', { type: 'button', class: 'text-button', text: `${CH[x.channel] || x.channel} (${x.status.replace(/_/g, ' ')})`, onclick: () => openCampaign(x.id, b) })]).flat()) : null,
-        c.channel !== 'social' ? el('p', { text: `Audience: ${c.audience.eligible} eligible of ${c.audience.total}. Left out: ${c.audience.excluded.no_consent} without consent, ${c.audience.excluded.suppressed} unsubscribed.` }) : el('p', { text: `Platforms: ${(c.social_targets || []).join(', ') || 'none chosen'}. Approved posts go into the content calendar.` }),
-        c.channel !== 'social' ? el('p', { text: `Results: ${c.stats.sent} sent, ${c.stats.delivered} delivered, ${c.stats.opened} opened, ${c.stats.clicked} clicked, ${c.stats.replies} replied, ${c.stats.unsubscribed} unsubscribed, ${c.stats.failed} failed. Enquiries in the 30 days after: ${c.stats.enquiries_30d}.` }) : null,
+        group.length > 1 ? el('p', { class: 'sx-source' }, 'Related drafts on: ', ...group.map((x, i) => [i ? ', ' : '', x.id === c.id ? el('strong', { text: CH[x.channel] || x.channel }) : el('button', { type: 'button', class: 'text-button', text: `${CH[x.channel] || x.channel} (${x.status.replace(/_/g, ' ')})`, onclick: () => openCampaign(x.id, b) })]).flat()) : null,
+        c.channel !== 'social' ? el('p', { text: c.frozen_count!=null && !can ? `Submitted audience of ${c.frozen_count}. Recipients who opt out are skipped.` : `Audience: ${c.audience.eligible} eligible of ${c.audience.total}. Left out: ${c.audience.excluded.no_consent} without consent, ${c.audience.excluded.suppressed} unsubscribed.` }) : el('p', { text: `Platforms: ${(c.social_targets || []).join(', ') || 'none chosen'}. Approved posts go into the content calendar.` }),
+        c.channel !== 'social' ? el('p', { text: `Results: ${c.stats.sent} accepted by provider, ${c.stats.pending} pending, ${c.stats.unresolved} uncertain, ${c.stats.delivered} delivered, ${c.stats.opened} opened, ${c.stats.clicked} clicked, ${c.stats.replies} replied, ${c.stats.unsubscribed} unsubscribed, ${c.stats.failed} failed. Enquiries in the 30 days after: ${c.stats.enquiries_30d}.` }) : null,
         c.channel !== 'social' ? el('p', { class: 'sx-source', text: c.stats.note }) : null,
-        el('h3', { text: 'Before it can be sent' }), c.compliance.issues.length ? el('ul', { class: 'sx-list cx-error' }, c.compliance.issues.map((x) => el('li', { text: x }))) : el('p', { text: 'All checks pass.' }),
+        c.status==='reconciliation_required' ? el('p',{class:'portal-note','data-tone':'bad',text:'Sending stopped. Check provider records before replacing any message.'}) : null,
+        can ? el('h3', { text: 'Before it can be sent' }) : null, !can ? null : c.compliance.issues.length ? el('ul', { class: 'sx-list cx-error' }, c.compliance.issues.map((x) => el('li', { text: x }))) : el('p', { text: 'All checks pass.' }),
         el('ul', { class: 'sx-list' }, c.compliance.rules.map((x) => el('li', { text: x }))),
         el('h3', { text: 'Suggestions' }), el('ul', { class: 'sx-list' }, c.recommendations.map((x) => el('li', { text: x }))),
         el('div', { class: 'pl-actions' },
@@ -319,7 +329,7 @@
           can ? el('button', { type: 'button', class: group.length > 1 ? 'portal-button' : 'portal-button primary', text: group.length > 1 ? `Submit ${CH[c.channel] || c.channel} only` : 'Submit for approval', disabled: c.compliance.issues.length ? true : null, onclick: (e) => busy(e.target, async () => { const r = await post(`${campBase}/${encodeURIComponent(cid)}/submit`); say(r.message); render('campaignstudio'); }) }) : null,
           c.status === 'pending_approval' ? (founder ? el('p', { text: 'Waiting for approval under Operations > AI automations.' }) : el('a', { class: 'cx-linkbtn', href: '#today/approvals', text: 'Waiting for approval: open approvals' })) : null,
           cancellable ? el('button', { type: 'button', class: 'portal-button', text: 'Cancel campaign', onclick: (e) => busy(e.target, async () => { await post(`${campBase}/${encodeURIComponent(cid)}/cancel`); say('Campaign cancelled. Nothing more will be sent.'); render('campaignstudio'); }) }) : null),
-        d.recipients.length ? [el('h3', { text: 'Recipients' }), table([['address', 'Address'], ['name', 'Name'], ['status', 'Status', (v) => chip(v)], ['sent_at', 'Sent', when], ['clicked_at', 'Clicked', when], ['error', 'Problem']], d.recipients)] : null));
+        d.recipients.length ? [el('h3', { text: 'Recipients' }), table([['address', 'Address'], ['name', 'Name'], ['status', 'Status', (v) => chip(v)], ['sent_at', 'Accepted', when], ['clicked_at', 'Clicked', when], ['error', 'Problem']], d.recipients)] : null));
       b.querySelector('.cx-opened')?.remove(); box.className = 'cx-opened'; b.prepend(box); box.scrollIntoView({ block: 'start' });
     }
 

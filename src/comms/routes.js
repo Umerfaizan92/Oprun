@@ -11,31 +11,51 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const page = (title, body) => `<!doctype html><html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:560px;margin:40px auto;padding:0 16px;color:#1b1f24}button{font:inherit;padding:10px 18px;border-radius:8px;border:0;background:#1f4e79;color:#fff;cursor:pointer}button:focus-visible{outline:3px solid #1f4e79;outline-offset:3px}</style></head><body><main>${body}</main></body></html>`;
 
 import { installWebsiteVisits } from '../website-visits.js';
-export function installCommsRoutes(app, { db, comms, voice, engine, requireSaasUser, requireSaasRole, platform, saasAudit = () => {}, createApproval }) {
+export function installCommsRoutes(app, { db, comms, voice, engine, requireSaasUser, requireSaasRole, platform, saasAudit = () => {}, createApproval, authorizeComms }) {
   const limiter = rateLimit({ windowMs: 60000, limit: 90, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => req.saas?.organisation_id || req.platform?.id || req.ip, message: { ok: false, error: 'Too many requests. Wait a minute and try again.' } });
   const publicLimiter = rateLimit({ windowMs: 10 * 60000, limit: 8, standardHeaders: true, legacyHeaders: false, message: { ok: false, error: 'Too many messages from this connection. Try again later or call the business.' } });
   const read = [requireSaasUser, requireSaasRole(...SENIOR)], admin = [requireSaasUser, requireSaasRole(...OWNERS)];
   const org = (req) => req.saas.organisation_id;
+  const fresh = (feature, action) => (req, res, next) => {
+    const context = {
+      organisationId: req.saas.organisation_id,
+      actorId: req.saas.user_id,
+      role: req.saas.role
+    };
+    res.set('Cache-Control', 'no-store');
+    if (typeof authorizeComms !== 'function' ||
+        !authorizeComms(req, context, feature, action)) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Your current permissions do not allow this action.'
+      });
+    }
+    next();
+  };
+
   const P = (schema, body) => { const r = schema.safeParse(body ?? {}); if (!r.success) throw Object.assign(new Error(r.error.issues.map((i) => `${i.path.join('.') || 'request'}: ${i.message}`).join('; ')), { status: 400 }); return r.data; };
-  const wrap = (fn) => async (req, res) => { try { await fn(req, res); } catch (e) { if (!e.status) console.warn('[comms]', e.message); res.status(e.status || 500).json({ ok: false, error: e.status ? e.message : 'Something went wrong: ' + e.message }); } };
+  const wrap = (fn) => async (req, res) => { try { await fn(req, res); } catch (e) { if (!e.status) console.warn('[comms]', e.message); res.status(e.status || 500).json({ ok: false, error: e.status ? e.message : 'Something went wrong. Please try again.' }); } };
   const audit = (req, a, id, m) => { try { saasAudit(req, a, 'comms', id, m); } catch { /* best effort */ } };
 
   // ---------------- unified inbox ----------------
-  app.get('/api/saas/comms/unified', ...read, wrap((req, res) => res.json({ ok: true, ...comms.inbox(org(req), { folder: req.query.folder, view: req.query.view, channel: String(req.query.channel || 'all').slice(0, 20), q: String(req.query.q || '').slice(0, 80) }), counts: comms.folderCounts(org(req)) })));
-  app.get('/api/saas/comms/unified/threads/:id', ...read, wrap((req, res) => { const t = comms.thread(org(req), req.params.id); if (!t) return res.status(404).json({ ok: false, error: 'Conversation not found.' }); res.json({ ok: true, ...t }); }));
-  app.post('/api/saas/comms/unified/threads/:id/analyse', limiter, ...read, wrap((req, res) => { const a = comms.analyse(org(req), req.params.id); if (!a) return res.status(404).json({ ok: false, error: 'Conversation not found.' }); res.json({ ok: true, analysis: a }); }));
-  app.post('/api/saas/comms/unified/threads/:id/move', limiter, ...read, wrap((req, res) => { const b = P(z.object({ folder: z.enum(['inbox', 'archived', 'spam']) }).strict(), req.body); if (!comms.move(org(req), req.params.id, b.folder)) return res.status(404).json({ ok: false, error: 'Conversation not found.' }); audit(req, 'comms.thread_moved', req.params.id, b); res.json({ ok: true }); }));
-  app.post('/api/saas/comms/unified/threads/:id/link', limiter, ...read, wrap((req, res) => {
+  app.get('/api/saas/comms/unified', ...read, fresh('inbox', 'read'), wrap((req, res) => res.json({ ok: true, ...comms.inbox(org(req), { folder: req.query.folder, view: req.query.view, channel: String(req.query.channel || 'all').slice(0, 20), q: String(req.query.q || '').slice(0, 80) }), counts: comms.folderCounts(org(req)) })));
+  app.get('/api/saas/comms/unified/threads/:id', ...read, fresh('inbox', 'read'), wrap((req, res) => { const t = comms.thread(org(req), req.params.id); if (!t) return res.status(404).json({ ok: false, error: 'Conversation not found.' }); res.json({ ok: true, ...t }); }));
+  app.post('/api/saas/comms/unified/threads/:id/analyse', limiter, ...read, fresh('inbox', 'edit'), wrap((req, res) => { const a = comms.analyse(org(req), req.params.id); if (!a) return res.status(404).json({ ok: false, error: 'Conversation not found.' }); res.json({ ok: true, analysis: a }); }));
+  app.post('/api/saas/comms/unified/threads/:id/move', limiter, ...read, fresh('inbox', 'edit'), wrap((req, res) => { const b = P(z.object({ folder: z.enum(['inbox', 'archived', 'spam']) }).strict(), req.body); if (!comms.move(org(req), req.params.id, b.folder)) return res.status(404).json({ ok: false, error: 'Conversation not found.' }); audit(req, 'comms.thread_moved', req.params.id, b); res.json({ ok: true }); }));
+  app.post('/api/saas/comms/unified/threads/:id/link', limiter, ...read, fresh('inbox', 'edit'), wrap((req, res) => {
     const b = P(z.object({ customer_id: z.string().uuid().optional(), create_customer: z.object({ name: z.string().trim().min(1).max(160).optional(), email: z.string().email().optional(), phone: z.string().max(40).optional() }).strict().optional(), enquiry_id: z.string().uuid().optional(), invoice_id: z.string().uuid().optional(), create_enquiry: z.object({ title: z.string().trim().max(240).optional() }).strict().optional() }).strict(), req.body);
-    const r = comms.link(org(req), req.params.id, b, req.saas.user_id); if (!r.ok) return res.status(r.status).json(r); audit(req, 'comms.thread_linked', req.params.id, r); res.json(r);
+    const context = { organisationId:org(req), actorId:req.saas.user_id, role:req.saas.role };
+    const r = comms.linkFromInbox(org(req), req.params.id, b, req.saas.user_id,
+      (feature,action) => authorizeComms(req,context,feature,action)); if (!r.ok) return res.status(r.status).json(r); audit(req, 'comms.thread_linked', req.params.id, r); res.json(r);
   }));
-  app.post('/api/saas/comms/unified/threads/:id/reply', limiter, ...read, wrap(async (req, res) => {
+  app.post('/api/saas/comms/unified/threads/:id/reply', limiter, ...read, fresh('inbox', 'create'), wrap(async (req, res) => {
     const b = P(z.object({ body: z.string().max(4000).optional(), send_at: z.iso.datetime().nullable().optional(), use_ai: z.boolean().default(false) }).strict(), req.body);
-    const r = await comms.reply(org(req), req.params.id, b, req, createApproval); if (!r.ok) return res.status(r.status).json(r);
+    const context = { organisationId:org(req), actorId:req.saas.user_id, role:req.saas.role };
+    const r = await comms.reply(org(req), req.params.id, b, req, createApproval, () => authorizeComms(req, context, 'inbox', 'create')); if (!r.ok) return res.status(r.status).json(r);
     res.status(201).json({ ...r, message: r.scheduled_for ? 'Reply drafted. It is sent at the scheduled time once approved.' : 'Reply drafted and waiting for approval. Approve it, then press Send.' });
   }));
-  app.post('/api/saas/comms/unified/send-due', limiter, ...read, wrap(async (req, res) => { const r = await comms.sendDue(); res.json({ ok: true, ...r }); }));
-  app.get('/api/saas/comms/unified/suggestions', ...read, wrap((req, res) => res.json({ ok: true, ...comms.suggestions(org(req)) })));
+  app.post('/api/saas/comms/unified/send-due', limiter, ...read, fresh('inbox', 'approve'), wrap(async (req, res) => { const r = await comms.sendDue(org(req), () => authorizeComms(req, { organisationId:org(req), actorId:req.saas.user_id, role:req.saas.role }, 'inbox', 'approve')); res.json({ ok: true, ...r }); }));
+  app.get('/api/saas/comms/unified/suggestions', ...read, fresh('inbox', 'read'), wrap((req, res) => res.json({ ok: true, ...comms.suggestions(org(req)) })));
 
   // ---------------- voice ----------------
   app.get('/api/saas/comms/voice', ...read, wrap((req, res) => res.json({ ok: true, settings: voice.publicSettings(org(req)), calls: voice.calls(org(req), 30), number: db.prepare("SELECT address,status FROM comms_channels WHERE organisation_id=? AND channel='voice'").get(org(req)) || null, profile: db.prepare('SELECT status,hours,timezone,transfer_destination IS NOT NULL has_transfer FROM tenant_receptionist_profiles WHERE organisation_id=?').get(org(req)) || null })));
@@ -64,11 +84,11 @@ export function installCommsRoutes(app, { db, comms, voice, engine, requireSaasU
       res.status(201).json({ ok: true, results: r.results, message: 'Sent for approval. Nothing goes out until an authorised person approves each channel.' });
     }));
     app.post(`${prefix}`, limiter, ...guards.write, wrap((req, res) => { const b = P(campaignSchema, req.body); if (scope === 'platform' && b.channel !== 'email') return res.status(400).json({ ok: false, error: 'Platform campaigns are email only, to newsletter subscribers.' }); const r = comms.saveCampaign(owner(req), b, actor(req)); if (!r.ok) return res.status(r.status).json(r); res.status(201).json(r); }));
-    app.put(`${prefix}/:id`, limiter, ...guards.write, wrap((req, res) => { const b = P(campaignSchema, req.body); const r = comms.saveCampaign(owner(req), b, actor(req), req.params.id); if (!r.ok) return res.status(r.status).json(r); res.json(r); }));
+    app.put(`${prefix}/:id`, limiter, ...guards.write, wrap((req, res) => { const b = P(campaignSchema.extend({revision:z.number().int().positive()}), req.body); const r = comms.saveCampaign(owner(req), b, actor(req), req.params.id); if (!r.ok) return res.status(r.status).json(r); res.json(r); }));
     app.get(`${prefix}/audience/preview`, ...guards.read, wrap((req, res) => { const ch = ['email', 'sms'].includes(req.query.channel) ? req.query.channel : 'email'; let seg = {}; try { seg = JSON.parse(String(req.query.segment || '{}')); } catch { /* default */ } const a = comms.audience(owner(req), ch, seg); res.json({ ok: true, eligible: a.eligible.length, excluded: a.excluded, total: a.total, sample: a.eligible.slice(0, 8).map((x) => x.name || x.address) }); }));
     app.post(`${prefix}/:id/submit`, limiter, ...guards.write, wrap(async (req, res) => { const r = await comms.requestSend(owner(req), req.params.id, actor(req)); if (!r.ok) return res.status(r.status).json(r); res.status(201).json({ ok: true, run: engine.publicRun(engine.runRow(r.run_id)), message: 'Sent for approval. Nothing goes out until an authorised person approves it.' }); }));
-    app.get(`${prefix}/:id`, ...guards.read, wrap((req, res) => { const c = db.prepare('SELECT * FROM comms_campaigns WHERE id=? AND owner_key=?').get(req.params.id, owner(req)); if (!c) return res.status(404).json({ ok: false, error: 'Campaign not found.' }); res.json({ ok: true, campaign: comms.campaignOut(c), recipients: db.prepare('SELECT address,name,status,error,sent_at,clicked_at,unsubscribed_at FROM comms_campaign_recipients WHERE campaign_id=? ORDER BY address LIMIT 500').all(c.id) }); }));
-    app.post(`${prefix}/:id/cancel`, limiter, ...guards.write, wrap((req, res) => { const r = db.prepare("UPDATE comms_campaigns SET status='cancelled',updated_at=? WHERE id=? AND owner_key=? AND status IN ('draft','pending_approval','approved','scheduled')").run(new Date().toISOString(), req.params.id, owner(req)); if (!r.changes) return res.status(409).json({ ok: false, error: 'Only campaigns that have not started sending can be cancelled.' }); db.prepare("UPDATE comms_campaign_recipients SET status='cancelled' WHERE campaign_id=? AND status='queued'").run(req.params.id); res.json({ ok: true }); }));
+    app.get(`${prefix}/:id`, ...guards.read, wrap((req, res) => { const c = db.prepare('SELECT * FROM comms_campaigns WHERE id=? AND owner_key=?').get(req.params.id, owner(req)); if (!c) return res.status(404).json({ ok: false, error: 'Campaign not found.' }); res.json({ ok: true, campaign: comms.campaignOut(c), recipients: db.prepare('SELECT address,name,status,error,sent_at,clicked_at,unsubscribed_at FROM comms_campaign_recipients WHERE campaign_id=? AND owner_key=? ORDER BY address LIMIT 500').all(c.id,owner(req)) }); }));
+    app.post(`${prefix}/:id/cancel`, limiter, ...guards.write, wrap((req, res) => { if(!comms.cancelCampaign(owner(req),req.params.id))return res.status(409).json({ok:false,error:'This campaign can no longer be cancelled.'}); res.json({ ok: true }); }));
   }
   campaignRoutes('/api/saas/growth/campaigns', { read, write: read }, org, (req) => req.saas.user_id, 'business');
   if (platform) {
@@ -128,7 +148,7 @@ export function installCommsRoutes(app, { db, comms, voice, engine, requireSaasU
     if (isForm && back('form=sent')) return;
     res.status(201).json({ ok: true, message: 'Thanks. Your message has been sent to the business.' });
   }));
-  app.get('/u/:token', (req, res) => { const r = db.prepare('SELECT r.address, c.channel, c.owner_key FROM comms_campaign_recipients r JOIN comms_campaigns c ON c.id=r.campaign_id WHERE r.token=?').get(req.params.token); res.set('Cache-Control', 'no-store'); if (!r) return res.status(404).type('html').send(page('Link not found', '<h1>This link is not valid</h1><p>It may have expired. Reply to the message and ask to be removed.</p>')); res.type('html').send(page('Unsubscribe', `<h1>Unsubscribe</h1><p>Stop marketing ${r.channel === 'sms' ? 'text messages' : 'emails'} from ${esc(comms.business(r.owner_key).name)} to ${esc(r.address)}?</p><form method="post"><button type="submit">Unsubscribe</button></form>`)); });
+  app.get('/u/:token', (req, res) => { const r = db.prepare('SELECT r.address, c.channel, c.owner_key FROM comms_campaign_recipients r JOIN comms_campaigns c ON c.id=r.campaign_id AND c.owner_key=r.owner_key WHERE r.token=?').get(req.params.token); res.set('Cache-Control', 'no-store'); if (!r) return res.status(404).type('html').send(page('Link not found', '<h1>This link is not valid</h1><p>It may have expired. Reply to the message and ask to be removed.</p>')); res.type('html').send(page('Unsubscribe', `<h1>Unsubscribe</h1><p>Stop marketing ${r.channel === 'sms' ? 'text messages' : 'emails'} from ${esc(comms.business(r.owner_key).name)} to ${esc(r.address)}?</p><form method="post"><button type="submit">Unsubscribe</button></form>`)); });
   app.post('/u/:token', express.urlencoded({ extended: false, limit: '2kb' }), (req, res) => { const r = comms.unsubscribe(req.params.token, req.body?.['List-Unsubscribe'] ? 'one-click' : 'link'); res.set('Cache-Control', 'no-store'); if (!r) return res.status(404).type('html').send(page('Link not found', '<h1>This link is not valid</h1>')); res.type('html').send(page('Unsubscribed', `<h1>You are unsubscribed</h1><p>${esc(r.business)} will not send marketing to ${esc(r.address)} again. Messages about work you have booked may still be sent.</p>`)); });
   app.get('/c/:token', (req, res) => { const url = comms.click(req.params.token); if (!url) return res.status(404).type('text').send('Link not found.'); res.redirect(302, url); });
 }

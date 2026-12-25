@@ -253,7 +253,7 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
     customer: z.object({ name: z.string().trim().min(2).max(160), email: z.string().trim().email().max(254).optional().or(z.literal('')), phone: z.string().trim().max(40).optional(), address: z.string().trim().max(300).optional() }).optional()
   }).strict().refine((d) => d.customer_id || d.customer, { message: 'Choose a customer or add a new one.' });
   // Shared by the enquiry form, website contact forms and inbound messages (Phase 07). The caller checks the customer belongs here.
-  function createEnquiry(org, actorId, d) {
+  function createEnquiry(org, actorId, d, afterCommit = fn => fn()) {
     const now = iso(), id = crypto.randomUUID();
     let customerId = d.customer_id || null, reference = null;
     db.transaction(() => {
@@ -268,7 +268,7 @@ export function installPipeline(app, { db, requireSaasUser, saasAudit, staffAcce
     })();
     // T-071: record the source when one is known. Attribution never blocks the enquiry itself.
     if (d.source_code || d.campaign || d.area) { try { leadSources.current?.attribute(org, id, { source_code: d.source_code, campaign: d.campaign, area: d.area, set_by: /^[0-9a-f-]{36}$/.test(String(actorId)) ? actorId : null }); } catch (e) { console.warn('[lead-sources] attribution skipped:', e.message); } }
-    events.emit(org, 'enquiry.created', { enquiry_id: id }, { key: id });
+    afterCommit(() => events.emit(org, 'enquiry.created', { enquiry_id: id }, { key: id }));
     return { id, customer_id: customerId, reference };
   }
   app.post('/api/saas/pipeline/enquiries', requireSaasUser, can('customers', 'create'), (req, res) => {

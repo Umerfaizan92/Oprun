@@ -84,8 +84,17 @@ export function installFollowups(app, { db, env, requireAdmin, generateAiText, p
     if (!to) return res.status(409).json({ ok: false, error: 'This account has no email address on file.' });
     const base = String(env.PUBLIC_BASE_URL || '').replace(/\/$/, '');
     const paragraphs = f.body.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
+    const key = `followup:${f.id}`;
+    const claimed = db.prepare(`INSERT INTO lifecycle_emails (id,organisation_id,kind,dedupe_key,recipient,status,created_at)
+      VALUES (?,?,'followup',?,?,'sending',?) ON CONFLICT(organisation_id,dedupe_key) DO UPDATE SET status='sending',
+      recipient=excluded.recipient,created_at=excluded.created_at WHERE status IN ('not_configured','failed')`)
+      .run(crypto.randomUUID(),f.organisation_id,key,to,iso());
+    if (!claimed.changes) return res.status(409).json({ok:false,error:'Reconcile the previous delivery before sending again.'});
     const r = await sendBrandedEmail(env, { to,delivery:{organisationId:f.organisation_id,category:'operator_follow_up',subject:f.subject}, subject: f.subject, rendered: renderEmail(platformBrand(env), { heading: f.subject, paragraphs, button: { label: 'Open your workspace', url: `${base}/saas/sign-in.html` }, notes: ['You are receiving this because you hold an Oprun account. Reply to this email and a person will answer.'] }), kind: 'platform', fromName: PLATFORM_NAME });
-    db.prepare(`INSERT OR IGNORE INTO lifecycle_emails (id,organisation_id,kind,dedupe_key,recipient,status,detail,created_at) VALUES (?,?,'followup',?,?,?,?,?)`).run(crypto.randomUUID(), f.organisation_id, `followup:${f.id}`, to, r.sent ? 'sent' : /not_configured/.test(r.reason || '') ? 'not_configured' : 'failed', r.sent ? null : r.reason, iso());
+    const status = r.reconciliation_required ? 'delivery_unknown' : r.sent ? 'sent' : /not_configured/.test(r.reason || '') ? 'not_configured' : 'failed';
+    db.prepare("UPDATE lifecycle_emails SET status=?,detail=? WHERE organisation_id=? AND dedupe_key=? AND status='sending'")
+      .run(status,r.reason || null,f.organisation_id,key);
+    if (r.reconciliation_required) return res.status(502).json({ok:false,error:'Provider accepted the email. Reconcile tracking before sending again.'});
     if (!r.sent) return res.status(502).json({ ok: false, error: `The email was not sent (${String(r.reason || 'email is not set up').replaceAll('_', ' ')}). It is still saved as a draft.` });
     db.prepare(`UPDATE operator_followups SET status='sent',sent_at=?,sent_to=? WHERE id=?`).run(iso(), to, f.id);
     res.json({ ok: true });

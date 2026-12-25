@@ -78,7 +78,7 @@ test('signed tenant SMS webhook cannot update another workspace and routes only 
  const runtime=createIntegrationRuntime({env:{INTEGRATION_ENCRYPTION_KEY:key}}),now=new Date().toISOString();
  db.prepare("UPDATE organisation_integrations SET status='connected',settings_json=? WHERE organisation_id=? AND provider='email_sms'").run(JSON.stringify({tenant_transport:true,token_bundle:runtime.encryptBundle({sms:{api_key:'test-sms-key',number:'+61411111111',public_key:raw}})}),a.org);
  db.prepare("INSERT INTO comms_channels(organisation_id,channel,address,status,activated_at,created_at) VALUES (?,'sms','+61411111111','active',?,?)").run(a.org,now,now);
- for(const [org,id]of [[a.org,'owned'],[b.org,'other']])db.prepare("INSERT INTO communication_deliveries(id,organisation_id,channel,recipient,provider,provider_id,status,category,subject,created_at) VALUES (?,?,'sms','+61422222222','telnyx',?,'accepted','message','test',?)").run(crypto.randomUUID(),org,id,now);
+ for(const [org,id]of [[a.org,'owned'],[b.org,'other']])db.prepare("INSERT INTO communication_deliveries(id,organisation_id,channel,recipient,provider,provider_id,status,category,subject,created_at,account_scope) VALUES (?,?,'sms','+61422222222','telnyx',?,'accepted','message','test',?,?)").run(crypto.randomUUID(),org,id,now,'tenant:'+org);
  const hook=async(event_type,payload,signatureKey=privateKey)=>{
   const body=JSON.stringify({data:{id:crypto.randomUUID(),event_type,payload}}),ts=String(Math.floor(Date.now()/1000)),sig=crypto.sign(null,Buffer.from(ts+'|'+body),signatureKey).toString('base64');
   const res=await fetch(s.base+'/api/webhooks/communications/telnyx/'+a.org,{method:'POST',headers:{'content-type':'application/json','telnyx-timestamp':ts,'telnyx-signature-ed25519':sig},body});return {status:res.status,json:await res.json()};
@@ -106,7 +106,7 @@ test('Google resource selection reconciles SEO links without changing another wo
 
 test('signed tenant email verifies the account, recipient and receipt ownership before routing',async()=>{
  const {installTenantIntegrationWebhooks}=await import('../src/integration-webhooks.js');
- const db=new Database(':memory:');db.exec(`CREATE TABLE communication_deliveries(organisation_id TEXT,provider TEXT,provider_id TEXT);CREATE TABLE comms_channels(organisation_id TEXT,channel TEXT,address TEXT,status TEXT);INSERT INTO communication_deliveries VALUES ('a','resend','a-mail'),('b','resend','b-mail');INSERT INTO comms_channels VALUES ('a','email','hello@business.org','active');`);
+ const db=new Database(':memory:');db.exec(`CREATE TABLE communication_deliveries(organisation_id TEXT,provider TEXT,provider_id TEXT,channel TEXT,account_scope TEXT);CREATE TABLE comms_channels(organisation_id TEXT,channel TEXT,address TEXT,status TEXT);INSERT INTO communication_deliveries VALUES ('a','resend','a-mail','email','tenant:a'),('b','resend','b-mail','email','tenant:b');INSERT INTO comms_channels VALUES ('a','email','hello@business.org','active');`);
  const routes=new Map(),receipts=[],inbound=[],retrievals=[],secret=crypto.randomBytes(32),otherSecret=crypto.randomBytes(32);
  const webhooks=installTenantIntegrationWebhooks({post:(route,handler)=>routes.set(route,handler)},{db,credentials:org=>({email:{api_key:'test-owned-'+org,sender:org==='a'?'hello@business.org':'other@business.org',webhook_secret:'whsec_'+(org==='a'?secret:otherSecret).toString('base64')}}),verifyTelnyx:()=>false,receipt:(...r)=>receipts.push(r),receiveEmail:r=>inbound.push(r),receiveResend:async(key,id)=>{retrievals.push({key,id});return {data:{from:'person@example.org',to:['hello@business.org'],subject:'Hello',text:'Please call'}}}});
  const invoke=async(event,org='a',signingKey=secret)=>{
@@ -120,10 +120,10 @@ test('signed tenant email verifies the account, recipient and receipt ownership 
  assert.equal((await invoke({type:'email.received',data:{email_id:'received',to:['hello@business.org']}})).result.routed,true);
  assert.equal(retrievals[0].key,'test-owned-a');assert.equal(inbound[0].organisation_id,'a');
  const early=await invoke({type:'email.delivered',data:{email_id:'early-owned'}});assert.equal(early.result.pending,true);assert.equal(receipts.length,1);
- db.prepare('INSERT INTO communication_deliveries VALUES (?,?,?)').run('a','resend','early-owned');
+ db.prepare('INSERT INTO communication_deliveries VALUES (?,?,?,?,?)').run('a','resend','early-owned','email','tenant:a');
  assert.equal(webhooks.applyPending('b','resend','early-owned'),0);assert.equal(webhooks.applyPending('a','resend','early-owned'),1);assert.equal(webhooks.applyPending('a','resend','early-owned'),0,'receipt replay is idempotent');
  await invoke({type:'email.delivered',data:{email_id:'early-other'}});
- db.prepare('INSERT INTO communication_deliveries VALUES (?,?,?)').run('b','resend','early-other');webhooks.flushPending();
+ db.prepare('INSERT INTO communication_deliveries VALUES (?,?,?,?,?)').run('b','resend','early-other','email','tenant:b');webhooks.flushPending();
  assert.equal(receipts.length,2,'a queued event cannot apply to a later record in a different workspace');db.close();
 });
 
