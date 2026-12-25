@@ -217,6 +217,12 @@ test('unified inbox: inbound SMS is categorised, scored, linked and escalated; S
   assert.ok(item, JSON.stringify(r.json.items));
   assert.equal(item.ai.category, 'quote'); assert.equal(item.ai.lead_band, 'hot'); assert.ok(item.links.customer_id, 'linked to the existing customer by phone');
   const th = (await O('GET', `/api/saas/comms/unified/threads/${item.id}`)).json;
+  assert.equal(item.unread,true);
+  const mark=message_id=>O('POST',`/api/saas/comms/unified/threads/${item.id}/read`,{message_id});
+  assert.equal((await mark(crypto.randomUUID())).json.marked,false);
+  assert.equal((await mark(th.messages[0].id)).json.marked,true);
+  const unread=async()=> (await O('GET','/api/saas/comms/unified')).json.items.find(i=>i.id===item.id).unread;
+  assert.equal(await unread(),false);
   assert.ok(th.meta.lead_reasons.some((x) => /Blocked drains/.test(x))); assert.equal(th.customer.name, 'Riley Quinn');
   assert.ok((await O('GET', '/api/saas/comms/unified/suggestions')).json.leads.some((l) => l.thread_id === item.id && l.basis === 'estimate'), 'a hot lead without an enquiry is suggested');
   // Conversation to CRM: create an enquiry from it.
@@ -234,6 +240,8 @@ test('unified inbox: inbound SMS is categorised, scored, linked and escalated; S
   assert.equal((await O('GET', '/api/saas/comms/unified?folder=spam')).json.items.length, 1);
   await hook('message.received', sms('+61412345678', 'Hi, how much for a quote to fix a blocked drain in Fremantle? Tomorrow would be good.'));
   assert.ok(sql("SELECT duplicates_json FROM comms_thread_meta WHERE thread_id=?", item.id)[0].duplicates_json.includes('repeated_message'));
+  assert.equal((await mark(th.messages[0].id)).json.marked,false);
+  assert.equal(await unread(),true);
   // STOP: suppressed straight away.
   await hook('message.received', sms('+61477000333', 'STOP'));
   assert.equal(sql("SELECT reason FROM marketing_suppressions WHERE owner_key=? AND address='+61477000333'", owner.org)[0].reason, 'stop_reply');
@@ -255,6 +263,10 @@ test('unified inbox: inbound SMS is categorised, scored, linked and escalated; S
   const sent = mock.calls.filter((c) => c.path === '/telnyx/messages');
   assert.equal(sent.length, before + 2); assert.equal(sent.at(-1).body.to, '+61412345678');
   assert.ok((await O('GET', '/api/saas/comms/unified?folder=sent')).json.items.some((i) => i.id === r.json.message_id));
+  const receipt=async()=> (await O('GET',`/api/saas/comms/unified/threads/${item.id}`)).json.messages.find(m=>m.id===r.json.message_id).receipt_status;
+  assert.equal(await receipt(),null);
+  sql("UPDATE communication_deliveries SET status='delivered' WHERE organisation_id=? AND source_id=?",owner.org,'reply:'+r.json.message_id);
+  assert.equal(await receipt(),'delivered');
   // Scheduled reply: appears in Scheduled, goes out after approval once due; a failure lands in Failed.
   const at = new Date(Date.now() + 1200).toISOString();
   r = await O('POST', `/api/saas/comms/unified/threads/${item.id}/reply`, { body: 'We can come tomorrow at 9am.', send_at: at });

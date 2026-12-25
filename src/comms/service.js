@@ -54,6 +54,14 @@ export function migrateComms(db) {
 export function createCommsService({ db, env = {}, fetchImpl = (...a) => globalThis.fetch(...a), transportEnv = () => env, dispatch, canApprove, communicationTracking, pipeline, profileOf, notify = () => {}, emit = () => {}, aiReply = null, aiAvailable = () => false, engineRef = { current: null }, publicBase = () => '', log = console }) {
   migrateComms(db);
   installRecovery(db);
+  db.exec(`CREATE TABLE IF NOT EXISTS comms_read_markers(
+    organisation_id TEXT NOT NULL, actor_id TEXT NOT NULL, thread_id TEXT NOT NULL, message_id TEXT NOT NULL,
+    PRIMARY KEY(organisation_id,actor_id,thread_id))`);
+  // Project only receipts already correlated by the verified delivery pipeline.
+  const receiptJoin = `LEFT JOIN communication_deliveries receipt ON receipt.organisation_id=m.organisation_id
+    AND receipt.source_id='reply:'||m.id AND receipt.category='customer_reply'
+    AND receipt.channel=t.channel AND receipt.provider_id=m.external_message_id AND receipt.account_scope IS NOT NULL`;
+  const receiptStatus = `CASE WHEN m.status='sent' AND receipt.status IN ('delivered','opened','failed') THEN receipt.status END`;
   // T-178: a campaign sent to several channels at once is one draft per channel sharing a group id.
   try { if (!db.prepare('PRAGMA table_info(comms_campaigns)').all().some((c) => c.name === 'group_id')) db.exec('ALTER TABLE comms_campaigns ADD COLUMN group_id TEXT'); } catch { /* table created by migrateComms */ }
   // T-179: up to 10 photos and videos from the business's media library travel with a campaign.
@@ -124,7 +132,7 @@ export function createCommsService({ db, env = {}, fetchImpl = (...a) => globalT
   const VIEWS = ['all', 'customers', 'enquiries', 'invoices', 'marketing'];
   // TR-60: one inbox with channel filters. Each filter is a fixed list of stored channel names (never user text in SQL).
   const CHANNEL_GROUPS = { email: ['email'], sms: ['sms'], whatsapp: ['whatsapp'], calls: ['voice'], website: ['website'], social: ['facebook', 'instagram', 'tiktok', 'x', 'snapchat', 'social'] };
-  function inbox(org, { folder = 'inbox', view = 'all', q = '', channel = 'all', limit = 100 } = {}) {
+  function inbox(org, { actor = null, mail = true, folder = 'inbox', view = 'all', q = '', channel = 'all', limit = 100 } = {}) {
     if (!FOLDERS.includes(folder)) folder = 'inbox'; if (!VIEWS.includes(view)) view = 'all';
     const chs = Object.hasOwn(CHANNEL_GROUPS, channel) ? CHANNEL_GROUPS[channel] : null; if (!chs) channel = 'all';
     const chSql = chs ? ` AND t.channel IN (${chs.map((c) => `'${c}'`).join(',')})` : '';
@@ -132,17 +140,18 @@ export function createCommsService({ db, env = {}, fetchImpl = (...a) => globalT
     const viewSql = { all: '', customers: ' AND m.customer_id IS NOT NULL', enquiries: " AND (m.enquiry_id IS NOT NULL OR m.category IN ('enquiry','quote'))", invoices: " AND (m.invoice_id IS NOT NULL OR m.category='invoice')", marketing: " AND (m.campaign_id IS NOT NULL OR m.category IN ('marketing_reply','unsubscribe'))" }[view];
     const items = [];
     if (['inbox', 'archived', 'spam'].includes(folder)) {
-      const rows = db.prepare(`SELECT t.*, m.folder, m.category, m.sentiment, m.summary, m.lead_score, m.lead_band, m.escalation_level, m.customer_id, m.enquiry_id, m.invoice_id, m.campaign_id, m.duplicates_json,
+      const rows = db.prepare(`SELECT t.*, seen.message_id seen_id,
+        (SELECT id FROM comms_messages x WHERE x.thread_id=t.id AND x.organisation_id=t.organisation_id AND x.direction='inbound' ORDER BY x.occurred_at DESC,x.rowid DESC LIMIT 1) inbound_id, m.folder, m.category, m.sentiment, m.summary, m.lead_score, m.lead_band, m.escalation_level, m.customer_id, m.enquiry_id, m.invoice_id, m.campaign_id, m.duplicates_json,
         (SELECT body FROM comms_messages x WHERE x.thread_id=t.id ORDER BY occurred_at DESC LIMIT 1) last_body, (SELECT direction FROM comms_messages x WHERE x.thread_id=t.id ORDER BY occurred_at DESC LIMIT 1) last_direction
-        FROM comms_threads t LEFT JOIN comms_thread_meta m ON m.thread_id=t.id WHERE t.organisation_id=? AND COALESCE(m.folder,'inbox')=?${viewSql}${chSql}${like ? " AND (lower(t.contact_address) LIKE @l ESCAPE '\\' OR lower(COALESCE(t.contact_name,'')) LIKE @l ESCAPE '\\' OR lower(COALESCE(t.subject,'')) LIKE @l ESCAPE '\\')" : ''} ORDER BY t.last_message_at DESC LIMIT ?`.replace('@l', '?').replace('@l', '?').replace('@l', '?'))
-        .all(...[org, folder, ...(like ? [like, like, like] : []), limit]);
-      for (const r of rows) items.push({ type: 'conversation', id: r.id, channel: r.channel, contact: r.contact_name || r.contact_address, address: r.contact_address, subject: r.subject, preview: r.summary || String(r.last_body || '').slice(0, 160), status: r.status, at: r.last_message_at, last_direction: r.last_direction, ai: r.category ? { category: r.category, category_label: CATEGORIES[r.category], sentiment: r.sentiment, lead_score: r.lead_score, lead_band: r.lead_band, escalation: r.escalation_level, duplicates: J(r.duplicates_json, []).length } : null, links: { customer_id: r.customer_id, enquiry_id: r.enquiry_id, invoice_id: r.invoice_id, campaign_id: r.campaign_id } });
+        FROM comms_threads t LEFT JOIN comms_read_markers seen ON seen.thread_id=t.id AND seen.organisation_id=t.organisation_id AND seen.actor_id=? LEFT JOIN comms_thread_meta m ON m.thread_id=t.id WHERE t.organisation_id=? AND COALESCE(m.folder,'inbox')=?${viewSql}${chSql}${like ? " AND (lower(t.contact_address) LIKE @l ESCAPE '\\' OR lower(COALESCE(t.contact_name,'')) LIKE @l ESCAPE '\\' OR lower(COALESCE(t.subject,'')) LIKE @l ESCAPE '\\')" : ''} ORDER BY t.last_message_at DESC LIMIT ?`.replace('@l', '?').replace('@l', '?').replace('@l', '?'))
+        .all(...[actor, org, folder, ...(like ? [like, like, like] : []), limit]);
+      for (const r of rows) items.push({ type: 'conversation', unread: Boolean(r.inbound_id && r.inbound_id !== r.seen_id), id: r.id, channel: r.channel, contact: r.contact_name || r.contact_address, address: r.contact_address, subject: r.subject, preview: r.summary || String(r.last_body || '').slice(0, 160), status: r.status, at: r.last_message_at, last_direction: r.last_direction, ai: r.category ? { category: r.category, category_label: CATEGORIES[r.category], sentiment: r.sentiment, lead_score: r.lead_score, lead_band: r.lead_band, escalation: r.escalation_level, duplicates: J(r.duplicates_json, []).length } : null, links: { customer_id: r.customer_id, enquiry_id: r.enquiry_id, invoice_id: r.invoice_id, campaign_id: r.campaign_id } });
     } else {
-      const status = { sent: "m.status='sent'", drafts: "m.status IN ('draft','pending_approval','approved') AND s.message_id IS NULL", scheduled: "s.message_id IS NOT NULL AND s.state='waiting'", failed: "(m.status='failed' OR s.state='failed')" }[folder];
-      for (const r of db.prepare(`SELECT m.*, d.state delivery_state, t.channel, t.contact_address, t.contact_name, t.subject, s.send_at, s.state sched_state, s.error sched_error FROM comms_messages m JOIN comms_threads t ON t.id=m.thread_id AND t.organisation_id=m.organisation_id LEFT JOIN comms_reply_delivery d ON d.message_id=m.id AND d.organisation_id=m.organisation_id LEFT JOIN comms_message_schedule s ON s.message_id=m.id AND s.organisation_id=m.organisation_id LEFT JOIN comms_thread_meta x ON x.thread_id=t.id WHERE m.organisation_id=? AND m.direction='outbound' AND ${status}${viewSql.replace(/m\./g, 'x.')} ORDER BY COALESCE(s.send_at,m.occurred_at) DESC LIMIT ?`).all(org, limit))
-        items.push({ type: 'message', id: r.id, thread_id: r.thread_id, channel: r.channel, contact: r.contact_name || r.contact_address, subject: r.subject, preview: String(r.body).slice(0, 160), status: r.delivery_state==='reconciliation_required' ? r.delivery_state : r.status, at: r.send_at || r.occurred_at, scheduled_for: r.send_at || null, error: r.sched_error || null, ai_generated: Boolean(r.ai_generated) });
-      if (view === 'all' || view === 'customers') {
-        const mailStatus = { sent: "status IN ('sent','delivered','opened')", drafts: "status IN ('draft','approved')", scheduled: "status='scheduled'", failed: "status IN ('failed','delivery_unknown')" }[folder];
+      const status = { sent: "m.status='sent' AND COALESCE(receipt.status,'')!='failed'", drafts: "m.status IN ('draft','pending_approval','approved') AND s.message_id IS NULL", scheduled: "s.message_id IS NOT NULL AND s.state='waiting'", failed: "(m.status='failed' OR s.state='failed' OR (m.status='sent' AND receipt.status='failed'))" }[folder];
+      for (const r of db.prepare(`SELECT m.*, ${receiptStatus} receipt_status, d.state delivery_state, t.channel, t.contact_address, t.contact_name, t.subject, s.send_at, s.state sched_state, s.error sched_error FROM comms_messages m JOIN comms_threads t ON t.id=m.thread_id AND t.organisation_id=m.organisation_id ${receiptJoin} LEFT JOIN comms_reply_delivery d ON d.message_id=m.id AND d.organisation_id=m.organisation_id LEFT JOIN comms_message_schedule s ON s.message_id=m.id AND s.organisation_id=m.organisation_id LEFT JOIN comms_thread_meta x ON x.thread_id=t.id WHERE m.organisation_id=? AND m.direction='outbound' AND ${status}${viewSql.replace(/m\./g, 'x.')} ORDER BY COALESCE(s.send_at,m.occurred_at) DESC LIMIT ?`).all(org, limit))
+        items.push({ type: 'message', id: r.id, thread_id: r.thread_id, channel: r.channel, contact: r.contact_name || r.contact_address, subject: r.subject, preview: String(r.body).slice(0, 160), receipt_status:r.receipt_status, sched_state:r.sched_state, status: r.delivery_state==='reconciliation_required' ? r.delivery_state : r.status, at: r.send_at || r.occurred_at, scheduled_for: r.send_at || null, error: r.sched_error || null, ai_generated: Boolean(r.ai_generated) });
+      if (mail && (view === 'all' || view === 'customers')) {
+        const mailStatus = { sent: "status IN ('accepted','sent','delivered','opened')", drafts: "status IN ('draft','approved')", scheduled: "status='scheduled'", failed: "status IN ('failed','delivery_unknown')" }[folder];
         for (const r of db.prepare(`SELECT id,recipient,subject,body,status,scheduled_at,updated_at,category FROM portal_mail WHERE scope='business' AND owner_id=? AND ${mailStatus} ORDER BY updated_at DESC LIMIT ?`).all(org, limit))
           items.push({ type: 'email', id: r.id, channel: 'email', contact: r.recipient, subject: r.subject, preview: String(r.body).slice(0, 160), status: r.status, at: r.scheduled_at || r.updated_at, scheduled_for: r.scheduled_at || null, source: 'Email Centre' });
       }
@@ -152,15 +161,20 @@ export function createCommsService({ db, env = {}, fetchImpl = (...a) => globalT
           items.push({ type: 'campaign', id: r.id, channel: r.channel, contact: `${counts(r.id).recipients} recipient(s)`, subject: r.subject || r.name, preview: String(r.body).slice(0, 160), status: r.status, at: r.sent_at || r.send_at || r.updated_at, scheduled_for: r.send_at || null, source: 'Campaigns' });
       }
     }
-    return { folder, view, channel, channels: Object.keys(CHANNEL_GROUPS), items: items.filter((i) => !chs || chs.includes(i.channel)).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, limit) };
+    return { folder, view, channel, channels: Object.keys(CHANNEL_GROUPS), items: items.filter(i => (!chs || chs.includes(i.channel)) && (!q || i.type==='conversation' || [i.contact,i.subject,i.preview].some(v=>v?.toLowerCase().includes(q.toLowerCase())))).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, limit) };
   }
-  function folderCounts(org) {
+  function folderCounts(org, mail=false) {
     const one = (sql, ...a) => db.prepare(sql).get(...a).n;
+    const mailTotals=mail ? db.prepare(`SELECT count(*) FILTER(WHERE status IN ('draft','approved')) drafts,
+      count(*) FILTER(WHERE status='scheduled') scheduled,count(*) FILTER(WHERE status IN ('failed','delivery_unknown')) failed
+      FROM portal_mail WHERE scope='business' AND owner_id=?`).get(org) : {drafts:0,scheduled:0,failed:0};
     return {
       inbox: one("SELECT COUNT(*) n FROM comms_threads t LEFT JOIN comms_thread_meta m ON m.thread_id=t.id WHERE t.organisation_id=? AND COALESCE(m.folder,'inbox')='inbox' AND t.status='needs_reply'", org),
-      drafts: one("SELECT COUNT(*) n FROM comms_messages m LEFT JOIN comms_message_schedule s ON s.message_id=m.id WHERE m.organisation_id=? AND m.direction='outbound' AND m.status IN ('draft','pending_approval','approved') AND s.message_id IS NULL", org) + one("SELECT COUNT(*) n FROM comms_campaigns WHERE owner_key=? AND status IN ('draft','pending_approval')", org),
-      scheduled: one("SELECT COUNT(*) n FROM comms_message_schedule WHERE organisation_id=? AND state='waiting'", org) + one("SELECT COUNT(*) n FROM comms_campaigns WHERE owner_key=? AND status='scheduled'", org),
-      failed: one("SELECT COUNT(*) n FROM comms_messages WHERE organisation_id=? AND direction='outbound' AND status='failed'", org) + one("SELECT COUNT(*) n FROM comms_message_schedule WHERE organisation_id=? AND state='failed'", org),
+      drafts: mailTotals.drafts + one("SELECT COUNT(*) n FROM comms_messages m LEFT JOIN comms_message_schedule s ON s.message_id=m.id WHERE m.organisation_id=? AND m.direction='outbound' AND m.status IN ('draft','pending_approval','approved') AND s.message_id IS NULL", org) + one("SELECT COUNT(*) n FROM comms_campaigns WHERE owner_key=? AND status IN ('draft','pending_approval')", org),
+      scheduled: mailTotals.scheduled + one("SELECT COUNT(*) n FROM comms_message_schedule WHERE organisation_id=? AND state='waiting'", org) + one("SELECT COUNT(*) n FROM comms_campaigns WHERE owner_key=? AND status='scheduled'", org),
+      failed: mailTotals.failed + one("SELECT COUNT(*) n FROM comms_campaigns WHERE owner_key=? AND status IN ('failed','partly_failed','reconciliation_required')",org) + one(`SELECT COUNT(*) n FROM comms_messages m JOIN comms_threads t ON t.id=m.thread_id AND t.organisation_id=m.organisation_id
+        ${receiptJoin} LEFT JOIN comms_message_schedule s ON s.message_id=m.id AND s.organisation_id=m.organisation_id
+        WHERE m.organisation_id=? AND m.direction='outbound' AND (m.status='failed' OR s.state='failed' OR (${receiptStatus})='failed')`,org),
       spam: one("SELECT COUNT(*) n FROM comms_thread_meta WHERE organisation_id=? AND folder='spam'", org)
     };
   }
@@ -168,7 +182,14 @@ export function createCommsService({ db, env = {}, fetchImpl = (...a) => globalT
     const t = db.prepare('SELECT * FROM comms_threads WHERE id=? AND organisation_id=?').get(id, org); if (!t) return null;
     const readMeta = db.prepare('SELECT * FROM comms_thread_meta WHERE thread_id=? AND organisation_id=?');
     const meta = readMeta.get(id,org) || (analyse(org,id) && readMeta.get(id,org));
-    const messages = db.prepare('SELECT m.id,m.direction,m.kind,m.body,m.summary,CASE WHEN d.state=\'reconciliation_required\' THEN d.state ELSE m.status END status,m.ai_generated,m.occurred_at,m.approval_id,s.send_at,s.state sched_state,s.error sched_error FROM comms_messages m LEFT JOIN comms_reply_delivery d ON d.message_id=m.id AND d.organisation_id=m.organisation_id LEFT JOIN comms_message_schedule s ON s.message_id=m.id AND s.organisation_id=m.organisation_id WHERE m.thread_id=? AND m.organisation_id=? ORDER BY m.occurred_at,m.created_at LIMIT 500').all(id, org);
+    const messages = db.prepare(`SELECT m.id,m.direction,m.kind,m.body,m.summary,${receiptStatus} receipt_status,
+      CASE WHEN d.state='reconciliation_required' THEN d.state ELSE m.status END status,
+      m.ai_generated,m.occurred_at,m.approval_id,s.send_at,s.state sched_state,s.error sched_error
+      FROM comms_messages m JOIN comms_threads t ON t.id=m.thread_id AND t.organisation_id=m.organisation_id
+      ${receiptJoin}
+      LEFT JOIN comms_reply_delivery d ON d.message_id=m.id AND d.organisation_id=m.organisation_id
+      LEFT JOIN comms_message_schedule s ON s.message_id=m.id AND s.organisation_id=m.organisation_id
+      WHERE m.thread_id=? AND m.organisation_id=? ORDER BY m.occurred_at DESC,m.rowid DESC LIMIT 500`).all(id, org).reverse();
     const customer = meta?.customer_id ? db.prepare('SELECT id,name,email,phone,status FROM tenant_customers WHERE id=? AND organisation_id=?').get(meta.customer_id, org) : null;
     const consent = ['email', 'sms'].includes(t.channel) ? db.prepare('SELECT status,source,granted_at,withdrawn_at FROM marketing_consents WHERE owner_key=? AND channel=? AND address=?').get(org, t.channel, normAddr(t.channel, t.contact_address)) || null : null;
     const suppressed = Boolean(db.prepare('SELECT 1 FROM marketing_suppressions WHERE owner_key=? AND channel=? AND address=?').get(org, t.channel === 'email' ? 'email' : 'sms', normAddr(t.channel === 'email' ? 'email' : 'sms', t.contact_address)));

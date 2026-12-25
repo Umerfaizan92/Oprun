@@ -104,6 +104,7 @@ try {
     await page.unroute('**/api/saas/comms/unified?*', delayRefresh);
     // TR-60: one inbox with channel filters (SMS and a website form are seeded).
     const only = async (k, n) => { await v.locator(`[data-cx-channel="${k}"]`).click(); await page.waitForFunction(([k, n]) => document.querySelector(`#unifiedinbox-view [data-cx-channel="${k}"]`)?.getAttribute('aria-pressed') === 'true' && document.querySelector('#unifiedinbox-view')?.getAttribute('aria-busy') === 'false' && document.querySelectorAll('#unifiedinbox-view .cx-item').length === n, [k, n]); };
+    assert.ok(await v.locator('.cx-unread').count());
     await only('sms', 1); assert.match(await v.locator('.cx-item').first().textContent(), /SMS/);
     await only('email', 0); await v.getByText('Nothing from this channel in this folder.').waitFor();
     await only('all', 2);
@@ -114,11 +115,32 @@ try {
     assert.ok(await page.evaluate(() => { const p = document.querySelector('#comms-channels-panel'), b = document.querySelector('#unifiedinbox-view [data-cx-body]'); return !!(b.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING); }), 'addresses sit below the conversations');
     assert.deepEqual(await axe(page, '#unifiedinbox-view'), [], 'inbox with filters and addresses is accessible');
 
-    await v.locator('.cx-item', { hasText: 'Riley Quinn' }).first().click().catch(async () => { await v.locator('.cx-item', { hasText: '+61412345678' }).first().click(); });
+    if(shots)await v.locator('[data-cx-body]').screenshot({path:shots+'/conversations.png'});
+    await v.locator('.cx-item',{hasText:/Riley Quinn|\+61412345678/}).first().click();
     const d = v.locator('.cx-detail'); await d.locator('.cx-msgs').waitFor();
     assert.match(await d.textContent(), /Possible safety issue/);
     assert.match(await d.textContent(), /Complaint/i);
     if (shots) await page.screenshot({ path: shots + '/inbox.png', fullPage: true });
+  });
+
+  await check('SMS reply supports keyboard return, local scheduling, compact and ivory layouts',async()=>{
+    const v=page.locator('#unifiedinbox-view'), reply=v.locator('.cx-detail textarea');
+    await reply.fill('Thanks for your message.');
+    assert.ok(await v.getByLabel('Draft with AI from your business details').isDisabled());
+    await v.getByLabel('Send later (optional)').fill('2032-01-02T12:30');
+    for(const [width,theme] of [[320,'dark'],[820,'light'],[1440,'dark']]){
+      await page.setViewportSize({width,height:900});
+      await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
+      await reply.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(250);
+      const excess=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+      assert.ok(excess<=1,'SMS width '+width+' overflow '+excess);
+      if(shots)await page.screenshot({path:shots+'/sms-'+width+'.png'});
+    }
+    await reply.fill('');
+    await v.getByLabel('Send later (optional)').fill('');
+    await v.getByRole('button',{name:'Back to conversations'}).press('Enter');
+    assert.equal(await v.locator('.cx-item:focus').count(),1);
   });
 
   await check('Inbox links the conversation to the matching customer and drafts an AI reply that waits for approval', async () => {
@@ -144,6 +166,7 @@ try {
     await d.getByRole('button', { name: 'Send', exact: true }).click();
     await statusIs('unifiedinbox', /^Provider accepted the reply\. Delivery confirmation is pending\.$/);
     await page.waitForTimeout(300); assert.equal(sent.filter((x) => x.path === '/telnyx/messages').length, 1, 'one SMS went to the provider: ' + JSON.stringify(sent.map((x) => x.path)));
+    await d.getByText('Submitted',{exact:true}).waitFor();
     await d.getByRole('button', { name: 'Archive' }).click();
     await statusIs('unifiedinbox', /Archived/);
     await v.getByRole('button', { name: /^Archived/ }).click();
@@ -212,11 +235,45 @@ try {
     await v.getByLabel(/Show a contact form/).waitFor();
   });
 
-  for (const [w, h, label] of [[390, 844, 'phone'], [820, 1180, 'iPad']]) {
+  await check('Email draft, folder keyboard navigation, search and compact composer',async()=>{
+    await page.evaluate(()=>location.hash='communications/email');
+    const v=page.locator('#mail-view');
+    await v.getByRole('button',{name:'Compose'}).click();
+    const modal=page.locator('dialog.cx-mail-dialog');
+    await modal.locator('[name=recipient]').fill('review@example.test');
+    await modal.locator('[name=subject]').fill('Project review');
+    await modal.locator('[name=body]').fill('Please confirm a time for the project review.');
+    for(const [width,theme] of [[320,'light'],[1440,'dark']]){
+      await page.setViewportSize({width,height:900});
+      await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
+      await page.waitForTimeout(250);
+      assert.ok(await modal.evaluate(d=>d.scrollWidth<=d.clientWidth+1),'Composer width '+width);
+      if(shots)await page.screenshot({path:shots+'/email-'+width+'.png'});
+    }
+    await modal.getByRole('button',{name:'Save draft for review'}).click();
+    await v.getByText('Project review',{exact:true}).waitFor();
+    await v.locator('[data-section-key=all]').press('ArrowRight');
+    await v.locator('[data-section-key=received][aria-selected=true]').waitFor();
+    await v.locator('[data-section-key=drafts]').click();
+    await v.getByLabel('Search emails').fill('Project review');
+    await v.getByLabel('Search emails').press('Enter');
+    await v.getByText('Project review',{exact:true}).waitFor();
+    assert.equal(sent.filter(x=>x.path==='/resend/emails').length,0);
+    const fixture=new Database(s.dbPath);
+    try {
+      assert.equal(fixture.prepare("UPDATE portal_mail SET status='accepted' WHERE owner_id=? AND subject=? AND status='draft'").run(owner.org,'Project review').changes,1);
+    } finally { fixture.close(); }
+    const inbox=await go('communications/inbox','unifiedinbox');
+    await inbox.getByRole('button',{name:/^Sent/}).click();
+    await inbox.locator('.cx-item',{hasText:'Project review'}).getByText('Submitted',{exact:true}).waitFor();
+  });
+
+  for (const [w, h, label] of [[320,740,'compact'],[390, 844, 'phone'], [820, 1180, 'iPad']]) {
     await check(`Communication views fit a ${label} without sideways scrolling`, async () => {
       await page.setViewportSize({ width: w, height: h });
       for (const [hash, id] of [['b04/unified', 'unifiedinbox'], ['b05/campaign-studio', 'campaignstudio'], ['b05/consent', 'consent']]) {
         await go(hash, id); await page.waitForTimeout(250);
+        if(shots && id==='unifiedinbox')await page.screenshot({path:shots+'/list-'+label+'.png',fullPage:true});
         const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
         assert.ok(over <= 1, `${hash} overflows by ${over}px on ${label}`);
       }

@@ -38,8 +38,52 @@ export function installCommsRoutes(app, { db, comms, voice, engine, requireSaasU
   const audit = (req, a, id, m) => { try { saasAudit(req, a, 'comms', id, m); } catch { /* best effort */ } };
 
   // ---------------- unified inbox ----------------
-  app.get('/api/saas/comms/unified', ...read, fresh('inbox', 'read'), wrap((req, res) => res.json({ ok: true, ...comms.inbox(org(req), { folder: req.query.folder, view: req.query.view, channel: String(req.query.channel || 'all').slice(0, 20), q: String(req.query.q || '').slice(0, 80) }), counts: comms.folderCounts(org(req)) })));
-  app.get('/api/saas/comms/unified/threads/:id', ...read, fresh('inbox', 'read'), wrap((req, res) => { const t = comms.thread(org(req), req.params.id); if (!t) return res.status(404).json({ ok: false, error: 'Conversation not found.' }); res.json({ ok: true, ...t }); }));
+  const permissions = req => {
+    const context = { organisationId:org(req), actorId:req.saas.user_id, role:req.saas.role };
+    const can = (feature,action) => authorizeComms(req,context,feature,action);
+    const edit = can('inbox','edit');
+    return { edit, reply:can('inbox','create'), approve:can('inbox','approve'),
+      customers:can('customers','read'), create:edit && can('customers','create'), link:edit && can('customers','edit'),
+      finance:['owner','admin','super_admin'].includes(context.role) && can('finance','read'),
+      mail:can('mail','read') };
+  };
+  const readiness = req => {
+    const {email,sms}=comms.channelsReady(org(req));
+    return {email,sms};
+  };
+  app.get('/api/saas/comms/unified', ...read, fresh('inbox', 'read'), wrap((req,res) => {
+    const access=permissions(req);
+    if((req.query.view==='invoices' && !access.finance) || (['customers','enquiries'].includes(req.query.view) && !access.customers))
+      return res.status(403).json({ok:false,error:'Record access required.'});
+    const data=comms.inbox(org(req), {actor:req.saas.user_id,mail:access.mail,folder:req.query.folder,
+      view:req.query.view,channel:String(req.query.channel || 'all').slice(0,20),q:String(req.query.q || '').slice(0,80)});
+    for(const {links} of data.items) if(links) {
+      if(!access.customers) { delete links.customer_id; delete links.enquiry_id; }
+      if(!access.finance) delete links.invoice_id;
+    }
+    res.json({ok:true,...data,access,ready:readiness(req),counts:comms.folderCounts(org(req),access.mail)});
+  }));
+  app.get('/api/saas/comms/unified/threads/:id', ...read, fresh('inbox','read'), wrap((req,res) => {
+    const t=comms.thread(org(req),req.params.id);
+    if(!t)return res.status(404).json({ok:false,error:'Conversation not found.'});
+    const access=permissions(req);
+    if(!access.customers) {
+      t.customer=null; t.matches=[];
+      if(t.meta) { delete t.meta.customer_id; delete t.meta.enquiry_id; }
+    }
+    if(!access.finance && t.meta)delete t.meta.invoice_id;
+    res.json({ok:true,...t,access,ready:readiness(req)});
+  }));
+  app.post('/api/saas/comms/unified/threads/:id/read', limiter, ...read, fresh('inbox','read'), wrap((req,res) => {
+    const {message_id}=P(z.object({message_id:z.string().min(1).max(128)}).strict(),req.body);
+    const changed=db.prepare(`INSERT INTO comms_read_markers(organisation_id,actor_id,thread_id,message_id)
+      SELECT organisation_id,?,thread_id,id FROM comms_messages WHERE organisation_id=? AND thread_id=?
+      AND direction='inbound' AND id=(SELECT id FROM comms_messages WHERE organisation_id=? AND thread_id=?
+        AND direction='inbound' ORDER BY occurred_at DESC,rowid DESC LIMIT 1) AND id=?
+      ON CONFLICT(organisation_id,actor_id,thread_id) DO UPDATE SET message_id=excluded.message_id`)
+      .run(req.saas.user_id,org(req),req.params.id,org(req),req.params.id,message_id);
+    res.json({ok:true,marked:changed.changes===1});
+  }));
   app.post('/api/saas/comms/unified/threads/:id/analyse', limiter, ...read, fresh('inbox', 'edit'), wrap((req, res) => { const a = comms.analyse(org(req), req.params.id); if (!a) return res.status(404).json({ ok: false, error: 'Conversation not found.' }); res.json({ ok: true, analysis: a }); }));
   app.post('/api/saas/comms/unified/threads/:id/move', limiter, ...read, fresh('inbox', 'edit'), wrap((req, res) => { const b = P(z.object({ folder: z.enum(['inbox', 'archived', 'spam']) }).strict(), req.body); if (!comms.move(org(req), req.params.id, b.folder)) return res.status(404).json({ ok: false, error: 'Conversation not found.' }); audit(req, 'comms.thread_moved', req.params.id, b); res.json({ ok: true }); }));
   app.post('/api/saas/comms/unified/threads/:id/link', limiter, ...read, fresh('inbox', 'edit'), wrap((req, res) => {
@@ -55,7 +99,12 @@ export function installCommsRoutes(app, { db, comms, voice, engine, requireSaasU
     res.status(201).json({ ...r, message: r.scheduled_for ? 'Reply drafted. It is sent at the scheduled time once approved.' : 'Reply drafted and waiting for approval. Approve it, then press Send.' });
   }));
   app.post('/api/saas/comms/unified/send-due', limiter, ...read, fresh('inbox', 'approve'), wrap(async (req, res) => { const r = await comms.sendDue(org(req), () => authorizeComms(req, { organisationId:org(req), actorId:req.saas.user_id, role:req.saas.role }, 'inbox', 'approve')); res.json({ ok: true, ...r }); }));
-  app.get('/api/saas/comms/unified/suggestions', ...read, fresh('inbox', 'read'), wrap((req, res) => res.json({ ok: true, ...comms.suggestions(org(req)) })));
+  app.get('/api/saas/comms/unified/suggestions', ...read, fresh('inbox', 'read'), wrap((req,res) => {
+    const data=comms.suggestions(org(req));
+    const context={organisationId:org(req),actorId:req.saas.user_id,role:req.saas.role};
+    if(!authorizeComms(req,context,'jobs','read') || !authorizeComms(req,context,'customers','read')) data.reminders=null;
+    res.json({ok:true,...data});
+  }));
 
   // ---------------- voice ----------------
   app.get('/api/saas/comms/voice', ...read, wrap((req, res) => res.json({ ok: true, settings: voice.publicSettings(org(req)), calls: voice.calls(org(req), 30), number: db.prepare("SELECT address,status FROM comms_channels WHERE organisation_id=? AND channel='voice'").get(org(req)) || null, profile: db.prepare('SELECT status,hours,timezone,transfer_destination IS NOT NULL has_transfer FROM tenant_receptionist_profiles WHERE organisation_id=?').get(org(req)) || null })));
