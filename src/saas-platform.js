@@ -1382,9 +1382,10 @@ export function installSaasPlatform(app, deps) {
     const d = migrationGuard(req, res); if (!d) return;
     if (d.confirm !== true) return fail(res, 400, 'Confirm the import after reviewing the preview.');
     const org = req.saas.organisation_id, def = ENTITIES[d.entity];
-    const result = analyse(d.entity, org, d.rows, d.mapping);
-    const done = { created: 0, updated: 0, skipped: 0, invalid: result.counts.invalid };
+    const done = { created: 0, updated: 0, skipped: 0, invalid: 0 };
     db.transaction(() => {
+      const result = analyse(d.entity, org, d.rows, d.mapping);
+      done.invalid = result.counts.invalid;
       for (const r of result.rows) {
         if (r.status === 'invalid') continue;
         if (r.status === 'new') { def.create(org, r.value, req.saas.user_id); done.created++; }
@@ -1392,7 +1393,7 @@ export function installSaasPlatform(app, deps) {
         else done.skipped++;
       }
       saasAudit(req, 'migration.committed', d.entity, null, { ...done, rows: d.rows.length, duplicate_policy: d.duplicate_policy });
-    })();
+    }).immediate();
     ok(res, { entity: d.entity, ...done, note: d.entity === 'workers' ? 'Imported workers start as "requires review": record a VEVO result and complete their documents before scheduling.' : undefined }, 201);
   });
 

@@ -103,6 +103,8 @@ export function installMeetingExtras(app, { db, authorizeInbox, authorizeComms, 
   // ---------- Invites ----------
   app.post('/api/saas/meetings/invite', limiter, ...host, async (req, res) => {
     const d = parse(z.object({ meeting_id: z.string().max(80).optional(), zoom_meeting_id: z.string().max(80).optional(), channel: z.enum(['email', 'sms', 'whatsapp']), to: z.string().trim().min(3).max(200), message: z.string().trim().max(1000).optional() }).strict(), req.body, res); if (!d) return;
+    if (!HOSTS.includes(req.saas.role)) return fail(res, 403, 'Meeting host authority required.');
+    if (Boolean(d.meeting_id) === Boolean(d.zoom_meeting_id)) return fail(res, 400, 'Choose one meeting.');
     let link = null, title = null, when = null;
     if (d.zoom_meeting_id) { const m = db.prepare("SELECT * FROM zoom_meetings WHERE id=? AND organisation_id=? AND status='scheduled'").get(d.zoom_meeting_id, org(req)); if (m) { link = m.join_url; title = m.topic; when = m.start_time; if (m.passcode) link += ` (passcode ${m.passcode})`; } }
     else if (d.meeting_id) {
@@ -117,9 +119,10 @@ export function installMeetingExtras(app, { db, authorizeInbox, authorizeComms, 
     const whenText = when ? ` on ${new Date(when).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short', timeZone: db.prepare('SELECT timezone FROM organisations WHERE id=?').get(org(req))?.timezone || 'Australia/Perth' })}` : '';
     const body = `${d.message ? d.message + '\n\n' : ''}${bizName} invites you to "${title}"${whenText}.\nJoin here: ${link}`;
     try {
-      await dispatch({ id: crypto.randomUUID(), organisation_id: org(req), channel: d.channel, contact_address: to, subject: `Invitation: ${title}`, body });
+      const receipt = await dispatch({ id: crypto.randomUUID(), organisation_id: org(req), channel: d.channel, contact_address: to, subject: `Invitation: ${title}`, body });
+      if (!receipt) return fail(res, 502, 'The provider did not confirm acceptance.');
       saasAudit(req, 'meeting.invite_sent', d.zoom_meeting_id ? 'zoom_meeting' : 'meeting', d.zoom_meeting_id || d.meeting_id, { channel: d.channel });
-      res.json({ ok: true, message: `Invitation sent by ${d.channel === 'sms' ? 'SMS' : d.channel === 'whatsapp' ? 'WhatsApp' : 'email'}.` });
+      res.json({ ok: true, message: `Invitation accepted for sending by ${d.channel === 'sms' ? 'SMS' : d.channel === 'whatsapp' ? 'WhatsApp' : 'email'}.` });
     } catch (e) { fail(res, e.code === 'NOT_CONFIGURED' ? 409 : 502, String(e.message).replace('the approved message', 'the invitation')); }
   });
 

@@ -981,7 +981,7 @@ await stage('live', 'RBAC matrix and the end-to-end pipeline on a real server', 
       assert.equal((await send({})).status, 400, 'consent is required');
       assert.equal((await send({ consent: 'true' }, [{ kind: 'resume', name: 'virus.pdf', bytes: Buffer.from('MZ\x90\x00 this is not a pdf at all') }])).status, 400, 'file type is judged by content, not name');
       const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.from('1 0 obj<<>>endobj\n%%EOF\n')]);
-      const ok = await send({ consent: 'true' }, [{ kind: 'resume', name: 'cv.pdf', bytes: pdf }]); assert.equal(ok.status, 201, JSON.stringify(ok.json));
+      const ok = await send({ consent: 'true', ai_consent:'true' }, [{ kind: 'resume', name: 'cv.pdf', bytes: pdf }]); assert.equal(ok.status, 201, JSON.stringify(ok.json));
       // owner sees it; others do not
       const list = await call('GET', '/api/saas/hiring/applicants', { cookie: cookies.owner }); assert.equal(list.json.applicants.length, 1); assert.equal(list.json.applicants[0].source, 'facebook');
       const aid = list.json.applicants[0].id;

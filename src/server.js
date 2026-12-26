@@ -6484,13 +6484,11 @@ app.post('/api/support/cases',supportLimiter,async(req,res)=>{
 
 app.post('/api/support/cases/:reference/attachments',supportLimiter,supportUpload.array('files',5),(req,res)=>{
   const reference=String(req.params.reference||'').trim().toUpperCase();
-  const email=String(req.body?.email||'').trim().toLowerCase();
   const accessToken=String(req.body?.access_token||'').trim();
   const session=optionalSaasSession(req);
   const row=db.prepare(`SELECT * FROM support_cases WHERE reference_code=?`).get(reference);
   const authorised=Boolean(row&&(
-    (session?.user_id&&row.reporter_user_id===session.user_id) ||
-    (email&&String(row.reporter_email||'').toLowerCase()===email) ||
+    (session?.user_id&&row.reporter_user_id===session.user_id&&row.organisation_id===session.organisation_id) ||
     supportTokenValid(row,accessToken)
   ));
   if(!authorised){for(const file of req.files||[]){try{fs.unlinkSync(file.path)}catch{}}return res.status(403).json({ok:false,error:'Attachment upload could not be matched to the support case.'});}
@@ -6506,13 +6504,12 @@ app.post('/api/support/cases/:reference/attachments',supportLimiter,supportUploa
 
 app.get('/api/support/cases/:reference',supportTrackLimiter,(req,res)=>{
   const reference=String(req.params.reference||'').trim().toUpperCase();
-  const email=String(req.query.email||'').trim().toLowerCase();
-  const accessToken=String(req.query.access_token||'').trim();
+  res.set('Cache-Control','private, no-store');
+  const accessToken=String(req.get('X-Case-Access')||'').trim();
   const session=optionalSaasSession(req);
   const row=db.prepare(`SELECT * FROM support_cases WHERE reference_code=?`).get(reference);
   const authorised=Boolean(row&&(
-    (session?.user_id&&row.reporter_user_id===session.user_id) ||
-    (email&&String(row.reporter_email||'').toLowerCase()===email) ||
+    (session?.user_id&&row.reporter_user_id===session.user_id&&row.organisation_id===session.organisation_id) ||
     supportTokenValid(row,accessToken)
   ));
   if(!authorised)return res.status(404).json({ok:false,error:'Case not found, or the case access details did not match.'});
@@ -6522,7 +6519,7 @@ app.get('/api/support/cases/:reference',supportTrackLimiter,(req,res)=>{
 app.get('/api/saas/governance/overview',requireSaasUser,(req,res)=>{
   const industry=db.prepare(`SELECT business_type FROM onboarding_profiles WHERE organisation_id=?`).get(req.saas.organisation_id)?.business_type||'Custom service business';
   const senior=seniorRole(req.saas.role);
-  const policies=db.prepare(`SELECT p.*,CASE WHEN a.id IS NULL THEN 0 ELSE 1 END acknowledged FROM governance_policies p LEFT JOIN policy_acknowledgements a ON a.policy_id=p.id AND a.organisation_id=? AND a.user_id=? AND a.policy_version=p.version WHERE p.jurisdiction='AU' AND (p.industry='all' OR lower(p.industry)=lower(?)) AND (?=1 OR p.audience='all' OR p.audience='staff' OR lower(p.audience)=lower(?)) ORDER BY p.title`).all(req.saas.organisation_id,req.saas.user_id,industry,senior?1:0,req.saas.role);
+  const policies=db.prepare(`SELECT p.*,CASE WHEN a.id IS NULL THEN 0 ELSE 1 END acknowledged FROM governance_policies p LEFT JOIN policy_acknowledgements a ON a.policy_id=p.id AND a.organisation_id=? AND a.user_id=? AND a.policy_version=p.version WHERE p.jurisdiction='AU' AND (p.industry='all' OR lower(p.industry)=lower(?)) AND ((?=1 AND p.audience='senior') OR p.audience='all' OR p.audience='staff' OR lower(p.audience)=lower(?)) ORDER BY p.title`).all(req.saas.organisation_id,req.saas.user_id,industry,senior?1:0,req.saas.role);
   const caseCounts=senior?db.prepare(`SELECT status,severity,COUNT(*) count FROM support_cases WHERE organisation_id=? GROUP BY status,severity`).all(req.saas.organisation_id):[];
   const notifications=senior?db.prepare(`SELECT id,severity,notification_type,title,message,audience_role,status,related_entity_type,related_entity_id,created_at,read_at FROM security_notifications WHERE organisation_id=? AND (audience_role='senior' OR lower(audience_role)=lower(?)) ORDER BY created_at DESC LIMIT 20`).all(req.saas.organisation_id,req.saas.role):[];
   const audit=senior?db.prepare(`SELECT id,action event_type,entity_type,entity_id,created_at,event_hash,prev_hash FROM audit_logs WHERE organisation_id=? AND module<>'c03' AND (?='owner' OR user_id=?) ORDER BY created_at DESC LIMIT 30`).all(req.saas.organisation_id,req.saas.role,req.saas.user_id):[];
@@ -6561,7 +6558,11 @@ app.post('/api/saas/governance/cases/:id/status',requireSaasUser,requireSaasRole
 });
 
 app.post('/api/saas/governance/policies/:id/acknowledge',requireSaasUser,(req,res)=>{
-  const policy=db.prepare(`SELECT * FROM governance_policies WHERE id=?`).get(req.params.id);
+  const industry=db.prepare('SELECT business_type FROM onboarding_profiles WHERE organisation_id=?').get(req.saas.organisation_id)?.business_type||'Custom service business';
+  const policy=db.prepare(`SELECT * FROM governance_policies WHERE id=? AND jurisdiction='AU'
+    AND (industry='all' OR lower(industry)=lower(?))
+    AND (audience IN ('all','staff') OR lower(audience)=lower(?) OR (audience='senior' AND ?=1))`)
+    .get(req.params.id,industry,req.saas.role,seniorRole(req.saas.role)?1:0);
   if(!policy)return res.status(404).json({ok:false,error:'Policy not found.'});
   const now=new Date().toISOString();
   db.prepare(`INSERT OR REPLACE INTO policy_acknowledgements (id,organisation_id,user_id,policy_id,policy_version,acknowledged_at,ip_hash) VALUES (?,?,?,?,?,?,?)`).run(crypto.randomUUID(),req.saas.organisation_id,req.saas.user_id,policy.id,policy.version,now,sha256(req.ip||''));
@@ -7164,7 +7165,7 @@ const webPush=installWebPush(app,{db,env,requireSaasUser});
 installLocalization(app,{db,requireSaasUser,reviewedOnly:env.NODE_ENV==='production'});
 const notifications=installNotifications(app,{db,env,requireSaasUser,push:webPush,smsEnv:org=>tenantTransports.environment(org,{})});
 // T-074: built-in video and voice meetings. Rooms and signalling here; media goes browser to browser.
-installMeetings(app,{db,env,requireSaasUser,saasAudit,notifications});
+installMeetings(app,{db,env,staffAccess,sessionTooOld,requireSaasUser,saasAudit,notifications});
 // T-070: background connection health. Once a day each connected provider is checked with the workspace's own
 // authorisation. A connection is only marked for reconnection when the provider says the sign-in is no longer valid
 // or lacks permission; a provider outage never turns a light red. Owners and admins are told once per day at most.

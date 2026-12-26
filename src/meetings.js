@@ -15,7 +15,7 @@ const MAX_TRANSCRIPT_LINES = 5000;
 const POLL_HOLD_MS = 25000, PEER_TIMEOUT_MS = 45000, WAITING_TIMEOUT_MS = 60000, OPEN_MEETING_LIMIT = 25;
 const HOST_ROLES = ['owner', 'admin', 'manager', 'super_admin', 'director'];
 
-export function installMeetings(app, { db, env = {}, requireSaasUser, saasAudit, notifications = null, now = () => Date.now() }) {
+export function installMeetings(app, { db, env = {}, staffAccess, sessionTooOld, requireSaasUser, saasAudit, notifications = null, now = () => Date.now() }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS meetings (
       id TEXT PRIMARY KEY, organisation_id TEXT NOT NULL, title TEXT NOT NULL, mode TEXT NOT NULL DEFAULT 'video', starts_at TEXT,
@@ -34,6 +34,8 @@ export function installMeetings(app, { db, env = {}, requireSaasUser, saasAudit,
   // text (so nobody's audio is sent to Oprun), the lines are saved here and everyone in the call sees captions.
   if (!db.prepare('PRAGMA table_info(meetings)').all().some((c) => c.name === 'transcribing')) db.exec('ALTER TABLE meetings ADD COLUMN transcribing INTEGER NOT NULL DEFAULT 0');
 
+  // No peer or opt-in survives a process restart.
+  db.prepare("UPDATE meetings SET transcribing=0 WHERE transcribing<>0").run();
   const iso = () => new Date(now()).toISOString();
   const fail = (res, status, error, code) => res.status(status).json({ ok: false, error, ...(code ? { code } : {}) });
   const cleanName = (v, fallback) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || fallback;
@@ -76,6 +78,10 @@ export function installMeetings(app, { db, env = {}, requireSaasUser, saasAudit,
     if (p.waiter) { const w = p.waiter; p.waiter = null; w(); }
     db.prepare('UPDATE meeting_attendance SET left_at=? WHERE id=? AND left_at IS NULL').run(iso(), p.attendanceId);
     broadcast(r, { type: 'peer-left', id: peerId, reason });
+    if (!r.peers.size && r.round) {
+      r.round = null;
+      db.prepare('UPDATE meetings SET transcribing=0 WHERE id=?').run(meetingId);
+    }
     if (!r.peers.size && !r.waiting.size) rooms.delete(meetingId);
   }
   function closeRoom(meetingId, reason) {
@@ -88,7 +94,7 @@ export function installMeetings(app, { db, env = {}, requireSaasUser, saasAudit,
   function sweep() {
     const t = now();
     for (const [meetingId, r] of rooms) {
-      for (const p of [...r.peers.values()]) if (t - p.seen > PEER_TIMEOUT_MS) removePeer(meetingId, p.id, 'timeout');
+      for (const p of [...r.peers.values()]) if (!current(r, p)) removePeer(meetingId, p.id, 'timeout');
       for (const g of [...r.waiting.values()]) if (t - g.seen > WAITING_TIMEOUT_MS) { r.waiting.delete(g.id); waitingBySecret.delete(g.secretHash); for (const h of hosts(r)) push(h, { type: 'waiting', waiting: waitingList(r) }); }
       if (!r.peers.size && !r.waiting.size) rooms.delete(meetingId);
     }
@@ -102,17 +108,20 @@ export function installMeetings(app, { db, env = {}, requireSaasUser, saasAudit,
     r.peers.set(id, p); peerBySecret.set(p.secretHash, { meetingId: m.id, peerId: id });
     db.prepare('INSERT INTO meeting_attendance (id,meeting_id,organisation_id,kind,user_id,display_name,joined_at) VALUES (?,?,?,?,?,?,?)').run(attendanceId, m.id, m.organisation_id, kind, userId, name, iso());
     broadcast(r, { type: 'peer-joined', peer: publicPeer(p) }, id);
-    return { peer_id: id, peer_secret: secret, peers: others, self: publicPeer(p), ice_servers: iceServers(), relay_configured: relayConfigured(), max_participants: MAX_PARTICIPANTS, meeting: { id: m.id, title: m.title, mode: m.mode }, transcribing: Boolean(db.prepare('SELECT transcribing FROM meetings WHERE id=?').get(m.id)?.transcribing) };
+    return { peer_id: id, peer_secret: secret, peers: others, self: publicPeer(p), ice_servers: iceServers(), relay_configured: relayConfigured(), max_participants: MAX_PARTICIPANTS, meeting: { id: m.id, title: m.title, mode: m.mode }, round: r.round || null, transcribing: Boolean(db.prepare('SELECT transcribing FROM meetings WHERE id=?').get(m.id)?.transcribing) };
   }
 
   // ---- workspace (signed-in) --------------------------------------------------------------------------------
   const meetingFor = (req, id) => db.prepare('SELECT * FROM meetings WHERE id=? AND organisation_id=?').get(String(id), req.saas.organisation_id);
-  const isHost = (req, m) => HOST_ROLES.includes(req.saas.role) || m.created_by === req.saas.user_id;
+  const allowed = (req, action) => staffAccess.can(req, 'meetings', action);
+  const canCreate = req => HOST_ROLES.includes(req.saas.role) && allowed(req, "create");
+  const isHost = (req, m) => allowed(req, 'manage') && HOST_ROLES.includes(req.saas.role);
   const view = (req, m) => {
     const r = rooms.get(m.id), token = m.guests_allowed ? guestToken(m) : null;
     return { id: m.id, title: m.title, mode: m.mode, starts_at: m.starts_at, status: m.status, guests_allowed: Boolean(m.guests_allowed), created_at: m.created_at, ended_at: m.ended_at,
       live: m.status === 'open' ? [...(r?.peers.values() || [])].map((p) => ({ name: p.name, kind: p.kind })) : [], waiting: m.status === 'open' ? (r ? waitingList(r).length : 0) : 0,
-      can_manage: isHost(req, m), transcribing: Boolean(m.transcribing), transcript_lines: db.prepare('SELECT COUNT(*) n FROM meeting_transcript WHERE meeting_id=?').get(m.id).n, guest_link: m.status === 'open' && token && isHost(req, m) ? `${base(req)}/saas/meet.html?m=${m.id}#t=${token}` : null };
+      can_manage: isHost(req, m), can_invite: isHost(req, m) && allowed(req, 'invite'),
+      can_transcript: allowed(req,'transcript') && transcriptAllowed(req,m), transcribing: Boolean(m.transcribing), transcript_lines: db.prepare('SELECT COUNT(*) n FROM meeting_transcript WHERE meeting_id=?').get(m.id).n, guest_link: m.status === 'open' && token && allowed(req, 'invite') && isHost(req, m) ? `${base(req)}/saas/meet.html?m=${m.id}#t=${token}` : null };
   };
   const displayName = (req) => cleanName(db.prepare('SELECT full_name FROM users WHERE id=?').get(req.saas.user_id)?.full_name, 'Team member');
 
@@ -122,14 +131,16 @@ export function installMeetings(app, { db, env = {}, requireSaasUser, saasAudit,
     const past = db.prepare("SELECT * FROM meetings WHERE organisation_id=? AND status='ended' ORDER BY ended_at DESC LIMIT 20").all(org);
     const attended = new Map(db.prepare("SELECT meeting_id,COUNT(*) n FROM meeting_attendance WHERE organisation_id=? GROUP BY meeting_id").all(org).map((x) => [x.meeting_id, x.n]));
     res.json({ ok: true, meetings: open.map((m) => view(req, m)), past: past.map((m) => ({ ...view(req, m), joins: attended.get(m.id) || 0 })),
-      can_create: true, max_participants: MAX_PARTICIPANTS, relay_configured: relayConfigured(), guest_links_available: Boolean(secretKey) });
+      can_create: canCreate(req), can_join: allowed(req,'join'), can_invite: allowed(req,'invite'), max_participants: MAX_PARTICIPANTS, relay_configured: relayConfigured(), guest_links_available: Boolean(secretKey) });
   });
 
   const createSchema = z.object({ title: z.string().trim().min(2).max(120), mode: z.enum(['video', 'voice']).default('video'), starts_at: z.string().datetime({ offset: true }).optional().or(z.literal('')), guests_allowed: z.boolean().default(true), notify_team: z.boolean().default(false) }).strict();
   app.post('/api/saas/meetings', requireSaasUser, async (req, res) => {
+    if (!canCreate(req)) return fail(res, 403, 'Meeting creation requires a manager with creation permission.');
     const p = createSchema.safeParse(req.body);
     if (!p.success) return fail(res, 400, 'Give the meeting a name of at least two characters.');
     const org = req.saas.organisation_id, d = p.data;
+    if (d.notify_team && !allowed(req, 'invite')) return fail(res, 403, 'Invitation permission required.');
     if (db.prepare("SELECT COUNT(*) n FROM meetings WHERE organisation_id=? AND status='open'").get(org).n >= OPEN_MEETING_LIMIT) return fail(res, 409, `This workspace has ${OPEN_MEETING_LIMIT} open meetings. End the ones that are finished first.`);
     const id = crypto.randomUUID(), title = cleanName(d.title, 'Meeting').slice(0, 120);
     db.prepare('INSERT INTO meetings (id,organisation_id,title,mode,starts_at,guests_allowed,guest_nonce,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?)')
@@ -145,11 +156,17 @@ export function installMeetings(app, { db, env = {}, requireSaasUser, saasAudit,
     const m = meetingFor(req, req.params.id);
     if (!m) return fail(res, 404, 'Meeting not found.');
     if (m.status !== 'open') return fail(res, 409, 'This meeting has ended.', 'ended');
-    const r = room(m);
-    // The same person joining again (a refresh, a second tab) replaces their earlier place in the room.
+    let r = room(m);
+    // Replace the previous session and reacquire the room:
+    // removing its sole participant can delete the old room.
     for (const p of [...r.peers.values()]) if (p.userId === req.saas.user_id) removePeer(m.id, p.id, 'rejoined');
+    r = room(m);
     if (r.peers.size >= MAX_PARTICIPANTS) return fail(res, 409, `This call is full (${MAX_PARTICIPANTS} people).`, 'full');
     const joined = addPeer(m, { kind: 'staff', name: displayName(req), userId: req.saas.user_id, host: isHost(req, m) });
+    const peer = r.peers.get(joined.peer_id);
+    peer.session = req.saas.session_id;
+    peer.role = req.saas.role;
+    if (staffAccess) peer.membership = db.prepare('SELECT created_at FROM memberships WHERE user_id=? AND organisation_id=?').get(peer.userId, r.org)?.created_at;
     res.json({ ok: true, ...joined, waiting: isHost(req, m) ? waitingList(r) : [] });
   });
 
@@ -195,9 +212,24 @@ export function installMeetings(app, { db, env = {}, requireSaasUser, saasAudit,
   });
 
   // ---- in-call (peer secret; works the same for staff and admitted guests) ----------------------------------
+  function current(r, p) {
+    if (now() - p.seen > PEER_TIMEOUT_MS) return false;
+    if (p.kind === 'guest') return true;
+    if (!staffAccess) return false;
+    const member = db.prepare(`SELECT m.role,m.created_at,s.created_at AS signed_in FROM memberships m
+      JOIN users u ON u.id=m.user_id JOIN user_sessions s ON s.user_id=u.id
+      WHERE s.id=? AND s.expires_at>? AND m.user_id=? AND m.organisation_id=?
+      AND m.status='active' AND u.status='active'`).get(p.session, iso(), p.userId, r.org);
+    if (!member || member.role !== p.role || member.created_at !== p.membership || sessionTooOld(member.signed_in, env)) return false;
+    const { grants, mode } = staffAccess.policy(r.org, p.userId, member.role);
+    const can = action => mode !== 'custom' || grants.includes('meetings.' + action);
+    p.host = HOST_ROLES.includes(member.role) && can('manage');
+    return can('read') && can('join');
+  }
   function peerOf(req) {
     const found = peerBySecret.get(hash(req.get('x-meeting-peer') || '')); if (!found) return null;
     const r = rooms.get(found.meetingId), p = r?.peers.get(found.peerId); if (!p) return null;
+    if (!current(r, p)) { removePeer(found.meetingId, p.id, 'expired'); return null; }
     p.seen = now(); return { r, p, meetingId: found.meetingId };
   }
   const gone = (res) => res.status(410).json({ ok: false, code: 'gone', error: 'You are no longer in this call.' });
@@ -207,7 +239,8 @@ export function installMeetings(app, { db, env = {}, requireSaasUser, saasAudit,
     const ctx = peerOf(req); if (!ctx) return gone(res);
     const { p } = ctx; res.set('Cache-Control', 'no-store');
     let timer = null;
-    const flush = () => { clearTimeout(timer); const messages = p.queue.splice(0, p.queue.length); p.seen = now(); if (!res.headersSent) res.json({ ok: true, messages }); };
+    const flush = () => { clearTimeout(timer); if (!ctx.r.peers.has(p.id) || !current(ctx.r, p)) return gone(res);
+      const messages = p.queue.splice(0).filter(m => m.type !== 'waiting' || p.host); p.seen = now(); if (!res.headersSent) res.json({ ok: true, messages }); };
     // One waiting request per participant: a newer request releases the older one.
     if (p.waiter) { const w = p.waiter; p.waiter = null; w(); }
     if (p.queue.length) return flush();
@@ -248,14 +281,33 @@ export function installMeetings(app, { db, env = {}, requireSaasUser, saasAudit,
     const p = z.object({ on: z.boolean() }).strict().safeParse(req.body); if (!p.success) return fail(res, 400, 'Choose on or off.');
     const m = db.prepare("SELECT * FROM meetings WHERE id=? AND status='open'").get(ctx.meetingId); if (!m) return fail(res, 409, 'This meeting has ended.', 'ended');
     db.prepare('UPDATE meetings SET transcribing=? WHERE id=?').run(p.data.on ? 1 : 0, m.id);
-    broadcast(ctx.r, { type: 'transcription', on: p.data.on, by: ctx.p.name });
-    res.json({ ok: true, on: p.data.on });
+    if (Boolean(m.transcribing) !== p.data.on) {
+      ctx.r.round = p.data.on ? crypto.randomUUID() : null;
+      for (const peer of ctx.r.peers.values()) peer.consent = null;
+    }
+    broadcast(ctx.r, { type: 'transcription', on: p.data.on, round: ctx.r.round, by: ctx.p.name });
+    res.json({ ok: true, on: p.data.on, round: ctx.r.round });
+  });
+  app.post('/api/meetings/call/consent', callLimiter, (req, res) => {
+    const ctx = peerOf(req); if (!ctx) return gone(res);
+    const choice = z.object({ consent: z.boolean(), round: z.string().uuid().optional(), localOnly: z.literal(true).optional() }).strict().safeParse(req.body);
+    if (!choice.success) return fail(res, 400, 'Choose whether to share captions.');
+    ctx.p.consent = null;
+    if (choice.data.consent) {
+      if (!sameToken(ctx.r.round, choice.data.round)) return fail(res, 409, 'Choose again for this transcription session.');
+      if (!choice.data.localOnly) return fail(res, 403, 'On-device recognition required.');
+      if (!db.prepare("SELECT 1 FROM meetings WHERE id=? AND status='open' AND transcribing=1").get(ctx.meetingId))
+        return fail(res, 409, 'Transcription is off.');
+      ctx.p.consent = crypto.randomUUID();
+    }
+    res.set('Cache-Control', 'no-store').json({ ok: true, consent: ctx.p.consent });
   });
   app.post('/api/meetings/call/transcript', callLimiter, (req, res) => {
     const ctx = peerOf(req); if (!ctx) return gone(res);
-    const p = z.object({ text: z.string().trim().min(1).max(1000) }).strict().safeParse(req.body); if (!p.success) return fail(res, 400, 'Transcript line not accepted.');
+    const p = z.object({ consent: z.string().uuid().optional(), text: z.string().trim().min(1).max(1000) }).strict().safeParse(req.body); if (!p.success) return fail(res, 400, 'Transcript line not accepted.');
     const m = db.prepare("SELECT id,organisation_id,transcribing FROM meetings WHERE id=? AND status='open'").get(ctx.meetingId);
     if (!m?.transcribing) return fail(res, 409, 'Transcription is off.', 'off');
+    if (!ctx.p.audio || !sameToken(ctx.p.consent, p.data.consent)) return fail(res, 403, 'Individual consent required.');
     const n = db.prepare('SELECT COUNT(*) n FROM meeting_transcript WHERE meeting_id=?').get(m.id).n; if (n >= MAX_TRANSCRIPT_LINES) return fail(res, 409, 'This meeting\'s transcript is full.', 'full');
     const text = p.data.text.replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' '), at = iso();
     const seq = db.prepare('INSERT INTO meeting_transcript (meeting_id,organisation_id,speaker,speaker_kind,text,spoken_at) VALUES (?,?,?,?,?,?)').run(m.id, m.organisation_id, ctx.p.name, ctx.p.kind, text, at).lastInsertRowid;

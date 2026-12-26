@@ -36,9 +36,9 @@
       host: m.can_manage ? {
         guestLink: m.guest_link,
         // T-186: invite and transcript from inside the call.
-        invite: async ({ channel, to, message }) => (await api('/api/saas/meetings/invite', { method: 'POST', body: JSON.stringify({ meeting_id: m.id, channel, to, ...(message ? { message } : {}) }) })).message,
+        invite: m.can_invite && (async ({ channel, to, message }) => (await api('/api/saas/meetings/invite', { method: 'POST', body: JSON.stringify({ meeting_id: m.id, channel, to, ...(message ? { message } : {}) }) })).message),
         allowGuests: async () => (await api(`/api/saas/meetings/${m.id}/guest-link`, { method: 'POST', body: JSON.stringify({ guests_allowed: true }) })).meeting.guest_link,
-        transcriptUrl: `/api/saas/meetings/${m.id}/transcript?format=txt`,
+        transcriptUrl: m.can_transcript && `/api/saas/meetings/${m.id}/transcript?format=txt`,
         admit: async (waiting_id, allow) => (await api(`/api/saas/meetings/${m.id}/admit`, { method: 'POST', body: JSON.stringify({ waiting_id, allow }) })).waiting,
         end: async () => { await api(`/api/saas/meetings/${m.id}/end`, { method: 'POST', body: '{}' }); }
       } : null,
@@ -92,7 +92,7 @@
     const zoomInfo = await api('/api/saas/zoom').catch(() => null);
     const name = window.GDS_SESSION?.user?.full_name || window.GDS_SESSION?.user?.name || 'Team';
     const startNow = run(async () => {
-      const made = await api('/api/saas/meetings', { method: 'POST', body: JSON.stringify({ title: `Meeting with ${name}`.slice(0, 120), mode: 'video', guests_allowed: true, notify_team: true }) });
+      const made = await api('/api/saas/meetings', { method: 'POST', body: JSON.stringify({ title: `Meeting with ${name}`.slice(0, 120), mode: 'video', guests_allowed: true, notify_team: d.can_invite }) });
       await join(host, made.meeting, say);
     });
     const startZoom = run(async () => { const r = await api('/api/saas/zoom/meetings', { method: 'POST', body: JSON.stringify({ topic: `Meeting with ${name}`.slice(0, 200) }) }); if (r.meeting.start_url) window.open(r.meeting.start_url, '_blank', 'noopener'); say('Zoom meeting created. Zoom opens in a new tab; invite people below.'); await draw(host); });
@@ -124,12 +124,13 @@
     const card = (m) => {
       const live = m.live.length ? `${m.live.length} in the call: ${m.live.map((p) => p.name).join(', ')}` : 'Nobody has joined yet';
       const actions = el('div', { class: 'mt-actions' }, el('button', { type: 'button', class: 'portal-button primary', text: m.live.length ? 'Join' : 'Start', 'aria-label': (m.live.length ? 'Join ' : 'Start ') + m.title, onclick: run(() => join(host, m, say)) }));
+      if (!d.can_join) actions.replaceChildren();
       let inv = null;
       if (m.guest_link) { inv = invitePanel({ ids: { meeting_id: m.id }, title: m.title, link: m.guest_link }, say); actions.append(inv.toggle); }
       if (m.can_manage) {
         const more = el('details', { class: 'mt-more' }, el('summary', { text: 'More' }), el('div', { class: 'mt-more-menu' },
-          el('button', { type: 'button', class: 'portal-button', text: m.guests_allowed ? 'Replace guest link' : 'Allow guests', onclick: run(async () => { if (m.guests_allowed && !confirm('The current guest link will stop working. Continue?')) return; await api(`/api/saas/meetings/${m.id}/guest-link`, { method: 'POST', body: JSON.stringify({ guests_allowed: true }) }); say(m.guests_allowed ? 'New guest link made. The old one no longer works.' : 'Guests can now join with a private link.'); await draw(host); }) }),
-          m.guests_allowed ? el('button', { type: 'button', class: 'portal-button', text: 'Turn guest link off', onclick: run(async () => { await api(`/api/saas/meetings/${m.id}/guest-link`, { method: 'POST', body: JSON.stringify({ guests_allowed: false }) }); say('Guests can no longer join this meeting.'); await draw(host); }) }) : null,
+          m.can_invite && el('button', { type: 'button', class: 'portal-button', text: m.guests_allowed ? 'Replace guest link' : 'Allow guests', onclick: run(async () => { if (m.guests_allowed && !confirm('The current guest link will stop working. Continue?')) return; await api(`/api/saas/meetings/${m.id}/guest-link`, { method: 'POST', body: JSON.stringify({ guests_allowed: true }) }); say(m.guests_allowed ? 'New guest link made. The old one no longer works.' : 'Guests can now join with a private link.'); await draw(host); }) }),
+          m.can_invite && m.guests_allowed ? el('button', { type: 'button', class: 'portal-button', text: 'Turn guest link off', onclick: run(async () => { await api(`/api/saas/meetings/${m.id}/guest-link`, { method: 'POST', body: JSON.stringify({ guests_allowed: false }) }); say('Guests can no longer join this meeting.'); await draw(host); }) }) : null,
           el('button', { type: 'button', class: 'portal-button', text: 'End meeting', 'aria-label': 'End ' + m.title, onclick: run(async () => { if (!confirm('End this meeting for everyone?')) return; await api(`/api/saas/meetings/${m.id}/end`, { method: 'POST', body: '{}' }); say('Meeting ended.'); await draw(host); }) })));
         actions.append(more);
       }
@@ -174,11 +175,11 @@
     }
     const open = [...d.meetings.map(card), ...(zoomInfo?.meetings || []).map(zoomCard)];
     body.replaceChildren(...[
-      quick,
+      d.can_create ? quick : null,
       zoomPanel,
       el('div', { class: 'mt-section-head' }, el('h3', { class: 'mt-section-title', text: 'Upcoming and open meetings' }), el('a', { class: 'mt-cal-link', href: '#work/bookings', text: 'Open the calendar' })),
       open.length ? el('ul', { class: 'mt-list' }, open) : el('p', { class: 'portal-empty', text: 'No meetings yet. Start one now or schedule one for later. Customer video appointments made in Bookings appear here too.' }),
-      d.past.length ? el('details', { class: 'portal-panel mt-past' }, el('summary', { text: `Past meetings (${d.past.length})` }), el('ul', { class: 'mt-list' }, d.past.map((m) => el('li', { class: 'mt-card' }, el('div', { class: 'mt-card-main' }, el('b', { text: m.title }), el('small', { text: `Ended ${when(m.ended_at)} · ${m.joins} join${m.joins === 1 ? '' : 's'}${m.transcript_lines ? ` · transcript ${m.transcript_lines} line${m.transcript_lines === 1 ? '' : 's'}` : ''}` })), m.transcript_lines ? transcriptBox(m) : null)))) : null,
+      d.past.length ? el('details', { class: 'portal-panel mt-past' }, el('summary', { text: `Past meetings (${d.past.length})` }), el('ul', { class: 'mt-list' }, d.past.map((m) => el('li', { class: 'mt-card' }, el('div', { class: 'mt-card-main' }, el('b', { text: m.title }), el('small', { text: `Ended ${when(m.ended_at)} · ${m.joins} join${m.joins === 1 ? '' : 's'}${m.transcript_lines ? ` · transcript ${m.transcript_lines} line${m.transcript_lines === 1 ? '' : 's'}` : ''}` })), m.can_transcript && m.transcript_lines ? transcriptBox(m) : null)))) : null,
       el('p', { class: 'portal-note mt-foot', text: `Oprun video: up to ${d.max_participants} people, picture and sound go directly between participants and are never recorded or stored.` + (d.relay_configured ? '' : ' On some office or mobile networks a direct call cannot connect; try another network or use Zoom.') })
     ].filter(Boolean));
   }

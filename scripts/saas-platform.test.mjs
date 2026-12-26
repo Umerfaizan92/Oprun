@@ -183,6 +183,11 @@ try{
   assert.equal((await call('POST','/api/saas/migration/preview',cookies.manager,{entity:'finance_entries',mapping:{},rows:[{a:1}]})).status,403,'manager cannot import finance');
   const big=await call('POST','/api/saas/migration/preview',cookies.manager,{entity:'workers',mapping:wmap,rows:Array.from({length:1001},(_,i)=>({Name:'N'+i}))});
   assert.equal(big.status,400,'row cap');
+  db.prepare(`INSERT OR REPLACE INTO staff_access_policies(organisation_id,user_id,membership_created_at,updated_by,mode,grants_json,updated_at)
+    VALUES (?,?,?,?,'custom',?,?)`).run(A,ids.manager,now,ids.owner,'["migration.read","migration.export"]',now);
+  assert.equal((await call('GET','/api/saas/data-export',cookies.manager)).status,403);
+  for (const step of ['preview','commit']) assert.equal((await call('POST','/api/saas/migration/'+step,cookies.manager,{entity:'workers',mapping:wmap,rows:people,confirm:true})).status,403);
+  db.prepare('UPDATE staff_access_policies SET grants_json=? WHERE user_id=?').run('["migration.read","migration.import"]',ids.manager);
   const pv=await call('POST','/api/saas/migration/preview',cookies.manager,{entity:'workers',mapping:wmap,rows:people});
   assert.equal(pv.status,200);assert.equal(pv.json.dry_run,true);
   assert.deepEqual([pv.json.counts.will_create,pv.json.counts.duplicate_in_file,pv.json.counts.invalid,pv.json.counts.duplicate_existing],[2,1,1,1],'counts: 2 new (Alice, Bob), 1 repeat, 1 invalid, 1 existing (w@example.test)');
@@ -203,6 +208,7 @@ try{
   assert.equal(fin.json.preview[0].value.amount_cents,125050);assert.equal(fin.json.preview[0].value.occurred_on,'2026-10-24');
 
   // 7. everything above was audited with request context
+  db.prepare('DELETE FROM staff_access_policies WHERE user_id=?').run(ids.manager);
   const audit=db.prepare("SELECT action,ip_address,user_role FROM audit_logs WHERE organisation_id=? AND action IN ('privacy.data_exported','worker.vevo_recorded','privacy.worker_erased','ai.intent_staged','migration.committed')").all(A);
   assert.ok(audit.length>=4);
   assert.ok(audit.every(a=>a.ip_address&&a.user_role),'audit rows need ip and role');

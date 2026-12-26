@@ -2,6 +2,8 @@ import {z} from 'zod';
 const SENIOR=['owner','admin','manager','super_admin','director'],FINANCE=['owner','admin','super_admin'];
 const ALL=['owner','admin','manager','super_admin','director','employee','worker','contractor'];
 export const ACCESS_FEATURES=[
+ ['meetings','Meetings',ALL,['read','join','create','manage','invite','transcript']],
+ ['migration','Import and export',SENIOR,['read','import','export']],
  ['dashboard','Home & command centre',ALL,['read']],
  ['customers','Business customer directory',SENIOR,['read','create','edit','delete']],
  ['jobs','Jobs & dispatch (assignment scope retained)',ALL,['read','create','edit','approve','delete']],
@@ -18,7 +20,7 @@ export const ACCESS_FEATURES=[
  ['finance','Finance & customer payments',FINANCE,['read','create','edit','approve','delete']],
  ['approvals','Task approvals (scope retained)',ALL,['read','create','edit','approve']],
  ['settings','Business setup & branding',SENIOR,['read','create','edit']],
- ['hiring','Private hiring workspace',['owner','admin'],['read','create','edit','approve','delete']],
+ ['hiring','Private hiring workspace',['owner','admin'],['read','create','edit','approve','send','delete']],
  ['governance','Trust & personal activity',ALL,['read']],
  ['billing','Business subscription',['owner','admin','super_admin'],['read']]
 ].map(([id,label,roles,actions])=>({id,label,roles,actions}));
@@ -84,9 +86,22 @@ export function accessRoute(req){
     parts[1]&&parts[2]==='respond')
    action='read';
 
+ const segments=parts.filter(Boolean), last=segments.at(-1);
+ if(first==='meetings'||first==='zoom'){
+  feature='meetings';
+  action=first==='zoom' ? 'manage' : last==='invite'||last==='guest-link' ? 'invite' :
+   last==='join' ? 'join' : last==='transcript' ? 'transcript' :
+   segments.length===1 ? (req.method==='POST'?'create':'read') : 'manage';
+ }
+ if(first==='hiring' && last==='send') action='send';
+ if(first==='governance' && last==='acknowledge') action='read';
+ if(first==='migration'||first==='data-export'){
+  feature='migration';
+  action=first==='data-export'?'export':last==='schema'?'read':'import';
+ }
  return {feature,action,path};
 }
-function ownerOnlyPath(path){return /^\/api\/saas\/(support-access|team-accounts|data-export|migration|privacy|referrals|message-delivery|activity)(\/|$)/.test(path)||/\/(approvals\/policy|payments\/settings|billing\/setup|integrations\/self-service\/[^/]+\/authorise)(\/|$)/.test(path)}
+function ownerOnlyPath(path){return /^\/api\/saas\/(zoom|meetings|hiring)(\/|$)/i.test(path)||/^\/api\/saas\/(support-access|team-accounts|data-export|migration|privacy|referrals|message-delivery|activity)(\/|$)/.test(path)||/\/(approvals\/policy|payments\/settings|billing\/setup|integrations\/self-service\/[^/]+\/authorise)(\/|$)/.test(path)}
 export function createStaffAccess({db,audit}){
  db.exec(`CREATE TABLE IF NOT EXISTS staff_access_policies(organisation_id TEXT NOT NULL,user_id TEXT NOT NULL,membership_created_at TEXT NOT NULL,mode TEXT NOT NULL,grants_json TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 1,updated_by TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(organisation_id,user_id));`);
  const recent=new Map();
