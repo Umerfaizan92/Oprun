@@ -5,6 +5,49 @@ const walkthrough = section?.querySelector('[data-workforce-walkthrough]');
 const videoHost = walkthrough?.querySelector('[data-workforce-video]');
 const form = document.querySelector('#assistant-form');
 
+if (form && !form.elements.namedItem('agent_id')) {
+  const field = document.createElement('input');
+  field.type = 'hidden';
+  field.name = 'agent_id';
+
+  const selection = document.createElement('div');
+  selection.className = 'workforce-selection';
+  selection.hidden = true;
+
+  const label = document.createElement('span');
+  label.setAttribute('role', 'status');
+
+  const clear = document.createElement('button');
+  clear.type = 'button';
+  clear.className = 'secondary-button';
+  clear.textContent = 'Use general AI Assistant';
+
+  function resetAgent() {
+    field.value = '';
+    label.textContent = '';
+    selection.hidden = true;
+  }
+
+  clear.addEventListener('click', resetAgent);
+  form.addEventListener('reset', resetAgent);
+  window.addEventListener('superpro:context-invalidated', resetAgent);
+  window.addEventListener('superpro:access-changed', resetAgent);
+  window.addEventListener('pagehide', resetAgent);
+
+  selection.append(label, clear);
+  form.prepend(field, selection);
+
+  form.addEventListener('oprun:select-workforce-agent', event => {
+    field.value = event.detail.id;
+    label.textContent = 'Selected draft specialist: ' + event.detail.name;
+    selection.hidden = false;
+  });
+
+  document.addEventListener('click', event => {
+    if (event.target.closest('[data-prompt]')) resetAgent();
+  });
+}
+
 function element(tag, text) {
   const node = document.createElement(tag);
   node.textContent = text;
@@ -14,6 +57,7 @@ function element(tag, text) {
 function addProfile(agent) {
   const card = element('details', '');
   card.className = 'workforce-profile';
+  card.dataset.agentId = agent.id;
   const summary = element('summary', '');
   const portrait = document.createElement('img');
   portrait.className = 'workforce-portrait';
@@ -24,7 +68,14 @@ function addProfile(agent) {
   portrait.decoding = 'async';
   portrait.src = '/api/saas/ai/threads?view=workforce-portrait&agent=' + encodeURIComponent(agent.id);
   portrait.addEventListener('error', () => portrait.remove());
-  summary.append(portrait, element('span', agent.name + ' · ' + agent.role));
+  const identity = element('span', '');
+  identity.className = 'workforce-identity';
+  identity.append(
+    element('strong', agent.name),
+    element('small', agent.role),
+    element('small', agent.department)
+  );
+  summary.append(portrait, identity);
   const type = element('span', 'Proposed AI character');
   type.className = 'status-pill';
   summary.append(type);
@@ -38,11 +89,19 @@ function addProfile(agent) {
       card.querySelector('[role=status]').textContent = 'An instruction is already in the composer. Clear or save it before preparing another.';
       return;
     }
+    form.dispatchEvent(new CustomEvent(
+      'oprun:select-workforce-agent',
+      {detail:{id:agent.id,name:agent.name}}
+    ));
     title.value = agent.role + ' review';
     message.value = agent.draft;
     message.dispatchEvent(new Event('input', { bubbles:true }));
     status.textContent = 'Draft ready in Saved operational tasks. Review it before saving.';
-    status.focus({preventScroll:true});
+    form.dispatchEvent(new CustomEvent(
+      'superpro:reveal-section', {bubbles:true}
+    ));
+    title.focus({preventScroll:true});
+    form.scrollIntoView({block:'start',behavior:'auto'});
   });
   const status = element('p', '');
   status.setAttribute('role', 'status');
@@ -80,8 +139,8 @@ function addProfile(agent) {
     if (!card.open) playerHost.querySelector('video')?.pause();
   });
   card.append(summary, element('p', agent.introduction), facts,
-    element('p', 'Intended schedule: ' + agent.intendedSchedule + '. ' + agent.availability),
-    element('p', 'Drafts stay in the workspace for human review. No individual agent runs, assignments or completion history are available.'),
+    element('p', agent.availability),
+    element('p', 'Instructions can be attributed to this specialist and saved in workspace task history. Responses require human review. Independent execution is not enabled.'),
     introduction, draft, status);
   profiles.append(card);
 }

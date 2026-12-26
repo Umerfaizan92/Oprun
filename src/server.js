@@ -5104,13 +5104,31 @@ app.get('/api/saas/ai/threads',requireSaasUser,requireSaasRole('owner','admin','
 });
 app.get('/api/saas/ai/status',requireSaasUser,(req,res)=>{const status=aiProviderStatus(),free=freeAiModeEnabled(),geminiReady=Boolean(geminiApiKey()),openAiReady=Boolean(openAiSpeechConfig()),speechReady=free?geminiReady:(geminiReady||openAiReady),voiceApproved=platformSpeechApproved();res.json({ok:true,ai:{configured:status.configured,provider:status.provider,model:status.model,free_mode:free},voice:{server_tts:speechReady&&voiceApproved,server_stt:speechReady,provider:!voiceApproved?null:free?(geminiReady?'gemini-free':null):(openAiReady?'openai':geminiReady?'gemini':null),browser_fallback:true},message:status.configured?'AI provider is operationally configured.':free?'Free AI mode is active. Add GEMINI_API_KEY for server AI; built-in product guidance and browser voice fallbacks remain available.':'AI provider credentials are not configured on this deployment.'})});
 app.post('/api/saas/ai/threads',requireSaasUser,requireSaasRole('owner','admin','manager','super_admin','director'),async(req,res)=>{
-  const parsed=z.object({title:z.string().trim().min(1).max(200),message:z.string().trim().min(1).max(50000)}).safeParse(req.body);if(!parsed.success)return res.status(400).json({ok:false,error:'Title and message required.'});
+  if (isolation) return res.status(403).json({
+    ok:false,code:'APPLICATION_ISOLATION_BLOCKED'
+  });
+  if (!staffAccess.can(req,'ai','read') ||
+      !staffAccess.can(req,'ai','create'))
+    return res.status(403).json({
+      ok:false,code:'FEATURE_ACCESS_DENIED'
+    });
+
+  const parsed=z.object({title:z.string().trim().min(1).max(200),message:z.string().trim().min(1).max(50000),agent_id:z.string().max(80).optional()}).safeParse(req.body);if(!parsed.success)return res.status(400).json({ok:false,error:'Title and message required.'});
+  const agent = parsed.data.agent_id === undefined
+    ? null
+    : workforceCandidates.find(a => a.id === parsed.data.agent_id);
+  if (parsed.data.agent_id !== undefined && !agent)
+    return res.status(400).json({
+      ok:false,code:'INVALID_WORKFORCE_AGENT',
+      error:'Choose a recognised workspace AI agent.'
+    });
   const id=crypto.randomUUID(),messageId=crypto.randomUUID(),now=new Date().toISOString();
-  db.transaction(()=>{db.prepare(`INSERT INTO ai_threads (id,organisation_id,created_by,title,created_at,updated_at) VALUES (?,?,?,?,?,?)`).run(id,req.saas.organisation_id,req.saas.user_id,parsed.data.title,now,now);db.prepare(`INSERT INTO ai_thread_messages (id,thread_id,role,content_type,content,created_at) VALUES (?,?,'user','text',?,?)`).run(messageId,id,parsed.data.message,now)})();
+  db.transaction(()=>{db.prepare(`INSERT INTO ai_threads (id,organisation_id,created_by,title,created_at,updated_at,agent_id) VALUES (?,?,?,?,?,?,?)`).run(id,req.saas.organisation_id,req.saas.user_id,parsed.data.title,now,now,agent?.id||null);db.prepare(`INSERT INTO ai_thread_messages (id,thread_id,role,content_type,content,created_at) VALUES (?,?,'user','text',?,?)`).run(messageId,id,parsed.data.message,now)})();
+  let result;
   try{
     const profile=db.prepare(`SELECT business_type,services,brand_voice,approval_mode,ai_instructions FROM onboarding_profiles WHERE organisation_id=?`).get(req.saas.organisation_id)||{};
-    const result=await generateAiText({conversation_id:`workspace:${req.saas.organisation_id}:${id}`,system:'You are Oprun Operations. Turn the user instruction into a useful operational response for their service business. Be specific, action-oriented and professional. Respect approval controls: draft, analyse, organise and recommend, but never claim a consequential external action was sent, published, charged or completed unless the system confirms it. Use the same language as the user unless they explicitly request another.',messages:[{role:'user',content:`Workspace context: ${JSON.stringify({business_type:profile.business_type||'',services:profile.services||'',brand_voice:profile.brand_voice||'',approval_mode:profile.approval_mode||'',ai_instructions:profile.ai_instructions||''})}\nTask title: ${parsed.data.title}\nInstruction: ${parsed.data.message}`} ]});
-    const assistantId=crypto.randomUUID(),done=new Date().toISOString();db.prepare(`INSERT INTO ai_thread_messages (id,thread_id,role,content_type,content,created_at) VALUES (?,?,'assistant','text',?,?)`).run(assistantId,id,result.text,done);db.prepare(`UPDATE ai_threads SET updated_at=? WHERE id=?`).run(done,id);saasAudit(req,'ai.thread.completed','ai_thread',id,{provider:result.provider,model:result.model});return res.status(201).json({ok:true,id,ai_response:result.text,source:'configured-ai-provider',provider:result.provider,model:result.model,note:'AI Operations completed the instruction and saved the response to this workspace thread.'});
+    result=await generateAiText({conversation_id:`workspace:${req.saas.organisation_id}:${id}`,system:(agent ? `You are assisting as ${agent.name}, an Oprun draft specialist. Specialty: ${agent.specialty}. Supported work: ${agent.tasks}. Boundaries: ${agent.escalation}. You have no independent external action authority. ` : '')+'You are Oprun Operations. Turn the user instruction into a useful operational response for their service business. Be specific, action-oriented and professional. Respect approval controls: draft, analyse, organise and recommend, but never claim a consequential external action was sent, published, charged or completed unless the system confirms it. Use the same language as the user unless they explicitly request another.',messages:[{role:'user',content:`Workspace context: ${JSON.stringify({business_type:profile.business_type||'',services:profile.services||'',brand_voice:profile.brand_voice||'',approval_mode:profile.approval_mode||'',ai_instructions:profile.ai_instructions||''})}\nTask title: ${parsed.data.title}\nInstruction: ${parsed.data.message}`} ]});
+
   }catch(err){
     console.warn('[AI OPERATIONS] provider unavailable:',err.message);
     const language=detectGuideLanguage(parsed.data.message),fallbackByLanguage={
@@ -5121,11 +5139,14 @@ app.post('/api/saas/ai/threads',requireSaasUser,requireSaasRole('owner','admin',
     };
     // CENTRAL-264: an exhausted AI allowance says so plainly; the instruction is still saved and nothing else is blocked.
     const fallback=err?.code==='ai_usage_limit'?`${err.message} Your instruction was saved and nothing else in your workspace is affected.`:(fallbackByLanguage[language]||fallbackByLanguage.en),assistantId=crypto.randomUUID(),done=new Date().toISOString();
+    db.transaction(()=>{
     db.prepare(`INSERT INTO ai_thread_messages (id,thread_id,role,content_type,content,created_at) VALUES (?,?,'assistant','text',?,?)`).run(assistantId,id,fallback,done);
-    db.prepare(`UPDATE ai_threads SET updated_at=? WHERE id=?`).run(done,id);
+    db.prepare(`UPDATE ai_threads SET updated_at=?,response_source='local-operational-fallback' WHERE id=?`).run(done,id);
     saasAudit(req,'ai.thread.fallback','ai_thread',id,{language,provider_error:String(err.message||'').slice(0,300)});
-    return res.status(201).json({ok:true,id,ai_response:fallback,source:'local-operational-fallback',configuration_required:!aiProviderStatus().configured,note:'Instruction saved. Built-in operational guidance was used because the live AI provider was unavailable.'});
+    })();
+    return res.status(201).json({ok:true,id,agent_id:agent?.id||null,ai_response:fallback,source:'local-operational-fallback',configuration_required:!aiProviderStatus().configured,note:'Instruction saved. Built-in operational guidance was used because the live AI provider was unavailable.'});
   }
+    const assistantId=crypto.randomUUID(),done=new Date().toISOString();db.transaction(()=>{db.prepare(`INSERT INTO ai_thread_messages (id,thread_id,role,content_type,content,created_at) VALUES (?,?,'assistant','text',?,?)`).run(assistantId,id,result.text,done);db.prepare(`UPDATE ai_threads SET updated_at=?,response_source='configured-ai-provider' WHERE id=?`).run(done,id);saasAudit(req,'ai.thread.completed','ai_thread',id,{provider:result.provider,model:result.model});})();return res.status(201).json({ok:true,id,agent_id:agent?.id||null,ai_response:result.text,source:'configured-ai-provider',provider:result.provider,model:result.model,note:'AI Operations generated a response and saved it to this workspace thread for human review.'});
 });
 app.post('/api/saas/content/ai-spec',requireSaasUser,requireSaasRole('owner','admin','manager','super_admin','director'),async(req,res)=>{
   const parsed=z.object({

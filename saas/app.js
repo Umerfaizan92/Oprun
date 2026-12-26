@@ -1551,15 +1551,135 @@ async function loadThreads() {
   status.textContent = state?.ai?.configured === true ? 'Generation configured · provider availability can vary'
     : state?.ai?.configured === false ? 'Live generation unavailable · saved tasks and built-in guidance'
     : 'AI configuration could not be checked';
-  history.replaceChildren(...(data?.threads || []).map(thread => {
+  const threads = data?.threads || [];
+  const entries = threads.map(thread => {
     const entry = workspaceNode('article', '');
     entry.className = 'row-card signature-thread';
     entry.append(workspaceNode('h3', thread.title),
       workspaceNode('small', new Date(thread.updated_at).toLocaleString()),
       workspaceNode('p', thread.last_ai_response || 'Instruction saved.'));
-    return entry;
-  }));
-  if (!history.childElementCount) history.textContent = data ? 'No saved tasks yet.' : 'Task history is unavailable. Reopen AI Assistant to retry.';
+    if (thread.agent_id) {
+      const attribution = workspaceNode(
+        'p',
+        'Draft specialist: ' + String(thread.agent_id)
+          .split('-').map(part =>
+            part.charAt(0).toUpperCase() + part.slice(1)
+          ).join(' ')
+      );
+      attribution.className = 'workforce-thread-attribution';
+      entry.prepend(attribution);
+    }
+
+    if (thread.response_source) {
+      const source = workspaceNode('small',
+        thread.response_source === 'configured-ai-provider'
+          ? 'AI-generated response'
+          : thread.response_source === 'local-operational-fallback'
+            ? 'Built-in operational guidance'
+            : 'Response source unverified'
+      );
+      source.className = 'workforce-thread-source';
+      entry.append(source);
+    }
+    return {thread, entry};
+  });
+
+  if (!data || !threads.length) {
+    history.textContent = data
+      ? 'No saved tasks yet.'
+      : 'Task history is unavailable. Reopen AI Assistant to retry.';
+    return;
+  }
+
+  const controls = workspaceNode('section', '');
+  controls.className = 'workforce-history-controls';
+
+  const heading = workspaceNode('h3', 'Workspace task activity');
+
+  const label = workspaceNode('label', 'Filter by draft specialist');
+  const filter = document.createElement('select');
+  filter.id = 'workforce-history-filter';
+  label.htmlFor = filter.id;
+
+  const nameFor = id => String(id).split('-')
+    .map(part => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+
+  function addOption(value, text) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = text;
+    filter.append(option);
+  }
+
+  addOption('all', 'All saved tasks');
+  addOption('general', 'General AI Assistant');
+
+  for (const id of [...new Set(
+    threads.map(thread => thread.agent_id).filter(Boolean)
+  )].sort()) {
+    addOption('agent:' + id, nameFor(id));
+  }
+
+  const stats = workspaceNode('div', '');
+  stats.className = 'workforce-activity-stats';
+  stats.setAttribute('role', 'status');
+
+  const results = workspaceNode('div', '');
+  results.className = 'workforce-history-results';
+
+  function renderHistory() {
+    if (!valid()) return;
+
+    const selected = entries.filter(({thread}) =>
+      filter.value === 'all' ||
+      (filter.value === 'general' && !thread.agent_id) ||
+      filter.value === 'agent:' + thread.agent_id
+    );
+
+    const generated = selected.filter(({thread}) =>
+      thread.response_source === 'configured-ai-provider'
+    ).length;
+
+    const fallback = selected.filter(({thread}) =>
+      thread.response_source === 'local-operational-fallback'
+    ).length;
+
+    const unclassified = selected.length - generated - fallback;
+
+    stats.replaceChildren();
+
+    for (const [title, count] of [
+      ['Saved tasks', selected.length],
+      ['AI responses', generated],
+      ['Built-in guidance', fallback],
+      ['Source unclassified', unclassified]
+    ]) {
+      const metric = workspaceNode('div', '');
+      metric.className = 'workforce-activity-metric';
+      metric.append(
+        workspaceNode('strong', String(count)),
+        workspaceNode('small', title)
+      );
+      stats.append(metric);
+    }
+
+    results.replaceChildren(...selected.map(({entry}) => entry));
+
+    if (!selected.length)
+      results.textContent = 'No saved tasks match this selection.';
+  }
+
+  filter.addEventListener('change', renderHistory);
+
+  controls.append(
+    heading,
+    workspaceNode('p', 'Recorded workspace tasks only. These figures do not represent autonomous agent executions.'),
+    label, filter, stats
+  );
+
+  history.replaceChildren(controls, results);
+  renderHistory();
 }
 
 $('#assistant-form').onsubmit = async event => {
@@ -1572,12 +1692,21 @@ $('#assistant-form').onsubmit = async event => {
   submit.disabled = true;
   note('Saving your instruction…');
   try {
-    const result = await api('/api/saas/ai/threads', { method: 'POST', body: JSON.stringify({ title: fields.title, message: fields.message }) });
+    const result = await api('/api/saas/ai/threads', { method: 'POST', body: JSON.stringify({
+      title: fields.title,
+      message: fields.message,
+      ...(fields.agent_id ? {agent_id: fields.agent_id} : {})
+    }) });
     if (!valid()) return;
     form.reset();
     updatePromptCount();
     note(result.source === 'configured-ai-provider' ? 'Response saved for your review.' : 'Instruction saved. Built-in guidance is available below.');
     await loadThreads();
+    if (valid() && fields.agent_id) {
+      $('#threads')?.dispatchEvent(new CustomEvent(
+        'superpro:reveal-section', {bubbles:true}
+      ));
+    }
   } catch (error) {
     if (valid()) note(error.message, true);
   } finally {
