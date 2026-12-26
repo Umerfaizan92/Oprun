@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import crypto from 'node:crypto';
+import { createIntegrationRuntime } from '../src/integration-runtime.js';
 import Database from 'better-sqlite3';
 import { startServer } from './test-server.mjs';
 import { seedSyntheticZeroRates } from './synthetic-rates.mjs';
@@ -32,12 +33,21 @@ async function setup() {
   const mock = await mockProviders();
   const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
   const raw = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64');
-  const s = await startServer({ PLATFORM_SMS_FOR_BUSINESSES: '1', TELNYX_API_BASE_URL: mock.base + '/telnyx', RESEND_API_BASE_URL: mock.base + '/resend', TELNYX_API_KEY: 'test-telnyx-key', TELNYX_PUBLIC_KEY: raw, TELNYX_PHONE_NUMBER: '+61800000000', TELNYX_FROM_NUMBER: '+61400000000', TELNYX_AI_ASSISTANT_ID: 'assistant-test', RESEND_API_KEY: 're_test_key', RESEND_WEBHOOK_SECRET: 'whsec_' + Buffer.from('comms-test-secret-0123456789abcdef').toString('base64'), SAAS_VERIFY_FROM: 'Oprun <noreply@example.test>', PLATFORM_MAIL_FROM: 'Oprun <hello@example.test>', SUPERPRO_POSTAL_ADDRESS: 'PO Box 1, Perth WA 6000' });
+  const env = { INTEGRATION_ENCRYPTION_KEY:crypto.randomBytes(32).toString('hex') };
+  const s = await startServer({ ...env, COMMS_MOCK_BASE:mock.base, NODE_OPTIONS:'--import=./scripts/comms-loopback.mjs', TELNYX_API_BASE_URL: mock.base + '/telnyx', RESEND_API_BASE_URL: mock.base + '/resend', TELNYX_API_KEY: 'test-telnyx-key', TELNYX_PUBLIC_KEY: raw, TELNYX_PHONE_NUMBER: '+61800000000', TELNYX_FROM_NUMBER: '+61400000000', TELNYX_AI_ASSISTANT_ID: 'assistant-test', RESEND_API_KEY: 're_test_key', RESEND_WEBHOOK_SECRET: 'whsec_' + Buffer.from('comms-test-secret-0123456789abcdef').toString('base64'), SAAS_VERIFY_FROM: 'Oprun <noreply@example.test>', PLATFORM_MAIL_FROM: 'Oprun <hello@example.test>', SUPERPRO_POSTAL_ADDRESS: 'PO Box 1, Perth WA 6000' });
   seedSyntheticZeroRates(s.dbPath);
   const owner = await seedOwner(s, { business: 'Harbour Plumbing Pty Ltd' });
   const O = (m, u, b) => s.call(m, u, { cookie: owner.cookie, body: b });
   await O('PUT', '/api/saas/seo/profile', { business_name: 'Harbour Plumbing', services: ['Blocked drains', 'Hot water repairs'], areas: ['Fremantle', 'Cottesloe'], phone: '0400 111 222', website_url: '' });
+  await O('GET','/api/saas/integrations/self-service');
   const db = new Database(s.dbPath), now = new Date().toISOString();
+  const token_bundle=createIntegrationRuntime({env}).encryptBundle({
+    sms:{api_key:'synthetic-tenant-sms',number:'+61400000000',public_key:raw},
+    email:{api_key:'synthetic-tenant-email',sender:'office@harbour.example'}
+  });
+  const transport={sms:{status:'verified',number:'+61400000000'},email:{status:'verified',sender:'office@harbour.example'}};
+  assert.equal(db.prepare("UPDATE organisation_integrations SET status='connected',settings_json=? WHERE organisation_id=? AND provider='email_sms'")
+    .run(JSON.stringify({tenant_transport:true,token_bundle,transport}),owner.org).changes,1);
   db.prepare("UPDATE organisations SET abn='51824753556', address_formatted='1 Beach Rd, Fremantle WA 6160' WHERE id=?").run(owner.org);
   for (const [ch, addr] of [['sms', '+61400000000'], ['voice', '+61861110000']]) db.prepare("INSERT INTO comms_channels(organisation_id,channel,address,status,activated_at,created_at) VALUES (?,?,?,'active',?,?)").run(owner.org, ch, addr, now, now);
   db.close();
@@ -122,7 +132,7 @@ test('accepted reply with a failed tracking write cannot be resent or reported s
   assert.equal(sql('SELECT state FROM comms_reply_delivery WHERE message_id=?',draft.message_id)[0].state,'reconciliation_required');
   const thread=await O('GET',`/api/saas/comms/unified/threads/${id}`);
   assert.equal(thread.json.messages.find(m=>m.id===draft.message_id).status,'reconciliation_required');
-  assert.equal(mock.calls.filter(c=>c.path==='/telnyx/messages').length,1);
+  assert.deepEqual(mock.calls.filter(c=>c.path==='/telnyx/messages').map(c=>c.auth),['Bearer synthetic-tenant-sms']);
 });
 
 test('manual and scheduled sends both stop on withdrawal, and uncertain scheduled replies stay held',async t=>{
@@ -146,7 +156,7 @@ test('manual and scheduled sends both stop on withdrawal, and uncertain schedule
   assert.equal((await O('POST',`/api/saas/comms/messages/${manual}/send`,{})).status,409);
   assert.equal((await due()).json.sent,0);
   assert.equal(sql('SELECT state FROM comms_message_schedule WHERE message_id=?',scheduled)[0].state,'failed');
-  assert.equal(mock.calls.filter(c=>c.path==='/telnyx/messages').length,1);
+  assert.deepEqual(mock.calls.filter(c=>c.path==='/telnyx/messages').map(c=>c.auth),['Bearer synthetic-tenant-sms']);
 });
 
 test('reply authorisation, rollback, exact approval and one-use delivery', async t => {
@@ -352,8 +362,8 @@ test('voice: routed per number, STRICT consent (no capture), transfer or apology
 test('campaigns: consent-only audiences, approval before any send, unsubscribe and STOP honoured, scheduling, edits after submit, tracking', async (t) => {
   const { s, mock, owner, O, sql, stop } = await setup(); t.after(stop);
   const now = new Date().toISOString(), add = (name, email, phone, consent) => { const id = crypto.randomUUID(); sql("INSERT INTO tenant_customers(id,organisation_id,name,email,phone,address,status,source,created_at,updated_at) VALUES (?,?,?,?,?,?,'current','manual',?,?)", id, owner.org, name, email, phone, '1 Beach Rd, Fremantle WA', now, now); return id; };
-  add('Ana Ruiz', 'ana@ruiz.example.test', '0400 100 100'); add('Ben Ford', 'ben@ford.example.test', '0400 200 200'); add('Cal Dee', 'cal@dee.example.test', null);
-  for (const [ch, a] of [['email', 'ana@ruiz.example.test'], ['email', 'ben@ford.example.test'], ['sms', '0400 100 100']]) assert.equal((await O('POST', '/api/saas/comms/consents', { channel: ch, address: a, status: 'granted', evidence: 'Signed up on the job sheet, 1 Oct' })).status, 201);
+  add('Ana Ruiz', 'ana@ruiz.example.org', '0400 100 100'); add('Ben Ford', 'ben@ford.example.test', '0400 200 200'); add('Cal Dee', 'cal@dee.example.test', null);
+  for (const [ch, a] of [['email', 'ana@ruiz.example.org'], ['email', 'ben@ford.example.test'], ['sms', '0400 100 100']]) assert.equal((await O('POST', '/api/saas/comms/consents', { channel: ch, address: a, status: 'granted', evidence: 'Signed up on the job sheet, 1 Oct' })).status, 201);
   assert.equal((await O('POST', '/api/saas/comms/suppressions', { channel: 'email', address: 'ben@ford.example.test', reason: 'Asked by phone' })).status, 201);
   let r = await O('GET', `/api/saas/growth/campaigns/audience/preview?channel=email&segment=${encodeURIComponent(JSON.stringify({ area: 'Fremantle' }))}`);
   assert.deepEqual([r.json.eligible, r.json.excluded.no_consent, r.json.excluded.suppressed], [1, 1, 1]);
@@ -368,9 +378,9 @@ test('campaigns: consent-only audiences, approval before any send, unsubscribe a
   assert.match(r.json.run.preview.expected_outcome, /1 email/); assert.match(r.json.run.preview.expected_outcome, /1 without consent, 1 unsubscribed/);
   assert.equal(mock.calls.filter((c) => c.path === '/resend/emails').length, 0, 'nothing is sent before approval');
   await approveRun(O, r.json.run.id);
-  await sleep(900);
+  for(let i=0;i<60&&!mock.calls.some(c=>c.path==='/resend/emails');i++) await sleep(100);
   const emails = mock.calls.filter((c) => c.path === '/resend/emails');
-  assert.equal(emails.length, 1); assert.deepEqual(emails[0].body.to, ['ana@ruiz.example.test']);
+  assert.equal(emails.length, 1); assert.equal(emails[0].auth, 'Bearer synthetic-tenant-email'); assert.deepEqual(emails[0].body.to, ['ana@ruiz.example.org']);
   assert.match(emails[0].body.html, /Hi Ana/); assert.match(emails[0].body.html, /Unsubscribe/); assert.match(emails[0].body.html, /Sent by Harbour Plumbing/);
   assert.match(emails[0].body.headers['List-Unsubscribe'], /\/u\//); assert.equal(emails[0].body.headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
   let c = (await O('GET', `/api/saas/growth/campaigns/${cid}`)).json;
@@ -379,7 +389,7 @@ test('campaigns: consent-only audiences, approval before any send, unsubscribe a
   const tok = emails[0].body.headers['List-Unsubscribe'].match(/\/u\/([^>]+)/)[1];
   const click = await fetch(`${s.base}/c/${tok}`, { redirect: 'manual' }); assert.equal(click.status, 302); assert.equal(click.headers.get('location'), 'https://harbour.example.test/book');
   assert.match(await (await fetch(`${s.base}/u/${tok}`)).text(), /Unsubscribe/, 'GET only asks, so link scanners cannot unsubscribe people');
-  assert.equal(sql("SELECT COUNT(*) n FROM marketing_suppressions WHERE address='ana@ruiz.example.test'")[0].n, 0);
+  assert.equal(sql("SELECT COUNT(*) n FROM marketing_suppressions WHERE address='ana@ruiz.example.org'")[0].n, 0);
   assert.equal((await fetch(`${s.base}/u/${tok}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' })).status, 200);
   c = (await O('GET', `/api/saas/growth/campaigns/${cid}`)).json;
   assert.equal(c.campaign.stats.clicked, 1); assert.equal(c.campaign.stats.unsubscribed, 1);
@@ -577,8 +587,8 @@ test('campaigns and posts: several photos and a video travel with a campaign, ap
   assert.equal(up.status, 201, JSON.stringify(up.json)); const [p1, p2, v1] = up.json.ids;
   const other = await seedOwner(s, { business: 'Other Media Co', email: 'other-media@other.example.test' });
   const foreign = (await upload(other.cookie, [['x.jpg', 'image/jpeg']])).json.ids[0];
-  sql("INSERT INTO tenant_customers(id,organisation_id,name,email,status,source,created_at,updated_at) VALUES (?,?,?,?,'current','manual',?,?)", crypto.randomUUID(), owner.org, 'Ana Ruiz', 'ana@ruiz.example.test', now, now);
-  assert.equal((await O('POST', '/api/saas/comms/consents', { channel: 'email', address: 'ana@ruiz.example.test', status: 'granted', evidence: 'Counter sign-up' })).status, 201);
+  sql("INSERT INTO tenant_customers(id,organisation_id,name,email,status,source,created_at,updated_at) VALUES (?,?,?,?,'current','manual',?,?)", crypto.randomUUID(), owner.org, 'Ana Ruiz', 'ana@ruiz.example.org', now, now);
+  assert.equal((await O('POST', '/api/saas/comms/consents', { channel: 'email', address: 'ana@ruiz.example.org', status: 'granted', evidence: 'Counter sign-up' })).status, 201);
   const base = { name: 'Before and after', subject: 'See the difference', body: 'Hi {first_name}, here is a recent job.', segment: {} };
   // Another business's photo can never be attached.
   assert.equal((await O('POST', '/api/saas/growth/campaigns', { ...base, channel: 'email', media_ids: [p1, foreign] })).status, 400);
@@ -588,9 +598,13 @@ test('campaigns and posts: several photos and a video travel with a campaign, ap
   r = await O('POST', `/api/saas/growth/campaigns/bundle/${r.json.group_id}/submit`, {});
   assert.equal(r.status, 201, r.text);
   for (const ap of (await O('GET', '/api/saas/approvals')).json.approvals.filter((a) => a.status === 'pending')) assert.ok([200, 201].includes((await O('POST', `/api/saas/approvals/${ap.id}/decision`, { decision: 'approve' })).status));
-  await sleep(1200);
+  for (let i = 0; i < 60 &&
+      !mock.calls.some(c => c.path === '/resend/emails'); i++)
+      await sleep(100);
   const email = mock.calls.find((c) => c.path === '/resend/emails');
   assert.ok(email, 'email sent after approval');
+    assert.equal(email.auth, 'Bearer synthetic-tenant-email');
+    assert.deepEqual(email.body.to, ['ana@ruiz.example.org']);
   const links = [...email.body.html.matchAll(/(?:src|href)="([^"]*\/m\/[^"]+)"/g)].map((m) => m[1]);
   assert.equal(links.filter((l, i) => links.indexOf(l) === i).length, 3, 'two photos shown and a link to the video');
   assert.match(email.body.html, /Watch the video/);

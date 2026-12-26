@@ -354,3 +354,64 @@ dialog.cx-mail-dialog pre {white-space:pre-wrap;font:inherit;line-height:1.6}
   #workspace #unifiedinbox-view :is(.cx-form,.cx-detail,.cx-msgs,.cx-list) {grid-template-columns:minmax(0,1fr)}
   dialog.cx-mail-dialog .portal-toolbar {flex-wrap:wrap}
 }
+
+/* Keep recovery controls and campaign forms usable in the compact workspace. */
+#workspace [data-cx-view] .cx-attention {min-width:0;overflow-wrap:anywhere}
+#workspace [data-cx-view] .cx-attention > button,
+#workspace :is(#campaignstudio-view,#consent-view) :is(button,input:not([type=checkbox]),select,textarea) {
+  min-height:44px;min-width:0;max-width:100%;box-sizing:border-box;
+}
+#workspace :is(#campaignstudio-view,#consent-view) :is(.cx-field,.cx-panel,form) {
+  min-width:0;overflow-wrap:anywhere;
+}
+#workspace :is(#campaignstudio-view,#consent-view) :focus-visible,
+#workspace .cx-attention button:focus-visible {outline:2px solid var(--cx-gold);outline-offset:2px}
+#workspace .cx-mail [role=status][data-tone=bad] {
+  border-inline-start:3px solid var(--cx-gold);padding:10px 14px;background:var(--cx-surface);color:var(--cx-ink);
+}
+@media(max-width:600px) {
+  #workspace :is(#campaignstudio-view,#consent-view) :is(input,select,textarea) {font-size:16px}
+}
+
+
+/* AUD-17C.5 communications control geometry */
+
+#workspace #receptionist-view .pw-wrap {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 44px;
+  align-items:center;
+  gap:6px;
+  min-width:0;
+}
+
+#workspace #receptionist-view .pw-wrap > input {
+  width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  padding-right:12px!important;
+}
+
+#workspace #receptionist-view .pw-wrap > .pw-eye {
+  position:static;
+  transform:none;
+  width:44px;
+  height:44px;
+  min-width:44px;
+  min-height:44px;
+  flex-shrink:0;
+}
+
+#workspace #campaignstudio-view .media-picker .mp-file {
+  position:absolute;
+  width:1px;
+  height:1px;
+  min-width:0;
+  min-height:0;
+  max-width:1px;
+  max-height:1px;
+  padding:0;
+  border:0;
+  overflow:hidden;
+  opacity:0;
+  pointer-events:none;
+}

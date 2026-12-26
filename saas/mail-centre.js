@@ -16,6 +16,21 @@
       this.folder = "all";
       this.query = "";
       this.sequence = 0;
+      this.dialogs = new Set();
+    }
+    clear() {
+      this.sequence++;
+      this.pending = null;
+      this.ready = false;
+      this.query = "";
+      this.folder = "all";
+      for (const dialog of this.dialogs) {
+        dialog.close();
+        dialog.remove();
+      }
+      this.dialogs.clear();
+      this.host.replaceChildren();
+      this.host.removeAttribute('aria-busy');
     }
     button(label, fn, primary = false) {
       const b = el(
@@ -29,7 +44,7 @@
         try {
           await fn();
         } catch (e) {
-          this.notice.textContent = e.message;
+          if (b.isConnected) this.notice.textContent = e.message;
         } finally {
           b.disabled = false;
         }
@@ -71,7 +86,7 @@
       folders.onkeydown = e => {
         const tabs=[...folders.children], i=tabs.indexOf(e.target);
         const next={ArrowLeft:(i+tabs.length-1)%tabs.length,ArrowRight:(i+1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
-        if(next!==undefined){e.preventDefault();tabs[next].click();}
+        if(next!==undefined){e.preventDefault();e.stopPropagation();tabs[next].click();}
       };
       if(this.base==='/api/saas/mail') {
         const mast=el('div','cx-premium-mast cx-overview');
@@ -82,7 +97,14 @@
       }
       this.host.append(folders);
       // The folder tabs are rebuilt on every change: keep keyboard focus on the selected folder instead of losing it.
-      if (this.refocusFolder) { this.refocusFolder = false; folders.querySelector('[aria-selected=true]')?.focus(); }
+      if (this.refocusFolder) {
+        this.refocusFolder = false;
+        const selected = folders.querySelector('[aria-selected=true]');
+        selected?.focus();
+        requestAnimationFrame(() => {
+          if (seq === this.sequence && document.activeElement === document.body) selected?.focus();
+        });
+      }
       select.onchange = () => {
         this.folder = select.value;
         this.render();
@@ -107,13 +129,20 @@
       if (this.can("create"))
         toolbar.append(this.button("Compose", () => this.compose(), true));
       this.host.append(toolbar, this.notice);
-      const d = await this.api(
-        this.base +
-          "?folder=" +
-          encodeURIComponent(this.folder) +
-          "&q=" +
-          encodeURIComponent(this.query),
-      );
+      this.notice.textContent = 'Loading email…';
+      this.host.setAttribute('aria-busy','true');
+      let d;
+      try {
+        d = await this.api(this.base + '?' + new URLSearchParams({folder:this.folder,q:this.query}));
+      } catch {
+        if (seq === this.sequence) {
+          this.notice.textContent = 'Email could not be loaded. Check your connection and choose Refresh.';
+          this.notice.dataset.tone = 'bad';
+        }
+        return;
+      } finally {
+        if (seq === this.sequence) this.host.setAttribute('aria-busy','false');
+      }
       if (seq !== this.sequence) return;
       this.ready = d.provider_ready;
       this.notice.textContent =
@@ -175,7 +204,8 @@
       d.setAttribute('aria-label',title);
       d.append(h);
       document.body.append(d);
-      d.addEventListener("close", () => d.remove(), { once: true });
+      this.dialogs.add(d);
+      d.addEventListener("close", () => { this.dialogs.delete(d); d.remove(); }, { once: true });
       d.showModal();
       return d;
     }
@@ -265,6 +295,7 @@
             method: m ? "PUT" : "POST",
             body: JSON.stringify(v),
           });
+          if (!d.isConnected) return;
           d.close();
           await this.render();
         } catch (e) {
@@ -277,7 +308,9 @@
       recipient.focus();
     }
     async detail(m) {
+      const seq = this.sequence;
       const data = await this.api(this.base + "/" + m.id);
+      if (seq !== this.sequence || this.host.closest('[hidden]')) return;
       m = data.message;
       const d = this.modal(m.subject);
       d.append(
@@ -298,6 +331,7 @@
                     method: "POST",
                     body: JSON.stringify({ revision: m.revision }),
                   });
+                  if (!d.isConnected) return;
                   d.close();
                   await this.render();
                 } catch (e) {
@@ -381,10 +415,14 @@
     });
   };
   init();
+  for (const event of ['superpro:context-invalidated','superpro:access-changed'])
+    window.addEventListener(event, () => business?.clear());
   window.addEventListener("gds:viewchange", (e) => {
-    if (e.detail.view === "mail")
-      business?.render().catch((e) => {
-        business.notice.textContent = e.message;
-      });
+    if (!business || e.detail.view !== 'mail' || business.pending) return;
+    const request = business.render();
+    business.pending = request;
+    request.finally(() => {
+      if (business.pending === request) business.pending = null;
+    });
   });
 })();

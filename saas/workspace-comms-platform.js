@@ -10,7 +10,7 @@
     return e;
   };
   const defaultApi = async (path, opt = {}) => {
-    const r = await fetch(path, { credentials: 'same-origin', ...opt, headers: { 'Content-Type': 'application/json', ...(opt.headers || {}) } });
+    const r = await fetch(path, { credentials: 'same-origin', ...opt, headers: { 'Content-Type': 'application/json', ...(window.SuperProWorkspaceContext?.headers?.() || {}), ...(opt.headers || {}) } });
     let d = {}; try { d = await r.json(); } catch { /* not JSON */ }
     if (!r.ok || d.ok === false) throw new Error(d.error || `The server refused this action (${r.status}).`);
     return d;
@@ -106,7 +106,10 @@
       // ---------------- Unified Inbox ----------------
       async unifiedinbox(b) {
         const qs = new URLSearchParams({ folder: state.folder, view: state.view, channel: state.channel, q: state.q });
-        const [d, s] = await Promise.all([api('/api/saas/comms/unified?' + qs), api('/api/saas/comms/unified/suggestions')]);
+        const sequence = renderSequence;
+        const suggestions = api('/api/saas/comms/unified/suggestions').catch(() => null);
+        const d = await api('/api/saas/comms/unified?' + qs);
+        if (sequence !== renderSequence) return;
         const folders = el('div', { class: 'au-tabs cx-folders', role: 'group', 'aria-label': 'Folders' }, FOLDERS.map(([k, t]) => el('button', { type: 'button', class: 'portal-button', 'aria-pressed': String(k === state.folder), onclick: () => { state.folder = k; state.open = null; render('unifiedinbox'); } }, t, d.counts[k] ? el('span', { class: 'cx-count', text: String(d.counts[k]) }) : null)));
         const viewSel = el('select', { id: id('cx'), onchange: (e) => { state.view = e.target.value; render('unifiedinbox'); } }, VIEWS_IN.filter(([k]) => k==='invoices' ? d.access.finance : !['customers','enquiries'].includes(k) || d.access.customers).map(([k, t]) => el('option', { value: k, text: t, selected: k === state.view || null })));
         const search = el('input', { type: 'search', id: id('cx'), value: state.q, placeholder: 'Name, number, email or subject', maxlength: '80' });
@@ -138,7 +141,22 @@
             it.scheduled_for ? el('small', { text: 'Scheduled time · ' + when(it.scheduled_for) }) : null, it.error ? el('small', { class: 'cx-error', text: it.error }) : null)));
         }
         b.append(el('div', { class: 'cx-split' }, items.length ? list : empty(conversations && state.unread ? 'No unread conversations in this selection.' : state.channel !== 'all' ? 'Nothing from this channel in this folder.' : state.folder === 'inbox' ? 'No conversations here yet. Messages, calls and website forms appear as they arrive.' : 'Nothing in this folder.'), detail));
-        b.append(suggestionsPanel(s));
+        const panel = el('div', {class:'cx-attention',role:'status',text:'Checking follow-ups…'});
+        b.append(panel);
+        const populate = async result => {
+          try {
+            const data = await result;
+            if (sequence === renderSequence) panel.replaceChildren(suggestionsPanel(data));
+          } catch {
+            if (sequence === renderSequence) panel.replaceChildren(
+              empty('Follow-ups could not be loaded.'),
+              el('button',{type:'button',class:'portal-button',text:'Retry follow-ups',onclick:()=>{
+                panel.textContent='Checking follow-ups…';
+                populate(api('/api/saas/comms/unified/suggestions'));
+              }}));
+          }
+        };
+        populate(suggestions);
         if (state.open && items.some(it => state.open === (it.thread_id || it.id))) showThread(state.open, detail);
         else {
           state.open = null;
