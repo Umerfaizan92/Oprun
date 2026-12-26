@@ -5,13 +5,26 @@
   const pendingSelections=new Map(),records=new Map();
   let loading=null,identity='',canManage=false,canCheck=false;
   const context=()=>`${window.GDS_SESSION?.user?.id||''}:${window.GDS_SESSION?.organisation?.id||''}`;
+  let generation=0;
+  function clearConnections(){
+    generation++;
+    records.clear();pendingSelections.clear();moreOpen.clear();
+    canManage=canCheck=false;
+    document.getElementById('self-service-integration-grid')?.replaceChildren();
+    document.getElementById('connection-status-list')?.remove();
+    document.getElementById('connection-hub-summary')?.remove();
+  }
+  for(const event of ['superpro:context-invalidated','superpro:access-changed'])window.addEventListener(event,clearConnections);
   const api=async(url,opt={})=>{
-    const r=await fetch(url,{...opt,credentials:'same-origin',headers:{'content-type':'application/json',...(opt.headers||{})}});
+    const before=context(),version=generation;
+    const r=await fetch(url,{...opt,credentials:'same-origin',headers:{'content-type':'application/json',...(window.SuperProWorkspaceContext?.headers?.()||{}),...(opt.headers||{})}});
     const d=await r.json().catch(()=>({}));
+    if(before!==context()||version!==generation)throw new Error('Workspace changed. Reopen Connections.');
     if(!r.ok||d.ok===false){const e=new Error(d.error||d.diagnostic?.title||'This action could not be completed.');e.data=d;throw e;}
     return d;
   };
   const friendly={
+    gmail:'Review permission to read your Gmail or Google Workspace inbox and send approved replies. Choose the mailbox you authorise.',
     meta:'Connect on Meta to choose your Facebook Pages and linked Instagram professional accounts. App review and the granted permissions determine what is available.',
     whatsapp:'Authorise your own Meta business and choose its WhatsApp phone number. Business verification, templates and messaging permissions are controlled by Meta.',
     tiktok:'Authorise your TikTok account. Profile statistics require user.info.stats; recent videos require video.list. Publishing needs separate provider approval.',
@@ -25,7 +38,12 @@
   };
   const stamp=value=>value?new Date(value).toLocaleString():'Not checked yet';
   function status(x){
+    if(x.needs_confirmation)return ['Confirm account','attention'];
+    if(x.status==='setup_ready'&&x.website)return ['Verify domain','attention'];
+    if(x.health?.level==='red')return [x.health.title||'Reconnect needed','attention'];
     if(x.last_test_status==='fail')return ['Needs attention','attention'];
+    if(x.status==='connected'&&!x.last_tested_at)return ['Authorised · test next','attention'];
+    if(x.status==='connected'&&x.health?.level==='amber')return [x.health.title,'attention'];
     if(x.status==='connected'&&x.connection_mode==='oauth'&&!x.resources?.length)return ['Authorised · no resources found','attention'];
     if(x.status==='connected')return [x.last_test_status==='partial'?'Authorised · some services need attention':x.resources?.length&&!x.selected_resources?.length?'Authorised · choose resources':x.last_test_status==='pass'?'Connected · checked':'Authorised · test next',x.last_test_status==='partial'?'attention':'connected'];
     if(x.status==='authorisation_pending')return ['Sign-in not finished','attention'];
@@ -101,37 +119,88 @@
     (actions||card.lastElementChild).after(more);
   }
   async function render(){
-    if(window.GDS_SESSION?.user?.role!=='owner'){const accounts=document.getElementById('integration-self-service');if(accounts)accounts.hidden=true;return;}
+    if(window.GDS_SESSION?.user?.role!=='owner'){clearConnections();const accounts=document.getElementById('integration-self-service');if(accounts)accounts.hidden=true;return;}
     // A change made while a refresh is running must be shown with fresh data, not the earlier answer.
     while(loading)await loading.catch(()=>{});
     const grid=document.getElementById('self-service-integration-grid');if(!grid)return;
     const current=context();
-    if(identity!==current){identity=current;pendingSelections.clear();records.clear();grid.replaceChildren();}
+    if(identity!==current){clearConnections();identity=current;}
     loading=(async()=>{
       try{
         const d=await api('/api/saas/integrations/self-service');if(current!==context())return;
         canManage=d.can_manage??['owner','admin','super_admin'].includes(window.GDS_SESSION?.user?.role);
         canCheck=d.can_check??canManage;
-        for(const x of d.integrations||[]){records.set(x.provider,x);paintCard(x);}
+        for(const x of d.integrations||[]){
+          if(records.get(x.provider)?.connection_id!==x.connection_id)pendingSelections.delete(x.provider);
+          records.set(x.provider,x);paintCard(x);
+        }
         let summary=document.getElementById('connection-hub-summary');
         if(!summary){summary=document.createElement('p');summary.id='connection-hub-summary';summary.className='connection-note';grid.before(summary);}
         await paintList(d.integrations||[],current);
-        summary.textContent=`${d.integrations?.length||0} services · ${[...records.values()].filter(x=>x.status==='connected').length} authorised for this workspace. Figures show their source and last refresh. Account passwords are never requested.`;
-      }catch(e){grid.replaceChildren();const p=document.createElement('p');p.className='gov-empty';p.textContent=e.message;grid.append(p);}
+        if(current!==context()||!summary.isConnected)return;
+        summary.textContent='Provider details · Choose Details above to open setup, permissions and troubleshooting.';
+      }catch(e){
+        if(current!==context())return;
+        clearConnections();
+        const p=document.createElement('p');p.setAttribute('role','alert');p.textContent=e.message;
+        const retry=document.createElement('button');retry.type='button';retry.className='secondary-button';retry.textContent='Retry connections';retry.onclick=render;
+        grid.append(p,retry);
+      }
     })().finally(()=>{loading=null});return loading;
   }
   // TR-62: one list of every connection with its live status, a test button and reconnect. The status shown is the
   // provider's own last test result (or a newer automatic check); a test always refreshes the row from the server.
-  function rowStatus(x){
-    const h=x.health,newer=h?.checked_at&&(!x.last_tested_at||h.checked_at>x.last_tested_at);
-    if(newer&&h.level==='red')return ['Reconnect needed','attention'];
-    return status(x);
+  const directory={
+    meta:['Social','Pages · Instagram · Comments'],whatsapp:['Communications','Business messaging · Templates'],
+    tiktok:['Social','Profile · Videos'],youtube:['Social','Channel · Comments · Videos'],
+    gmail:['Communications','Google Workspace · Inbox · Replies'],snapchat:['Social','Marketing identity only'],
+    x:['Social','Twitter · Posts · Replies'],google_business:['Marketing','Locations · Reviews · Posts'],
+    google_seo:['Marketing','Search Console · Analytics · Tag Manager · Ads reporting'],
+    website:['Marketing','DNS ownership · Enquiries'],email_sms:['Communications','Resend · Telnyx · Delivery receipts'],
+    receptionist_phone:['Communications','Telnyx · Voice · Call routing']
+  };
+  function filterList(box){
+    const term=box.querySelector('[data-cl-search]').value.trim().toLowerCase();
+    const category=box.querySelector('[data-cl-category]').value;
+    const state=box.querySelector('[data-cl-filter]').value;
+    let count=0;
+    for(const item of box.querySelectorAll('[data-cl-provider]')){
+      const [group,tags]=directory[item.dataset.clProvider]||[];
+      item.hidden=Boolean((category&&category!==group)||(state&&item.dataset.tone!==state)||
+        (term&&!(item.textContent+' '+tags+' '+group).toLowerCase().includes(term)));
+      if(!item.hidden)count++;
+    }
+    box.querySelector('[data-cl-count]').textContent=count?count+' matching '+(count===1?'service':'services'):'No matching services. Clear filters or search another name.';
+  }
+  function initialiseList(box){
+    box.innerHTML=`<div class="cl-banner"><div><h3 id="connection-status-title">Connections centre</h3>
+      <p>Manage accounts and permissions for this business.</p></div><div data-cl-summary></div></div>
+      <div class="cl-tools">
+        <label>Find a service<input data-cl-search type="search" placeholder="Search by provider or capability"></label>
+        <label>Category<select data-cl-category><option value="">All categories</option><option>Communications</option><option>Social</option><option>Marketing</option></select></label>
+        <label>Health<select data-cl-filter><option value="">All statuses</option><option value="connected">Connected</option><option value="attention">Needs attention</option><option value="setup">Setup</option></select></label>
+        <button class="secondary-button" type="button" data-cl-clear>Clear filters</button>
+      </div>
+      <p class="cl-intro" role="status" data-cl-count></p><ul class="cl-rows"></ul>
+      <details class="cl-other"><summary>Other services and availability</summary>
+        <p><a href="#money/payments">Payments</a> · Stripe and PayPal use separate financial permissions and setup.</p>
+        <p><a href="#communications/meetings">Meetings</a> · Manage Zoom in Video Meetings.</p>
+        <p>Microsoft 365, Outlook, LinkedIn, Xero, MYOB and QuickBooks have no direct sign-in here. Importing a file does not link an account.</p>
+        <p>Provider permissions, consent and approvals still apply. Connecting an account does not launch ads or authorise spending.</p>
+      </details>`;
+    box.addEventListener('input',()=>filterList(box));
+    box.addEventListener('change',()=>filterList(box));
+    box.querySelector('[data-cl-clear]').onclick=()=>{
+      for(const control of box.querySelectorAll('input,select'))control.value='';
+      filterList(box);box.querySelector('input').focus();
+    };
   }
   const RX={not_connected:['Not connected','setup'],connecting:['Connecting','attention'],needs_attention:['Needs attention','attention'],connected:['Connected','connected'],disconnected:['Disconnected','setup']};
   function rowHtml(x){
-    const [word,tone]=rowStatus(x),name=x.display_name||x.provider,testable=x.status==='connected';
-    const connect=x.status==='connected'?'Reconnect':x.provider_ready?'Connect':'What is needed';
-    return `${logoHtml(x)}<div class="cl-name"><b>${esc(name)}</b><small>Last test: ${esc(x.last_tested_at?stamp(x.last_tested_at)+(x.last_test_status?' · '+({pass:'passed',partial:'partly passed',fail:'did not pass'}[x.last_test_status]||x.last_test_status):''):'not tested yet')}</small></div>`+
+    const [word,tone]=status(x),name=x.display_name||x.provider,testable=x.status==='connected';
+    const connect=x.connection_mode!=='oauth'?'Set up':x.status==='connected'?'Reconnect':x.provider_ready?'Connect':'What is needed';
+    return `${logoHtml(x)}<div class="cl-name"><b>${esc(name)}</b><small>${esc(directory[x.provider]?.[1])}</small></div>`+
+      `<div class="cl-account"><b>${esc(x.account_label|| (x.connection_mode==='oauth'?(x.app_owner==='workspace'?'Your developer app':'OPRUN developer app'):'Business-owned setup'))}</b><small>Last test: ${esc(x.last_tested_at?stamp(x.last_tested_at)+(x.last_test_status?' · '+({pass:'passed',partial:'partly passed',fail:'did not pass'}[x.last_test_status]||x.last_test_status):''):'not tested yet')}</small></div>`+
       `<span class="cl-status cl-${esc(tone)}" data-cl-status><span class="cl-dot" aria-hidden="true"></span>${esc(word)}</span>`+
       `<div class="cl-actions">${testable&&canCheck?`<button type="button" class="secondary-button compact" data-cl-test aria-label="Test ${esc(name)} connection">Test</button>`:''}${canManage?`<button type="button" class="secondary-button compact" data-cl-connect aria-label="${esc(connect)}: ${esc(name)}">${esc(connect)}</button>`:''}<button type="button" class="secondary-button compact" data-cl-open aria-label="Details: ${esc(name)}">Details</button></div>`+
       `<p class="cl-result" role="status" aria-live="polite"></p>`;
@@ -140,16 +209,25 @@
     const grid=document.getElementById('self-service-integration-grid');if(!grid)return;
     let box=document.getElementById('connection-status-list');
     if(!box){box=document.createElement('section');box.id='connection-status-list';box.className='connection-status-list';box.setAttribute('aria-labelledby','connection-status-title');
-      box.innerHTML='<h3 id="connection-status-title">All connections</h3><p class="cl-intro">Live status from each provider’s last test. Test any connection, or reconnect it, from here.</p><ul class="cl-rows"></ul>';
+      initialiseList(box);
       (document.getElementById('connection-hub-summary')||grid).before(box);}
     const list=box.querySelector('.cl-rows'),results=new Map([...list.querySelectorAll('[data-cl-provider]')].map(li=>[li.dataset.clProvider,li.querySelector('.cl-result')?.textContent||'']));
-    const rows=items.map(x=>{const li=document.createElement('li');li.className='cl-row';li.dataset.clProvider=x.provider;li.innerHTML=rowHtml(x);li.querySelector('.cl-result').textContent=results.get(x.provider)||'';return li;});
+    const rows=items.map(x=>{const li=document.createElement('li');li.className='cl-row';li.dataset.clProvider=x.provider;li.dataset.tone=status(x)[1];li.innerHTML=rowHtml(x);li.querySelector('.cl-result').textContent=results.get(x.provider)||'';return li;});
     // The AI Receptionist phone number is set up on its own page; its status is listed here too.
     try{const t=(await api('/api/saas/receptionist/telnyx')).telnyx;if(current!==context())return;const [word,tone]=RX[t.status]||[t.status,'setup'];
-      const li=document.createElement('li');li.className='cl-row';li.dataset.clProvider='receptionist_phone';
-      li.innerHTML=`<span class="integration-logo integration-badge" aria-hidden="true">TEL</span><div class="cl-name"><b>Phone number (AI Receptionist)</b><small>${esc(t.number?'Telnyx · '+t.number:'Telnyx, your own account')}</small></div><span class="cl-status cl-${esc(tone)}" data-cl-status><span class="cl-dot" aria-hidden="true"></span>${esc(word)}</span><div class="cl-actions"><a class="secondary-button compact" href="#communications/receptionist" aria-label="Open phone number setup">${t.status==='connected'?'Manage':'Set up'}</a></div><p class="cl-result" role="status" aria-live="polite"></p>`;
-      rows.push(li);}catch{/* not available to this role or build */}
+      const li=document.createElement('li');li.className='cl-row';li.dataset.clProvider='receptionist_phone';li.dataset.tone=tone;
+      li.innerHTML=`<span class="integration-logo integration-badge" aria-hidden="true">TEL</span><div class="cl-name"><b>AI Receptionist</b><small>${esc(t.number?'Telnyx · '+t.number:'Telnyx, your own account')}</small></div><span class="cl-status cl-${esc(tone)}" data-cl-status><span class="cl-dot" aria-hidden="true"></span>${esc(word)}</span><div class="cl-actions"><a class="secondary-button compact" href="#communications/receptionist" aria-label="Open phone number setup">${t.status==='connected'?'Manage':'Set up'}</a></div><p class="cl-result" role="status" aria-live="polite"></p>`;
+      const account=document.createElement('div');account.className='cl-account';account.textContent='Subscriber-owned number · Check routing and consent in AI Receptionist';li.append(account);
+      rows.push(li);}catch{
+        if(current!==context())return;
+        const li=document.createElement('li');li.className='cl-row';li.dataset.clProvider='receptionist_phone';li.dataset.tone='attention';
+        li.innerHTML='<b class="cl-name">Telnyx voice</b><span class="cl-status">Status unavailable</span><a class="cl-actions" href="#communications/receptionist">Check setup</a>';rows.push(li);
+      }
+    if(current!==context()||!box.isConnected)return;
     list.replaceChildren(...rows);
+    box.querySelector('[data-cl-summary]').innerHTML=['connected','attention','setup'].map((key,i)=>
+      `<div><strong>${rows.filter(li=>li.dataset.tone===key).length}</strong>${['Connected','Needs attention','Setup'][i]}</div>`).join('');
+    filterList(box);
   }
   function openCard(provider){
     const card=document.querySelector(`[data-provider-card="${CSS.escape(provider)}"]`);if(!card)return null;
@@ -162,7 +240,15 @@
     const li=b.closest('[data-cl-provider]'),provider=li?.dataset.clProvider,x=records.get(provider);if(!x)return;
     const say=(t,bad=false)=>{const r=document.querySelector(`[data-cl-provider="${CSS.escape(provider)}"] .cl-result`);if(r){r.textContent=t;r.classList.toggle('connection-error',bad);}};
     if(b.hasAttribute('data-cl-open')){const card=openCard(provider);if(card){card.setAttribute('tabindex','-1');card.focus({preventScroll:true});}return;}
-    if(b.hasAttribute('data-cl-connect')){const card=openCard(provider);card?.querySelector('[data-connect-provider]')?.click();return;}
+    if(b.hasAttribute('data-cl-connect')){
+      const card=openCard(provider);
+      if(x.connection_mode==='oauth'&&x.provider_ready){
+        card?.querySelector('[data-connect-provider]')?.focus();
+        announce(card,'Review the permissions below, then choose Connect or Reconnect to continue.');
+        const more=card?.querySelector('[data-im-more]');if(more)more.open=true;
+      }else card?.querySelector('[data-connect-provider]')?.click();
+      return;
+    }
     b.disabled=true;const original=b.textContent;b.textContent='Testing…';say('');
     let message='',bad=false;
     try{const d=await api('/api/saas/integrations/self-service/'+encodeURIComponent(provider)+'/test',{method:'POST',body:'{}'});message=d.partial?'Test finished: some services need attention.':'Test passed.';}
@@ -176,7 +262,7 @@
     let box=card.querySelector('[data-im-config]');if(box){box.hidden=!box.hidden;return;}
     box=document.createElement('section');box.dataset.imConfig=x.provider;box.className='connection-config';
     if(x.provider==='website')box.innerHTML=`<h3>Connect your website</h3><form data-im-website>${field('Website address','url','url')}<button type="submit">Save website address</button></form><div data-im-website-proof></div>`;
-    else box.innerHTML=`<h3>Workspace-owned email & SMS</h3><p>Keys are stored encrypted and are never shown again. A provider account password is not an API key.</p><details><summary>Connect business email with Resend</summary><form data-im-credentials="email">${field('Resend API key','api_key','password','Use a key authorised to read verified domains and send email.')}${field('Verified sender email','sender','email')}${field('Resend webhook signing secret (optional)','webhook_secret','password','Needed for signed inbound email and delivery receipts.')}<button type="submit">Verify and save email</button></form></details><details><summary>Connect SMS with Telnyx</summary><form data-im-credentials="sms">${field('Telnyx API key','api_key','password')}${field('Your Telnyx mobile number or sender name','number','text','A mobile number in international format (+61412345678), or a sender name of 3 to 11 letters such as FleetParlour. Australian landline numbers cannot send texts.')}${field('Telnyx messaging profile ID','messaging_profile_id','text','Needed for a sender name. Find it in Telnyx under Messaging, Profiles.')}${field('Telnyx public key','public_key','text','Needed to verify inbound SMS and delivery signatures, and to make calls from this number on the Phone page. Find it in Telnyx under Account, Keys & Credentials, Public Key.')}<button type="submit">Verify and save SMS</button></form></details><p>Set your provider webhook to the workspace-specific address shown after saving. Provider delivery charges remain with that provider.</p><div data-im-webhook></div>`;
+    else box.innerHTML=`<h3>Workspace-owned email & SMS</h3><p>Keys are stored encrypted and are never shown again. A provider account password is not an API key.</p><details><summary>Connect business email with Resend</summary><form data-im-credentials="email">${field('Resend API key','api_key','password','Use a key authorised to read verified domains and send email.')}${field('Verified sender email','sender','email')}${field('Resend webhook signing secret (optional)','webhook_secret','password','Needed for signed inbound email and delivery receipts.')}<button type="submit">Verify and save email</button></form></details><details><summary>Connect SMS with Telnyx</summary><form data-im-credentials="sms">${field('Telnyx API key','api_key','password')}${field('Your Telnyx mobile number or sender name','number','text','A mobile number in international format (+61412345678), or a sender name of 3 to 11 letters such as FleetParlour. Australian landline numbers cannot send texts.')}${field('Telnyx messaging profile ID','messaging_profile_id','text','Needed for a sender name. Find it in Telnyx under Messaging, Profiles.')}${field('Telnyx public key','public_key','text','Needed to verify inbound SMS and delivery signatures, and to make calls from this number on the Phone page. Find it in Telnyx under Account, Keys & Credentials, Public Key.')}<label><input type="checkbox" name="enable_calling"> Also configure browser calling on my Telnyx number. This can change provider routing and outbound settings. Carrier fees may apply.</label><button type="submit">Verify and save SMS</button></form></details><p>Set your provider webhook to the workspace-specific address shown after saving. Provider delivery charges remain with that provider.</p><div data-im-webhook></div>`;
     card.append(box);{const u=box.querySelector('[data-im-website] [name="url"]');if(u&&x.website?.url&&!u.value)u.value=x.website.url;}updateInstructions(card,x);
   }
   function updateInstructions(card,x){
@@ -238,11 +324,15 @@
           const box=card.querySelector('.connection-action-result'),name=x.display_name||provider;
           if(box){box.classList.remove('connection-error');box.replaceChildren(Object.assign(document.createElement('span'),{textContent:'Opening the '+name+' sign-in page… If it does not open, tap: '}),Object.assign(document.createElement('a'),{href:d.authorize_url,className:'connection-continue',textContent:'Continue to '+name+' sign-in',rel:'noopener'}));box.scrollIntoView?.({block:'nearest',behavior:'smooth'});}
           location.assign(d.authorize_url);return;}}
-      else if(b.hasAttribute('data-im-confirm'))await api('/api/saas/integrations/self-service/'+provider+'/confirm',{method:'POST',body:'{}'});
+      else if(b.hasAttribute('data-im-confirm'))await api('/api/saas/integrations/self-service/'+provider+'/confirm',{method:'POST',body:JSON.stringify({connection_id:x.connection_id})});
       else if(b.hasAttribute('data-im-test'))await api('/api/saas/integrations/self-service/'+provider+'/test',{method:'POST',body:'{}'});
       else if(b.hasAttribute('data-im-insights'))await api('/api/saas/integrations/self-service/'+provider+'/insights',{method:'POST',body:'{}'});
-      else if(b.hasAttribute('data-im-save')){const resource_ids=[...card.querySelectorAll('[data-im-resource]:checked')].map(i=>i.dataset.imResource);await api('/api/saas/integrations/self-service/'+provider+'/resources',{method:'POST',body:JSON.stringify({resource_ids})});pendingSelections.delete(provider);}
-      else if(b.hasAttribute('data-im-disconnect'))await api('/api/saas/integrations/self-service/'+provider,{method:'DELETE'});
+      else if(b.hasAttribute('data-im-save')){const resource_ids=[...card.querySelectorAll('[data-im-resource]:checked')].map(i=>i.dataset.imResource);await api('/api/saas/integrations/self-service/'+provider+'/resources',{method:'POST',body:JSON.stringify({resource_ids,connection_id:x.connection_id})});pendingSelections.delete(provider);}
+      else if(b.hasAttribute('data-im-disconnect')){
+        const disconnected=await api('/api/saas/integrations/self-service/'+provider,{method:'DELETE'});
+        pendingSelections.delete(provider);card.querySelector('[data-im-config]')?.remove();
+        await render();announce(card,disconnected.remote_note||'Workspace connection removed.');return;
+      }
       await render();const fresh=document.querySelector(`[data-provider-card="${CSS.escape(provider)}"]`);announce(fresh,'Connection information updated.');updateInstructions(fresh,records.get(provider));
     }catch(error){const text=error.message+(error.data?.diagnostic?.reference?' Reference: '+error.data.diagnostic.reference:'');
       // TR-62: a test that did not pass is saved by the server; redraw so the card and list show it.
@@ -279,11 +369,12 @@
     e.preventDefault();const card=form.closest('[data-provider-card]'),provider=card.dataset.providerCard,b=form.querySelector('button[type=submit]');b.disabled=true;
     try{
       const values=Object.fromEntries(new FormData(form));
+      if(values.enable_calling)values.enable_calling=true;
       const endpoint=provider==='website'?'configure':'credentials';if(provider==='email_sms')values.kind=form.dataset.imCredentials;
       const saved=await api('/api/saas/integrations/self-service/'+provider+'/'+endpoint,{method:'POST',body:JSON.stringify(values)});
       form.reset();form.dispatchEvent(new Event('superpro:form-saved',{bubbles:true}));
-      /* T-187: an SMS number also becomes the business's calling number on the Phone page. */
-      const calling=saved?.calling,callNote=calling?(calling.ok?` Calls are ready too: the Phone page calls from ${calling.number}.`:` Calls are not ready yet: ${calling.message}`):'';
+      /* T-187: an opted-in SMS number can become the business's calling number on the Phone page. */
+      const calling=saved?.calling,callNote=calling?(calling.ok?` Browser calling configured for ${calling.number}.`:` Calls are not ready yet: ${calling.message}`):'';
       await render();updateInstructions(card,records.get(provider));announce(card,provider==='website'?'Website saved. Complete ownership verification next.':'Provider verified and saved. Configure signed webhooks for inbound messages and receipts.'+callNote,Boolean(calling&&!calling.ok));
     }catch(error){announce(card,error.message,true);}finally{b.disabled=false;}
   });

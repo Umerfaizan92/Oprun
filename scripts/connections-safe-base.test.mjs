@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
+import {createIntegrationRuntime} from '../src/integration-runtime.js';
 import { checkOauthRedirect } from '../src/integration-security.js';
 import { startServer } from './test-server.mjs';
 import { seedOwner } from './visual/session.mjs';
@@ -128,7 +129,9 @@ test('a Meta App ID with stray spaces still works', async (t) => {
 });
 
 test('one external account serves one workspace only', async (t) => {
-  const s = await startServer();
+  const env={INTEGRATION_ENCRYPTION_KEY:'s'.repeat(64)};
+  const runtime=createIntegrationRuntime({env});
+  const s = await startServer(env);
   t.after(s.stop);
   const a = await seedOwner(s), b = await seedOwner(s, { business: 'Other Co', email: 'other@other.example.test' });
   for (const o of [a, b]) await s.call('GET', '/api/saas/integrations/self-service', { cookie: o.cookie });
@@ -137,13 +140,16 @@ test('one external account serves one workspace only', async (t) => {
   const db = new Database(s.dbPath);
   const give = (org, provider, resources) => {
     const changed = db.prepare("UPDATE organisation_integrations SET status='connected',settings_json=? WHERE organisation_id=? AND provider=?")
-      .run(JSON.stringify({ resources, selected_resources: [] }), org, provider).changes;
+      .run(JSON.stringify({ resources, connection_id:'revision-'+org, selected_resources: [],token_bundle:runtime.encryptBundle({access_token:'synthetic'}),account_confirmed:true,last_test_status:'pass',last_tested_at:new Date().toISOString() }), org, provider).changes;
     assert.equal(changed, 1, 'integration row exists for ' + provider);
   };
   give(a.org, 'meta', [page]); give(b.org, 'meta', [page, other]);
   db.close();
-  const choose = (o, ids, provider = 'meta') => s.call('POST', '/api/saas/integrations/self-service/' + provider + '/resources', { cookie: o.cookie, body: { resource_ids: ids } });
+  const choose = (o, ids, provider = 'meta') => s.call('POST', '/api/saas/integrations/self-service/' + provider + '/resources', { cookie: o.cookie, body: { resource_ids: ids,connection_id:'revision-'+o.org } });
 
+  const stale=await s.call('POST','/api/saas/integrations/self-service/meta/resources',{cookie:a.cookie,body:{resource_ids:['page-111'],connection_id:'earlier'}});
+  assert.equal(stale.status,409);
+  assert.equal((await choose(a,['page-111','page-111'])).status,400);
   assert.equal((await choose(a, ['page-111'])).status, 200, 'first workspace takes the Page');
   const refused = await choose(b, ['page-111']);
   assert.equal(refused.status, 409, refused.text);

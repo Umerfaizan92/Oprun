@@ -22,13 +22,13 @@ export const CONNECT_CHECKLIST = {
 // provider offers it but this build does not; not_offered = the provider does not offer it to outside applications.
 const W = 'working', N = 'not_yet', X = 'not_offered', P = (note) => ({ state: 'partial', note });
 export const PROVIDER_ACTIONS = {
-  meta: { post: P('Facebook Page text posts only'), video: N, messages: N, comments: N, reviews: X, insights: P('Followers and likes only') },
+  meta: { post: P('Facebook Page text or media and Instagram media with publishing permission'), video: P('Page video or Instagram Reels with provider approval'), messages: N, comments: P('Sync and approved replies in Channel Operations'), reviews: X, insights: P('Followers and likes only') },
   whatsapp: { post: X, video: X, messages: P('Signed incoming messages and approved replies within 24 hours; Meta charges per message'), comments: X, reviews: X, insights: N },
-  tiktok: { post: N, video: N, messages: X, comments: N, reviews: X, insights: P('Profile counters and recent videos, where TikTok grants the permission') },
+  tiktok: { post: N, video: P('Video only with creator permission and privacy selection'), messages: X, comments: N, reviews: X, insights: P('Profile counters and recent videos, where TikTok grants the permission') },
   gmail: {post:X,video:X,messages:P('Recent inbox sync and approved replies; Google restricted-scope verification required'),comments:X,reviews:X,insights:P('Mailbox counters')},
-  youtube: { post: X, video: N, messages: X, comments: P('Recent channel comments and approval-controlled replies in Channel Operations'), reviews: X, insights: P('Subscribers, views and video count') },
-  google_business: { post: P('Text local posts in Channel Operations, subject to location eligibility'), video: X, messages: X, comments: X, reviews: P('Reviews are read; replies go through approval'), insights: P('Search and Maps counters') },
-  x: { post: P('Text posts only'), video: N, messages: N, comments: N, reviews: X, insights: P('Followers and post count') },
+  youtube: { post: X, video: P('Channel upload permission and privacy selection required'), messages: X, comments: P('Recent channel comments and approval-controlled replies in Channel Operations'), reviews: X, insights: P('Subscribers, views and video count') },
+  google_business: { post: P('Text and image local posts in Channel Operations, subject to location eligibility'), video: X, messages: X, comments: X, reviews: P('Reviews are read; replies go through approval'), insights: P('Search and Maps counters') },
+  x: { post: P('Text or media with write permission'), video: P('Requires media.write'), messages: N, comments: N, reviews: X, insights: P('Followers and post count') },
   snapchat: { post: N, video: N, messages: X, comments: X, reviews: X, insights: N }
 };
 export const ACTION_LABELS = { post: 'Posts', video: 'Video upload', messages: 'Messages', comments: 'Comments', reviews: 'Reviews', insights: 'Figures' };
@@ -38,7 +38,7 @@ export function providerActions(provider) {
 }
 
 // Providers whose access can be renewed in the background with a refresh token. Meta and WhatsApp cannot.
-const REFRESHABLE = new Set(['youtube', 'google_business', 'google_seo', 'tiktok', 'x', 'snapchat']);
+const REFRESHABLE = new Set(['gmail','youtube', 'google_business', 'google_seo', 'tiktok', 'x', 'snapchat']);
 
 /**
  * One light per connection: green (working), amber (action soon), red (reconnect), off (not connected).
@@ -51,7 +51,7 @@ export function connectionHealth({ provider, status, settings = {}, now = Date.n
   const code = settings.diagnostic?.code;
   const time = (v) => (v ? new Date(v).getTime() : NaN);
   const expires = time(settings.expires_at), refreshExpires = time(settings.refresh_expires_at);
-  const canRefresh = REFRESHABLE.has(provider) && !(Number.isFinite(refreshExpires) && refreshExpires <= now);
+  const canRefresh = REFRESHABLE.has(provider) && settings.can_refresh !== false && !(Number.isFinite(refreshExpires) && refreshExpires <= now);
 
   if (oauth && settings.account_confirmed === false) return out('amber', 'Confirm the account', 'Check this is the right account for this business before it is used.', 'confirm');
   if (settings.last_test_status === 'fail' && ['reconnect_required', 'permission_required'].includes(code)) {
@@ -66,11 +66,15 @@ export function connectionHealth({ provider, status, settings = {}, now = Date.n
   if (oauth && Number.isFinite(refreshExpires) && refreshExpires - now <= 7 * DAY) {
     return out('amber', 'Sign-in expires soon', 'Reconnect before ' + new Date(refreshExpires).toISOString().slice(0, 10) + ' to avoid an interruption.', 'connect');
   }
-  if (!settings.last_tested_at) return out('amber', 'Not checked yet', 'Run a test so this connection can be used.', 'test');
+  if (oauth && settings.expires_at && !Number.isFinite(expires)) return out('red','Reconnect needed','The expiry could not be verified.','connect');
+  if (!settings.last_tested_at || !Number.isFinite(time(settings.last_tested_at)) || !['pass','partial'].includes(settings.last_test_status)) return out('amber', 'Not checked yet', 'Run a test so this connection can be used.', 'test');
   if (oauth && Array.isArray(settings.resources) && settings.resources.length && !(settings.selected_resources || []).length) {
     return out('amber', 'Choose an account', 'Pick which Page, channel or number this business uses, then save.', 'select');
   }
   if (oauth && Array.isArray(settings.resources) && !settings.resources.length) return out('amber', 'Nothing to use yet', 'The provider returned no Page, channel or number for this sign-in.', 'test');
+  if (oauth && (settings.selected_resources || []).some(s => !(settings.resources || []).some(r =>
+    r.id === s.id && r.type === s.type && r.usable !== false && (r.parent_id || '') === (s.parent_id || ''))))
+    return out('amber','Selection changed','Test and review the available accounts again.','test');
   if (settings.last_test_status === 'partial') return out('amber', 'Partly working', 'One or more services need attention.', 'test');
   return out('green', 'Working', '', null);
 }

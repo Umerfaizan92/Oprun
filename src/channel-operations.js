@@ -63,7 +63,7 @@ export function createChannelOperations({db, env = {}, runtime, connections, pub
     const c = connections().load(org(req),p);
     if(p==='email_sms' && c?.row.status==='connected' && c.settings.tenant_transport)return ['email','sms'].filter(kind=>c.settings.transport?.[kind]?.status==='verified'&&can(req,p,'read',kind)).map(kind=>({id:kind,type:kind+'_transport',label:kind==='email'?'Business email':'Business SMS'}));
     if(p==='website' && c?.row.status==='connected' && c.settings.website?.verified && can(req,p,'read',c.settings.website.url))return [{id:c.settings.website.url,type:'website',label:c.settings.website.url}];
-    return (c?.settings.selected_resources || []).filter(r => can(req,p,'read',r.id) && (c.settings.resources || []).some(v => v.id === r.id && v.type === r.type && v.usable !== false));
+    return (c?.settings.selected_resources || []).filter(r => can(req,p,'read',r.id) && (c.settings.resources || []).some(v => v.id === r.id && v.type === r.type && (v.parent_id||null)===(r.parent_id||null) && v.usable !== false));
   }
   async function verified(req,p,rid,action) {
     need(req,p,action,rid);
@@ -77,13 +77,14 @@ export function createChannelOperations({db, env = {}, runtime, connections, pub
       await transports().test(org(req));need(req,p,action,rid);
       const bundle=transports().credentials(org(req));if(!bundle || !selected(req,p).some(v=>v.id===rid))throw fail(409,'Transport changed.');return {bundle,resource:r};
     }
+    const revision=c.settings.connection_id;
     const bundle = await connections().fresh(c,p);
     // Revalidate resource ownership before every content import or outgoing action.
     const check = await runtime.testConnection(p,bundle);
-    if (!check.resources.some(v => v.id === r.id && v.type === r.type && v.usable !== false)) throw fail(409,'Provider access to this selected account changed. Reconnect and select the account again.');
+    if (!check.resources.some(v => v.id === r.id && v.type === r.type && (v.parent_id||null)===(r.parent_id||null) && v.usable !== false)) throw fail(409,'Provider access to this selected account changed. Reconnect and select the account again.');
     need(req,p,action,rid);
     c = connections().load(org(req),p);
-    if (c?.row.status !== 'connected' || !selected(req,p).some(v => v.id === rid)) throw fail(409,'Connection changed while checking access.');
+    if (c?.row.status !== 'connected' || c.settings.connection_id!==revision || !c.settings.account_confirmed || !selected(req,p).some(v => v.id === rid && v.type===r.type && (v.parent_id||null)===(r.parent_id||null))) throw fail(409,'Connection changed while checking access.');
     return {bundle:check.bundle || bundle,resource:r};
   }
   const outDraft = r => ({...r,target:parse(r.target_json),target_json:undefined});

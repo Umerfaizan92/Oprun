@@ -25,9 +25,9 @@ test('workspace transport keys are encrypted, isolated and never fall back after
  const stored=db.prepare("SELECT settings_json FROM organisation_integrations WHERE organisation_id='a' AND provider='email_sms'").get().settings_json;
  assert.equal(stored.includes('test-owned-email-key'),false);
  assert.equal(transports.environment('a',{RESEND_API_KEY:'test-platform'}).RESEND_API_KEY,'test-owned-email-key');
- assert.equal(transports.environment('b',{RESEND_API_KEY:'test-platform'}).RESEND_API_KEY,'test-platform','legacy platform transport is explicitly separate');
+ assert.equal(transports.environment('b',{RESEND_API_KEY:'test-platform'}).RESEND_API_KEY,undefined,'an unconfigured subscriber cannot inherit platform keys');
  assert.equal(transports.environment('a',{RESEND_OUTBOUND_API_KEY:'test-platform-outbound'}).RESEND_OUTBOUND_API_KEY,'','owned transports must not inherit the Oprun sending key');
- assert.equal(transports.environment('b',{RESEND_OUTBOUND_API_KEY:'test-platform-outbound'}).RESEND_OUTBOUND_API_KEY,'test-platform-outbound');
+ assert.equal(transports.environment('b',{RESEND_OUTBOUND_API_KEY:'test-platform-outbound'}).RESEND_OUTBOUND_API_KEY,undefined);
  assert.equal(transports.credentials('b'),null);
  assert.equal(transports.environment('a',{PLATFORM_NOTICE_FROM:'platform@example.org',NOTIFY_FROM:'platform@example.org'}).PLATFORM_NOTICE_FROM,'hello@business.example','follow-ups keep the owned sender rather than inheriting the platform sender');
  await assert.rejects(()=>transports.save('b','email',{api_key:'test-second-key',sender:'hello@business.example'}),/another workspace/);
@@ -58,14 +58,18 @@ test('real API OAuth callbacks respect the supplemental cookie, legacy TikTok ca
  const owner=await seedOwner(s);await s.call('GET','/api/saas/integrations/self-service',{cookie:owner.cookie});
  const begin=async provider=>{
   const res=await fetch(s.base+'/api/saas/integrations/self-service/'+provider+'/authorise',{method:'POST',headers:{cookie:owner.cookie,origin:s.base,'content-type':'application/json'},body:'{}'});
-  assert.equal(res.status,200,await res.clone().text());const data=await res.json();return {state:new URL(data.authorize_url).searchParams.get('state'),cookie:res.headers.getSetCookie().find(c=>c.startsWith('sp_connect_'))};
+  assert.equal(res.status,200,await res.clone().text());const data=await res.json();return {params:new URL(data.authorize_url).searchParams,state:new URL(data.authorize_url).searchParams.get('state'),cookie:res.headers.getSetCookie().find(c=>c.startsWith('sp_connect_'))};
  };
  const g=await begin('google_seo');assert.match(g.cookie,/SameSite=Lax/);assert.match(g.cookie,/Path=\/api\/saas\/integrations\/oauth\/google_seo\/callback/);
+ assert.equal(g.params.get('code_challenge_method'),'S256');assert.match(g.params.get('code_challenge'),/^[A-Za-z0-9_-]{43}$/);
  const callback=async(path,f,cookie)=>fetch(s.base+path+'?state='+f.state+'&error=access_denied',{redirect:'manual',headers:cookie?{cookie:cookie.split(';')[0]}:{}});
  const path='/api/saas/integrations/oauth/google_seo/callback';
  assert.match((await callback(path,g)).headers.get('location'),/invalid/);
  assert.match((await callback(path,g,g.cookie)).headers.get('location'),/cancelled/);
  assert.match((await callback(path,g,g.cookie)).headers.get('location'),/invalid/);
+ const pending=await begin('google_seo');
+ assert.equal((await s.call('DELETE','/api/saas/integrations/self-service/google_seo',{cookie:owner.cookie})).status,200);
+ assert.match((await callback(path,pending,pending.cookie)).headers.get('location'),/invalid/);
  const tk=await begin('tiktok');assert.match(tk.cookie,/Path=\/api\/tiktok\/callback/);
  assert.match((await callback('/api/tiktok/callback',tk,tk.cookie)).headers.get('location'),/cancelled/);
 });
@@ -174,5 +178,13 @@ test('website proof: new records use _oprun, older _superpro records still verif
  // The other workspace's value under either name never verifies this one.
  db.prepare("UPDATE organisation_integrations SET settings_json=? WHERE organisation_id='old'").run(JSON.stringify({website:{...old,verified:false,verification_value:'superpro-verification=zzz'}}));
  await assert.rejects(()=>t.verifyWebsite('old'),/does not match/);
+ db.close();
+});
+
+test('transport verification cannot commit after access is withdrawn',async()=>{
+ const {db,transports}=fixture();
+ await assert.rejects(transports.save('a','email',{api_key:'test-owned-email-key',sender:'hello@business.example'},()=>false),{status:409});
+ assert.ok(!transports.credentials('a'));
+ assert.equal(db.prepare('SELECT count(*) n FROM comms_channels').get().n,0);
  db.close();
 });

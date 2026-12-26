@@ -196,3 +196,11 @@ test('subscriber calls reject platform initiation, account collisions and platfo
   assert.equal(voice.call('collision').stage,'ringing');
   assert.deepEqual(sent.map(s=>s.auth),['Bearer '+KEY]);
 });
+
+test('a revoked SMS grant cannot restore calling after asynchronous setup', async () => {
+  const d=db(), t=telnyxFake();
+  const rx=createReceptionistTelnyx({db:d,runtime,fetchImpl:t.fetchImpl,log:quiet});
+  await assert.rejects(rx.setupCalling(ORG,{api_key:KEY,public_key:PUB,number:NUM},()=>!t.calls.length),/Connection changed/);
+  assert.equal(rx.callCredentials(ORG),null);
+  d.close();
+});

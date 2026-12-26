@@ -75,7 +75,8 @@ test('F02 owned transport cannot silently reuse platform SMTP or decrypt a corru
   assert.equal(own.RESEND_API_KEY,'');
   assert.equal(own.TELNYX_API_KEY,'synthetic-sms');
   assert.throws(()=>svc.environment('tenant-b',platform),{status:409});
-  assert.equal(svc.environment('legacy-tenant',platform),platform);
+  assert.deepEqual(svc.environment('legacy-tenant',platform),{});
+  assert.equal(svc.environment('platform',platform),platform);
 });
 
 test('F03 active backup configuration rejects cross-family and ambiguous credentials before normalizing',()=>{

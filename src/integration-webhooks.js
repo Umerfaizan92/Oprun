@@ -75,7 +75,10 @@ export function installTenantIntegrationWebhooks(app,{db,credentials,verifyTelny
       if(!(event.data?.to||[]).some(to=>address(to)===address(own.sender)&&active(org,'email',to)))return res.json({ok:true,routed:false});
       try{
         const result=await receiveResend(own.api_key,id);if(result.error||!result.data)throw new Error('Retrieval failed');
-        const mail=result.data;
+        const mail=result.data,current=owned(org,'email');
+        if(!current || current.sender!==own.sender || current.api_key!==own.api_key ||
+           current.webhook_secret!==own.webhook_secret || !active(org,'email',own.sender) ||
+           (mail.id && mail.id!==id))return res.json({ok:true,routed:false});
         if(!(mail.to||[]).some(to=>address(to)===address(own.sender)))return res.json({ok:true,routed:false});
         receiveEmail({organisation_id:org,channel:'email',contact_address:address(mail.from),subject:mail.subject||null,body:mail.text||'Email received; open the provider inbox for HTML content.',provider:'resend',external_message_id:id});
         return res.json({ok:true,routed:true});

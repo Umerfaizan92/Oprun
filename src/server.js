@@ -5782,10 +5782,11 @@ registerLegacyRoute(legacyRegistry,app,'get','/api/admin/channel-connections',re
 registerLegacyRoute(legacyRegistry,app,'get','/api/admin/integration-readiness',requireAdmin, (req,res)=>{
   // One row per connection members can use. Shows exactly what is missing on the hosting side and the callback address to register.
   const where={google_seo:['Google Cloud Console','https://console.cloud.google.com/apis/credentials','Use the same OAuth client as Google Business Profile. Enable the Search Console API, Google Analytics Admin API, Google Analytics Data API and Tag Manager API, and add the callback address shown here. Google Ads reporting also needs GOOGLE_ADS_DEVELOPER_TOKEN.'],meta:['Meta for Developers','https://developers.facebook.com/apps/','Create an app with Facebook Login. Add the callback address shown here under Valid OAuth Redirect URIs. Posting to other people\'s pages needs Meta App Review (pages_manage_posts, instagram_content_publish).'],whatsapp:['Meta for Developers','https://developers.facebook.com/apps/','Uses the same Meta app. Needs WhatsApp Business permissions approved by Meta.'],tiktok:['TikTok for Developers','https://developers.tiktok.com/apps/','Create an app, add Login Kit, and register the callback address. Posting needs TikTok to approve the Content Posting API.'],youtube:['Google Cloud Console','https://console.cloud.google.com/apis/credentials','Create an OAuth client (Web). Add the callback address as an Authorised redirect URI and enable the YouTube Data API. Google must verify the app before the public can use upload scopes.'],google_business:['Google Cloud Console','https://console.cloud.google.com/apis/credentials','Uses the same Google OAuth client. Enable the Business Profile APIs (access is granted by Google on request).'],x:['X Developer Portal','https://developer.x.com/en/portal/dashboard','Create a project and app with OAuth 2.0 (user authentication). Add the callback address. Posting needs the right API access tier.'],snapchat:['Snap Business / Developers','https://developers.snap.com/','Create an OAuth app and supply its authorise and token addresses.'],website:['Your website host','','Set the website address and a shared webhook secret so website forms reach Oprun.'],email_sms:['Resend / Telnyx','','Set an email provider key, or the Telnyx key and number for SMS.']};
-  const names={meta:'Meta / Facebook & Instagram',whatsapp:'WhatsApp Business',tiktok:'TikTok',youtube:'YouTube',google_seo:'Google Search Console, Analytics & Tag Manager',google_business:'Google Business Profile',x:'X / Twitter',snapchat:'Snapchat',website:'Website',email_sms:'Email & SMS'};
+  where.gmail=['Google Cloud Console','https://console.cloud.google.com/apis/credentials','Enable Gmail and review restricted scopes before requesting mailbox access.'];
+  const names={gmail:'Gmail / Google Workspace',meta:'Meta / Facebook & Instagram',whatsapp:'WhatsApp Business',tiktok:'TikTok',youtube:'YouTube',google_seo:'Google Search Console, Analytics & Tag Manager',google_business:'Google Business Profile',x:'X / Twitter',snapchat:'Snapchat',website:'Website',email_sms:'Email & SMS'};
   const fakeReq={protocol:'https',get:()=>String(env.PUBLIC_BASE_URL||'').replace(/^https?:\/\//,'')||'your-site.onrender.com'};
-  const integrations=Object.keys(names).map(p=>{const ready=Boolean(integrationReadiness(p)),oauth=!['website','email_sms'].includes(p),check=oauth?oauthRedirectCheck(p,fakeReq):null;return {provider:p,name:names[p],ready,missing:integrationMissing(p),redirect_uri:oauth?check.uri:null,redirect_ok:oauth?check.ok:null,redirect_problem:oauth&&!check.ok?check.reason:null,register_at:where[p][0],register_url:where[p][1]||null,how:where[p][2]}});
-  const extra=[['Resend Email',['RESEND_API_KEY']],['Voice / Telephone',['TELNYX_API_KEY','TELNYX_CONNECTION_ID','TELNYX_PUBLIC_KEY','TELNYX_PHONE_NUMBER']]].map(([name,keys])=>{const missing=keys.filter(k=>!meaningfulConfigValue(env[k]));return {provider:name.toLowerCase().replace(/\W+/g,'_'),name,ready:!missing.length,missing,redirect_uri:null,register_at:'',register_url:null,how:''}});
+  const integrations=Object.keys(names).map(p=>{const ready=Boolean(integrationReadiness(p)),oauth=!['website','email_sms'].includes(p),check=oauth?oauthRedirectCheck(p,fakeReq):null;return {provider:p,name:names[p],ready:ready&&(!oauth||check.ok),ownership:oauth?'platform_app':'platform_service',missing:integrationMissing(p),redirect_uri:oauth&&check.ok?check.uri:null,redirect_ok:oauth?check.ok:null,redirect_problem:oauth&&!check.ok?check.reason:null,register_at:where[p][0],register_url:where[p][1]||null,how:where[p][2]}});
+  const extra=[['Resend Email',['RESEND_API_KEY']],['Platform voice',['TELNYX_API_KEY','TELNYX_CONNECTION_ID','TELNYX_PUBLIC_KEY','TELNYX_PHONE_NUMBER']]].map(([name,keys])=>{const missing=keys.filter(k=>!meaningfulConfigValue(env[k]));return {provider:name.toLowerCase().replace(/\W+/g,'_'),name,ownership:'platform_service',ready:!missing.length,missing,redirect_uri:null,register_at:'',register_url:null,how:''}});
   res.json({ok:true,integrations:[...integrations,...extra],live_activation:false,public_base_url_set:meaningfulConfigValue(env.PUBLIC_BASE_URL),note:'Members connect their own accounts with one tap, but only after you have registered Oprun as an app with each provider and added the keys on Render. Each provider also reviews apps that post for other businesses; that review is theirs, not ours, and takes days to weeks.'});
 });
 
@@ -6620,12 +6621,32 @@ const providerReadyFor=(org,provider)=>{
   return Boolean(app&&(app.source==='workspace'||integrationReadiness(provider)));
 };
 const oauthAppBinding=app=>app?crypto.createHmac('sha256',oauthStateSecret()).update(JSON.stringify([app.source,app.family,app.client_id,app.client_secret])).digest('hex'):null;
-const integrationOAuthStore=createIntegrationOAuthStore({db,secret:oauthStateSecret,production:env.NODE_ENV==='production',authorised:(organisation_id,user_id,role)=>role==='owner'&&staffAccess.can({saas:{organisation_id,user_id,role}},'integrations','create')&&staffAccess.can({saas:{organisation_id,user_id,role}},'integrations','read')});
+const integrationOAuthStore=createIntegrationOAuthStore({db,secret:oauthStateSecret,production:env.NODE_ENV==='production',
+  authorised:(organisation_id,user_id,role,session_id)=>connectionAccess({saas:{organisation_id,user_id,role,session_id}},'create')});
+function connectionAccess(req,action){
+  const {organisation_id:organisationId,user_id:actorId,role}=req.saas;
+  return role==='owner' && authorizeC02Request(req,{organisationId,actorId,role},'integrations',action);
+}
+function connectionWrite(fn,action='create'){
+  return (req,res)=>db.transaction(()=>{
+    if(!connectionAccess(req,action))return res.status(403).json({ok:false,error:'Connection permissions changed. Refresh your workspace.'});
+    return fn(req,res);
+  }).immediate();
+}
+function requireCurrentConnection(req,row){
+  if(!connectionAccess(req,'create') || !stillCurrentIntegration(row))
+    throw Object.assign(new Error('Workspace access or connection changed. Refresh and try again.'),{status:409});
+}
 const tenantTransports=createTenantTransports({db,runtime:integrationRuntime});
 const integrationInsights=createIntegrationInsights({db,runtime:integrationRuntime,env});
 const channelOperations=createChannelOperations({db,env,runtime:integrationRuntime,connections:()=>integrationConnections,publicRow:publicIntegrationRow,readiness:integrationReadiness,audit:saasAudit,generateAiText,transports:()=>tenantTransports});
 channelOperations.install(app,{requireSaasUser});
-app.use('/api/saas/integrations/self-service',requireSaasUser,channelOperations.legacyGuard);
+app.use('/api/saas/integrations/self-service',requireSaasUser,channelOperations.legacyGuard,(req,res,next)=>{
+  res.set('Cache-Control','private, no-store');
+  const action=req.method==='GET'?'read':req.method==='DELETE'?'delete':'create';
+  if(!connectionAccess(req,action))return res.status(403).json({ok:false,error:'Owner access to Connections is required.'});
+  next();
+});
 const integrationOperations=new Map();
 async function withIntegrationOperation(org,provider,work){const key=org+':'+provider;if(integrationOperations.has(key))throw Object.assign(new Error('A connection check is already running. Wait for it to finish.'),{status:409});integrationOperations.set(key,true);try{return await work()}finally{integrationOperations.delete(key)}}
 function oauthRedirectUri(provider,req){const base=(meaningfulConfigValue(env.PUBLIC_BASE_URL)?String(env.PUBLIC_BASE_URL):`${req.protocol}://${req.get('host')}`).replace(/\/$/,'');if(provider==='tiktok'&&meaningfulConfigValue(env.TIKTOK_REDIRECT_URI))return String(env.TIKTOK_REDIRECT_URI);if((provider==='youtube'||provider==='google_business'||provider==='google_seo'||provider==='gmail')&&meaningfulConfigValue(env.GOOGLE_REDIRECT_URI))return String(env.GOOGLE_REDIRECT_URI);if((provider==='meta'||provider==='whatsapp')&&meaningfulConfigValue(env.META_REDIRECT_URI))return String(env.META_REDIRECT_URI);if(provider==='x'&&meaningfulConfigValue(env.X_REDIRECT_URI))return String(env.X_REDIRECT_URI);if(provider==='snapchat'&&meaningfulConfigValue(env.SNAPCHAT_REDIRECT_URI))return String(env.SNAPCHAT_REDIRECT_URI);const callbackName=provider==='whatsapp'?'meta':provider==='google_business'?'youtube':provider;return `${base}/api/saas/integrations/oauth/${callbackName}/callback`}
@@ -6642,7 +6663,7 @@ function loadIntegrationBundle(row){
   if(!bundle.oauth_app&&oauthApps.hasWorkspaceApp(row.organisation_id,row.provider))return null;
   return bundle;
 }
-function saveIntegrationConnection({organisation_id,provider,account_label,capabilities,tokenBundle,resources=[]}){reconcileGoogleResourceLinks(db,organisation_id,provider,[],null);const now=new Date().toISOString(),normalized=integrationRuntime.normalizeToken(tokenBundle||{}),settings={token_bundle:integrationRuntime.encryptBundle(normalized),token_type:normalized.token_type||'Bearer',scope:normalized.scope||'',expires_at:normalized.expires_at||null,refresh_expires_at:normalized.refresh_expires_at||null,resources:Array.isArray(resources)?resources:[],selected_resources:[],account_confirmed:false};db.prepare(`UPDATE organisation_integrations SET status='connected',account_label=?,capabilities_json=?,settings_json=?,connected_at=?,updated_at=? WHERE organisation_id=? AND provider=?`).run(account_label||'Authorised account',JSON.stringify(capabilities||[]),JSON.stringify(settings),now,now,organisation_id,provider)}
+function saveIntegrationConnection({organisation_id,provider,account_label,capabilities,tokenBundle,resources=[]}){reconcileGoogleResourceLinks(db,organisation_id,provider,[],null);const now=new Date().toISOString(),normalized=integrationRuntime.normalizeToken(tokenBundle||{}),settings={token_bundle:integrationRuntime.encryptBundle(normalized),token_type:normalized.token_type||'Bearer',connection_id:crypto.randomUUID(),can_refresh:Boolean(normalized.refresh_token),scope:normalized.scope||'',expires_at:normalized.expires_at||null,refresh_expires_at:normalized.refresh_expires_at||null,resources:Array.isArray(resources)?resources:[],selected_resources:[],account_confirmed:false};db.prepare(`UPDATE organisation_integrations SET status='connected',account_label=?,capabilities_json=?,settings_json=?,connected_at=?,updated_at=? WHERE organisation_id=? AND provider=?`).run(account_label||'Authorised account',JSON.stringify(capabilities||[]),JSON.stringify(settings),now,now,organisation_id,provider)}
 function stillCurrentIntegration(row){
   return Boolean(db.prepare('SELECT 1 FROM organisation_integrations WHERE organisation_id=? AND provider=? AND status=? AND settings_json IS ?')
     .get(row.organisation_id,row.provider,row.status,row.settings_json));
@@ -6651,7 +6672,7 @@ function persistIntegrationBundle(row,bundle,extra={}){
   if(bundle.oauth_app_binding&&bundle.oauth_app_binding!==oauthAppBinding(oauthApps.resolve(row.organisation_id,row.provider))){
     throw Object.assign(new Error('Workspace authorisation changed. Reconnect this provider.'),{status:409});
   }
-  const settings={...integrationSettings(row),...extra,token_bundle:integrationRuntime.encryptBundle(bundle),token_type:bundle.token_type||'Bearer',scope:bundle.scope||'',expires_at:bundle.expires_at||null,refresh_expires_at:bundle.refresh_expires_at||null};
+  const settings={...integrationSettings(row),...extra,can_refresh:Boolean(bundle.refresh_token),token_bundle:integrationRuntime.encryptBundle(bundle),token_type:bundle.token_type||'Bearer',scope:bundle.scope||'',expires_at:bundle.expires_at||null,refresh_expires_at:bundle.refresh_expires_at||null};
   const changed=db.prepare('UPDATE organisation_integrations SET settings_json=?,updated_at=? WHERE organisation_id=? AND provider=? AND status=? AND settings_json IS ?')
     .run(JSON.stringify(settings),new Date().toISOString(),row.organisation_id,row.provider,row.status,row.settings_json);
   if(!changed.changes)throw Object.assign(new Error('Workspace authorisation changed. Reconnect this provider.'),{status:409});
@@ -6659,24 +6680,38 @@ function persistIntegrationBundle(row,bundle,extra={}){
 }
 function publicIntegrationRow(row,providerReady=false){
   const settings=integrationSettings(row),ownedTransport=Boolean(settings.tenant_transport),ownedWebsite=Boolean(settings.website?.verified);
-  const status=(row.provider==='email_sms'&&!ownedTransport)||(row.provider==='website'&&!ownedWebsite)?'not_connected':row.status;
-  return {provider:row.provider,status,display_name:row.display_name,account_label:status==='connected'?row.account_label||null:null,
+  const status=row.provider==='website'&&!ownedWebsite&&settings.website?.url?'setup_ready':
+    (row.provider==='email_sms'&&!ownedTransport)||(row.provider==='website'&&!ownedWebsite)?'not_connected':row.status;
+  const oauth=!['website','email_sms'].includes(row.provider);
+  let health=connectionHealth({provider:row.provider,status,settings});
+  if(oauth && status==='connected' && health.level==='green'){
+    let usable=false;
+    try{usable=providerReady && Boolean(loadIntegrationBundle(row)?.access_token)}catch{/* Reconnect on an unreadable grant. */}
+    if(!usable)
+    health={...health,level:'red',title:'Reconnect needed',detail:'Check the app keys and authorise this account again.',fix:'connect'};
+  }
+  const selected=settings.selected_resources||[];
+  const confirmed=settings.account_confirmed===true;
+  const verified=ownedWebsite || (ownedTransport && settings.token_bundle && Object.values(settings.transport||{}).some(t=>t.status==='verified')) ||
+    (confirmed && providerReady && settings.token_bundle && selected.length>0 &&
+      selected.every(r=>settings.resources?.some(a=>a.id===r.id&&a.type===r.type&&(a.parent_id||null)===(r.parent_id||null)&&a.usable!==false)));
+  return {provider:row.provider,status,connection_id:settings.connection_id||null,display_name:row.display_name,account_label:status==='connected'?row.account_label||null:null,
     capabilities:safeJson(row.capabilities_json,[]),connected_at:row.connected_at||null,provider_ready:['email_sms','website'].includes(row.provider)||providerReady,
     oauth_supported:['meta','whatsapp','tiktok','youtube','google_business','google_seo','gmail','x','snapchat'].includes(row.provider),
     connection_mode:row.provider==='email_sms'?'credentials':row.provider==='website'?'website':'oauth',
-    operational:status==='connected'&&settings.last_test_status==='pass'&&(['email_sms','website'].includes(row.provider)||(settings.selected_resources||[]).length>0),last_tested_at:settings.last_tested_at||null,last_test_status:settings.last_test_status||null,
+    operational:Boolean(verified && health.level==='green'),last_tested_at:settings.last_tested_at||null,last_test_status:settings.last_test_status||null,
     diagnostic:settings.diagnostic||null,service_checks:settings.service_checks||[],transport:settings.transport||null,website:settings.website||null,
     insights:settings.insights||null,insights_error:settings.insights_error||null,signin_error:settings.signin_error||null,resources:Array.isArray(settings.resources)?settings.resources:[],selected_resources:Array.isArray(settings.selected_resources)?settings.selected_resources:[],
     // T-070: one health light, honest capability ticks, the before-you-connect checklist and the account confirm step.
-    health:connectionHealth({provider:row.provider,status,settings}),actions:providerActions(row.provider),checklist:CONNECT_CHECKLIST[row.provider]||[],
-    needs_confirmation:status==='connected'&&settings.account_confirmed===false,expires_at:settings.expires_at||null};
+    health,actions:providerActions(row.provider),checklist:CONNECT_CHECKLIST[row.provider]||[],
+    needs_confirmation:oauth&&status==='connected'&&!confirmed,expires_at:settings.expires_at||null};
 }
 async function postForm(url,values,headers={}){return integrationRuntime.postForm(url,values,headers)}
 
 app.get('/api/saas/integrations/self-service',requireSaasUser,requireSaasRole('owner','admin','manager','super_admin','director'),(req,res)=>{
   const providers=[['meta','Meta / Facebook & Instagram'],['whatsapp','WhatsApp Business'],['tiktok','TikTok'],['youtube','YouTube'],['gmail','Gmail'],['snapchat','Snapchat'],['x','X / Twitter'],['google_business','Google Business Profile'],['google_seo','Google Search Console, Analytics & Tag Manager'],['website','Website'],['email_sms','Email & SMS']].map(([provider,name])=>[provider,name,integrationCapabilities(provider)]);
   const existing=new Map(db.prepare(`SELECT * FROM organisation_integrations WHERE organisation_id=?`).all(req.saas.organisation_id).map(x=>[x.provider,x])),now=new Date().toISOString();const insert=db.prepare(`INSERT OR IGNORE INTO organisation_integrations (organisation_id,provider,display_name,status,capabilities_json,settings_json,updated_at) VALUES (?,?,?,'not_connected',?,'{}',?)`);for(const [provider,name,caps] of providers)insert.run(req.saas.organisation_id,provider,name,JSON.stringify(caps),now);
-  const integrations=providers.map(([provider,name,caps])=>{const row=existing.get(provider)||db.prepare(`SELECT * FROM organisation_integrations WHERE organisation_id=? AND provider=?`).get(req.saas.organisation_id,provider);const out=publicIntegrationRow(row,providerReadyFor(req.saas.organisation_id,provider));out.row_status=row?.status;out.missing_setup=integrationMissing(provider);out.display_name=name;out.capabilities=caps;if(provider==='website')out.form_action='/api/public/contact/'+encodeURIComponent(req.saas.slug);out.platform_transport_available=['website','email_sms'].includes(provider)&&integrationReadiness(provider);if(['website','email_sms'].includes(provider))out.missing_setup=[];return out});
+  const integrations=providers.map(([provider,name,caps])=>{const row=existing.get(provider)||db.prepare(`SELECT * FROM organisation_integrations WHERE organisation_id=? AND provider=?`).get(req.saas.organisation_id,provider);const out=publicIntegrationRow(row,providerReadyFor(req.saas.organisation_id,provider));out.row_status=row?.status;out.app_owner=familyOf(provider)?(oauthApps.hasWorkspaceApp(req.saas.organisation_id,provider)?'workspace':'platform'):'workspace';out.missing_setup=integrationMissing(provider);out.display_name=name;out.capabilities=caps;if(provider==='website')out.form_action='/api/public/contact/'+encodeURIComponent(req.saas.slug);out.platform_transport_available=['website','email_sms'].includes(provider)&&integrationReadiness(provider);if(['website','email_sms'].includes(provider))out.missing_setup=[];return out});
   res.json({ok:true,integrations,credential_scope:'tenant_authorised',operator_control:true,customer_secret_entry:true,customer_password_entry:false,oauth_client_secret_entry:false,secrets_exposed:false,can_manage:['owner','admin','super_admin'].includes(req.saas.role)&&staffAccess.can(req,'integrations','create'),can_check:staffAccess.can(req,'integrations','create'),note:'Provider tokens and workspace-owned API keys are encrypted server-side and never returned. OAuth app registration is a platform task; subscribers authorise their own accounts. Email/SMS API keys use the secure workspace setup form.'});
 });
 
@@ -6697,6 +6732,12 @@ app.post('/api/saas/integrations/self-service/:provider/authorise',requireSaasUs
   else if(provider==='meta'||provider==='whatsapp'){const scope=metaScopes(provider);authorizeUrl=`https://www.facebook.com/${encodeURIComponent(String(env.META_GRAPH_VERSION||'v23.0'))}/dialog/oauth?client_id=${encodeURIComponent(oauthApp.client_id)}&redirect_uri=${encodeURIComponent(uri)}&state=${encodeURIComponent(state)}&scope=${encodeURIComponent(scope)}`}
   else if(provider==='x'){const verifier=flow.verifier,challenge=crypto.createHash('sha256').update(verifier).digest('base64url'),scope=String(env.X_SCOPES||'tweet.read tweet.write users.read offline.access media.write');authorizeUrl=`https://x.com/i/oauth2/authorize?response_type=code&client_id=${encodeURIComponent(oauthApp.client_id)}&redirect_uri=${encodeURIComponent(uri)}&scope=${encodeURIComponent(scope)}&state=${encodeURIComponent(state)}&code_challenge=${encodeURIComponent(challenge)}&code_challenge_method=S256`}
   else if(provider==='snapchat'){const scope=String(env.SNAPCHAT_SCOPES||'snapchat-marketing-api');authorizeUrl=`${String(env.SNAPCHAT_AUTHORIZE_URL||'https://accounts.snapchat.com/login/oauth2/authorize')}?response_type=code&client_id=${encodeURIComponent(oauthApp.client_id)}&redirect_uri=${encodeURIComponent(uri)}&scope=${encodeURIComponent(scope)}&state=${encodeURIComponent(state)}`}
+  if(['gmail','youtube','google_business','google_seo'].includes(provider)){
+    const url=new URL(authorizeUrl);
+    url.searchParams.set('code_challenge',crypto.createHash('sha256').update(flow.verifier).digest('base64url'));
+    url.searchParams.set('code_challenge_method','S256');
+    authorizeUrl=url.href;
+  }
   if(!authorizeUrl)return res.status(409).json({ok:false,error:'Provider authorisation is not available for this connector.'});const now=new Date().toISOString();db.prepare(`UPDATE organisation_integrations SET status=CASE WHEN status='connected' THEN status ELSE 'authorisation_pending' END,updated_at=? WHERE organisation_id=? AND provider=?`).run(now,req.saas.organisation_id,provider);if(switchAccount&&(provider==='meta'||provider==='whatsapp'))authorizeUrl+='&auth_type=reauthenticate';saasAudit(req,'integration.authorisation_started','integration',provider,{credential_scope:oauthApp.source==='workspace'?'workspace_app':'platform_managed',switch_account:switchAccount});res.json({ok:true,status:'authorisation_pending',authorize_url:authorizeUrl});
 });
 
@@ -6712,16 +6753,23 @@ async function handleIntegrationOAuthCallback(req,res,pathProvider=req.params.pr
   // A provider may return to another of this app's own addresses than the one the sign-in started on. The flow
   // cookie only exists on the starting address, so hand the browser back there with the same query.
   {const origin=integrationOAuthStore.originFor(req.query.state,pathProvider,req.get('host'));if(origin&&ownHosts(req).includes(origin)&&!String(req.headers.cookie||'').includes('sp_connect_'))return res.redirect(303,'https://'+origin+req.originalUrl)}
-  const state=integrationOAuthStore.consume(req.query.state,pathProvider,req.headers.cookie),fail=msg=>res.redirect(303,`/saas/workspace.html?integration_error=${encodeURIComponent(redactIntegrationError(msg))}#setup/connections`),failAndRemember=(st,msg)=>{rememberSigninFailure(st.o,st.p,redactIntegrationError(msg));return fail(msg)};if(!state)return fail('OAuth session is invalid, expired or belongs to another browser. Start the connection again.');res.append('Set-Cookie',state.clearCookie);if(req.query.error)return failAndRemember(state,req.query.error==='access_denied'?'Connection cancelled. Your previous connection has been kept.':'The provider refused authorisation. Review its app permissions and reconnect.');if(!req.query.code)return fail('Provider did not return an authorisation code.');
+  const state=integrationOAuthStore.consume(req.query.state,pathProvider,req.headers.cookie),fail=msg=>res.redirect(303,`/saas/workspace.html?integration_error=${encodeURIComponent(redactIntegrationError(msg))}#setup/connections`),failAndRemember=(st,msg)=>{if(integrationOAuthStore.stillAuthorised(st.payload))rememberSigninFailure(st.o,st.p,redactIntegrationError(msg));return fail(msg)};if(!state)return fail('OAuth session is invalid, expired or belongs to another browser. Start the connection again.');res.append('Set-Cookie',state.clearCookie);if(req.query.error)return failAndRemember(state,req.query.error==='access_denied'?'Connection cancelled. Your previous connection has been kept.':'The provider refused authorisation. Review its app permissions and reconnect.');if(typeof req.query.code!=='string'||!req.query.code||req.query.code.length>8192)return fail('Provider did not return an authorisation code.');
   const provider=state.p,row=db.prepare(`SELECT * FROM organisation_integrations WHERE organisation_id=? AND provider=?`).get(state.o,provider);if(!row)return fail('Workspace integration record was not found.');const redirectUri=state.redirect_uri,key=state.o+':'+provider;if(integrationOperations.has(key))return fail('Another provider check is running. Start the connection again after it finishes.');integrationOperations.set(key,true);const oauthApp=oauthApps.resolve(state.o,provider);try{if(!state.app_binding||state.app_binding!==oauthAppBinding(oauthApp)||!checkOauthRedirect({provider,uri:redirectUri,allowedHosts:ownHosts(req),production:env.NODE_ENV==='production'}).ok)return fail('The sign-in configuration changed. Start again.');let token={},label='Authorised account';
-    if(provider==='google_business'||provider==='youtube'||provider==='google_seo'||provider==='gmail'){token=await postForm('https://oauth2.googleapis.com/token',{code:req.query.code,client_id:oauthApp.client_id,client_secret:oauthApp.client_secret,redirect_uri:redirectUri,grant_type:'authorization_code'});try{const r=await fetch('https://openidconnect.googleapis.com/v1/userinfo',{headers:{authorization:`Bearer ${token.access_token}`}});const d=await r.json();if(r.ok)label=d.name||d.email||label}catch{}}
+    if(provider==='google_business'||provider==='youtube'||provider==='google_seo'||provider==='gmail'){token=await postForm('https://oauth2.googleapis.com/token',{code:req.query.code,code_verifier:oauthPkceVerifier(state),client_id:oauthApp.client_id,client_secret:oauthApp.client_secret,redirect_uri:redirectUri,grant_type:'authorization_code'});try{const r=await fetch('https://openidconnect.googleapis.com/v1/userinfo',{headers:{authorization:`Bearer ${token.access_token}`}});const d=await r.json();if(r.ok)label=d.name||d.email||label}catch{}}
     else if(provider==='tiktok'){token=await postForm('https://open.tiktokapis.com/v2/oauth/token/',{client_key:oauthApp.client_id,client_secret:oauthApp.client_secret,code:req.query.code,grant_type:'authorization_code',redirect_uri:redirectUri});try{const r=await fetch('https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name',{headers:{authorization:`Bearer ${token.access_token}`}});const d=await r.json();if(r.ok)label=d?.data?.user?.display_name||d?.data?.user?.open_id||label}catch{}}
     else if(provider==='meta'||provider==='whatsapp'){token=await postForm(`https://graph.facebook.com/${String(env.META_GRAPH_VERSION||'v23.0')}/oauth/access_token`,{client_id:oauthApp.client_id,client_secret:oauthApp.client_secret,redirect_uri:redirectUri,code:req.query.code});try{token=await integrationRuntime.extendMetaToken(integrationRuntime.normalizeToken(token),oauthApp)}catch(e){console.warn('[INTEGRATION OAUTH]',provider,'long_lived_exchange_failed')}try{const r=await fetch(`https://graph.facebook.com/${String(env.META_GRAPH_VERSION||'v23.0')}/me?fields=id,name`,{headers:{authorization:`Bearer ${token.access_token}`}});const d=await r.json();if(r.ok)label=d.name||d.id||label}catch{}}
     else if(provider==='x'){const verifier=oauthPkceVerifier(state),basic=Buffer.from(`${oauthApp.client_id}:${oauthApp.client_secret}`).toString('base64');token=await postForm('https://api.x.com/2/oauth2/token',{code:req.query.code,grant_type:'authorization_code',redirect_uri:redirectUri,code_verifier:verifier,client_id:oauthApp.client_id},{authorization:`Basic ${basic}`});try{const r=await fetch('https://api.x.com/2/users/me',{headers:{authorization:`Bearer ${token.access_token}`}});const d=await r.json();if(r.ok)label=d?.data?.name||d?.data?.username||label}catch{}}
     else if(provider==='snapchat'){const basic=Buffer.from(`${oauthApp.client_id}:${oauthApp.client_secret}`).toString('base64');token=await postForm(String(env.SNAPCHAT_TOKEN_URL||'https://accounts.snapchat.com/login/oauth2/access_token'),{code:req.query.code,grant_type:'authorization_code',redirect_uri:redirectUri},{authorization:`Basic ${basic}`})}
     else return fail('This provider callback is not supported.');
     if(!integrationOAuthStore.stillAuthorised(state.payload)||state.app_binding!==oauthAppBinding(oauthApps.resolve(state.o,provider)))return fail('Workspace authorisation changed. Start again.');
-    if(!token?.access_token)throw new Error('Provider did not return an access token.');token=integrationRuntime.normalizeToken(token);token.oauth_app_binding=state.app_binding;if(oauthApp.source==='workspace')token.oauth_app={client_id:oauthApp.client_id,client_secret:oauthApp.client_secret};saveIntegrationConnection({organisation_id:state.o,provider,account_label:label,capabilities:integrationCapabilities(provider),tokenBundle:token});return res.redirect(303,`/saas/workspace.html?integration_connected=${encodeURIComponent(provider)}#setup/connections`);
+    if(!token?.access_token)throw new Error('Provider did not return an access token.');token=integrationRuntime.normalizeToken(token);delete token.oauth_app;token.oauth_app_binding=state.app_binding;if(oauthApp.source==='workspace')token.oauth_app={client_id:oauthApp.client_id,client_secret:oauthApp.client_secret};const saved=db.transaction(()=>{
+      if(!integrationOAuthStore.stillAuthorised(state.payload)||!stillCurrentIntegration(row)||
+         state.app_binding!==oauthAppBinding(oauthApps.resolve(state.o,provider)))return false;
+      saveIntegrationConnection({organisation_id:state.o,provider,account_label:label,capabilities:integrationCapabilities(provider),tokenBundle:token});
+      if(provider==='whatsapp')db.prepare("UPDATE comms_channels SET status='disabled' WHERE organisation_id=? AND channel='whatsapp'").run(state.o);
+      return true;
+    }).immediate();
+    if(!saved)return fail('Connection changed. Start again.');return res.redirect(303,`/saas/workspace.html?integration_connected=${encodeURIComponent(provider)}#setup/connections`);
   }catch(err){const diagnostic=integrationDiagnostic(err,[oauthApp?.client_secret,env.META_APP_SECRET,env.GOOGLE_CLIENT_SECRET,env.TIKTOK_CLIENT_SECRET,env.X_CLIENT_SECRET,env.SNAPCHAT_CLIENT_SECRET]);console.warn('[INTEGRATION OAUTH]',provider,diagnostic.code,diagnostic.reference);return failAndRemember(state,diagnostic.title+'. '+diagnostic.action);}finally{integrationOperations.delete(key)}
 }
 app.get('/api/saas/integrations/oauth/:provider/callback',(req,res)=>handleIntegrationOAuthCallback(req,res));
@@ -6744,11 +6792,29 @@ app.get('/api/saas/integrations/self-service/:provider/diagnostics',...connectio
   res.json({ok:true,provider:row.provider,status:state.status,last_test_status:state.last_test_status,diagnostic:state.diagnostic,service_checks:state.service_checks,missing_setup:['website','email_sms'].includes(row.provider)?[]:integrationMissing(row.provider),steps,assistant_mode:'rule_based',can_auto_fix_permissions:false,note:'This assistant explains redacted diagnostics. It cannot approve provider apps, grant permissions, bypass MFA or recover account passwords.'});
 });
 app.post('/api/saas/integrations/self-service/email_sms/credentials',...connectionOwner,connectionLimit,async(req,res)=>{
-  const parsed=z.object({kind:z.enum(['email','sms']),api_key:z.string().trim().min(10).max(1000),sender:z.string().trim().email().max(254).optional(),number:z.string().trim().max(20).optional(),messaging_profile_id:z.string().trim().max(80).optional(),webhook_secret:z.string().trim().max(500).optional(),public_key:z.string().trim().max(500).optional()}).strict().safeParse(req.body);
+  const parsed=z.object({kind:z.enum(['email','sms']),enable_calling:z.boolean().optional(),api_key:z.string().trim().min(10).max(1000),sender:z.string().trim().email().max(254).optional(),number:z.string().trim().max(20).optional(),messaging_profile_id:z.string().trim().max(80).optional(),webhook_secret:z.string().trim().max(500).optional(),public_key:z.string().trim().max(500).optional()}).strict().safeParse(req.body);
   if(!parsed.success)return res.status(400).json({ok:false,error:'Check the provider key and sender or phone number.'});
-  try{const transport=await withIntegrationOperation(req.saas.organisation_id,'email_sms',()=>tenantTransports.save(req.saas.organisation_id,parsed.data.kind,parsed.data));saasAudit(req,'integration.credentials_saved','integration','email_sms',{channel:parsed.data.kind,secret_values_recorded:false});
-    /* T-187: the same Telnyx number makes calls too (Phone page), set up in the business's own account. */
-    let calling=null;if(parsed.data.kind==='sms'&&transport?.sms?.sender_type==='number'){try{calling=await receptionistTelnyx.setupCalling(req.saas.organisation_id,parsed.data);if(calling.ok)saasAudit(req,'phone.calling_enabled','integration','email_sms',{via:calling.via})}catch(e){calling={ok:false,message:e.message}}}
+  const org=req.saas.organisation_id, data=parsed.data;
+  try{
+    const {transport,calling}=await withIntegrationOperation(org,'email_sms',async()=>{
+      const allowed=()=>connectionAccess(req,'create');
+      const transport=await tenantTransports.save(org,data.kind,data,allowed,()=>{
+        if(data.kind==='sms')receptionistTelnyx.disconnectCalling(org);
+      });
+      saasAudit(req,'integration.credentials_saved','integration','email_sms',{channel:data.kind,secret_values_recorded:false});
+      let calling=null;
+      if(data.kind==='sms' && data.enable_calling && transport.sms.sender_type==='number'){
+        const revision=tenantTransports.credentials(org)?.sms?.revision;
+        const current=()=>Boolean(revision && allowed() && tenantTransports.credentials(org)?.sms?.revision===revision);
+        try{
+          calling=await receptionistTelnyx.setupCalling(org,data,current);
+          if(calling.ok)saasAudit(req,'phone.calling_enabled','integration','email_sms',{via:calling.via});
+        }catch{
+          calling={ok:false,message:'Review access and the Telnyx number in AI Receptionist.'};
+        }
+      }
+      return {transport,calling};
+    });
     res.json({ok:true,transport,calling,secret_stored:true,secrets_exposed:false})}catch(error){return connectionFailure(req,res,error,{email:{api_key:parsed.data.api_key},sms:{api_key:parsed.data.api_key}})}
 });
 app.post('/api/saas/integrations/self-service/website/configure',...connectionOwner,(req,res)=>{
@@ -6758,13 +6824,15 @@ app.post('/api/saas/integrations/self-service/website/configure',...connectionOw
   try{const website=tenantTransports.saveWebsite(req.saas.organisation_id,parsed.data.url);saasAudit(req,'integration.website_saved','integration','website',{});res.json({ok:true,website})}catch(error){return connectionFailure(req,res,error)}
 });
 app.post('/api/saas/integrations/self-service/:provider/test',...connectionRead,connectionLimit,async(req,res)=>{
-  const provider=req.params.provider,org=req.saas.organisation_id;let bundle;
+  const provider=req.params.provider,org=req.saas.organisation_id;let bundle,initial;
   try{return await withIntegrationOperation(org,provider,async()=>{
     const row=db.prepare('SELECT * FROM organisation_integrations WHERE organisation_id=? AND provider=?').get(org,provider);
     if(!row)return res.status(404).json({ok:false,error:'Integration is not supported in this build.'});
-    if(provider==='website'){const website=await tenantTransports.verifyWebsite(org);return res.json({ok:true,provider,status:'connected',website,tested_at:website.verified_at})}
+    initial=row;
+    if(provider==='website'){const website=await tenantTransports.verifyWebsite(org,()=>connectionAccess(req,'create'));return res.json({ok:true,provider,status:'connected',website,tested_at:website.verified_at})}
     if(provider==='email_sms'){
       bundle=tenantTransports.credentials(org);const checks=await tenantTransports.test(org),stamp=new Date().toISOString();
+      requireCurrentConnection(req,row);
       const settings={...integrationSettings(row),last_tested_at:stamp,last_test_status:'pass',diagnostic:null};
       db.prepare('UPDATE organisation_integrations SET settings_json=?,updated_at=? WHERE organisation_id=? AND provider=?').run(JSON.stringify(settings),stamp,org,provider);
       return res.json({ok:true,provider,status:'connected',service_checks:checks,tested_at:stamp});
@@ -6773,21 +6841,26 @@ app.post('/api/saas/integrations/self-service/:provider/test',...connectionRead,
     bundle=loadIntegrationBundle(row);if(!bundle)throw Object.assign(new Error('Reconnect the provider; no encrypted authorisation is stored.'),{status:409});
     try{
       const result=await integrationRuntime.testConnection(provider,bundle),now=new Date().toISOString(),resources=(result.resources||[]).slice(0,200);
-      const selected=(integrationSettings(row).selected_resources||[]).filter(old=>resources.some(r=>r.id===old.id&&r.type===old.type&&r.usable!==false));
+      requireCurrentConnection(req,row);
+      const selected=(integrationSettings(row).selected_resources||[]).map(old=>resources.find(r=>
+        r.id===old.id && r.type===old.type && r.usable!==false && (r.parent_id||'')===(old.parent_id||'') &&
+        (provider!=='whatsapp'||r.detail===old.detail))).filter(Boolean);
       const partial=result.service_checks?.some(c=>c.status!=='pass');
       persistIntegrationBundle(row,result.bundle,{last_tested_at:now,last_test_status:partial?'partial':'pass',diagnostic:null,resources,selected_resources:selected,...(JSON.stringify(selected)!==JSON.stringify(integrationSettings(row).selected_resources||[])?{insights:null,insights_error:null}:{}),service_checks:result.service_checks||[]});
       reconcileGoogleResourceLinks(db,org,provider,selected,req.saas.user_id);
+      if(provider==='whatsapp'&&!selected.some(r=>r.type==='whatsapp_phone'))
+        db.prepare("UPDATE comms_channels SET status='disabled' WHERE organisation_id=? AND channel='whatsapp'").run(org);
       db.prepare("UPDATE organisation_integrations SET account_label=?,updated_at=? WHERE organisation_id=? AND provider=?").run(result.identity?.label||row.account_label||'Authorised account',now,org,provider);
       saasAudit(req,'integration.connection_tested','integration',provider,{ok:true,partial,refreshed:result.refreshed,resource_count:resources.length});
       return res.json({ok:true,provider,status:'connected',account_label:result.identity?.label||row.account_label||null,resources,selected_resources:selected,...(JSON.stringify(selected)!==JSON.stringify(integrationSettings(row).selected_resources||[])?{insights:null,insights_error:null}:{}),service_checks:result.service_checks||[],partial,refreshed:result.refreshed,tested_at:now});
     }catch(error){
-      if(!stillCurrentIntegration(row))throw error;
+      if(!connectionAccess(req,'create')||!stillCurrentIntegration(row))throw error;
       const diagnostic=integrationDiagnostic(error,[bundle?.access_token,bundle?.refresh_token]),now=new Date().toISOString();
       db.prepare('UPDATE organisation_integrations SET settings_json=?,updated_at=? WHERE organisation_id=? AND provider=?').run(JSON.stringify({...integrationSettings(row),last_tested_at:now,last_test_status:'fail',diagnostic}),now,org,provider);
       saasAudit(req,'integration.connection_tested','integration',provider,{ok:false,code:diagnostic.code,reference:diagnostic.reference});throw error;
     }
   })}catch(error){
-    if(['website','email_sms'].includes(provider)&&!integrationOperations.has(org+':'+provider)){const row=db.prepare('SELECT * FROM organisation_integrations WHERE organisation_id=? AND provider=?').get(org,provider);if(row){const diagnostic=integrationDiagnostic(error,[bundle?.email?.api_key,bundle?.sms?.api_key]),stamp=new Date().toISOString();db.prepare('UPDATE organisation_integrations SET settings_json=?,updated_at=? WHERE organisation_id=? AND provider=?').run(JSON.stringify({...integrationSettings(row),last_test_status:'fail',last_tested_at:stamp,diagnostic}),stamp,org,provider)}}
+    if(initial&&connectionAccess(req,'create')&&stillCurrentIntegration(initial)&&['website','email_sms'].includes(provider)&&!integrationOperations.has(org+':'+provider)){const row=db.prepare('SELECT * FROM organisation_integrations WHERE organisation_id=? AND provider=?').get(org,provider);if(row){const diagnostic=integrationDiagnostic(error,[bundle?.email?.api_key,bundle?.sms?.api_key]),stamp=new Date().toISOString();db.prepare('UPDATE organisation_integrations SET settings_json=?,updated_at=? WHERE organisation_id=? AND provider=?').run(JSON.stringify({...integrationSettings(row),last_test_status:'fail',last_tested_at:stamp,diagnostic}),stamp,org,provider)}}
     return connectionFailure(req,res,error,bundle)}
 });
 app.post('/api/saas/integrations/self-service/:provider/insights',...connectionRead,connectionLimit,async(req,res)=>{
@@ -6796,18 +6869,21 @@ app.post('/api/saas/integrations/self-service/:provider/insights',...connectionR
     const row=db.prepare('SELECT * FROM organisation_integrations WHERE organisation_id=? AND provider=?').get(org,provider);
     if(!row)return res.status(404).json({ok:false,error:'Connection not found.'});
     const settings=integrationSettings(row),stamp=new Date().toISOString();
+    if(row.status!=='connected'||(familyOf(provider)&&settings.account_confirmed!==true))return res.status(409).json({ok:false,error:'Connect and confirm this account first.'});
     if(settings.insights?.fetched_at && Date.now()-new Date(settings.insights.fetched_at).getTime()<300000)return res.json({ok:true,cached:true,insights:settings.insights});
     let results;
     if(['website','email_sms','whatsapp'].includes(provider))results=integrationInsights.local(org,provider);
     else{
       if(row.status!=='connected')throw Object.assign(new Error('Connect and test this provider before refreshing figures.'),{status:409});
-      const available=settings.resources||[],selected=(settings.selected_resources||[]).filter(r=>available.some(a=>a.id===r.id&&a.type===r.type&&a.usable!==false));
+      const available=settings.resources||[],selected=(settings.selected_resources||[]).filter(r=>available.some(a=>a.id===r.id&&a.type===r.type&&(a.parent_id||null)===(r.parent_id||null)&&a.usable!==false));
       if(!selected.length)throw Object.assign(new Error('Choose and save authorised resources before refreshing figures.'),{status:409});
       bundle=loadIntegrationBundle(row);if(!bundle)throw Object.assign(new Error('Reconnect this provider.'),{status:409});
       const fresh=await integrationRuntime.ensureFreshToken(provider,bundle);bundle=fresh.bundle;
-      if(fresh.refreshed)persistIntegrationBundle(row,bundle);
+      requireCurrentConnection(req,row);
+      if(fresh.refreshed)row.settings_json=JSON.stringify(persistIntegrationBundle(row,bundle));
       results=await integrationInsights.fetch(provider,bundle,selected);
     }
+    requireCurrentConnection(req,row);
     const safeResults=results.map(r=>r.error?{...r,error:undefined,diagnostic:integrationDiagnostic(r.error,[bundle?.access_token,bundle?.refresh_token])}:r);
     const mergedResults=safeResults.map(r=>{const previous=settings.insights?.results?.find(p=>p.resource_id===r.resource_id&&p.type===r.type);return r.status==='unavailable'&&previous?.metrics?.length?{...previous,status:'stale',diagnostic:r.diagnostic,last_attempt_at:stamp}:r});
     const insights={fetched_at:stamp,results:mergedResults,partial:safeResults.some(r=>r.status!=='available'),refresh_interval_seconds:300};
@@ -6821,18 +6897,19 @@ app.post('/api/saas/integrations/self-service/:provider/insights',...connectionR
 });
 
 // T-070: after a provider sign-in the owner confirms the account shown is the right one before anything uses it.
-app.post('/api/saas/integrations/self-service/:provider/confirm',requireSaasUser,requireSaasRole('owner','admin','super_admin'),(req,res)=>{
+app.post('/api/saas/integrations/self-service/:provider/confirm',...connectionOwner,connectionWrite((req,res)=>{
   const provider=req.params.provider,row=db.prepare(`SELECT * FROM organisation_integrations WHERE organisation_id=? AND provider=?`).get(req.saas.organisation_id,provider);
   if(!row)return res.status(404).json({ok:false,error:'Integration is not supported in this build.'});
   if(row.status!=='connected')return res.status(409).json({ok:false,error:'Connect this provider first.'});
   const settings=integrationSettings(row);
+  if(settings.connection_id && settings.connection_id!==req.body?.connection_id)return res.status(409).json({ok:false,error:'The account changed. Review the current account first.'});
   if(settings.account_confirmed===false){settings.account_confirmed=true;settings.account_confirmed_at=new Date().toISOString();db.prepare(`UPDATE organisation_integrations SET settings_json=?,updated_at=? WHERE organisation_id=? AND provider=?`).run(JSON.stringify(settings),settings.account_confirmed_at,req.saas.organisation_id,provider);saasAudit(req,'integration.account_confirmed','integration',provider,{account_label:row.account_label||null})}
   res.json({ok:true,provider,account_label:row.account_label||null,confirmed:true});
-});
+}));
 // T-069: one external account (Page, Instagram account, WhatsApp number, channel, location) serves one workspace only.
 // Returns the first selected resource another connected workspace has already selected, or null. Search Console and
 // Analytics properties are left out: they are read-only reporting sources handled by reconcileGoogleResourceLinks.
-const EXCLUSIVE_RESOURCE_PROVIDERS={meta:['meta','whatsapp'],whatsapp:['meta','whatsapp'],youtube:['youtube'],google_business:['google_business'],tiktok:['tiktok'],x:['x'],snapchat:['snapchat']};
+const EXCLUSIVE_RESOURCE_PROVIDERS={meta:['meta','whatsapp'],whatsapp:['meta','whatsapp'],youtube:['youtube'],google_business:['google_business'],gmail:['gmail'],tiktok:['tiktok'],x:['x'],snapchat:['snapchat']};
 function integrationResourceClaimedElsewhere(organisationId,provider,selected){
   const family=EXCLUSIVE_RESOURCE_PROVIDERS[provider];if(!family||!selected.length)return null;
   const key=r=>String(r?.type||'')+':'+String(r?.id||''),wanted=new Map(selected.map(r=>[key(r),r]));
@@ -6840,7 +6917,7 @@ function integrationResourceClaimedElsewhere(organisationId,provider,selected){
   for(const other of rows){const taken=integrationSettings(other).selected_resources;if(!Array.isArray(taken))continue;for(const r of taken){const hit=wanted.get(key(r));if(hit)return hit}}
   return null;
 }
-app.post('/api/saas/integrations/self-service/:provider/resources',requireSaasUser,requireSaasRole('owner','admin','manager','super_admin','director'),(req,res)=>{
+app.post('/api/saas/integrations/self-service/:provider/resources',...connectionOwner,connectionWrite((req,res)=>{
   const provider=req.params.provider;
   if(integrationOperations.has(req.saas.organisation_id+':'+provider))return res.status(409).json({ok:false,error:'Wait for the provider check to finish before changing its selection.'});
   const parsed=z.object({resource_ids:z.array(z.string().trim().min(1).max(300)).max(25)}).safeParse(req.body);
@@ -6851,6 +6928,19 @@ app.post('/api/saas/integrations/self-service/:provider/resources',requireSaasUs
   if(integrationSettings(row).account_confirmed===false)return res.status(409).json({ok:false,code:'confirmation_required',error:'Confirm this is the right account for this business first.'});
   const settings=integrationSettings(row),available=Array.isArray(settings.resources)?settings.resources:[];
   const wanted=new Set(parsed.data.resource_ids);
+  if (settings.connection_id && settings.connection_id!==req.body.connection_id)
+    return res.status(409).json({ok:false,error:'Account changed. Refresh your selection.'});
+  if(wanted.size){
+    let bundle;
+    try{bundle=loadIntegrationBundle(row)}catch{/* reconnect */}
+    if(!familyOf(provider)||settings.account_confirmed!==true||!bundle?.access_token||
+      !['pass','partial'].includes(settings.last_test_status)||!Number.isFinite(Date.parse(settings.last_tested_at))||
+      (bundle.expires_at && !(Date.parse(bundle.expires_at)>Date.now())) ||
+      connectionHealth({provider,status:row.status,settings}).level==='red')
+      return res.status(409).json({ok:false,error:'Confirm and test the authorised account before selecting resources.'});
+  }
+  if(wanted.size!==parsed.data.resource_ids.length || [...wanted].some(id=>available.filter(r=>String(r.id)===id).length!==1))
+    return res.status(400).json({ok:false,error:'Choose unique resources from the latest provider check.'});
   const selected=available.filter(resource=>wanted.has(String(resource.id))&&resource.usable!==false);
   if(selected.length!==wanted.size)return res.status(400).json({ok:false,error:'One or more selected resources are no longer available. Test the connection again.'});
   const claimed=integrationResourceClaimedElsewhere(req.saas.organisation_id,provider,selected);
@@ -6868,13 +6958,15 @@ app.post('/api/saas/integrations/self-service/:provider/resources',requireSaasUs
   db.prepare(`UPDATE organisation_integrations SET settings_json=?,updated_at=? WHERE organisation_id=? AND provider=?`).run(JSON.stringify(settings),new Date().toISOString(),req.saas.organisation_id,provider);
   saasAudit(req,'integration.resources_selected','integration',provider,{resources:selected.map(x=>({id:x.id,type:x.type,label:x.label}))});
   res.json({ok:true,provider,selected_resources:selected});
-});
+}));
 
-app.delete('/api/saas/integrations/self-service/:provider',...connectionOwner,async(req,res)=>{
+app.delete('/api/saas/integrations/self-service/:provider',...connectionOwner,connectionWrite((req,res)=>{
   const provider=req.params.provider;
   if(integrationOperations.has(req.saas.organisation_id+':'+provider))return res.status(409).json({ok:false,error:'Wait for the provider check to finish.'});
   const row=db.prepare(`SELECT * FROM organisation_integrations WHERE organisation_id=? AND provider=?`).get(req.saas.organisation_id,provider);
   if(!row)return res.status(404).json({ok:false,error:'Integration is not supported in this build.'});
+  integrationOAuthStore.invalidate(req.saas.organisation_id,provider);
+  if(provider==='email_sms')receptionistTelnyx.disconnectCalling(req.saas.organisation_id);
   // Provider revocation can invalidate sibling grants for this same account.
   // Local removal is immediate and isolated; the account owner can revoke the
   // shared app grant separately in the provider's connected-app settings.
@@ -6886,7 +6978,7 @@ app.delete('/api/saas/integrations/self-service/:provider',...connectionOwner,as
   if(provider==='email_sms')db.prepare("UPDATE comms_channels SET status='disabled' WHERE organisation_id=? AND channel IN ('email','sms')").run(req.saas.organisation_id);
   saasAudit(req,'integration.disconnected','integration',provider,{remote_revoked:remote.remote_revoked,reason:remote.reason||null});
   res.json({ok:true,provider,status:'not_connected',local_credentials_removed:true,remote_revoked:Boolean(remote.remote_revoked),remote_note:remote.reason||null});
-});
+},'delete'));
 
 // Business-owned developer app keys (owner request 2026-11-13). Owners and administrators only; the secret is
 // write-only. Saving or removing keys signs out connections that were made with a different app, because a
@@ -6895,10 +6987,11 @@ const appKeyLimit=rateLimit({windowMs:10*60000,max:10,standardHeaders:true,legac
 function signOutOtherApps(req,family,keepClientId){
   const org=req.saas.organisation_id,now=new Date().toISOString(),out=[];
   for(const provider of APP_FAMILIES[family].providers){
+    integrationOAuthStore.invalidate(org,provider);
     const row=db.prepare(`SELECT * FROM organisation_integrations WHERE organisation_id=? AND provider=?`).get(org,provider);
     if(!row||row.status==='not_connected')continue;
     let used=null;try{used=integrationRuntime.decryptBundle(integrationSettings(row).token_bundle)?.oauth_app?.client_id||null}catch{used=undefined}
-    if(used===(keepClientId||null))continue;
+    if(used===(keepClientId||null)&&row.status==='connected'&&loadIntegrationBundle(row))continue;
     reconcileGoogleResourceLinks(db,org,provider,[],req.saas.user_id);
     db.prepare(`UPDATE organisation_integrations SET status='not_connected',account_label=NULL,settings_json=?,connected_at=NULL,updated_at=? WHERE organisation_id=? AND provider=?`).run(JSON.stringify({diagnostic:{title:'Sign in again',action:'The app keys for this connection changed, so the previous sign-in was removed. Connect again.'}}),now,org,provider);
     if(provider==='whatsapp')db.prepare("UPDATE comms_channels SET status='disabled' WHERE organisation_id=? AND channel='whatsapp'").run(org);
@@ -6937,7 +7030,8 @@ app.post('/api/saas/integrations/self-service/:provider/prepare',requireSaasUser
   const row=db.prepare(`SELECT * FROM organisation_integrations WHERE organisation_id=? AND provider=?`).get(req.saas.organisation_id,req.params.provider);
   if(!row)return res.status(404).json({ok:false,error:'Integration is not supported in this build.'});
   const now=new Date().toISOString();
-  db.prepare(`UPDATE organisation_integrations SET account_label=?,status=CASE WHEN status='connected' THEN status ELSE 'setup_ready' END,capabilities_json=?,updated_at=? WHERE organisation_id=? AND provider=?`).run(parsed.data.account_label||null,JSON.stringify(parsed.data.capabilities||JSON.parse(row.capabilities_json||'[]')),now,req.saas.organisation_id,req.params.provider);
+  if(row.status==='connected')return res.status(409).json({ok:false,error:'Disconnect before preparing another account.'});
+  db.prepare(`UPDATE organisation_integrations SET account_label=?,status=CASE WHEN status='connected' THEN status ELSE 'setup_ready' END,capabilities_json=?,updated_at=? WHERE organisation_id=? AND provider=?`).run(parsed.data.account_label||null,JSON.stringify(integrationCapabilities(req.params.provider)),now,req.saas.organisation_id,req.params.provider);
   saasAudit(req,'integration.setup_prepared','integration',req.params.provider,{account_label:parsed.data.account_label||null});
   res.json({ok:true,status:'setup_ready',message:'Connection preferences saved. Provider authorisation will be offered when the app-level OAuth credentials for this platform are configured.'});
 });
@@ -7069,8 +7163,11 @@ async function integrationHealthSweep(limit=10){
         // The background check never changes which accounts a workspace has chosen: a short or empty provider reply
         // must not drop a saved selection. It renews the sign-in where the provider allows and records the result.
         const result=await integrationRuntime.testConnection(provider,bundle);
-        persistIntegrationBundle(row,result.bundle,{health_checked_at:stamp,last_tested_at:stamp,last_test_status:result.service_checks?.some(c=>c.status!=='pass')?'partial':'pass',diagnostic:null,service_checks:result.service_checks||[]});
-        summary.healthy++;
+        const lost=(integrationSettings(row).selected_resources||[]).some(r=>!result.resources?.some(a=>
+          a.id===r.id && a.type===r.type && (a.parent_id||null)===(r.parent_id||null) && a.usable!==false));
+        const partial=lost || result.service_checks?.some(c=>c.status!=='pass');
+        persistIntegrationBundle(row,result.bundle,{health_checked_at:stamp,last_tested_at:stamp,last_test_status:partial?'partial':'pass',diagnostic:null,service_checks:result.service_checks||[]});
+        if(partial)summary.attention++;else summary.healthy++;
       }catch(error){
         if(!stillCurrentIntegration(row)){summary.skipped++;continue;}
         const diagnostic=integrationDiagnostic(error,[bundle?.access_token,bundle?.refresh_token]),definite=['reconnect_required','permission_required'].includes(diagnostic.code);
@@ -7120,7 +7217,7 @@ addons.install(app,{requireSaasUser,requireSaasRole,requireAdmin,saasAudit,notif
 installActivity(app,{db,requireSaasUser});
 const integrationConnections={
   load:(orgId,provider)=>{const row=db.prepare(`SELECT * FROM organisation_integrations WHERE organisation_id=? AND provider=?`).get(orgId,provider);return row?{row,settings:integrationSettings(row)}:null},
-  fresh:async(c,provider)=>withIntegrationOperation(c.row.organisation_id,provider,async()=>{const row=db.prepare('SELECT * FROM organisation_integrations WHERE organisation_id=? AND provider=?').get(c.row.organisation_id,provider);if(row?.status!=='connected')throw new Error('Reconnect '+provider+'.');const bundle=loadIntegrationBundle(row);if(!bundle)throw new Error('Reconnect '+provider+'.');const f=await integrationRuntime.ensureFreshToken(provider,bundle);if(f.refreshed)persistIntegrationBundle(row,f.bundle);else if(!stillCurrentIntegration(row))throw new Error('Workspace authorisation changed.');return f.bundle})
+  fresh:async(c,provider)=>withIntegrationOperation(c.row.organisation_id,provider,async()=>{const row=db.prepare('SELECT * FROM organisation_integrations WHERE organisation_id=? AND provider=?').get(c.row.organisation_id,provider);if(row?.status!=='connected'||c.row.provider!==provider||!stillCurrentIntegration(c.row)||integrationSettings(row).account_confirmed!==true)throw new Error('Reconnect '+provider+'.');const bundle=loadIntegrationBundle(row);if(!bundle)throw new Error('Reconnect '+provider+'.');const f=await integrationRuntime.ensureFreshToken(provider,bundle);if(f.refreshed)persistIntegrationBundle(row,f.bundle);else if(!stillCurrentIntegration(row))throw new Error('Workspace authorisation changed.');return f.bundle})
 };
 installGrowth(app,{db,env,mediaFile:(org,id)=>{const m=db.prepare(`SELECT * FROM tenant_media WHERE id=? AND organisation_id=? AND kind IN ('photo','video')`).get(id,org);if(!m)return null;const file=path.join(uploadRoot,'studio',String(org).replace(/[^a-zA-Z0-9-]/g,''),m.stored_name);return fs.existsSync(file)?{path:file,mime:m.mime_type,kind:m.kind,name:m.original_name}:null},entitlements,requireSaasUser,requireSaasRole,saasAudit,generateAiText,notify:notifications,connections:integrationConnections,channelAuthority:(organisation_id,user_id,provider,action='approve')=>channelOperations.canEveryResource({saas:{organisation_id,user_id}},provider,action)});
 createAutomation({db,runtime:integrationRuntime,notify:notifications,decrypt:loadIntegrationBundle,persist:persistIntegrationBundle});

@@ -129,6 +129,9 @@ export function createIntegrationRuntime({env,fetchImpl=globalThis.fetch,legacyS
     // Normalising an already-issued token extended expires_in on every read.
     const current={...(bundle||{})};
     if(!current.expires_at && Number(current.expires_in)>0 && current.issued_at) current.expires_at=new Date(new Date(current.issued_at).getTime()+Number(current.expires_in)*1000).toISOString();
+    if (current.expires_at && !Number.isFinite(Date.parse(current.expires_at)))
+      throw Object.assign(new Error('Invalid token expiry. Reconnect this provider.'),{status:401});
+    if (current.refresh_expires_at && !(Date.parse(current.refresh_expires_at)>Date.now())) delete current.refresh_token;
     if(!expiring(current))return {bundle:current,refreshed:false};
     if(['youtube','google_business','google_seo','gmail','tiktok','x','snapchat'].includes(provider)&&current.refresh_token){
       return {bundle:await refreshToken(provider,current),refreshed:true};
