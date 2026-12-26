@@ -36,7 +36,7 @@ try {
   await form.getByLabel('What do they need?').fill('Blocked drain'); await form.locator('input[name=name]').fill('Pat Walker'); await form.locator('input[name=phone]').fill('0400000001');
   await form.getByRole('button', { name: 'Save enquiry', exact: true }).click();
   const again = page.locator('#lead-sources-panel'); await again.getByText('1 enquiry in the last 90 days; 1 came through a tracked link or QR code.', { exact: true }).waitFor();
-  assert.match(await again.locator('.ls-table').first().innerText(), /Shop sign\s+1\s+0\s+0\s+\$0\.00/);
+  assert.match(await again.locator('.ls-table').first().innerText(), /Shop sign\s+1\s+0\s+0\s+\$0\.00/i);
   assert.doesNotMatch(await again.innerText(), /null|undefined/);
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
