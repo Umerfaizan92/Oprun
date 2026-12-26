@@ -31,8 +31,10 @@
     return s;
   }
 
-  let renderRevision = 0;
+  let renderRevision = 0, teardown, activeCall;
   async function render() {
+    if (activeCall) return;
+    teardown?.();
     const s = view(), revision = ++renderRevision;
     const workspace = window.SuperProUI.currentWorkspace();
     const current = () => workspace() && revision === renderRevision;
@@ -50,13 +52,16 @@
     if (!current()) return;
 
     async function ringMobile(n, label) {
+      if (!current() || activeCall) return;
+      activeCall = true;
       say(local('calling-now', 'Calling…'));
-      try { await api('/api/saas/comms/dial', { method: 'POST', body: JSON.stringify({ to: n }) }); if (!current()) return; say(local('phone-mobile', 'Answer your mobile to connect.')); setTimeout(refreshRecents, 4000); } catch (e) { if (current()) say(local('phone-error', 'The call could not be started.'), true); }
+      try { await api('/api/saas/comms/dial', { method: 'POST', body: JSON.stringify({ to: n }) }); if (!current()) return; say(local('phone-mobile', 'Answer your mobile to connect.')); setTimeout(refreshRecents, 4000); } catch (e) { if (!current()) return; say(local('phone-error', 'The call could not be started.'), true); }
+      finally { if (current()) activeCall = false; }
     }
     async function call(number, label = '') {
       if (!current()) return;
       const n = clean(number); if (!n) { say(local('phone-number-required', 'Enter a number first.'), true); return; }
-      if (live) { say(local('phone-finish-current', 'Finish the current call first.'), true); return; }
+      if (live || activeCall) { say(local('phone-finish-current', 'Finish the current call first.'), true); return; }
       if (dial.web_phone) return webCall(n, label);
       if (dial.ready) return ringMobile(n, label);
       location.href = 'tel:' + n;
@@ -86,7 +91,7 @@
       dtmfPad,
       el('div', { class: 'ph-cs-grid' }, muteBtn, padBtn, holdBtn, recBtn, spkBtn),
       el('div', { class: 'ph-cs-endrow' }, endBtn));
-    function showCall(on) { callScreen.hidden = !on; keypad.hidden = on; list.hidden = on; cid.hidden = on; if (on) panels.forEach((p) => { p.hidden = true; }); else select(0); }
+    function showCall(on) { callScreen.hidden = !on; keypad.hidden = on; list.hidden = on; cid.parentElement.hidden = on; if (on) panels.forEach((p) => { p.hidden = true; }); else select(0); }
     function setState(text) { csState.textContent = text; }
 
     let rtc = null, rtcAt = 0, rtcFrom = '';
@@ -99,6 +104,7 @@
       if (rtc && Date.now() - rtcAt < 20 * 3600e3) return rtc;
       try { rtc?.disconnect(); } catch { /* old */ }
       const [t] = await Promise.all([api('/api/saas/comms/webphone/token', { method: 'POST', body: '{}' }), loadSdk()]);
+      if (!current()) throw new Error('Workspace changed.');
       rtcFrom = t.caller_number;
       const c = new window.TelnyxWebRTC.TelnyxRTC({ login_token: t.login_token, enableCallReports: false });
       c.remoteElement = remoteAudio();
@@ -109,9 +115,20 @@
         c.on('telnyx.notification', onNote);
         c.connect();
       });
+      if (!current()) { c.disconnect(); throw new Error('Workspace changed.'); }
       rtc = c; rtcAt = Date.now(); return c;
     }
+    teardown = () => {
+      const old = live;
+      live = null;
+      activeCall = false;
+      clearInterval(old?.tick);
+      if (old?.recorder) stopRecord(old);
+      try { old?.call?.hangup(); } catch { /* disconnected */ }
+      try { rtc?.disconnect(); } catch { /* disconnected */ }
+    };
     function onNote(n) {
+      if (!current()) return;
       if (n?.type === 'userMediaError') { say(local('phone-microphone', 'Allow the microphone for this site to make calls.'), true); if (live) finish('microphone blocked'); return; }
       if (n?.type !== 'callUpdate' || !live || n.call !== live.call && n.call?.id !== live.call?.id) return;
       const st = n.call.state;
@@ -126,39 +143,47 @@
     }
     async function webCall(n, label) {
       say('');
-      live = { call: null, id: null, started: 0, label, number: n };
+      activeCall = true;
+      const attempt = live = { call: null, id: null, started: 0, label, number: n };
       csName.textContent = label || n; csNum.textContent = label ? n : ''; csState.textContent = 'Connecting…';
       callScreen.querySelector('.ph-cs-avatar').textContent = label ? initials(label) : '#';
       [muteBtn, padBtn, holdBtn, recBtn].forEach((b) => setPressed(b, false)); dtmfPad.hidden = true; csRec.hidden = true;
       spkBtn.hidden = !('setSinkId' in HTMLMediaElement.prototype);
       showCall(true); endBtn.focus();
       try {
-        const [c, logged] = await Promise.all([client(), api('/api/saas/comms/webphone/calls', { method: 'POST', body: JSON.stringify({ to: n }) })]);
-        if (!live) return; // hung up while connecting
+        const c = await client();
+        if (!current() || live !== attempt) return;
+        const logged = await api('/api/saas/comms/webphone/calls', { method: 'POST', body: JSON.stringify({ to: n }) });
+        if (!current()) return;
+        if (live !== attempt) {
+          await api(`/api/saas/comms/webphone/calls/${logged.id}`, {method:'PATCH',body:JSON.stringify({state:'ended',cause:'cancelled'})});
+          return;
+        }
         live.id = logged.id;
+        if (logged.from !== rtcFrom) throw new Error('Caller ID changed.');
         live.call = c.newCall({ destinationNumber: logged.to, callerNumber: rtcFrom || logged.from, audio: true, video: false, remoteElement: remoteAudio() });
         setState(local('calling-now', 'Calling…'));
-      } catch (e) { if (current()) say(local('phone-error', 'The call could not be started.'), true); if (live?.id) api(`/api/saas/comms/webphone/calls/${live.id}`, { method: 'PATCH', body: JSON.stringify({ state: 'ended', cause: 'not placed' }) }).catch(() => {}); live = null; showCall(false); }
+      } catch (e) { if (!current() || live !== attempt) return; say(local('phone-error', 'The call could not be started.'), true); if (live?.id) api(`/api/saas/comms/webphone/calls/${live.id}`, { method: 'PATCH', body: JSON.stringify({ state: 'ended', cause: 'not placed' }) }).catch(() => {}); live = null; activeCall = false; showCall(false); }
     }
-    function hangUp() { if (!live) return showCall(false); setState(local('phone-ending', 'Ending…')); if (live.call) { try { live.call.hangup(); } catch { finish('ended'); } } else { live = null; showCall(false); } }
+    function hangUp() { if (!live) return showCall(false); setState(local('phone-ending', 'Ending…')); if (live.call) { try { live.call.hangup(); } catch { finish('ended'); } } else { live = null; activeCall = false; showCall(false); } }
     async function finish(cause) {
       if (!live || live.done) return; const l = live; l.done = true;
       clearInterval(l.tick);
       const secs = l.started ? Math.round((Date.now() - l.started) / 1000) : 0;
       setState(l.started ? `${local('phone-ended', 'Call ended')} · ${fmt(secs)}` : (/busy/i.test(cause) ? local('phone-busy', 'Busy') : local('phone-no-answer', 'No answer')));
       const rec = await stopRecord(l);
-      if (l.id) {
+      if (current() && l.id) {
         await api(`/api/saas/comms/webphone/calls/${l.id}`, { method: 'PATCH', body: JSON.stringify({ state: 'ended', duration: secs, cause: String(cause || '').slice(0, 80) }) }).catch(() => {});
-        if (rec) { try { const fd = new FormData(); fd.append('audio', rec, 'call.' + (rec.type.includes('mp4') ? 'm4a' : 'webm')); const r = await fetch(`/api/saas/comms/webphone/calls/${l.id}/recording`, { method: 'POST', credentials: 'same-origin', headers: { ...(window.SuperProWorkspaceContext?.headers?.() || {}) }, body: fd }); if (!r.ok) throw new Error(); say(local('phone-record-saved', 'Call recording saved. Find it in Recents.')); } catch { say(local('phone-record-failed', 'The call recording could not be saved.'), true); } }
+        if (rec && current()) { try { const fd = new FormData(); fd.append('consent', 'confirmed'); fd.append('audio', rec, 'call.' + (rec.type.includes('mp4') ? 'm4a' : 'webm')); const r = await fetch(`/api/saas/comms/webphone/calls/${l.id}/recording`, { method: 'POST', credentials: 'same-origin', headers: { ...(window.SuperProWorkspaceContext?.headers?.() || {}) }, body: fd }); if (!r.ok) throw new Error(); say(local('phone-record-saved', 'Call recording saved. Find it in Recents.')); } catch { say(local('phone-record-failed', 'The call recording could not be saved.'), true); } }
       }
-      setTimeout(() => { if (live === l) { live = null; showCall(false); select(1); } }, 1600);
+      setTimeout(() => { if (live === l) { live = null; activeCall = false; showCall(false); select(1); } }, 1600);
     }
 
     // Recording happens in this browser (both voices), only after confirming the other person has been told.
     async function toggleRecord() {
       if (!live?.call || live.call.state !== 'active') { say(local('phone-record-wait', 'Recording starts once the call is connected.'), true); return; }
       if (live.recorder) { live.recordingStopped = true; await stopRecord(live, true); return; }
-      if (!confirm(local('phone-record-consent', 'Before recording, tell the other person this call is being recorded. In Australia recording a call without consent can be unlawful. Start recording?'))) return;
+      if (!confirm('Before recording, tell the other person and obtain consent from everyone on the call. Has everyone agreed to recording?')) return;
       try {
         const ctx = new (window.AudioContext || window.webkitAudioContext)(), dest = ctx.createMediaStreamDestination();
         for (const st of [live.call.localStream, live.call.remoteStream]) if (st?.getAudioTracks?.().length) ctx.createMediaStreamSource(st).connect(dest);
@@ -218,18 +243,48 @@
 
     // Recents
     const recentsBox = el('div', { class: 'ph-list' });
+    const search = el('input', {type:'search', class:'ph-search', placeholder:'Find a caller', 'aria-label':'Find a caller'});
+    const filter = el('select', {'aria-label':'Filter call history'}, ['All calls','Missed','Voicemail','Incoming','Outgoing'].map(text => el('option',{text})));
+    const metrics = el('div',{class:'voice-metrics'});
+    const latest = el('section',{class:'ph-latest'});
     const drawRecents = () => {
-      recentsBox.replaceChildren(...(book.recents.length ? book.recents.map((c) => el('div', { class: 'ph-row' + (c.result === 'missed' ? ' ph-missed' : '') },
+      const term = search.value.trim().toLowerCase();
+      const rows = book.recents.filter(c => (!filter.selectedIndex || [c.direction,c.result].includes(filter.value.toLowerCase())) &&
+        [c.name,c.number].some(v => String(v || '').toLowerCase().includes(term)));
+      metrics.replaceChildren(...['Recent calls','Missed','Voicemail'].map((label,i) => el('button',{type:'button',
+        onclick:() => { filter.selectedIndex = i; search.value = ''; select(1); drawRecents(); search.focus(); }},
+        el('strong',{text:book.recents.filter(c => !i || c.result === label.toLowerCase()).length}), label)));
+      latest.replaceChildren(el('h2',{text:'Latest activity'}),
+        ...book.recents.slice(0,4).map(c=>el('button',{type:'button',onclick:()=>{
+          filter.selectedIndex=0; search.value=c.number || ''; select(1); drawRecents(); search.focus();
+        }},el('bdi',{text:c.name || c.number || 'Unknown caller'}),el('small',{text:[c.direction,c.result,ago(c.at)].join(' · ')}))),
+        book.recents.length ? '' : el('p',{text:'Call activity will appear here.'}),
+        el('a',{href:'#communications/inbox',class:'portal-button',text:'Open Unified Inbox'}));
+      recentsBox.replaceChildren(...(rows.length ? rows.map((c) => el('div', { class: 'ph-row' + (c.result === 'missed' ? ' ph-missed' : '') },
         el('span', { class: 'ph-dir', title: c.direction === 'outgoing' ? window.OprunLocale?.t('int03.outgoing') || 'Outgoing' : window.OprunLocale?.t('int03.incoming') || 'Incoming' }, svg(c.direction === 'outgoing' ? OUT : IN)),
-        el('div', { class: 'ph-main' }, el('bdi', { text: c.name || c.number }), el('small', { text: [c.name ? c.number : null, c.direction === 'outgoing' ? window.OprunLocale?.t('int03.outgoing') || 'Outgoing' : window.OprunLocale?.t('int03.incoming') || 'Incoming', c.result, c.duration ? `${Math.floor(c.duration / 60)}:${String(c.duration % 60).padStart(2, '0')}` : null].filter(Boolean).join(' · ') })),
-        el('time', { text: ago(c.at), datetime: c.at }), callButton(c.number, c.name || c.number),
-        c.recording ? el('audio', { class: 'ph-rec-play', controls: true, preload: 'none', src: c.recording, 'aria-label': local('phone-rec-label', `Recording of the call with ${c.name || c.number}`, {name: '\u2068'+(c.name||c.number)+'\u2069'}) }) : null)) : [el('p', { class: 'portal-empty', 'data-i18n': 'fe05.no-calls', text: 'No calls yet.' })]));
+        el('div', { class: 'ph-main' }, el('bdi', { text: c.name || c.number || 'Unknown caller' }), el('small', { text: [c.name ? c.number : null, c.direction === 'outgoing' ? window.OprunLocale?.t('int03.outgoing') || 'Outgoing' : window.OprunLocale?.t('int03.incoming') || 'Incoming', c.result, c.duration != null ? `${Math.floor(c.duration / 60)}:${String(c.duration % 60).padStart(2, '0')}` : null].filter(Boolean).join(' · ') })),
+        el('time', { text: ago(c.at), datetime: c.at }), c.number ? callButton(c.number, c.name || c.number) : null,
+        el('details',{class:'ph-detail'},el('summary',{text:c.review ? 'Review required' : 'Details and follow-up'}),
+          el('p',{text:new Date(c.at).toLocaleString()}),
+          c.review ? el('p',{text:'Check speaker attribution before following up.'}) : c.summary ? el('p',{text:c.summary}) : null,
+          c.has_transcript ? el('button',{type:'button',class:'portal-button',text:'Read transcript',onclick:async e=>{
+            const button = e.currentTarget;
+            button.disabled = true;
+            try {
+              const data = await api('/api/saas/comms/phonebook/'+encodeURIComponent(c.id)+'/transcript');
+              if (current()) button.replaceWith(el('p',{class:'cx-transcript',text:data.transcript}));
+            } catch { button.disabled = false; say('Transcript unavailable. Refresh history and try again.',true); }
+          }}) : null,
+          el('a',{class:'portal-button',href:'#communications/inbox',text:c.enquiry ? 'Review linked enquiry in Inbox' : c.customer ? 'Review customer in Inbox' : 'Follow up in Inbox'})),
+        c.recording ? el('audio', { class: 'ph-rec-play', controls: true, preload: 'none', src: c.recording, 'aria-label': local('phone-rec-label', `Recording of the call with ${c.name || c.number}`, {name: '\u2068'+(c.name||c.number)+'\u2069'}) }) : null)) : [el('p', { class: 'portal-empty', 'data-i18n': book.recents.length ? null : 'fe05.no-calls', text: book.recents.length ? 'No matching calls. Try another filter.' : 'No calls yet.' })]));
     };
     const historyStatus = el('p', { role: 'status', class: 'ph-status' });
     const history = el('section', { 'data-i18n-attr': 'aria-label=fe05.call-history', 'aria-label': 'Call history' },
       el('div', { class: 'ph-history-head' }, el('h2', { 'data-i18n': 'fe05.call-history', text: 'Call history' }),
         el('button', { type: 'button', class: 'portal-button', 'data-i18n': 'fe05.refresh', text: 'Refresh', onclick: refreshRecents })),
-      historyStatus, recentsBox);
+      el('div',{class:'ph-filters'},search,filter), historyStatus, recentsBox);
+    search.addEventListener('input',drawRecents);
+    filter.addEventListener('change',drawRecents);
     let historyRequest = 0;
     async function refreshRecents() {
       if (!current()) return;
@@ -274,7 +329,7 @@
     buttons.forEach((button, i) => button.dataset.i18n = ['fe05.keypad', 'fe05.recents', 'fe05.contacts'][i]);
     list.append(...buttons);
     drawRecents(); drawContacts();
-    s.lastChild.replaceWith(el('div', { class: 'ph-shell' }, cid, list, callScreen, ...panels));
+    s.lastChild.replaceWith(el('div', { class: 'ph-shell' }, el('div',{class:'ph-overview'},cid,metrics,latest), list, callScreen, ...panels));
     select(0);
   }
 
@@ -282,7 +337,7 @@
     view();
     // Render once per visit: the workspace re-announces the view when a tab inside it changes.
     let here = false;
-    const clear = () => { renderRevision++; view().replaceChildren(); here = false; };
+    const clear = () => { renderRevision++; teardown?.(); view().replaceChildren(); here = false; };
     window.addEventListener('superpro:context-invalidated', clear);
     window.addEventListener('superpro:access-changed', clear);
     window.addEventListener('gds:viewchange', (e) => { const now = e.detail?.view === 'dialer'; if (now && !here) render(); here = now; });

@@ -102,7 +102,7 @@ function voiceSetup() {
   const sent = [];
   const fetchImpl = async (url, opt) => { sent.push({ path: url.replace('https://api.telnyx.com/v2', ''), auth: opt.headers.authorization, body: JSON.parse(opt.body || '{}') }); return { ok: true, status: 200, json: async () => ({ data: {} }) }; };
   const creds = { [ORG]: { api_key: KEY, public_key: PUB, assistant_id: 'assistant-tenant' } };
-  const voice = createVoice({ db: d, env: { TELNYX_API_KEY: 'KEY_PLATFORM', TELNYX_AI_ASSISTANT_ID: 'assistant-platform' }, fetchImpl, recordInbound: () => ({ id: 'm1' }), orgForNumber: (to) => d.prepare("SELECT organisation_id FROM comms_channels WHERE channel='voice' AND status='active' AND address=?").get(to)?.organisation_id || null, profileFor: () => ({ business_name: 'Fleet Parlour', hours: '', timezone: 'Australia/Perth' }), credentialsFor: (o) => creds[o] || null, log: quiet });
+  const voice = createVoice({ db: d, env: { TELNYX_API_KEY: 'KEY_PLATFORM', TELNYX_PHONE_NUMBER: '+61800000099', TELNYX_AI_ASSISTANT_ID: 'assistant-platform' }, fetchImpl, recordInbound: () => ({ id: 'm1' }), orgForNumber: (to) => d.prepare("SELECT organisation_id FROM comms_channels WHERE channel='voice' AND status='active' AND address=?").get(to)?.organisation_id || null, profileFor: () => ({ business_name: 'Fleet Parlour', hours: '', timezone: 'Australia/Perth' }), credentialsFor: (o) => creds[o] || null, log: quiet });
   return { d, voice, sent };
 }
 
@@ -128,7 +128,7 @@ test('a business webhook cannot route a number that belongs to another business'
 
 test('events for a platform call are ignored when they arrive on a business webhook', async () => {
   const { voice } = voiceSetup();
-  await voice.handle({ id: 'e4', event_type: 'call.initiated', payload: { call_control_id: 'cc3', direction: 'incoming', to: NUM, from: '+61400000001' } });
+  await voice.handle({ id: 'e4', event_type: 'call.initiated', payload: { call_control_id: 'cc3', direction: 'incoming', to: '+61800000099', from: '+61400000001' } });
   const r = await voice.handle({ id: 'e5', event_type: 'call.hangup', payload: { call_control_id: 'cc3' } }, { tenantOrg: ORG });
   assert.equal(r.ignored, 'call belongs to another account');
 });
@@ -184,4 +184,15 @@ test('T-187: an SMS number in Connections becomes the calling number, in the bus
   // Once the AI Receptionist is connected, its application is used instead.
   await rx.connect(ORG, { api_key: KEY, public_key: PUB, number: NUM }, 'user-1');
   assert.equal(rx.callCredentials(ORG).source, undefined);
+});
+
+test('subscriber calls reject platform initiation, account collisions and platform hangup', async () => {
+  const {voice, sent} = voiceSetup();
+  const event = {event_type:'call.initiated',payload:{call_control_id:'collision',to:NUM,from:'+61400000001'}};
+  assert.ok((await voice.handle(event)).ignored);
+  await voice.handle(event,{tenantOrg:ORG});
+  assert.ok((await voice.handle(event,{tenantOrg:OTHER})).ignored);
+  assert.ok((await voice.handle({...event,event_type:'call.hangup'})).ignored);
+  assert.equal(voice.call('collision').stage,'ringing');
+  assert.deepEqual(sent.map(s=>s.auth),['Bearer '+KEY]);
 });

@@ -159,11 +159,15 @@ export function createReceptionistBooking({ db, env, pipeline, createApproval, a
     const org = row.organisation_id, draft = J(row.draft_payload_json, {}), edited = J(editedJson, null) || {};
     const payload = { ...draft, ...edited };
     const now = new Date(clock()).toISOString();
-    db.prepare('DELETE FROM receptionist_slot_holds WHERE id=? AND organisation_id=?').run(draft.hold_id, org);
+    const hold = db.prepare(`DELETE FROM receptionist_slot_holds WHERE id=? AND organisation_id=?
+      AND approval_id=? AND enquiry_id=? RETURNING *`).get(draft.hold_id, org, row.id, row.entity_id);
+    if (status === 'approved' && (!hold || hold.start_at !== draft.start_at || hold.end_at !== draft.end_at ||
+        !(Date.parse(hold.expires_at)>clock()) || Object.keys(edited).some(k=>!['start_at','end_at','address','notes'].includes(k))))
+      throw Object.assign(new Error('The booking hold changed or expired. Request a new time.'),{status:409});
     if (status !== 'approved') { if (hooks.onBookingRejected) hooks.onBookingRejected(org, row.entity_id); else db.prepare("UPDATE receptionist_followups SET state='AWAITING_CUSTOMER',updated_at=? WHERE enquiry_id=? AND organisation_id=? AND state='BOOKING_PENDING_APPROVAL'").run(now, row.entity_id, org); return; }
-    if (payload.start_at !== draft.start_at || payload.end_at !== draft.end_at) {
+    { // Recheck capacity even when the proposed time was unchanged.
       const cfg = config(org), rules = rulesOf(cfg), s = Date.parse(payload.start_at), e = Date.parse(payload.end_at);
-      if (!(e > s) || overlaps(busy(org, s, e, (e - s) / 60000), s, e) >= capacityAt(org, rules, s, tzOf(org, cfg))) throw Object.assign(new Error('That time is no longer free.'), { status: 409 });
+      if (!(e > s && s > clock()) || e-s !== Date.parse(draft.end_at)-Date.parse(draft.start_at) || overlaps(busy(org, s, e, (e - s) / 60000), s, e) >= capacityAt(org, rules, s, tzOf(org, cfg))) throw Object.assign(new Error('That time is no longer free.'), { status: 409 });
     }
     pipeline.createBookingFromEnquiry(org, 'ai_receptionist', row.entity_id, { start_at: payload.start_at, end_at: payload.end_at, address: payload.address, notes: payload.notes || '' });
     if (hooks.onBooked) hooks.onBooked(org, row.entity_id, { via: 'receptionist', label: label(org, payload.start_at), address: payload.address });

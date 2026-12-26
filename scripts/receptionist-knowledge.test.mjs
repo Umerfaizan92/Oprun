@@ -44,7 +44,8 @@ test('build, edit, approve, rollback; only approved facts reach calls; aggregate
   assert.ok(k.draft.sources.some((x) => x.table === 'work_orders' && /past jobs/.test(x.note)));
 
   // Owner edits: FAQ with an answer, a policy; private details typed by mistake are removed.
-  r = await O('PUT', '/api/saas/receptionist/knowledge/draft', { faqs: [{ q: 'Do you work weekends?', a: 'Saturday mornings. Call Bob on 0499 888 777.' }], policies: [{ topic: 'Call-out fee', text: 'A call-out fee applies outside the metro area.' }] });
+  const initialDigest = k.draft.digest;
+  r = await s.call('PUT', '/api/saas/receptionist/knowledge/draft', {cookie:owner.cookie, headers:{'If-Match':initialDigest},body:{ faqs: [{ q: 'Do you work weekends?', a: 'Saturday mornings. Call Bob on 0499 888 777.' }], policies: [{ topic: 'Call-out fee', text: 'A call-out fee applies outside the metro area.' }] }});
   assert.equal(r.status, 200, r.text);
   k = (await O('GET', '/api/saas/receptionist/knowledge')).json;
   assert.match(k.draft.prompt_block, /Saturday mornings\. Call Bob on \[removed\]/); assert.match(k.draft.prompt_block, /Call-out fee: A call-out fee applies/);
@@ -55,10 +56,15 @@ test('build, edit, approve, rollback; only approved facts reach calls; aggregate
   assert.equal((await ctx()).knowledge.prompt_block, '');
   assert.equal((await ctx()).caller_context, 'Caller not recognised.');
 
+  assert.equal((await O('POST','/api/saas/receptionist/knowledge/1/approve',{digest:initialDigest})).status,409);
+  const approve = async revision => {
+    const data = (await O('GET','/api/saas/receptionist/knowledge')).json;
+    return O('POST',`/api/saas/receptionist/knowledge/${revision}/approve`,{digest:data.history.find(x=>x.revision===revision).digest});
+  };
   // Approval: owner/admin only; then calls use it, and the call records the revision.
   const mgr = (() => { const d = new Database(s.dbPath), uid = crypto.randomUUID(), tok = crypto.randomBytes(24).toString('hex'); d.prepare("INSERT INTO users (id,email,full_name,password_hash,password_salt,created_at,updated_at) VALUES (?,?,?,?,?,?,?)").run(uid, `mgr-${uid}@x.test`, 'Mgr', 'x', 'x', now, now); d.prepare("INSERT INTO memberships (organisation_id,user_id,role,created_at) VALUES (?,?,'manager',?)").run(owner.org, uid, now); d.prepare('INSERT INTO user_sessions (id,user_id,token_hash,expires_at,created_at,last_seen_at) VALUES (?,?,?,?,?,?)').run(crypto.randomUUID(), uid, crypto.createHash('sha256').update(tok).digest('hex'), new Date(Date.now() + 3600000).toISOString(), now, now); d.close(); return 'fp_session=' + tok; })();
   assert.equal((await s.call('POST', '/api/saas/receptionist/knowledge/1/approve', { cookie: mgr, body: {} })).status, 403, 'a manager cannot approve');
-  assert.equal((await O('POST', '/api/saas/receptionist/knowledge/1/approve', {})).status, 200);
+  assert.equal((await approve(1)).status, 200);
   let c = await ctx();
   assert.equal(c.knowledge.revision, 1); assert.match(c.knowledge.prompt_block, /Business: Joondalup Plumbing, Plumber/); assert.match(c.knowledge.prompt_block, /Do you work weekends/);
   assert.equal(JSON.parse(sql("SELECT summary_json FROM voice_calls WHERE call_control_id='k1'")[0].summary_json).knowledge_revision, 1);
@@ -68,9 +74,9 @@ test('build, edit, approve, rollback; only approved facts reach calls; aggregate
   // A rebuild is a new draft; the approved one stays live until the next approval; rollback re-approves revision 1.
   assert.equal((await O('POST', '/api/saas/receptionist/knowledge/build')).json.revision, 2);
   assert.equal((await ctx()).knowledge.revision, 1);
-  assert.equal((await O('POST', '/api/saas/receptionist/knowledge/2/approve', {})).status, 200);
+  assert.equal((await approve(2)).status, 200);
   assert.equal((await ctx()).knowledge.revision, 2);
-  assert.equal((await O('POST', '/api/saas/receptionist/knowledge/1/approve', {})).status, 200, 'rollback');
+  assert.equal((await approve(1)).status, 200, 'rollback');
   assert.equal((await ctx()).knowledge.revision, 1);
   assert.equal(sql("SELECT COUNT(*) n FROM receptionist_knowledge WHERE organisation_id=? AND status='approved'", owner.org)[0].n, 1);
   // The facts carry the owner's FAQ forward into the rebuilt draft.

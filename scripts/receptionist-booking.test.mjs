@@ -67,6 +67,11 @@ test('booking with approval: hold stops a second caller, approval creates bookin
   assert.equal(sql("SELECT COUNT(*) n FROM tenant_documents WHERE organisation_id=? AND kind='booking'", owner.org)[0].n, 0, 'nothing booked before approval');
   const ap = (await s.call('GET', '/api/saas/approvals', { cookie: owner.cookie })).json.approvals.find((x) => x.approval_type === 'receptionist_booking');
   assert.ok(ap); assert.match(ap.title, /Book Blocked drain for Cara Diaz/);
+  const stale = await s.call('POST', `/api/saas/approvals/${ap.id}/decision`, {
+    cookie: owner.cookie, body: {decision:'approve',edited_payload:{hold_id:'other-hold'}}
+  });
+  assert.equal(stale.status,409,'cannot replace the hold during approval');
+  assert.equal(sql('SELECT COUNT(*) n FROM receptionist_slot_holds WHERE approval_id=?',ap.id)[0].n,1);
   r = await s.call('POST', `/api/saas/approvals/${ap.id}/decision`, { cookie: owner.cookie, body: { decision: 'approve' } });
   assert.equal(r.status, 200, r.text);
   const b = sql("SELECT * FROM tenant_documents WHERE organisation_id=? AND kind='booking'", owner.org);

@@ -4109,6 +4109,13 @@ app.post('/api/saas/approvals/:id/decision',requireSaasUser,(req,res)=>{
   }
   const edited=parsed.data.edited_payload?JSON.stringify(parsed.data.edited_payload):row.edited_payload_json;
   try{db.transaction(()=>{
+    if(row.source_module==='receptionist' && row.approval_type==='receptionist_booking'){
+      const context={organisationId:row.organisation_id,actorId:req.saas.user_id,role:req.saas.role};
+      if(!authorizeInbox(req,'approve') || !authorizeC02Request(req,context,'jobs','approve'))
+        throw Object.assign(new Error('Booking approval denied.'),{status:403});
+      const current=db.prepare('SELECT * FROM workspace_approvals WHERE organisation_id=? AND id=?').get(row.organisation_id,row.id);
+      if(JSON.stringify(current)!==JSON.stringify(row))throw Object.assign(new Error('Approval changed. Refresh to review.'),{status:409});
+    }
     if(row.entity_type==='comms_message'){
       if(!authorizeInbox(req,'approve')||!canApproveMessage(row.organisation_id,req.saas.user_id))throw Object.assign(new Error('Inbox approval denied.'),{status:403});
       checkMessage(JSON.stringify(row)===JSON.stringify(db.prepare('SELECT * FROM workspace_approvals WHERE id=?').get(row.id)));
@@ -7268,7 +7275,8 @@ jobLifecycle.install(app,{requireSaasUser,requireSaasRole,saasAudit});
 if(env.NODE_ENV!=='test')setInterval(()=>{jobLifecycle.runReminders().catch(e=>console.warn('[REMINDERS]',String(e.message||e).slice(0,160)))},10*60000).unref();
 // D-R12: each business connects its own Telnyx account (it buys/ports and pays Telnyx directly).
 const receptionistTelnyx=createReceptionistTelnyx({db,runtime:integrationRuntime,env});
-const voiceFlow=createVoice({db,env,recordInbound,notify:(org,opts)=>notifications.notifyRoles(org,['owner','admin'],opts).catch(()=>{}),credentialsFor:org=>receptionistTelnyx.callCredentials(org),repairOutbound:org=>receptionistTelnyx.repairOutbound(org),onCallEnded:c=>{if(c?.organisation_id)void receptionistIntake.processCall(c).then(r=>console.log('[RECEPTIONIST] intake',JSON.stringify(r))).catch(e=>console.error('[RECEPTIONIST] intake failed:',e.message))},
+const voiceFlow=createVoice({db,env,recordInbound,notify:(org,opts)=>notifications.notifyRoles(org,['owner','admin'],opts).catch(()=>{}),credentialsFor:org=>receptionistTelnyx.callCredentials(org),
+  subscriberOwned:org=>Boolean(db.prepare('SELECT 1 FROM receptionist_provider WHERE organisation_id=? UNION ALL SELECT 1 FROM calling_provider WHERE organisation_id=?').get(org,org)),repairOutbound:org=>receptionistTelnyx.repairOutbound(org),onCallEnded:c=>{if(c?.organisation_id)void receptionistIntake.processCall(c).then(r=>console.log('[RECEPTIONIST] intake',JSON.stringify(r))).catch(e=>console.error('[RECEPTIONIST] intake failed:',e.message))},
   // R-05: numbers listed for the AI receptionist route first; the display number in comms_channels still works.
   orgForNumber:to=>{const d=voiceDigits(to);if(!d)return null;try{const r=db.prepare("SELECT organisation_id,e164 FROM receptionist_numbers WHERE status='active'").all().find(r=>voiceDigits(r.e164)===d);if(r)return r.organisation_id}catch{}return db.prepare("SELECT organisation_id,address FROM comms_channels WHERE channel='voice' AND status='active'").all().find(r=>voiceDigits(r.address)===d)?.organisation_id||null},
   profileFor:org=>{if(!org)return {business_name:'Oprun',greeting:'Thanks for calling Oprun. How can I help?',knowledge:'',hours:'',timezone:'Australia/Perth'};return receptionistProfileFor(org)}});
@@ -7276,7 +7284,7 @@ const voiceFlow=createVoice({db,env,recordInbound,notify:(org,opts)=>notificatio
 migrateReceptionist(db);
 // R-04/R-07 (T-124, T-127): internal API for the voice worker. Off until VOICE_SERVICE_KEY and VOICE_CALL_TOKEN_SECRET are set.
 const receptionistKnowledge=createReceptionistKnowledge({db,audit:(req,...a)=>{try{saasAudit(req,...a)}catch{}}});
-installReceptionistKnowledgeRoutes(app,{knowledge:receptionistKnowledge,requireSaasUser,requireSaasRole});
+installReceptionistKnowledgeRoutes(app,{db,authorizeInbox,knowledge:receptionistKnowledge,requireSaasUser,requireSaasRole});
 const receptionistBooking=createReceptionistBooking({db,env,pipeline:businessHubHooks,createApproval:(req,o)=>createWorkspaceApproval(req,o),audit:(req,...a)=>{try{saasAudit(req,...a)}catch{}},actorFor:receptionistActor});
 // R-13/R-14 (T-133, T-134): follow-up after receptionist calls, on the durable job queue with a safety sweep.
 const receptionistFollowups=createReceptionistFollowups({db,comms:commsService,booking:receptionistBooking,createApproval:(req,o)=>createWorkspaceApproval(req,o),actorFor:receptionistActor,notify:(org,opts)=>notifications.notifyRoles(org,['owner','admin'],opts).catch(()=>{}),queue:jobQueue});
@@ -7286,7 +7294,7 @@ jobQueue.register('receptionist.followup',async(p)=>receptionistFollowups.runAtt
 // A reply on a thread linked to a receptionist enquiry pauses the follow-up; STOP ends it (suppression is done by onInbound).
 inboundHooks.add(m=>{if(!m?.organisation_id||!m.thread_id||m.kind==='call_log')return;const t=db.prepare('SELECT enquiry_id FROM comms_thread_meta WHERE thread_id=? AND organisation_id=?').get(m.thread_id,m.organisation_id);if(!t?.enquiry_id)return;receptionistFollowups.onCustomerReplied(m.organisation_id,t.enquiry_id,{stop:/^\s*(stop|unsubscribe|stop all|end|cancel|quit)\s*$/i.test(String(m.body||''))})});
 const receptionistInternal=installReceptionistInternal(app,{db,env,pipeline:businessHubHooks,comms:commsService,booking:receptionistBooking,followups:receptionistFollowups,knowledge:receptionistKnowledge,voice:voiceFlow,recordInbound,generateAiText,notify:(org,opts)=>notifications.notifyRoles(org,['owner','admin'],opts),audit:(req,...a)=>{try{saasAudit(req,...a)}catch(e){console.warn('[receptionist] audit failed:',e.message)}}});
-installReceptionistRoutes(app,{db,env,requireSaasUser,requireSaasRole,knowledge:receptionistKnowledge,capState:o=>receptionistInternal.capState(o),audit:(req,...a)=>{try{saasAudit(req,...a)}catch{}}});
+installReceptionistRoutes(app,{db,env,authorizeInbox,provider:o=>receptionistTelnyx.publicStatus(o),requireSaasUser,requireSaasRole,knowledge:receptionistKnowledge,capState:o=>receptionistInternal.capState(o),audit:(req,...a)=>{try{saasAudit(req,...a)}catch{}}});
 commsService.enqueueSend=(owner,id,runAt=null)=>{const r=jobQueue.enqueue('campaign.send',{owner,id},{organisationId:owner==='platform'?null:owner,idempotencyKey:`campaign.send:${id}:${Date.now()}:${Math.random().toString(36).slice(2,8)}`,runAt,maxAttempts:3});if(!runAt)setImmediate(()=>jobQueue.drain(20).catch(()=>{}));return r};
 jobQueue.register('campaign.send',async({owner,id},{organisationId})=>{
   if(!owner || (organisationId ?? null)!==(owner==='platform'?null:owner))throw new Error('Campaign job workspace mismatch.');
@@ -7387,9 +7395,9 @@ app.post('/api/webhooks/communications/telnyx-voice/:organisationId',(req,res)=>
   console.log('[TELNYX VOICE TENANT]',JSON.stringify({organisation_id:org,eventId:event?.id||null,eventType:event?.event_type||'unknown',callControlId:p.call_control_id||null}));
   if(p.call_control_id)void voiceFlow.handle(event,{tenantOrg:org}).catch(error=>console.error('[TELNYX VOICE TENANT]',error.message));
 });
-const receptionistOwner=[requireSaasUser,requireSaasRole('owner')];
+const receptionistOwner=[requireSaasUser,requireSaasRole('owner'),(req,res,next)=>authorizeInbox(req,'edit') ? next() : res.sendStatus(403)];
 const receptionistSend=(res,fn)=>Promise.resolve().then(fn).then(d=>res.json({ok:true,telnyx:d})).catch(e=>{if(!e.status)console.error('[RECEPTIONIST] request failed:',e.message);res.status(e.status&&e.status<600?e.status:500).json({ok:false,error:e.status?e.message:'Something went wrong. Please try again.'})});
-installMeetingExtras(app,{db,env,requireSaasUser,requireSaasRole,saasAudit,runtime:integrationRuntime,dispatch:saasPlatform.dispatch,voice:voiceFlow,webphone:receptionistTelnyx,uploadRoot});
+installMeetingExtras(app,{db,env,authorizeInbox,authorizeComms:authorizeC02Request,requireSaasUser,requireSaasRole,saasAudit,runtime:integrationRuntime,dispatch:saasPlatform.dispatch,voice:voiceFlow,webphone:receptionistTelnyx,uploadRoot});
 installAppointments(app,{
   db,env,requireSaasUser,requireSaasRole,saasAudit,
   dispatch:saasPlatform.dispatch,
