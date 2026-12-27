@@ -27,6 +27,11 @@ async function waitFor(fn,label,timeout=12000){
 test('Durable appointment reminder delivery integrity',
   {timeout:120000},async t=>{
 
+  // This fixture exercises real transport formatting against
+  // a loopback mock, never a live provider or recipient.
+  const {networkInterfaces}=await import('node:os');
+  assert.deepEqual(Object.keys(networkInterfaces()),['lo']);
+
   const calls=[];
   let pending=null;
   let mode='hold';
@@ -170,7 +175,7 @@ test('Durable appointment reminder delivery integrity',
   `).run(
     customer,owner.org,
     'Synthetic Customer',
-    'customer@example.org',
+    'customer@appointment.localhost',
     '0412345678',
     stamp,stamp
   );
@@ -288,7 +293,7 @@ test('Durable appointment reminder delivery integrity',
 
   assert.deepEqual(
     calls[0].to,
-    ['customer@example.org']
+    ['customer@appointment.localhost']
   );
 
   assert.ok(
@@ -456,7 +461,7 @@ test('Durable appointment reminder delivery integrity',
 
   assert.deepEqual(
     calls[1].to,
-    ['customer@example.org']
+    ['customer@appointment.localhost']
   );
 
   assert.ok(
@@ -513,7 +518,7 @@ test('Durable appointment reminder delivery integrity',
     `).run(
       interrupted,owner.org,customer,
       'Synthetic Customer',
-      'customer@example.org',
+      'customer@appointment.localhost',
       'Persisted interrupted claim',
       new Date(Date.now()+120*60000).toISOString(),
       'Synthetic approved reminder',

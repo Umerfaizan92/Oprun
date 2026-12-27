@@ -120,6 +120,8 @@ test('exact successor inventory distinguishes the strict-only readiness from app
     'post /api/saas/appointments/:id/reminder-preview',
     'post /api/saas/comms/unified/threads/:id/read',
     ...centralAdditions,
+    // Founder media publication hold: additional protective middleware.
+    'use /saas',
   ].sort());
   assert.doesNotMatch(readFileSync(new URL('../src/server.js',import.meta.url),'utf8'),/c03-requirement-registry|worker-identity/);
 });

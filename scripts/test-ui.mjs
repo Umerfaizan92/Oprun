@@ -10,7 +10,13 @@ import assert from 'node:assert/strict';
 
 const secret=()=>randomBytes(32).toString('hex');
 const adminKey=randomBytes(32).toString('hex');
-const server=await startServer({SAAS_VERIFICATION_TEST_MODE:'1',ADMIN_API_KEY:adminKey});
+// Accelerated multi-context browser qualification shares one loopback address.
+// Dedicated API rate-limit contracts retain their independent low limits.
+const server=await startServer({
+  SAAS_VERIFICATION_TEST_MODE:'1',
+  ADMIN_API_KEY:adminKey,
+  API_RATE_LIMIT_TEST:'50000'
+});
 const {base,dbPath}=server;
 let browser;const errors=[],results=[],failedFounderRequests=[],failedOperatorRequests=[];
 const check=async(name,fn)=>{await fn();results.push(name);console.log('PASS',name)};
@@ -20,7 +26,8 @@ try{
   assert.ok((await fetch(base+'/healthz')).ok,'local server starts');
   browser=await chromium.launch({headless:true,...(process.env.UI_CHROMIUM_PATH?{executablePath:process.env.UI_CHROMIUM_PATH,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']}:{} )});
   console.log('Chromium',browser.version());
-  const context=await browser.newContext({serviceWorkers:'block'});const page=await context.newPage();page.setDefaultTimeout(15000);// E-036: 8s missed slow re-renders under CI load at different steps (lines 173, 220, 235); other UI suites use 10-12spage.on('pageerror',e=>errors.push(e.message));
+  const context=await browser.newContext({serviceWorkers:'block'});const page=await context.newPage();page.setDefaultTimeout(15000);// E-036: 8s missed slow re-renders under CI load at different steps (lines 173, 220, 235); other UI suites use 10-12s
+  page.on('pageerror',e=>errors.push(e.message));
   await check('MB-10: the retired old landing page address opens the current home page',async()=>{
     await page.setViewportSize({width:390,height:900});await page.goto(base+'/saas/index.html');
     assert.equal(new URL(page.url()).pathname,'/');assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
@@ -414,7 +421,55 @@ try{
       await p.locator('[data-copilot-speaker]').click();
       await p.waitForFunction(()=>document.querySelectorAll('.copilot-message.ai:not(.waiting)').length>1);assert.ok((await p.locator('.copilot-message.ai').last().innerText()).length>30);
       assert.equal(await p.locator('.nav-item[data-view="team"]').count(),0);assert.equal(await p.locator('#workspace-operator-link').isVisible(),false);assert.match(await p.locator('#workspace-member-name').innerText(),/UI Test Employee/);
-      await p.setViewportSize({width:390,height:844});if(!await p.locator('#logout').isVisible())await p.locator((await p.viewportSize()).width<=760?'[data-dock-key=menu]':'.navigation-business-trigger').click();assert.ok(await p.locator('#logout').isVisible());await p.locator('#logout').click();await p.waitForURL(base+'/');assert.equal((await employee.request.get(base+'/api/saas/me')).status(),401);
+      await p.setViewportSize({width:390,height:844});if(!await p.locator('#logout').isVisible())await p.locator((await p.viewportSize()).width<=760?'[data-dock-key=menu]':'.navigation-business-trigger').click();assert.ok(await p.locator('#logout').isVisible());const logoutResponses=[];
+      const logoutFailures=[];
+      p.on('response',r=>{
+        if(new URL(r.url()).pathname==='/api/saas/logout'){
+          logoutResponses.push(r.status());
+        }
+      });
+      p.on('requestfailed',r=>{
+        if(new URL(r.url()).pathname==='/api/saas/logout'){
+          logoutFailures.push(r.failure()?.errorText);
+        }
+      });
+
+      try{
+        const responsePromise=p.waitForResponse(r=>
+          r.request().method()==='POST'&&
+          new URL(r.url()).pathname==='/api/saas/logout'
+        );
+
+        await p.locator('#logout').click();
+
+        const response=await responsePromise;
+        assert.equal(response.status(),200);
+        assert.equal(
+          (await employee.request.get(base+'/api/saas/me')).status(),
+          401
+        );
+
+        await p.waitForURL(base+'/',{
+          waitUntil:'domcontentloaded'
+        });
+
+        assert.equal(await p.evaluate(()=>
+          sessionStorage.getItem('superpro_active_organisation')
+        ),null);
+
+        console.log('PASS employee logout: HTTP 200, session revoked, context cleared, home navigation');
+
+      }catch(error){
+        console.log('LOGOUT FAILURE '+JSON.stringify({
+          path:new URL(p.url()).pathname,
+          responses:logoutResponses,
+          failures:logoutFailures,
+          sessionStatus:(await employee.request.get(
+            base+'/api/saas/me'
+          )).status()
+        }));
+        throw error;
+      }
 
     }finally{await employee.request.post(base+'/api/saas/logout',{data:{}});await employee.close()}
   });
@@ -424,7 +479,21 @@ try{
     assert.equal(await dialog.locator('.pn-settings').isVisible(),false,'settings start minimised');await dialog.locator('[data-notice-settings]').click();await dialog.locator('input[name=muted]').check();await page.waitForFunction(()=>document.querySelector('[data-preferences-status]')?.textContent==='Preferences saved.');
     assert.equal((await (await context.request.get(base+'/api/saas/notification-preferences')).json()).preferences.muted,true);
     await dialog.locator('input[name=muted]').uncheck();await page.waitForFunction(async()=>(await (await fetch('/api/saas/notification-preferences')).json()).preferences.muted===false);
-    await dialog.locator('[data-delivery-tab]').click();await dialog.getByRole('heading',{name:'Delivery & follow-ups'}).waitFor();
+    const deliveryResponse=page.waitForResponse(r=>
+      r.request().method()==='GET'&&
+      new URL(r.url()).pathname==='/api/saas/message-delivery'
+    );
+    await dialog.locator('[data-delivery-tab]').click();
+    assert.equal((await deliveryResponse).status(),200);
+    await dialog.getByRole('heading',{
+      name:'Delivery & follow-ups',exact:true
+    }).waitFor();
+    await dialog.locator(
+      '.delivery-activity .pn-empty,.delivery-activity .pn-delivery'
+    ).first().waitFor();
+    assert.equal(await dialog.locator(
+      '.delivery-activity [role="alert"]'
+    ).count(),0);
     await dialog.locator('[data-notice-close]').click();
   });
   await check('staff sender identity, sent/seen receipts and compact availability work across sessions',async()=>{

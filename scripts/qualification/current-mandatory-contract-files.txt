@@ -178,3 +178,5 @@ scripts/appointment-provider-current.test.mjs
 scripts/appointment-concurrency-current.test.mjs
 scripts/media-publication-current.test.mjs
 scripts/appointment-http-current.test.mjs
+scripts/notification-context-current.test.mjs
+scripts/logout-availability-current.test.mjs

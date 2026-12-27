@@ -305,7 +305,33 @@ const registerPassword=$('#register-form')?.elements.password,registerConfirm=$(
 let accessRefreshBusy=false;
 async function refreshStaffAccess(){if(accessRefreshBusy||document.hidden||!window.GDS_SESSION)return;accessRefreshBusy=true;try{const d=await api('/api/saas/access/me');if(d.role!==window.GDS_SESSION.user.role||JSON.stringify(d.access)!==JSON.stringify(window.GDS_SESSION.access)||JSON.stringify(d.channel_access)!==JSON.stringify(window.GDS_SESSION.channel_access)){window.GDS_SESSION.user.role=d.role;document.documentElement.dataset.userRole=d.role;if(d.role!=='owner')$('#workspace-operator-link').hidden=true;NAV.setRoleBadge($('#org-role-side'),d.role);window.GDS_SESSION.access=d.access;window.GDS_SESSION.channel_access=d.channel_access;window.dispatchEvent(new Event('superpro:access-changed'));viewSequence=NAV.sequence(window.GDS_SESSION.user.role);NAV.render($('.workspace-nav'),window.GDS_SESSION.user.role);showView(viewSequence.includes(currentView)?currentView:viewSequence[0],{instant:true})}}catch{}finally{accessRefreshBusy=false}}
 setInterval(refreshStaffAccess,30000);window.addEventListener('focus',refreshStaffAccess);
-$('#login-form').onsubmit=async e=>{e.preventDefault();const b=obj(e.target);if(!b.mfa_code)delete b.mfa_code;try{await api('/api/saas/login',{method:'POST',body:JSON.stringify(b)});location.href='workspace.html#dashboard'}catch(x){if(x.payload?.mfa_required){e.target.querySelector('.mfa-details')?.setAttribute('open','');e.target.elements.mfa_code?.focus()}note(x.message,true)}};$('#logout').onclick=async()=>{try{await api('/api/saas/logout',{method:'POST'});sessionStorage.removeItem('gds-session');location.href='/'}catch(err){note('Sign out failed. Please retry. '+err.message,true)}};
+$('#login-form').onsubmit=async e=>{e.preventDefault();const b=obj(e.target);if(!b.mfa_code)delete b.mfa_code;try{await api('/api/saas/login',{method:'POST',body:JSON.stringify(b)});location.href='workspace.html#dashboard'}catch(x){if(x.payload?.mfa_required){e.target.querySelector('.mfa-details')?.setAttribute('open','');e.target.elements.mfa_code?.focus()}note(x.message,true)}};let logoutPending=false;
+$('#logout').onclick=async()=>{
+  if(logoutPending)return;
+  logoutPending=true;
+  const button=$('#logout');
+  button.disabled=true;
+  button.setAttribute('aria-busy','true');
+
+  try{
+    await api('/api/saas/logout',{method:'POST'});
+  }catch(err){
+    logoutPending=false;
+    button.disabled=false;
+    button.removeAttribute('aria-busy');
+    note('Sign out failed. Please retry. '+err.message,true);
+    return;
+  }
+
+  try{
+    window.SuperProWorkspaceContext?.clear();
+  }finally{
+    window.GDS_SESSION=null;
+    sessionStorage.removeItem('gds-session');
+    sessionStorage.removeItem('superpro_active_organisation');
+    location.replace('/');
+  }
+};
 async function loadAccountLifecycle(){
   const state=$('#account-deletion-state'),start=$('#start-account-deletion'),cancel=$('#cancel-account-deletion'),box=$('#account-deletion-confirm');
   if(!state)return;

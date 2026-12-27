@@ -110,6 +110,8 @@ test('ENG-01 preserves the complete CP109 literal route inventory and private mo
     'put /api/operator/ai-usage/commercial-approval/:operation',
     'put /api/operator/ai-usage/rates',
     'put /api/saas/ai-usage/members/:userId',
+    // Founder media publication hold: additional protective middleware.
+    'use /saas',
   ];
   // Preserve the whole-file extractor's existing multiline coverage too.
   assert.deepEqual(inventory(current,true),multiline);

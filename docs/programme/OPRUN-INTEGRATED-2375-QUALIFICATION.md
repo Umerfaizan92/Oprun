@@ -38,3 +38,46 @@ Founder approval. Existing assets remain preserved.
 
 No production deployment, push or merge is authorised
 by this checkpoint.
+
+## Integrated continuation: steps 2375.118–2375.148
+
+Status: bounded local qualification accepted.
+Production release remains HOLD.
+
+### Corrections and qualification
+
+- Current route inventory reconciled with the historical media publication guard.
+- Notification delivery activity loading, error recovery, duplicate-request
+  suppression and workspace-context invalidation corrected.
+- Employee logout availability corrected without increasing the production
+  shared API rate limit.
+- Session termination uses an independent abuse allowance and revokes only
+  the presented session, including after membership withdrawal.
+- Cross-origin requests, anonymous session manipulation and revoked-cookie
+  replay refused in local qualification.
+- Integrated browser suite: 37/37 passed on Node 22.22.0 before the final
+  server-side logout correction; 62/62 owner routes verified.
+- Logout security regression: 8/8 on each pinned Node runtime.
+- Original appointment transport contract: 1/1 on each pinned runtime,
+  preserving all eleven reported control checks per runtime.
+- Appointment transport fixture uses a reserved localhost recipient,
+  loopback provider mock and network-isolation guard.
+- Production messaging classification and outbound safeguards unchanged.
+- Final targeted regression: 24/24 on Node 22.22.0 and 24/24 on Node 22.23.5.
+- No failed, cancelled, skipped or todo tests in the final targeted run.
+
+### Outstanding release conditions
+
+- Complete integrated qualification against the final committed tree.
+- Fresh integrated browser qualification after final logout corrections.
+- Production reverse-proxy origin and Secure-cookie compatibility.
+- Shared-address logout abuse exhaustion and multi-instance enforcement.
+- Live external provider acceptance and delivery reconciliation.
+- Production backup freshness, restore and rollback verification.
+- Original Learn requirements and authoritative master reconciliation.
+- Founder-approved professional video production remains deferred.
+- Manual accessibility, physical-device and Founder acceptance.
+- Explicit production release authorisation.
+
+No production deployment, external provider expenditure or commercial
+mutation was authorised by this qualification.

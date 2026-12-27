@@ -1173,7 +1173,10 @@ app.use(
 
     // Voice webhooks can generate several events for one call. Provider
     // authenticity is checked with the Telnyx signature instead of this limiter.
-    skip: req => req.path === '/webhooks/telnyx' || req.path.startsWith('/webhooks/communications/telnyx-voice/')
+    skip: req =>
+        req.path === '/webhooks/telnyx' ||
+        req.path.startsWith('/webhooks/communications/telnyx-voice/') ||
+        (req.method === 'POST' && req.path === '/saas/logout')
   })
 );
 
@@ -3069,7 +3072,64 @@ app.post('/api/saas/login',authLimiter,(req,res)=>{
   db.prepare(`UPDATE users SET failed_login_attempts=0,locked_until=NULL,last_login_at=?,updated_at=? WHERE id=?`).run(now.toISOString(),now.toISOString(),user.id);setSession(res,user.id,req);res.json({ok:true});
 });
 
-app.post('/api/saas/logout',requireSaasUser,(req,res)=>{const raw=cookieValue(req,sessionCookieName);db.prepare(`DELETE FROM user_sessions WHERE token_hash=?`).run(sha256(raw));res.setHeader('Set-Cookie',`${sessionCookieName}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`);res.json({ok:true})});
+// Session termination has an independent abuse budget.
+// It never grants workspace access or performs business mutations.
+const saasLogoutLimiter=rateLimit({
+  windowMs:15*60*1000,
+  limit:120,
+  standardHeaders:true,
+  legacyHeaders:false,
+  handler:(req,res)=>{
+    res.setHeader('Cache-Control','no-store');
+    return res.status(429).json({
+      ok:false,
+      error:'Too many sign-out requests. Please retry later.',
+      error_code:'LOGOUT_RATE_LIMIT'
+    });
+  }
+});
+
+app.post('/api/saas/logout',saasLogoutLimiter,(req,res)=>{
+  res.setHeader('Cache-Control','no-store');
+
+  const origin=req.get('origin');
+  const fetchSite=req.get('sec-fetch-site');
+
+  if(fetchSite==='cross-site'||fetchSite==='same-site'){
+    return res.status(403).json({
+      ok:false,error:'Cross-origin sign-out refused.'
+    });
+  }
+
+  if(origin){
+    const expected=new URL(
+      env.PUBLIC_BASE_URL||`${req.protocol}://${req.get('host')}`
+    ).origin;
+
+    if(origin!==expected){
+      return res.status(403).json({
+        ok:false,error:'Cross-origin sign-out refused.'
+      });
+    }
+  }
+
+  const raw=cookieValue(req,sessionCookieName);
+
+  // Revoke only the presented session, even if membership
+  // has expired or been withdrawn.
+  if(raw){
+    db.prepare(
+      'DELETE FROM user_sessions WHERE token_hash=?'
+    ).run(sha256(raw));
+  }
+
+  res.setHeader(
+    'Set-Cookie',
+    `${sessionCookieName}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${env.NODE_ENV==='production'?'; Secure':''}`
+  );
+
+  return res.json({ok:true});
+});
 app.get('/api/saas/account/lifecycle',requireSaasUser,(req,res)=>{
   const pending=db.prepare(`SELECT id,status,requested_at,confirmed_at,eligible_after,expires_at,last_message FROM account_deletion_requests WHERE organisation_id=? AND status IN ('pending_verification','scheduled') ORDER BY requested_at DESC LIMIT 1`).get(req.saas.organisation_id);
   res.json({ok:true,account:{status:'active',automatic_deletion:false,preserved_indefinitely:true},subscription:req.subscription_lifecycle,deletion_request:pending||null});

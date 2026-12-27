@@ -96,24 +96,109 @@
   pushTest.onclick=async()=>{try{const r=await P().test();preferenceStatus.textContent=r.sent?'Test alert sent. It should appear in a moment.':'No device received it. Turn alerts off and on again.'}catch(err){preferenceStatus.textContent=err.message}};
   if(P())P().onChange(syncPush);else window.addEventListener('load',()=>P()?.onChange(syncPush));
   function notifyFresh(alert){if(prefs.muted||(alert.kind==='staff_chat_message'&&document.querySelector('#gds-staff-chat')?.dataset.state==='normal'))return;window.GDSLive?.push?.(alert.title,'success');if(!document.hidden)window.OprunPush?.speak(alert.title);if(prefs.sound){try{const C=window.AudioContext||window.webkitAudioContext,c=new C(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);g.gain.value=.025;o.frequency.value=660;o.start();o.stop(c.currentTime+.12);o.onended=()=>c.close()}catch{}}}
-  const deliveryBox=dialog.querySelector('.delivery-activity');let deliveryActive=false;
+  const deliveryBox=dialog.querySelector('.delivery-activity');let deliveryActive=false,deliveryLoading=false;
+  let noticeGeneration=0,deliveryGeneration=0,retired=false;
+  let noticeRequest=0;
+
+  const sessionKey=()=>JSON.stringify([
+    window.GDS_SESSION?.organisation?.id,
+    window.GDS_SESSION?.user?.id,
+    window.GDS_SESSION?.user?.role
+  ]);
+
+  const noticeGuard=()=>{
+    const generation=noticeGeneration,key=sessionKey();
+    return ()=>!retired&&generation===noticeGeneration&&
+      key===sessionKey()&&!!window.GDS_SESSION?.user?.id;
+  };
+
+  const deliveryAllowed=()=>!retired&&
+    ['owner','admin'].includes(window.GDS_SESSION?.user?.role);
+
+  function resetDelivery(){
+    deliveryGeneration++;
+    deliveryActive=false;
+    deliveryLoading=false;
+    deliveryBox.replaceChildren();
+    deliveryBox.removeAttribute('aria-busy');
+    deliveryBox.hidden=true;
+    list.hidden=false;
+    dialog.querySelector('[data-alert-tab]').setAttribute('aria-selected','true');
+    dialog.querySelector('[data-delivery-tab]').setAttribute('aria-selected','false');
+  }
+
+  function invalidateNotices(){
+    noticeGeneration++;
+    noticeRequest++;
+    resetDelivery();
+    alerts=[];
+    alertUnread=0;
+    bootstrapped=false;
+    announcementRows=[];
+    announcementAt=0;
+    Object.assign(prefs,{muted:false,sound:false,browser:false,sms:true});
+    syncPreferences();
+    preferenceStatus.textContent='';
+    bell.dataset.unreadCount='0';
+    if(dot)dot.hidden=true;
+    list.replaceChildren();
+    $('#superpro-service-banner')?.remove();
+    dialog.querySelector('[data-delivery-tab]').hidden=true;
+    if(dialog.open)dialog.close();
+  }
+
+  window.addEventListener('superpro:context-invalidated',()=>{
+    retired=true;
+    invalidateNotices();
+  });
+  window.addEventListener('superpro:access-changed',invalidateNotices);
+  window.addEventListener('superpro:workspace-ready',()=>{
+    invalidateNotices();
+    if(!retired)load(false);
+  });
+  dialog.addEventListener('close',()=>{
+    if(!dialog.open)resetDelivery();
+  });
   // T-182: compact, scannable rows. Channel icon, subject, who and when on one line, a coloured status chip.
   const ICON={email:'<path d="M4 6h16v12H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m4 7 8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',sms:'<path d="M5 5h14v10H9l-4 4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',whatsapp:'<path d="M5 5h14v10H9l-4 4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',call:'<path d="M7 4h3l1.5 4-2 1.3a10 10 0 0 0 5.2 5.2l1.3-2 4 1.5v3a2 2 0 0 1-2 2A15 15 0 0 1 5 6a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',bell:'<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 20a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8"/>',info:'<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5M12 8h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'};
   const ico=(k,tone='')=>'<span class="pn-ico '+tone+'" aria-hidden="true"><svg viewBox="0 0 24 24">'+(ICON[k]||ICON.bell)+'</svg></span>';
   const kindIcon=k=>/sms|text/.test(k)?'sms':/mail/.test(k)?'email':/call|voice/.test(k)?'call':/whatsapp/.test(k)?'whatsapp':'bell';
   const ago=v=>{const t=Date.parse(v);if(!Number.isFinite(t))return '';const m=Math.round((Date.now()-t)/6e4);return m<1?'now':m<60?m+'m':m<1440?Math.round(m/60)+'h':m<10080?Math.round(m/1440)+'d':fmt(v)};
   const tone=s=>/fail|bounce|reject|undeliver|error/.test(s)?'bad':/deliver|open|repl|sent/.test(s)?'ok':'wait';
-  async function loadDelivery(){try{const d=await api('/api/saas/message-delivery');
+  async function loadDelivery(){
+    if(deliveryLoading||!deliveryActive||!dialog.open||
+      !deliveryAllowed())return;
+    const generation=deliveryGeneration;
+    const current=noticeGuard();
+    const valid=()=>current()&&generation===deliveryGeneration&&
+      deliveryActive&&dialog.open&&deliveryAllowed();
+    deliveryLoading=true;
+    deliveryBox.setAttribute('aria-busy','true');
+    try{
+    const d=await api('/api/saas/message-delivery');
+    if(!valid())return;
+    if(!Array.isArray(d.deliveries))throw new Error('Delivery information is unavailable.');
     const head='<div class="pn-section-head"><h3>Delivery & follow-ups</h3>'+(d.deliveries.length?'<span class="pn-count">'+d.deliveries.length+'</span>':'')+'</div>';
     const follow=window.GDS_SESSION?.user?.role==='owner'?'<label class="pn-switch pn-follow"><input type="checkbox" data-followups '+(d.follow_ups?'checked':'')+'><span><b>Automatic 24-hour follow-ups for eligible invitations and approved customer emails</b></span></label>':'';
     const about='<details class="pn-about"><summary>How delivery status works</summary><p>Accepted means the provider queued it. Delivery and email-open signals require signed provider webhooks. Email opens can be blocked; SMS read status is unavailable.</p>'+(!d.receipt_configuration?.email?'<p>Email receipt webhook needs configuration. Accepted emails remain pending until provider evidence arrives.</p>':'')+'</details>';
     const rows=d.deliveries.length?'<div class="pn-rows">'+d.deliveries.map(x=>{const st=x.status==='opened'?'Opened (tracking signal)':x.status;const extra=[x.replied_at?'Reply received '+fmt(x.replied_at):'',x.follow_up_state?'Follow-up: '+x.follow_up_state.replaceAll('_',' '):'',x.detail||''].filter(Boolean);
       return '<article class="pn-row pn-delivery" data-tone="'+tone(String(x.status))+'">'+ico(String(x.channel).toLowerCase())+'<div class="pn-main"><div class="pn-line"><b class="pn-title">'+esc(x.subject)+'</b><time title="'+esc(fmt(x.created_at))+'">'+esc(ago(x.created_at))+'</time></div><span class="pn-sub">'+esc(x.channel.toUpperCase()+' · '+x.recipient)+'</span>'+(extra.length?'<small class="pn-detail">'+esc(extra.join(' · '))+'</small>':'')+'</div><span class="pn-chip" data-tone="'+tone(String(x.status))+'">'+esc(st)+'</span></article>'}).join('')+'</div>':'<p class="pn-empty">No outbound deliveries recorded yet.</p>';
     deliveryBox.innerHTML=head+follow+rows+about;
-    deliveryBox.querySelector('[data-followups]')?.addEventListener('change',async e=>{try{await api('/api/saas/message-delivery/settings',{method:'PUT',body:JSON.stringify({follow_ups:e.target.checked})})}catch(err){e.target.checked=!e.target.checked;preferenceStatus.textContent=err.message}})}catch(e){deliveryBox.textContent=e.message}}
-  dialog.querySelector('[data-alert-tab]').onclick=()=>{deliveryActive=false;deliveryBox.hidden=true;list.hidden=false;dialog.querySelector('[data-alert-tab]').setAttribute('aria-selected','true');dialog.querySelector('[data-delivery-tab]').setAttribute('aria-selected','false')};
-  dialog.querySelector('[data-delivery-tab]').onclick=()=>{deliveryActive=true;list.hidden=true;deliveryBox.hidden=false;dialog.querySelector('[data-alert-tab]').setAttribute('aria-selected','false');dialog.querySelector('[data-delivery-tab]').setAttribute('aria-selected','true');loadDelivery()};
-  list.addEventListener('click',e=>{const b=e.target.closest('[data-alert-open]');if(!b)return;const a=alerts.find(x=>x.id===b.dataset.alertOpen);if(!a)return;if(a.link==='#staff-chat')window.SuperProStaffChat?.open();else if(a.link==='#delivery'){deliveryActive=true;list.hidden=true;deliveryBox.hidden=false;loadDelivery();return}else if(a.link?.startsWith('#'))location.hash=a.link;dialog.close()});
+    deliveryBox.querySelector('[data-followups]')?.addEventListener('change',async e=>{if(!valid()||window.GDS_SESSION?.user?.role!=='owner')return;try{await api('/api/saas/message-delivery/settings',{method:'PUT',body:JSON.stringify({follow_ups:e.target.checked})})}catch(err){if(valid()){e.target.checked=!e.target.checked;preferenceStatus.textContent=err.message}}})}catch(e){
+      if(valid()){
+        deliveryBox.innerHTML='<div class="pn-section-head"><h3>Delivery & follow-ups</h3></div><p role="alert">'+esc(e.message)+'</p><button type="button" data-delivery-retry>Retry</button>';
+        deliveryBox.querySelector('[data-delivery-retry]').onclick=()=>loadDelivery();
+      }
+    }finally{
+      if(generation===deliveryGeneration){
+        deliveryLoading=false;
+        deliveryBox.removeAttribute('aria-busy');
+      }
+    }
+  }
+  dialog.querySelector('[data-alert-tab]').onclick=()=>{resetDelivery();dialog.querySelector('[data-alert-tab]').setAttribute('aria-selected','true');dialog.querySelector('[data-delivery-tab]').setAttribute('aria-selected','false')};
+  dialog.querySelector('[data-delivery-tab]').onclick=()=>{if(!deliveryAllowed()||!dialog.open)return;deliveryActive=true;list.hidden=true;deliveryBox.hidden=false;dialog.querySelector('[data-alert-tab]').setAttribute('aria-selected','false');dialog.querySelector('[data-delivery-tab]').setAttribute('aria-selected','true');loadDelivery()};
+  list.addEventListener('click',e=>{const b=e.target.closest('[data-alert-open]');if(!b)return;const a=alerts.find(x=>x.id===b.dataset.alertOpen);if(!a)return;if(a.link==='#staff-chat')window.SuperProStaffChat?.open();else if(a.link==='#delivery'){dialog.querySelector('[data-delivery-tab]').click();return}else if(a.link?.startsWith('#'))location.hash=a.link;dialog.close()});
 
   const alertHtml=()=>alerts.length?'<div class="pn-section-head"><h3>For you</h3><span class="pn-count">'+alerts.length+'</span></div><div class="pn-rows">'+alerts.map(a=>'<article class="pn-row pn-alert platform-notice-item '+(a.read_at?'read':'unread')+'">'+ico(kindIcon(String(a.kind)))+'<div class="pn-main"><div class="pn-line"><b class="pn-title">'+esc(a.title)+'</b><time title="'+esc(fmt(a.created_at))+'">'+esc(ago(a.created_at))+'</time></div><span class="pn-sub">'+esc(String(a.kind).replaceAll('_',' '))+'</span>'+(a.body?'<p class="pn-body">'+esc(a.body)+'</p>':'')+'</div>'+(a.link?'<button type="button" class="pn-open" data-alert-open="'+esc(a.id)+'" aria-label="Open: '+esc(a.title)+'">Open</button>':'')+'</article>').join('')+'</div><div class="pn-section-head"><h3>Platform updates</h3></div>':'';
   function render(rows){
@@ -149,14 +234,19 @@
   }
 
   async function load(showToast=true){
+    if(retired||!window.GDS_SESSION?.user?.id)return;
+    const current=noticeGuard(),request=++noticeRequest;
+    const valid=()=>current()&&request===noticeRequest;
     try{
       const prev=Number(bell.dataset.unreadCount||0);
-      if(Date.now()-announcementAt>60000){const d=await api('/api/saas/announcements');announcementRows=d.announcements||[];announcementAt=Date.now()}
+      if(Date.now()-announcementAt>60000){const d=await api('/api/saas/announcements');if(!valid())return;announcementRows=d.announcements||[];announcementAt=Date.now()}
       const rows=announcementRows;
       const mine=await api('/api/saas/notifications').catch(()=>({notifications:[],unread:0}));
+      if(!valid())return;
       const freshAlert=mine.notifications.find(n=>!n.read_at&&(!alerts.length||!alerts.some(o=>o.id===n.id)));
       alerts=mine.notifications||[];alertUnread=Number(mine.unread||0);if(mine.preferences){Object.assign(prefs,mine.preferences);if(!preferenceForm.contains(document.activeElement))syncPreferences()}
-      dialog.querySelector('[data-delivery-tab]').hidden=!['owner','admin'].includes(window.GDS_SESSION?.user?.role);
+      dialog.querySelector('[data-delivery-tab]').hidden=!deliveryAllowed();
+      if(!deliveryAllowed()&&deliveryActive)resetDelivery();
       render(rows);
       if(showToast&&freshAlert&&bootstrapped)notifyFresh(freshAlert);bootstrapped=true;
       const unread=rows.filter(x=>!x.read).length;
@@ -180,10 +270,14 @@
     }catch{}
   }
 
-  bell.onclick=async()=>{await load(false);dialog.showModal();if(alertUnread){await api('/api/saas/notifications/read',{method:'POST',body:JSON.stringify({ids:alerts.filter(a=>!a.read_at).map(a=>a.id)})}).catch(()=>{});setTimeout(()=>load(false),1500)}};
+  bell.onclick=async()=>{
+    const current=noticeGuard();
+    await load(false);
+    if(!current())return;
+    if(!dialog.open)dialog.showModal();if(alertUnread){await api('/api/saas/notifications/read',{method:'POST',body:JSON.stringify({ids:alerts.filter(a=>!a.read_at).map(a=>a.id)})}).catch(()=>{});setTimeout(()=>load(false),1500)}};
   setTimeout(()=>load(true),1200);
   setInterval(()=>{if(!document.hidden||prefs.browser){load(true);if(!document.hidden&&dialog.open&&deliveryActive)loadDelivery()}},5000);
   window.addEventListener('focus',()=>load(true));
 
-  window.SuperProPlatformNotices={load,open:()=>dialog.showModal()};
+  window.SuperProPlatformNotices={load,open:()=>{if(!retired&&window.GDS_SESSION?.user?.id&&!dialog.open)dialog.showModal()}};
 })();
