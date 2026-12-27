@@ -10,6 +10,9 @@ import { startServer } from './test-server.mjs';
 
 // Reviewed public routes: readiness flags and public marketing data only, no business records.
 const PUBLIC_OK = new Set([
+  // Idempotent logout clears only the presented session.
+  // Dedicated logout contracts verify isolation and CSRF refusal.
+  'POST /api/saas/logout',
   'GET /api/health', 'GET /api/health/storage', 'GET /api/product-guide/status', 'GET /api/public/preview-status',
   'GET /api/saas/address/search', 'GET /api/saas/registration/countries', 'GET /api/saas/branding', 'GET /api/saas/plans', 'GET /api/saas/verification-provider/status',
   'GET /api/social-stats',

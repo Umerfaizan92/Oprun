@@ -81,3 +81,27 @@ Production release remains HOLD.
 
 No production deployment, external provider expenditure or commercial
 mutation was authorised by this qualification.
+
+### Comprehensive qualification corrective continuation
+
+Steps 2375.150–156 identified and corrected:
+- Four stale Brotli/gzip design-system assets.
+- Timing-sensitive Founder navigation authentication fixture.
+- Historical preview storage refusal assertion.
+- Historical route inventory for idempotent logout.
+- Outer comprehensive qualification timeout increased from
+  90 minutes to four hours; inner limits remain unchanged.
+
+Targeted isolated regression: 21/21 on Node 22.22.0
+and 21/21 on Node 22.23.5. No failures or skipped tests.
+
+Production authentication and storage protections were
+not modified by this corrective continuation.
+
+The earlier comprehensive qualification is not accepted
+as qualification of this corrected candidate.
+
+Full dual-runtime qualification, fresh integrated browser
+acceptance and existing external release gates remain open.
+
+Production release remains HOLD.

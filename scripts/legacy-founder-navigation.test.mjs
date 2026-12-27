@@ -2,6 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { chromium } from 'playwright';
 import { startServer } from './test-server.mjs';
 
@@ -20,10 +23,10 @@ function unusedCode(secret, used) {
   for (const step of [now, now + 1, now - 1]) if (!used.has(step)) { used.add(step); return totp(secret, step * 30000 + 1000); }
   throw new Error('no unused step');
 }
-async function enrolled(s) {
+async function enrolled(s, clock) {
   const key = { 'x-admin-key': s.adminKey };
   const en = await s.call('POST', '/api/operator/founder-identity/enrol', { headers: key, body: { email: 'founder@oprun.example', name: 'Faizan Sabir', password: 'a-long-founder-passphrase' } });
-  const conf = await s.call('POST', '/api/operator/founder-identity/confirm', { headers: key, body: { code: totp(en.json.secret) } });
+  const conf = await s.call('POST', '/api/operator/founder-identity/confirm', { headers: key, body: { code: totp(en.json.secret, clock) } });
   return { key, en, conf };
 }
 const login = (s, code) => fetch(s.base + '/api/operator/staff/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'founder@oprun.example', password: 'a-long-founder-passphrase', code }) });
@@ -34,15 +37,23 @@ const sessionOf = (r) => ({ 'x-platform-session': /sp_operator=([^;]+)/.exec(r.h
 test('Individual Founder: modern-to-legacy navigation', {
   timeout: 300000
 }, async () => {
-  const s = await startServer({ API_RATE_LIMIT_TEST: '50000' });
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'founder-nav-clock-'));
+  const clockFile = path.join(temp, 'clock');
+  const clock = Math.floor(Date.now() / 30000) * 30000 + 1000;
+  fs.writeFileSync(clockFile, String(clock));
+  let s;
   let browser;
 
   try {
-    const { en, conf } = await enrolled(s);
+    s = await startServer({
+      API_RATE_LIMIT_TEST: '50000',
+      OPRUN_TEST_CLOCK_FILE: clockFile
+    });
+    const { en, conf } = await enrolled(s, clock);
     assert.equal(en.status, 201);
     assert.equal(conf.status, 200);
 
-    const li = await login(s, totp(en.json.secret, Date.now() - 30000));
+    const li = await login(s, totp(en.json.secret, clock - 30000));
     assert.equal(li.status, 200);
     const token = sessionOf(li)['x-platform-session'];
 
@@ -128,6 +139,10 @@ test('Individual Founder: modern-to-legacy navigation', {
     }
   } finally {
     await browser?.close();
-    await s.stop();
+    try {
+      await s?.stop();
+    } finally {
+      fs.rmSync(temp, { recursive: true, force: true });
+    }
   }
 });

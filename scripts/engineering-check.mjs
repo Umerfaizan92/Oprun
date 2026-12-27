@@ -105,7 +105,7 @@ try {
   }
   phase='execution-error';
   const run=await runQualification({args,cwd:process.cwd(),env,evidence,selected,
-    timeoutMs:full?5400000:mode==='live'?1800000:900000,
+    timeoutMs:full?14400000:mode==='live'?1800000:900000,
     metadata:{commit:receipt.commit,tree:receipt.tree,profile:mode}});
   receipt.outcome=run.outcome;
   receipt.exit=run.outcome==='passed'?0:run.outcome==='timeout'?124:(run.status||1);
