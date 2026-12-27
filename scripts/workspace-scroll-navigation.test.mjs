@@ -108,7 +108,7 @@ test('AUD-08: workspace route scroll behaviour', {
     browser = await chromium.launch({ headless: true });
 
     for (const config of configurations) {
-      server = await startServer();
+      server = await startServer({ API_RATE_LIMIT_TEST: '50000' });
       const owner = await seedOwner(server, { business: "Synthetic Scroll Navigation Test" });
       const context = await ownerContext(
         browser,
@@ -130,7 +130,20 @@ test('AUD-08: workspace route scroll behaviour', {
         const page = await context.newPage();
 
         page.setDefaultTimeout(15000);
-          page.on("response", r => { if (r.status() >= 400) console.log("AUD08 HTTP", config.width, config.motion, r.status(), r.request().method(), new URL(r.url()).pathname); });
+          page.on("response", r => {
+            if (r.status() >= 400) {
+              console.log("AUD08 HTTP", config.width, config.motion,
+                r.status(), r.request().method(),
+                new URL(r.url()).pathname);
+            }
+            if (r.status() === 429) {
+              errors.push({
+                width: config.width,
+                motion: config.motion,
+                error: `HTTP 429 ${new URL(r.url()).pathname}`
+              });
+            }
+          });
 
         page.on('pageerror', error => {
           errors.push({

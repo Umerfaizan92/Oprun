@@ -103,7 +103,7 @@ test('AUD-08: intentional section scrolling', {
 
   try {
     for (const config of configurations) {
-      const server = await startServer();
+      const server = await startServer({ API_RATE_LIMIT_TEST: '50000' });
       let context;
 
       try {
@@ -125,6 +125,11 @@ test('AUD-08: intentional section scrolling', {
         const page = await context.newPage();
         page.setDefaultTimeout(15000);
         page.on('pageerror', error => errors.push(error.message));
+          page.on('response', response => {
+            if (response.status() === 429) {
+              errors.push(`HTTP 429 ${new URL(response.url()).pathname}`);
+            }
+          });
 
         await page.goto(server.base + '/saas/workspace.html');
         await page.locator('#dashboard-view')
@@ -171,18 +176,32 @@ test('AUD-08: intentional section scrolling', {
         const selector = `[data-section-link="${selected.id}"]`;
 
         if (config.width === 390) {
-          const dockKey = await page.evaluate(id => {
+          const dockHandle = await page.waitForFunction(id => {
             const dock = document.getElementById('mobile-workspace-dock');
             for (const [i, source] of (dock?._sources || []).entries()) {
               const index = source.buttons.findIndex(
                 button => button.dataset.sectionLink === id
               );
-              if (index >= 0) return `section-${i}-${index}`;
+              if (index >= 0) {
+                  const key = `section-${i}-${index}`;
+                  const proxy = dock.querySelector(
+                    `[data-dock-key="${key}"]`
+                  );
+                  const sourceButton = source.buttons[index];
+                  if (proxy && proxy.getClientRects().length &&
+                      sourceButton.isConnected &&
+                      sourceButton.closest('.view:not([hidden])')) {
+                    return key;
+                  }
+                }
             }
             return null;
-          }, selected.id);
+          }, selected.id, { timeout: 15000 });
 
-          assert.ok(dockKey, 'Mobile section proxy exists');
+            const dockKey = await dockHandle.jsonValue();
+            await dockHandle.dispose();
+
+            assert.ok(dockKey, 'Mobile section proxy exists');
           await page.locator(`[data-dock-key="${dockKey}"]`).click();
         } else {
           await page.locator(selector).click();

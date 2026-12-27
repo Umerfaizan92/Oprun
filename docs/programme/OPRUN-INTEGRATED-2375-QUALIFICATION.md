@@ -105,3 +105,44 @@ Full dual-runtime qualification, fresh integrated browser
 acceptance and existing external release gates remain open.
 
 Production release remains HOLD.
+
+## AUD-08 final targeted correction — 27 December 2026
+
+The preceding primary manifest execution completed
+75/76 checks and 1140/1141 contract tests, with no
+omitted, skipped or cancelled tests.
+
+The sole failed contract was intentional mobile
+section scrolling. Targeted reproduction confirmed
+inconsistent immediate mobile proxy availability.
+
+The two navigation test harnesses now wait for the
+matching connected mobile proxy, use the existing
+test-only API rate-limit configuration and reject
+HTTP 429 responses.
+
+No production application behaviour was changed.
+
+Final targeted qualification:
+- Node 22.22.0: 2/2 contracts passed.
+- Node 22.23.5: 2/2 contracts passed.
+- Route checks: 464/464 across both runtimes.
+- Section configurations: 8/8.
+- Browser errors and detected HTTP 429 responses: zero.
+- Focus, section selection, intentional scrolling,
+  reduced motion and route reset assertions retained.
+
+Evidence: AUD-2375-MANUAL-HFbxR9,
+runs/2375-165DR-section-*,
+runs/2375-165E-navigation-*.
+
+Founder-approved full/manifest consolidation remains
+applicable. Fresh comprehensive manifest and browser
+qualification of the corrected candidate is outstanding.
+
+Production rate-limit capacity, external provider
+acceptance, production backup and rollback readiness,
+Founder acceptance and remaining programme gates are
+not established by these targeted results.
+
+Production release remains HOLD.
