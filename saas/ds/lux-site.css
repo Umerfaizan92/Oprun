@@ -944,9 +944,9 @@ body.sp-site:has(main > .sp-hero--cinematic)
   }
 }
 
-@media (max-width: 350px) {
+@media (max-width: 700px) {
   .sp-site .lx-home-industries .sp-industry-row {
-    grid-template-columns: minmax(0,1fr);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
   }
 }
 
@@ -1058,7 +1058,7 @@ html[data-theme="light"] .sp-site #pricing .sp-plan--featured {
   }
 }
 
-@media (max-width: 699px) {
+@media (max-width: 700px) {
   .sp-site #pricing .sp-plans {
     grid-template-columns: minmax(0,1fr);
     gap: .875rem;
@@ -1235,9 +1235,9 @@ html[data-theme="light"]
   }
 }
 
-@media (max-width: 350px) {
+@media (max-width: 700px) {
   .sp-site .lx-ai-capabilities {
-    grid-template-columns: minmax(0,1fr);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
   }
 }
 
@@ -1520,9 +1520,9 @@ html[data-theme="light"] .sp-site .lx-ai-capabilities a {
   }
 }
 
-@media (max-width: 350px) {
+@media (max-width: 700px) {
   .sp-site .sp-footer__grid {
-    grid-template-columns: minmax(0,1fr);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
   }
 }
 

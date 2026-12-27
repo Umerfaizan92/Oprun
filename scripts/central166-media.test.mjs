@@ -6,7 +6,7 @@ import {chromium} from 'playwright';
 import {startServer} from './test-server.mjs';
 import {ownerContext, seedOwner} from './visual/session.mjs';
 
-test('live public guides play with captions and platform character proposals remain restricted', {timeout:120000}, async t => {
+test('Public media remains withheld and platform character proposals remain restricted', {timeout:120000}, async t => {
   const server=await startServer({JOBS_DISABLED:'1', PLATFORM_RECEIPT_DISPATCH:'0'});
   t.after(()=>server.stop());
   const browser=await chromium.launch();
@@ -33,26 +33,16 @@ test('live public guides play with captions and platform character proposals rem
         ['/saas/sign-in.html', '.signin-guide', 'Business Sign-in guide', 'sign-in'],
       ]) {
         await page.goto(server.base + url);
-        let player;
-        if (selector === '.lx-brand-film') {
-          player = page.getByLabel(label, { exact:true });
-        } else {
-          const guide = page.locator(selector).filter({hasText:label});
-          await guide.locator('summary').click();
-          player = guide.locator('video');
-        }
-        assert.equal(await player.evaluate(video => video.paused && !video.autoplay && !video.loop && video.preload === 'none'), true);
-        await player.evaluate(video => video.play());
-        await player.evaluate(video => new Promise(resolve => {
-          if (video.textTracks[0].activeCues?.length) return resolve();
-          video.textTracks[0].addEventListener('cuechange', resolve, {once:true});
-        }));
-        await page.waitForFunction(() => [...document.querySelectorAll('video')].some(video =>
-          video.currentTime > 0.1 && video.getVideoPlaybackQuality().totalVideoFrames > 0));
-        assert.ok(await player.evaluate(video => video.textTracks[0].activeCues.length > 0));
-        assert.equal(await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - innerWidth)), 0);
-        if (out) await player.screenshot({ path:path.join(out, file + '-' + width + '.png') });
-        await player.evaluate(video => video.pause());
+        assert.equal(await page.locator('video').count(),0,url);
+        assert.equal(await page.locator('video source, video track').count(),0);
+        assert.equal(await page.evaluate(() =>
+          performance.getEntriesByType('resource').some(e =>
+            /\\.(mp4|webm|vtt)(\\?|$)/i.test(e.name))),false);
+        assert.equal(await page.evaluate(() =>
+          Math.max(0,document.documentElement.scrollWidth-innerWidth)),0);
+        if(out) await page.screenshot({
+          path:path.join(out,file+'-'+width+'.png')
+        });
       }
     } finally {await ctx.close()}
   }
@@ -82,11 +72,16 @@ test('live public guides play with captions and platform character proposals rem
     await page.evaluate(()=>{location.hash=window.SuperProNav.pathFor('onboarding');});
     const setup=page.locator('#workspace-onboarding-guide');
     await setup.locator('summary').click();
-    const video=setup.locator('video');
-    assert.equal(await video.evaluate(el=>el.paused && !el.autoplay),true);
-    await video.evaluate(el=>el.play());
-    await page.waitForFunction(()=>document.querySelector('#workspace-onboarding-guide video').currentTime>0.1);
-    await video.evaluate(el=>el.pause());
-    if(out) await video.screenshot({path:path.join(out,'workspace-onboarding-guide.png')});
+    assert.equal(await setup.locator('video').count(),0);
+    assert.equal(await setup.locator('li').count(),4);
+    assert.ok(await setup.getByText(
+      'Complete your business profile and contact details.'
+    ).isVisible());
+    assert.ok(await setup.getByText(
+      'Review approval settings before saving changes.'
+    ).isVisible());
+    if(out) await setup.screenshot({
+      path:path.join(out,'workspace-onboarding-guide.png')
+    });
   } finally {await subscriber.close()}
 });

@@ -13,7 +13,7 @@
 <script defer src="navigation-shell.js?v=fe02"></script><script defer src="page-sections.js?v=20261113.l8-20261031"></script><script defer src="focused-workspace.js?v=20261112.1p2-20261111.1"></script>
 <link rel="stylesheet" href="workspace-tour.css"><link rel="stylesheet" href="workspace-website.css?v=20261124"/><link rel="stylesheet" href="workspace-seo.css?v=20261026"/><link rel="stylesheet" href="workspace-pad.css?v=20261123.gold"/><link rel="stylesheet" href="meetings.css?v=20261123.gold">
 <link rel="stylesheet" href="workspace-gadgets.css?v=20261123.tr22"/><link rel="stylesheet" href="workspace-reel-maker.css?v=20261123.gold"/><link rel="stylesheet" href="workspace-studio.css?v=fe05r"/><link rel="stylesheet" href="workspace-finance.css?v=20261123.t23b"/><link rel="stylesheet" href="workspace-customers.css?v=20261224.aud17.crm6"/><link rel="stylesheet" href="workspace-operations.css?v=20261224.aud17.ops9"/><link rel="stylesheet" href="workspace-chat.css?v=int04"/><link rel="stylesheet" href="workspace-payments.css?v=20261123.gold"/><link rel="stylesheet" href="workspace-growth.css?v=20261026"/><link rel="stylesheet" href="workspace-hiring.css?v=20261123.gold"/><link rel="stylesheet" href="premium-ui.css?v=20261123.gold"/><script defer src="premium-ui.js?v=20261028.5"></script><link rel="stylesheet" href="unified-ui.css?v=20261123.gold"><script defer src="unified-ui.js?v=20261029.1"></script><link rel="stylesheet" href="portal-shell.css?v=20261123.gold"><link rel="stylesheet" href="ds/tokens.css?v=20261223.aud17"><link rel="stylesheet" href="ds/retheme.css?v=20261123.tr15"><link rel="stylesheet" href="workspace-pipeline.css?v=20261224.aud17.dispatch1"><link rel="stylesheet" href="workspace-automations.css?v=20261123.gold"><link rel="stylesheet" href="workspace-seo-platform.css?v=20261126.mb23b"><link rel="stylesheet" href="workspace-comms-platform.css?v=2367.1"><link rel="stylesheet" href="workspace-finance-platform.css?v=20261030"><script src="ds/motion.js?v=20261030" defer></script><script src="ds/app-motion.js?v=20261030" defer></script><link rel="stylesheet" href="navigation-shell.css?v=fe02"><link rel="stylesheet" href="integration-manager.css?v=20261110"><link rel="stylesheet" href="channel-operations.css?v=20261123.gold"><link rel="stylesheet" href="workspace-redesign.css?v=20261129.047"><link rel="stylesheet" href="workspace-mobile.css?v=20261207.central140"><link rel="stylesheet" href="command-centre.css?v=20261207.central140"><link rel="stylesheet" href="ds/kit.css?v=20261112.3"><script defer src="workspace-mobile.js?v=int04"></script><link rel="stylesheet" href="workspace-locale.css?v=int04"><link rel="stylesheet" href="workspace-bars.css?v=20261123.gold"><script defer src="workspace-topbar.js?v=20261114.2"></script><script type="module" src="workspace-locale.js?v=int04"></script><link rel="stylesheet" href="workspace-steps.css?v=20261123.gold"><link rel="stylesheet" href="ds/refresh.css?v=20261224.aud17.clearance"><script defer src="workspace-tidy.js?v=20261123"></script><script defer src="media-picker.js?v=20261121.isolation"></script><script type="oprun/lazy" data-lazy="comms" src="workspace-phone.js?v=int04"></script><script type="oprun/lazy" data-lazy="pipeline" src="workspace-appointments.js?v=calendarapproval8"></script><link rel="stylesheet" href="command-centre-rows.css?v=20261126.set1"><link rel="stylesheet" href="workspace-evidence.css?v=104"><link rel="stylesheet" href="workspace-adaptive.css?v=int04"/><link rel="stylesheet" href="ds/lux.css?v=central231"><script defer src="ds/lux.js?v=20261224.aud17.workspace1"></script><link rel="stylesheet" href="workspace-workforce.css?v=central185.central166.publicpreview"/>
-<link rel="stylesheet" href="ds/components.css?v=central256"><link rel="stylesheet" href="ds/signature-system.css?v=20261224.aud17.workspace4"><link rel="stylesheet" href="ds/layout.css?v=20261209.264"><link rel="stylesheet" href="workspace-stock-premium.css?v=20261224.stock2">
+<link rel="stylesheet" href="ds/components.css?v=central256"><link rel="stylesheet" href="ds/signature-system.css?v=20261224.aud17.workspace4"><link rel="stylesheet" href="workspace-stock-premium.css?v=20261224.stock2"><link rel="stylesheet" href="ds/layout.css?v=20261209.264">
 </head>
 <body data-support-placement="nav"><div class="ws-loading" id="workspace-loading" role="status" aria-live="polite"><img class="ws-loading-mark" src="/saas/oprun-icon.svg" alt="" width="512" height="512" aria-hidden="true"><span class="ws-loading-text">Opening your workspace…</span></div>
 <svg aria-hidden="true" class="icon-sprite" focusable="false">
@@ -148,9 +148,13 @@
 <section class="view" hidden="" id="onboarding-view">
 <div class="page-heading"><div><h1>Business settings</h1><p>Keep business identity, service scope and AI controls organised in one place.</p></div><span class="status-pill neutral">Save changes when ready</span></div>
 <details id="workspace-onboarding-guide" class="panel workforce-introduction" lang="en">
-  <summary>Watch the workspace setup guide</summary>
-  <div data-workspace-guide></div>
-  <p>Review business profile, services and AI approval settings using a synthetic workspace.</p>
+  <summary>Workspace setup guide</summary>
+  <ol>
+    <li>Complete your business profile and contact details.</li>
+    <li>Review your industry, services and operating area.</li>
+    <li>Configure workspace design and AI preferences.</li>
+    <li>Review approval settings before saving changes.</li>
+  </ol>
 </details>
 <form class="settings-layout" id="onboarding-form">
 <aside class="settings-nav"><button class="active" type="button" data-settings-target="onboarding-business-profile">Business profile</button><button type="button" data-settings-target="onboarding-contact">Contact details</button><button type="button" data-settings-target="onboarding-address">Address</button><button type="button" data-settings-target="onboarding-design">Workspace design</button><button type="button" data-settings-target="workspace-branding-settings">Appearance</button><button type="button" data-settings-target="onboarding-services-brand">Services &amp; area</button><button type="button" data-settings-target="onboarding-approval-mode">Approvals</button><button type="button" data-settings-target="onboarding-ai-preferences">AI preferences</button></aside>
@@ -300,9 +304,8 @@ Appointments"></textarea></label></div>
     <p>Review proposed AI characters and prepare an instruction for your existing workspace assistant.</p><small>Illustration of fictional AI characters</small></div>
   </header>
   <details class="workforce-roster" data-workforce-walkthrough>
-    <summary>Watch the workspace draft walkthrough</summary>
-    <div data-workforce-video></div>
-    <p>Transcript: Open AI Assistant, browse the proposed profiles and review a character’s role and limitations. Prepare a draft, then review it before deciding whether to save. The demonstration uses synthetic data and has no audio.</p>
+    <summary>How to prepare a workspace draft</summary>
+    <p>Open AI Assistant, browse the proposed profiles and review a character’s role and limitations. Prepare a draft, then review it before deciding whether to save.</p>
   </details>
   <details class="workforce-roster" data-workforce-roster>
     <summary>Browse proposed profiles</summary>

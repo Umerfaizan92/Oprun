@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import Database from 'better-sqlite3';
+import { createIntegrationRuntime } from '../src/integration-runtime.js';
+
 import {startServer} from './test-server.mjs';
 import {seedOwner} from './visual/session.mjs';
 
@@ -49,6 +51,10 @@ test('Durable appointment reminder delivery integrity',
         return;
       }
 
+      assert.equal(
+        req.headers.authorization,
+        'Bearer synthetic-tenant-email'
+      );
       calls.push(data);
 
       if(mode==='hold'){
@@ -91,7 +97,14 @@ test('Durable appointment reminder delivery integrity',
     await new Promise(r=>mock.close(r));
   });
 
+  const env = {
+    INTEGRATION_ENCRYPTION_KEY: crypto.randomBytes(32).toString('hex')
+  };
+
   server=await startServer({
+    ...env,
+    COMMS_MOCK_BASE: mb,
+    NODE_OPTIONS: '--import=./scripts/comms-loopback.mjs',
     APPOINTMENT_SWEEP_MS:'250',
     RESEND_API_BASE_URL:mb+'/resend',
     RESEND_API_KEY:'re_test',
@@ -112,6 +125,37 @@ test('Durable appointment reminder delivery integrity',
   db=new Database(server.dbPath);
   db.pragma('busy_timeout = 5000');
 
+
+  const integrations = await server.call(
+    'GET',
+    '/api/saas/integrations/self-service',
+    { cookie: owner.cookie }
+  );
+
+  assert.equal(integrations.status, 200, integrations.text);
+
+  const token_bundle = createIntegrationRuntime({env}).encryptBundle({
+    email: {
+      api_key: 'synthetic-tenant-email',
+      sender: 'office@harbour.example'
+    }
+  });
+
+  const transport = {
+    email: {
+      status: 'verified',
+      sender: 'office@harbour.example'
+    }
+  };
+
+  assert.equal(db.prepare(
+    "UPDATE organisation_integrations SET status='connected',settings_json=? WHERE organisation_id=? AND provider='email_sms'"
+  ).run(JSON.stringify({
+    tenant_transport: true,
+    token_bundle,
+    transport
+  }), owner.org).changes, 1);
+
   const customer=crypto.randomUUID();
   const stamp=new Date().toISOString();
 
@@ -126,7 +170,7 @@ test('Durable appointment reminder delivery integrity',
   `).run(
     customer,owner.org,
     'Synthetic Customer',
-    'customer@example.test',
+    'customer@example.org',
     '0412345678',
     stamp,stamp
   );
@@ -244,7 +288,7 @@ test('Durable appointment reminder delivery integrity',
 
   assert.deepEqual(
     calls[0].to,
-    ['customer@example.test']
+    ['customer@example.org']
   );
 
   assert.ok(
@@ -412,7 +456,7 @@ test('Durable appointment reminder delivery integrity',
 
   assert.deepEqual(
     calls[1].to,
-    ['customer@example.test']
+    ['customer@example.org']
   );
 
   assert.ok(
@@ -469,7 +513,7 @@ test('Durable appointment reminder delivery integrity',
     `).run(
       interrupted,owner.org,customer,
       'Synthetic Customer',
-      'customer@example.test',
+      'customer@example.org',
       'Persisted interrupted claim',
       new Date(Date.now()+120*60000).toISOString(),
       'Synthetic approved reminder',

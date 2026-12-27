@@ -322,21 +322,17 @@ function recordedProductTours() {
     ['command-centre', 'Command Centre', 'Review business priorities and operational shortcuts.', 'Operations'],
     ['finance', 'Finance', 'Explore recorded financial activity and reporting.', 'Finance'],
   ];
-  return `<div class="lx-recorded-tours" role="group" aria-label="Recorded product walkthroughs">
+  return `<div class="lx-recorded-tours" role="group" aria-label="Product walkthrough summaries">
 ${tours.map(([key,title,summary,category]) => `
     <details class="lx-recorded-tour">
       <summary>
         <span class="lx-tour-category">${esc(category)}</span>
         <strong>${esc(title)}</strong>
         <span class="lx-tour-description">${esc(summary)}</span>
-        <span class="lx-tour-action">Watch walkthrough</span>
+        <span class="lx-tour-action">Explore product details</span>
       </summary>
-      <video controls playsinline preload="none" aria-label="${esc(title)}">
-        <source src="/saas/media/demos/${key}.webm" type="video/webm">
-        <source src="/saas/media/demos/${key}.mp4" type="video/mp4">
-        <track kind="captions" src="/saas/media/demos/${key}.vtt" srclang="en" label="English" default>
-      </video>
-      <p class="lx-tour-disclosure">Recorded demonstration using synthetic data. No audio. The current interface may differ.</p>
+      <p class="lx-tour-disclosure">Professional video walkthrough pending approval.</p>
+      <p class="lx-tour-disclosure">Product information and illustrative screens. The current interface may differ.</p>
     </details>`).join('')}
     </div>`;
 // CENTRAL-201: the feature reel is built around the retired arrow-ring mark and is withdrawn until it is re-edited with
@@ -347,9 +343,9 @@ ${tours.map(([key,title,summary,category]) => `
 // product screens, routes and industry artwork. No statistics, testimonials or performance claims.
 function homeShowcase() {
   const films = [
-    ['#brand-film', '/saas/media/brand/oprun-globe-poster-960.webp', 'Brand film', 'RUN THE WORLD.'],
-    ['#product', '/saas/media/product/command-centre-720.webp?v=aud17b-2256', 'Command Centre', 'Recorded walkthrough'],
-    ['#product', '/saas/media/product/finance-desktop.webp?v=aud17b-2256', 'Finance', 'Recorded walkthrough'],
+    ['#brand-film', '/saas/media/brand/oprun-globe-poster-960.webp', 'Brand experience', 'RUN THE WORLD.'],
+    ['#product', '/saas/media/product/command-centre-720.webp?v=aud17b-2256', 'Command Centre', 'Product overview'],
+    ['#product', '/saas/media/product/finance-desktop.webp?v=aud17b-2256', 'Finance', 'Product overview'],
     ['#demo', '/saas/media/cinematic/ai-orb.webp', 'Oprun guide', 'Ask it by text or voice'],
     ['/receptionist', '/saas/media/cinematic/receptionist.webp', 'AI Receptionist', 'Add-on for missed calls']
   ];
@@ -422,7 +418,7 @@ export function home() {
       <p class="sp-lede">Bring your customers, jobs, finances and AI-assisted workflows together in one intelligent business workspace.</p>
       <div class="sp-actions">
         <a class="sp-btn sp-btn--primary sp-btn--lg" href="/start">Start your ${SITE.trialDays}-day free trial</a>
-        <a class="sp-btn sp-btn--ghost sp-btn--lg" href="#product">Watch a walkthrough</a>
+        <a class="sp-btn sp-btn--ghost sp-btn--lg" href="#product">Explore the product</a>
       </div>
       <p class="sp-hero__note">Plans from A$49 a month, plus GST.</p>
       <ul class="sp-cine__proof" aria-label="How Oprun works">
@@ -446,13 +442,9 @@ export function home() {
 ${homeShowcase()}
 <section class="sp-section lx-film-section" id="brand-film" aria-labelledby="lx-film-title">
   <div class="sp-page lx-film-layout">
-    <div><h2 class="sp-h2" id="lx-film-title">RUN THE WORLD.</h2><p class="sp-lede">The Oprun brand film</p></div>
+    <div><h2 class="sp-h2" id="lx-film-title">RUN THE WORLD.</h2><p class="sp-lede">The Oprun brand experience</p></div>
     <div class="sp-cine__stage">
-      <video class="lx-brand-film" controls playsinline preload="none" data-film-poster="/saas/media/brand/oprun-globe-poster-960.webp" aria-label="OPRUN — RUN THE WORLD.">
-        <source src="/saas/media/demos/oprun-brand.webm" type="video/webm">
-        <source src="/saas/media/demos/oprun-brand.mp4" type="video/mp4">
-        <track kind="captions" src="/saas/media/demos/oprun-brand.vtt" srclang="en" label="English" default>
-      </video>
+      <img src="/saas/media/brand/oprun-globe-poster-960.webp" alt="OPRUN — RUN THE WORLD." width="960" height="540" loading="lazy" decoding="async" style="display:block;width:100%;height:auto;">
     </div>
   </div>
 </section>

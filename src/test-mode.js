@@ -50,7 +50,7 @@ const REFUSED_TABLES = [
 // classification and the hash-chained audit and governance records.
 const RETAINED = new Set(['organisations', 'organisation_test_mode', 'organisation_test_mode_files', 'audit_logs', 'governance_ledger']);
 const CLEANUP_ORG_TABLES = `account_deletion_requests activity_access ai_threads ai_usage_ledger ai_verification_runs ai_video_jobs ai_video_projects
- ai_video_providers ai_video_requests ai_voices appointments automation_marks automation_outputs automation_rules automation_runs automation_workflows
+ ai_video_providers ai_video_requests ai_voices appointment_reminder_attempts appointment_approval_consumptions appointments automation_marks automation_outputs automation_rules automation_runs automation_workflows
  background_jobs billing_authorisations business_reminder_settings calling_provider channel_access channel_campaigns channel_drafts channel_items
  channel_sync_state comms_channels comms_message_schedule comms_messages comms_thread_meta comms_threads communication_deliveries communication_settings
  complimentary_grant_events complimentary_grants customer_link_settings customer_links document_attachments fin_bank_lines fin_category_memory fin_flags
@@ -247,6 +247,11 @@ export function cleanupTestWorkspace(db, org, { uploadRoot = null } = {}) {
   for (const [table, where] of MUST_BE_EMPTY) if (count(table, where, t.organisation_id)) blockers.push(`unexpected ${table} records`);
   for (const [table, where] of UNMAPPED_FILE_TABLES) if (count(table, where, t.organisation_id)) blockers.push(`files in ${table} need review`);
   if (count('background_jobs', "organisation_id=? AND status='running'", t.organisation_id)) blockers.push('a background job is still running');
+  if (count('appointment_reminder_attempts',
+      "organisation_id=? AND state IN ('claimed','uncertain')",
+      t.organisation_id))
+    blockers.push('an appointment reminder requires delivery reconciliation');
+
   const users = has('memberships') ? db.prepare('SELECT user_id FROM memberships WHERE organisation_id=?').all(t.organisation_id).map((r) => r.user_id) : [];
   const shared = users.filter((u) => db.prepare('SELECT 1 FROM memberships WHERE user_id=? AND organisation_id<>?').get(u, t.organisation_id));
   const notSynthetic = users.filter((u) => !db.prepare(`SELECT 1 FROM users WHERE id=? AND lower(email) LIKE ?`).get(u, '%@' + TEST_DOMAIN));
@@ -266,6 +271,11 @@ export function cleanupTestWorkspace(db, org, { uploadRoot = null } = {}) {
   db.transaction(() => {
     db.pragma('defer_foreign_keys = ON');
     if (!db.prepare(`SELECT ${guard} ok`).get(t.organisation_id).ok) throw new Error('classification changed');
+    if (count('appointment_reminder_attempts',
+        "organisation_id=? AND state IN ('claimed','uncertain')",
+        t.organisation_id))
+      throw new Error('Appointment reminder reconciliation is outstanding.');
+
     for (const rel of plan.rels) db.prepare(`INSERT OR IGNORE INTO organisation_test_mode_files(organisation_id,rel_path,state,planned_at) VALUES (?,?,'pending',?)`).run(t.organisation_id, rel, new Date().toISOString());
     for (const [table, where] of CLEANUP_INDIRECT) if (has(table)) rows += db.prepare(`DELETE FROM ${q(table)} WHERE ${where}`).run(t.organisation_id).changes;
     for (const table of ['user_sessions', 'account_recovery_challenges', 'platform_announcement_deliveries', 'platform_announcement_reads', 'verification_delivery_log'])

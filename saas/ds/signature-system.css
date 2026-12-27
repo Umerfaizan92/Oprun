@@ -1186,9 +1186,11 @@ html[data-theme="light"] #finance-view .fin-warn strong {
   }
 }
 
-@media (max-width: 359px) {
+@media (max-width: 700px) {
   #lx-command-deck .cc3-actions {
-    grid-template-columns: 1fr !important;
+    grid-template-columns:
+      repeat(auto-fit, minmax(min(100%, 160px), 1fr))
+      !important;
   }
 }
 

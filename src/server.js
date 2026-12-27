@@ -1243,6 +1243,35 @@ if (env.SUPERPRO_ISOLATED_PREVIEW === '1') {
     res.set('Cache-Control', 'private, no-store').type('html').send(previewSignIn);
   });
 }
+
+// Founder media publication hold.
+// Historical media remains available only for fenced synthetic review.
+const historicalMediaReviewAllowed = () =>
+  env.NODE_ENV !== 'production' &&
+  env.SUPERPRO_ISOLATED_PREVIEW === '1' &&
+  Boolean(isolation ||
+    (env.OPRUN_DEMO_PROFILE === '1' &&
+     typeof globalThis.__oprunDemoFence?.counts === 'function'));
+
+app.use('/saas', (req,res,next) => {
+  let pathname;
+  try {
+    pathname = decodeURIComponent(req.path);
+  } catch {
+    return res.sendStatus(400);
+  }
+  pathname = path.posix.normalize(pathname);
+  const historicalMedia =
+    /^\/oprun-reel\.mp4$/i.test(pathname) ||
+    /^\/media\/brand\/oprun-globe-master\.mp4$/i.test(pathname) ||
+    /^\/media\/demos\/.*\.(?:mp4|webm|vtt)$/i.test(pathname);
+  if (historicalMedia && !historicalMediaReviewAllowed()) {
+    return res.set('Cache-Control','private, no-store')
+      .sendStatus(404);
+  }
+  next();
+});
+
 app.use('/saas', express.static(path.join(siteRoot, 'saas'), { extensions: ['html'], setHeaders: stampedAssetCache }));
 app.get('/api/public/preview-status',(req,res)=>res.json({ok:true,isolated_preview:env.SUPERPRO_ISOLATED_PREVIEW==='1',storage:env.SUPERPRO_ISOLATED_PREVIEW==='1'?'temporary_test_data_only':'normal',version:'20.0.0-preview'}));
 app.get(['/office/','/office/index.html'],(req,res)=>res.sendFile(path.join(siteRoot,'office','console.html')));
@@ -5081,6 +5110,21 @@ app.get('/api/saas/ai/threads',requireSaasUser,requireSaasRole('owner','admin','
     if (!agent) return res.sendStatus(404);
     return res.set('Cache-Control', 'private, no-store').sendFile(path.join(__dirname, 'agents', 'media', 'portraits', agent.id + '.webp'));
   }
+
+  const historicalVideoViews = new Set([
+    'workforce-intro',
+    'workforce-intro-captions',
+    'workspace-onboarding-video',
+    'workspace-onboarding-captions',
+    'workforce-video',
+    'workforce-captions'
+  ]);
+  if (historicalVideoViews.has(req.query.view) &&
+      !(historicalMediaReviewAllowed() &&
+        req.saas.role === 'owner')) {
+    return res.set('Cache-Control','private, no-store')
+      .sendStatus(404);
+  }
   const videoFormat = req.query.format === 'mp4' ? 'mp4' : 'webm';
   if (req.query.view === 'workforce-intro' || req.query.view === 'workforce-intro-captions') {
     const agent = workforceCandidates.find(candidate => candidate.id === req.query.agent);
@@ -7148,7 +7192,7 @@ registerLegacyRoute(legacyRegistry,app,'post','/api/admin/search-visibility/inde
 
 // CENTRAL-264: signed referral link. A valid signature pre-fills the code and remembers the channel for 30 days;
 // anything else lands on the normal sign-up page with nothing stored.
-app.get('/r/:token',(req,res)=>{res.set('Cache-Control','no-store');const token=String(req.params.token||'');const code=referrals.verifyToken(token);if(!code||!referrals.validCode(code))return res.redirect(302,'/saas/create-account.html');res.cookie('oprun_ref',token+(req.query.via==='qr'?'~qr':''),{httpOnly:true,sameSite:'lax',secure:env.NODE_ENV==='production',maxAge:30*86400000,path:'/'});res.redirect(302,'/saas/create-account.html?ref='+encodeURIComponent(code))});
+app.get('/r/:token',(req,res,next)=>{res.set('Cache-Control','no-store');const token=String(req.params.token||'');if(/^[A-Za-z0-9_-]{32}$/.test(token))return next();const code=referrals.verifyToken(token);if(!code||!referrals.validCode(code))return res.redirect(302,'/saas/create-account.html');res.cookie('oprun_ref',token+(req.query.via==='qr'?'~qr':''),{httpOnly:true,sameSite:'lax',secure:env.NODE_ENV==='production',maxAge:30*86400000,path:'/'});res.redirect(302,'/saas/create-account.html?ref='+encodeURIComponent(code))});
 // CENTRAL-264: personal referral code, signed link, QR and dashboard for every eligible member (owners and employees).
 app.get('/api/saas/referrals/me',requireSaasUser,(req,res)=>{const r=referrals.dashboard(req.saas.organisation_id,req.saas.user_id);res.status(r.ok?200:403).json(r)});
 app.get('/api/saas/referrals/me/qr.svg',requireSaasUser,async(req,res)=>{const r=await referrals.qrSvg(req.saas.organisation_id,req.saas.user_id);if(!r.ok)return res.status(403).json(r);res.set('Content-Type','image/svg+xml').set('Cache-Control','private, no-store').send(r.svg)});

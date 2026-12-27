@@ -148,7 +148,7 @@ test('NEW-05: responsive Command Centre greeting', {
             results.push(result);
 
             assert.equal(result.scene, 'transport');
-            assert.match(result.image, /transport\.webp/);
+            assert.match(result.image, /\/saas\/media\/earth-horizon-1600\.webp(?:\?.*)?$/);
             assert.equal(result.imageLoaded, true);
             assert.equal(
               result.subscriberName,

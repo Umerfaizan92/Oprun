@@ -566,7 +566,7 @@ function zonedToUtc(date, hh, mm, tz) {
       return el('article', { class: 'ap-event', 'data-type': e.type, 'data-status': e.status },
         el('div', { class: 'ap-when' }, el('b', { text: time(e.start) }), el('small', { text: time(e.end) })),
         el('div', { class: 'ap-what' }, el('span', { class: 'ap-tag', text: TYPE[e.type] }), el('b', { text: e.title }), meta ? el('small', { text: meta }) : null,
-          e.type === 'appointment' && e.reminder !== 'off' ? el('small', { class: 'ap-rem', 'data-state': e.reminder, text: e.reminder === 'delivery_uncertain' ? 'Delivery unconfirmed - review required' : e.reminder === 'approval_required' ? 'Reminder needs fresh approval' : e.reminder === 'sent' ? 'Reminder submitted' : e.reminder === 'failed' ? `Reminder not sent: ${e.reminder_error || ''}` : 'Reminder scheduled' }) : null,
+          e.type === 'appointment' && e.reminder !== 'off' ? el('small', { class: 'ap-rem', 'data-state': e.reminder, text: e.reminder === 'delivery_uncertain' ? 'Delivery unconfirmed - review required' : e.reminder === 'approval_required' ? 'Reminder needs fresh approval' : e.reminder === 'simulated' ? 'Reminder simulated - no message sent' : e.reminder === 'sent' ? 'Reminder submitted' : e.reminder === 'failed' ? `Reminder not sent: ${e.reminder_error || ''}` : 'Reminder scheduled' }) : null,
           e.status === 'done' ? el('small', { class: 'ap-rem', 'data-state': 'sent', text: 'Done' }) : null),
         acts.length ? el('div', { class: 'ap-acts' }, acts) : null);
     }

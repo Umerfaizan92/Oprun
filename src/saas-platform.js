@@ -1557,6 +1557,10 @@ export function installSaasPlatform(app, deps) {
       const r = await fetch(`${String(deliveryEnv.TELNYX_API_BASE_URL || 'https://api.telnyx.com/v2').replace(/\/$/, '')}/messages`, { method: 'POST', headers: { authorization: `Bearer ${deliveryEnv.TELNYX_API_KEY}`, 'content-type': 'application/json' }, body: JSON.stringify({ from: auE164(from), to, text: msg.body, ...(set(deliveryEnv.TELNYX_MESSAGING_PROFILE_ID) ? { messaging_profile_id: deliveryEnv.TELNYX_MESSAGING_PROFILE_ID } : {}) }) });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) { const e0 = data?.errors?.[0] || {}; const why = String(e0.detail || e0.title || 'http ' + r.status); throw Object.assign(new Error(`sms failed: ${(e0.code ? `${why} (Telnyx code ${e0.code})` : why).slice(0, 200)}${/not.*(sms|messag).*(enabled|capable)|messaging profile|unable to send from|40305|40013|40310/i.test(why + e0.code) ? '. Check in Telnyx that this number can send SMS and is attached to a messaging profile (Australian landline numbers usually cannot send SMS).' : ''}`), { code: r.status === 422 ? 'PROVIDER_REJECTED' : 'DELIVERY_UNCERTAIN' }); }
+      if(appointmentReminder &&
+         r.headers.get('x-oprun-simulated')==='1' &&
+         data?.simulated===true)
+        return { simulated:true, reference:data?.data?.id||data?.id||null };
       return data?.data?.id || null;
     }
     if (msg.channel === 'whatsapp') {
@@ -1576,6 +1580,10 @@ export function installSaasPlatform(app, deps) {
         :(msg.subject ? `Re: ${msg.subject}` : 'Reply from us'), text: rendered.text,html:rendered.html,...(replyTo?{reply_to:replyTo}:{}) }) });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(`email failed: ${String(data?.message || data?.name || 'http ' + r.status).slice(0, 160)}`);
+      if(appointmentReminder &&
+         r.headers.get('x-oprun-simulated')==='1' &&
+         data?.simulated===true)
+        return { simulated:true, reference:data?.data?.id||data?.id||null };
       return data?.id || null;
     }
     if (SOCIAL_CHANNELS.includes(msg.channel)) throw notConfigured(`Sending replies directly on ${msg.channel} (the reply is approved and saved; copy it into the ${msg.channel} app for now)`);

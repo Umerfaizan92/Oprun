@@ -1232,3 +1232,13 @@ html[data-theme="light"] #jobs-view
     border:1px solid CanvasText;
   }
 }
+
+
+/* Simulated reminders are not provider submissions. */
+.ap-rem[data-state="simulated"] {
+  color: #edc781;
+}
+
+html[data-theme="light"] .ap-rem[data-state="simulated"] {
+  color: #795317;
+}

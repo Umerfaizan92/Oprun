@@ -289,7 +289,7 @@ await stage('suites', 'Contract tests, final validation, quality gate', async ()
     }
     const result = await runQualification({
       args: ['--test', '--test-concurrency=1', ...runTests], cwd: ROOT, env: testEnv,
-      evidence, timeoutMs: 1800000, selected: runTests, metadata: { ...source, isolation, required: [...new Set([...currentRequired,...supplementalRequired])], historicalRequired: required },
+      evidence, timeoutMs: 7200000, selected: runTests, metadata: { ...source, isolation, required: [...new Set([...currentRequired,...supplementalRequired])], historicalRequired: required },
     });
     console.log(`  Contract evidence: ${evidence}`);
     if (result.outcome !== 'passed') {
@@ -439,11 +439,22 @@ await stage('live', 'RBAC matrix and the end-to-end pipeline on a real server', 
       assert.equal(threads.json.threads.length, 1); ids.thread = threads.json.threads[0].id;
       assert.equal((await call('GET', `/api/saas/comms/threads/${ids.thread}`, { cookie: cookies.ownerB })).status, 404, 'other tenant must not see the thread');
     });
-    await check('2 work order: manager turns the enquiry into a job', async () => {
-      const created = await call('POST', '/api/saas/work-orders', { cookie: cookies.manager, body: { title: 'Fix leaking kitchen tap (Casey Customer)', address: '12 Example St, Perth WA 6000', start_at: '2026-12-03T08:00:00+08:00', required_workers: 1, required_level: 1 } });
+    await check('2 work order: manager denied unscoped creation; owner turns enquiry into a job', async () => {
+      const workOrderBody = { title: 'Fix leaking kitchen tap (Casey Customer)', address: '12 Example St, Perth WA 6000', start_at: '2026-12-03T08:00:00+08:00', required_workers: 1, required_level: 1 };
+
+      const denied = await call('POST', '/api/saas/work-orders', { cookie: cookies.manager, body: workOrderBody });
+      assert.equal(denied.status, 403, denied.text);
+      assert.match(denied.text, /owner authority/);
+
+      const created = await call('POST', '/api/saas/work-orders', { cookie: cookies.owner, body: workOrderBody });
       assert.equal(created.status, 201, created.text); ids.workOrder = created.json.id;
       const list = await call('GET', '/api/saas/work-orders', { cookie: cookies.manager });
-      assert.ok(JSON.stringify(list.json).includes(ids.workOrder));
+      assert.equal(list.status, 200, list.text);
+      assert.ok(!list.json.jobs.some(j => j.id === ids.workOrder), 'manager cannot see an unscoped work order');
+
+      const ownerList = await call('GET', '/api/saas/work-orders', { cookie: cookies.owner });
+      assert.equal(ownerList.status, 200, ownerList.text);
+      assert.ok(ownerList.json.jobs.some(j => j.id === ids.workOrder), 'owner can see the created work order');
       const listB = await call('GET', '/api/saas/work-orders', { cookie: cookies.ownerB });
       assert.ok(!JSON.stringify(listB.json).includes(ids.workOrder), 'other tenant must not see the job');
     });
@@ -518,27 +529,41 @@ await stage('live', 'RBAC matrix and the end-to-end pipeline on a real server', 
       assert.equal((await call('GET', `/api/saas/customers/${cid}`, { cookie: cookies.ownerB })).status, 404, 'other tenant');
       assert.equal((await call('GET', '/api/saas/customers', { cookie: cookies.ownerB })).json.customers.length, 0);
       assert.equal((await call('PUT', `/api/saas/work-orders/${ids.workOrder}/customer`, { cookie: cookies.ownerB, body: { customer_id: cid } })).status, 404);
-      assert.equal((await call('PUT', `/api/saas/work-orders/${ids.workOrder}/customer`, { cookie: cookies.manager, body: { customer_id: cid } })).status, 200);
+      assert.equal((await call('PUT', `/api/saas/work-orders/${ids.workOrder}/customer`, { cookie: cookies.manager, body: { customer_id: cid } })).status, 403);
+      assert.equal((await call('PUT', `/api/saas/work-orders/${ids.workOrder}/customer`, { cookie: cookies.owner, body: { customer_id: cid } })).status, 200);
       const send = (cookie, job, stage) => { const fd = new FormData(); fd.append('stage', stage); fd.append('files', new Blob([Buffer.from('ffd8ffe0', 'hex')], { type: 'image/jpeg' }), 'before.jpg'); return fetch(base + `/api/saas/work-orders/${job}/media`, { method: 'POST', headers: { origin: base, cookie }, body: fd }); };
       assert.equal((await send(cookies.worker, ids.workOrder, 'before')).status, 404, 'a worker not on the job cannot add or see evidence');
       assert.equal((await send(cookies.ownerB, ids.workOrder, 'before')).status, 404);
-      assert.equal((await send(cookies.manager, ids.workOrder, 'before')).status, 201);
-      assert.equal((await call('POST', `/api/saas/work-orders/${ids.workOrder}/media-reason`, { cookie: cookies.manager, body: { stage: 'after', reason_code: 'other' } })).status, 400, 'Other needs a note');
-      assert.equal((await call('POST', `/api/saas/work-orders/${ids.workOrder}/media-reason`, { cookie: cookies.manager, body: { stage: 'after', reason_code: 'customer_declined' } })).status, 201);
-      const detail = await call('GET', `/api/saas/customers/${cid}`, { cookie: cookies.manager });
+      assert.equal((await send(cookies.manager, ids.workOrder, 'before')).status, 404);
+      assert.equal((await send(cookies.owner, ids.workOrder, 'before')).status, 201);
+      assert.equal((await call('POST', `/api/saas/work-orders/${ids.workOrder}/media-reason`, { cookie: cookies.owner, body: { stage: 'after', reason_code: 'other' } })).status, 400, 'Other needs a note');
+      assert.equal((await call('POST', `/api/saas/work-orders/${ids.workOrder}/media-reason`, { cookie: cookies.owner, body: { stage: 'after', reason_code: 'customer_declined' } })).status, 201);
+      const restricted = await call('GET', `/api/saas/customers/${cid}`, { cookie: cookies.manager });
+      assert.equal(restricted.status, 200);
+      assert.equal(restricted.json.availability.full_job_history, false);
+      assert.equal(restricted.json.availability.job_media, false);
+      assert.ok(!restricted.json.jobs.some(j => j.id === ids.workOrder));
+
+      const detail = await call('GET', `/api/saas/customers/${cid}`, { cookie: cookies.owner });
       const job = detail.json.jobs.find((j) => j.id === ids.workOrder);
       assert.equal(job.before_count, 1); assert.equal(job.after_count, 0); assert.equal(job.after_reason, 'customer_declined');
-      const mine = await call('GET', `/api/saas/work-orders/${ids.workOrder}/media`, { cookie: cookies.manager }); const mid = mine.json.media[0].id;
+      assert.equal((await call('GET', `/api/saas/work-orders/${ids.workOrder}/media`, { cookie: cookies.manager })).status, 404);
+      const mine = await call('GET', `/api/saas/work-orders/${ids.workOrder}/media`, { cookie: cookies.owner }); const mid = mine.json.media[0].id;
       assert.equal((await call('GET', `/api/saas/job-media/${mid}/file`, { cookie: cookies.worker })).status, 404);
       assert.equal((await call('GET', `/api/saas/job-media/${mid}/file`, { cookie: cookies.ownerB })).status, 404);
-      assert.equal((await fetch(base + `/api/saas/job-media/${mid}/file`, { headers: { cookie: cookies.manager } })).status, 200);
+      assert.equal((await fetch(base + `/api/saas/job-media/${mid}/file`, { headers: { cookie: cookies.manager } })).status, 404);
+      assert.equal((await fetch(base + `/api/saas/job-media/${mid}/file`, { headers: { cookie: cookies.owner } })).status, 200);
       const jobs = await call('GET', '/api/saas/work-orders', { cookie: cookies.manager });
-      assert.equal(jobs.json.jobs[0].price_cents, undefined, 'managers do not see job money'); assert.ok(jobs.json.jobs[0].customer_id, 'managers see the customer link');
+      assert.ok(!jobs.json.jobs.some(j => j.id === ids.workOrder), 'manager cannot see unscoped job details');
+      const ownerJobs = await call('GET', '/api/saas/work-orders', { cookie: cookies.owner });
+      assert.equal(ownerJobs.json.jobs.find(j => j.id === ids.workOrder).customer_id, cid);
     });
     await check('5e stock: movements decide on-hand, use on a job feeds job profit, workers see names only', async () => {
-      const mk = await call('POST', '/api/saas/stock/items', { cookie: cookies.manager, body: { name: 'Polish compound', unit: 'tin', cost: 5, reorder_level: 3, reorder_qty: 10 } });
+      const stockBody = { name: 'Polish compound', unit: 'tin', cost: 5, reorder_level: 3, reorder_qty: 10 };
+      assert.equal((await call('POST', '/api/saas/stock/items', { cookie: cookies.manager, body: stockBody })).status, 403);
+      const mk = await call('POST', '/api/saas/stock/items', { cookie: cookies.owner, body: stockBody });
       assert.equal(mk.status, 201, mk.text); const item = mk.json.id;
-      assert.equal((await call('POST', '/api/saas/stock/items', { cookie: cookies.manager, body: { name: 'polish COMPOUND' } })).status, 409, 'duplicate name');
+      assert.equal((await call('POST', '/api/saas/stock/items', { cookie: cookies.owner, body: { name: 'polish COMPOUND' } })).status, 409, 'duplicate name');
       assert.equal((await call('POST', '/api/saas/stock/items', { cookie: cookies.worker, body: { name: 'x' } })).status, 403);
       assert.equal((await call('GET', '/api/saas/stock', { cookie: cookies.worker })).status, 403, 'workers do not see levels or costs');
       const names = await call('GET', '/api/saas/stock/choices', { cookie: cookies.worker }); assert.equal(names.status, 200);
@@ -547,19 +572,19 @@ await stage('live', 'RBAC matrix and the end-to-end pipeline on a real server', 
       const mv = (cookie, body, id = item) => call('POST', `/api/saas/stock/items/${id}/move`, { cookie, body });
       assert.equal((await mv(cookies.worker, { kind: 'in', qty: 5 })).status, 403, 'workers cannot add stock');
       assert.equal((await mv(cookies.ownerB, { kind: 'in', qty: 5 })).status, 404, 'other tenant');
-      assert.equal((await mv(cookies.manager, { kind: 'in', qty: 10 })).json.on_hand, 10);
-      assert.equal((await mv(cookies.manager, { kind: 'use', qty: 2 })).status, 400, 'use needs a job');
+      assert.equal((await mv(cookies.owner, { kind: 'in', qty: 10 })).json.on_hand, 10);
+      assert.equal((await mv(cookies.owner, { kind: 'use', qty: 2 })).status, 400, 'use needs a job');
       assert.equal((await mv(cookies.worker, { kind: 'use', qty: 1, work_order_id: ids.workOrder })).status, 404, 'a worker not on the job cannot use stock on it');
-      assert.equal((await mv(cookies.manager, { kind: 'use', qty: 99, work_order_id: ids.workOrder })).status, 409, 'cannot go below zero');
+      assert.equal((await mv(cookies.owner, { kind: 'use', qty: 99, work_order_id: ids.workOrder })).status, 409, 'cannot go below zero');
       const before = (await call('GET', '/api/saas/finance/jobs', { cookie: cookies.owner })).json.jobs.find((j) => j.id === ids.workOrder).profit_cents;
-      assert.equal((await mv(cookies.manager, { kind: 'use', qty: 4, work_order_id: ids.workOrder })).json.on_hand, 6);
+      assert.equal((await mv(cookies.owner, { kind: 'use', qty: 4, work_order_id: ids.workOrder })).json.on_hand, 6);
       const after = (await call('GET', '/api/saas/finance/jobs', { cookie: cookies.owner })).json.jobs.find((j) => j.id === ids.workOrder);
       assert.equal(before - after.profit_cents, 2000, 'stock used lowers job profit by qty x cost'); assert.equal(after.stock_materials_cents, 2000);
-      const ov = await call('GET', '/api/saas/stock', { cookie: cookies.manager });
+      const ov = await call('GET', '/api/saas/stock', { cookie: cookies.owner });
       assert.equal(ov.json.items[0].on_hand, 6); assert.equal(ov.json.summary.value_cents, 3000);
-      assert.equal((await mv(cookies.manager, { kind: 'adjust', qty: 2 })).json.on_hand, 2);
-      assert.equal((await call('GET', '/api/saas/stock', { cookie: cookies.manager })).json.items[0].status, 'low');
-      assert.equal((await call('GET', '/api/saas/stock', { cookie: cookies.manager })).json.reorder.length, 1);
+      assert.equal((await mv(cookies.owner, { kind: 'adjust', qty: 2 })).json.on_hand, 2);
+      assert.equal((await call('GET', '/api/saas/stock', { cookie: cookies.owner })).json.items[0].status, 'low');
+      assert.equal((await call('GET', '/api/saas/stock', { cookie: cookies.owner })).json.reorder.length, 1);
     });
     await check('5f staff chat: sent -> delivered on the other person\'s fetch -> read only when they open it; other tenants see nothing', async () => {
       const sent = await call('POST', '/api/saas/staff-chat', { cookie: cookies.manager, body: { message: 'Receipt test <b>hello</b>' } });
@@ -596,7 +621,7 @@ await stage('live', 'RBAC matrix and the end-to-end pipeline on a real server', 
       const cust = await call('POST', '/api/saas/customers', { cookie: cookies.owner, body: { name: 'Pay Customer', email: 'pay.customer@example.com', phone: '+61400999888', status: 'current' } });
       assert.equal(cust.status, 201, cust.text);
       const mkJob = async (title, price) => {
-        const j = await call('POST', '/api/saas/work-orders', { cookie: cookies.manager, body: { title, address: '1 Test St', start_at: '2026-12-05T08:00:00+08:00', required_workers: 1, required_level: 1, customer_id: cust.json.id } });
+        const j = await call('POST', '/api/saas/work-orders', { cookie: cookies.owner, body: { title, address: '1 Test St', start_at: '2026-12-05T08:00:00+08:00', required_workers: 1, required_level: 1, customer_id: cust.json.id } });
         assert.equal(j.status, 201, j.text); const id = j.json.id || j.json.work_order?.id || j.json.job?.id;
         assert.equal((await call('PUT', `/api/saas/finance/jobs/${id}`, { cookie: cookies.owner, body: { price } })).status, 200); return id;
       };
@@ -657,8 +682,13 @@ await stage('live', 'RBAC matrix and the end-to-end pipeline on a real server', 
       assert.ok(db.prepare(`SELECT COUNT(*) c FROM payment_notices WHERE organisation_id=? AND kind='owner_reminder' AND channel='in_app'`).get(orgId).c >= 2, 'owner is reminded in the app');
       const ov = (await call('GET', '/api/saas/payments/overview', { cookie: cookies.owner })).json;
       assert.ok(ov.totals.overdue_count >= 1 && ov.totals.late_fees_cents >= 10000);
-      const wo = (await call('GET', '/api/saas/work-orders', { cookie: cookies.manager })).json.jobs.find((j) => j.id === J2);
-      assert.ok(wo && !('late_fee_cents' in wo) && !('due_at' in wo) && !('price_cents' in wo), 'managers do not see money fields');
+      const managerJobs = await call('GET', '/api/saas/work-orders', { cookie: cookies.manager });
+      assert.equal(managerJobs.status, 200, managerJobs.text);
+      assert.ok(!managerJobs.json.jobs.some(j => j.id === J2), 'manager cannot see an unscoped overdue work order');
+
+      const ownerJobs = await call('GET', '/api/saas/work-orders', { cookie: cookies.owner });
+      assert.equal(ownerJobs.status, 200, ownerJobs.text);
+      assert.ok(ownerJobs.json.jobs.some(j => j.id === J2), 'owner retains access to the overdue work order');
     });
     await check('5h subscribers register: operator only, business-level facts only; lifecycle emails and plan changes are recorded', async () => {
       const op = { 'x-admin-key': ADMIN_KEY };

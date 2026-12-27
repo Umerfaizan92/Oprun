@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import Database from 'better-sqlite3';
+import { createIntegrationRuntime } from '../src/integration-runtime.js';
+
 import { startServer } from './test-server.mjs';
 import { seedOwner } from './visual/session.mjs';
 import { zonedToUtc } from '../src/appointments.js';
@@ -14,17 +16,56 @@ test('zonedToUtc converts a local business time to UTC across time zones and day
   assert.equal(zonedToUtc('2030-07-10', 9, 0, 'Australia/Sydney').toISOString(), '2030-07-09T23:00:00.000Z');
 });
 
-test('appointments: calendar, free times, clashes, video link, approved reminder sent once, team alert', async (t) => {
+test('appointments: calendar, free times, clashes, video link, approved reminder simulated once, team alert', async (t) => {
   const calls = [];
-  const mock = http.createServer((req, res) => { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => { calls.push({ path: req.url, body: b ? JSON.parse(b) : null }); res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(req.url === '/resend/emails' ? { id: 'em-' + calls.length } : { data: { id: 'sms-' + calls.length } })); }); });
+  const mock = http.createServer((req, res) => { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => { calls.push({ auth: req.headers.authorization, path: req.url, body: b ? JSON.parse(b) : null }); res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(req.url === '/resend/emails' ? { id: 'em-' + calls.length } : { data: { id: 'sms-' + calls.length } })); }); });
   await new Promise((r) => mock.listen(0, '127.0.0.1', r)); const mb = `http://127.0.0.1:${mock.address().port}`;
-  const s = await startServer({ APPOINTMENT_SWEEP_MS: '500', RESEND_API_BASE_URL: mb + '/resend', RESEND_API_KEY: 're_test', SAAS_VERIFY_FROM: 'Harbour <noreply@example.test>', TELNYX_API_BASE_URL: mb + '/telnyx', TELNYX_API_KEY: 'k', TELNYX_FROM_NUMBER: '+61400000000', PLATFORM_SMS_FOR_BUSINESSES: '1' });
+  const env = {
+    INTEGRATION_ENCRYPTION_KEY: crypto.randomBytes(32).toString('hex')
+  };
+
+  const s = await startServer({
+    ...env,
+    COMMS_MOCK_BASE: mb,
+    NODE_OPTIONS: '--import=./scripts/comms-loopback.mjs',
+    APPOINTMENT_SWEEP_MS: '500', RESEND_API_BASE_URL: mb + '/resend', RESEND_API_KEY: 're_test', SAAS_VERIFY_FROM: 'Harbour <noreply@example.test>', TELNYX_API_BASE_URL: mb + '/telnyx', TELNYX_API_KEY: 'k', TELNYX_FROM_NUMBER: '+61400000000', PLATFORM_SMS_FOR_BUSINESSES: '1' });
   t.after(async () => { await s.stop(); await new Promise((r) => mock.close(r)); });
   const owner = await seedOwner(s, { business: 'Harbour Plumbing' });
   const O = (m, u, b) => s.call(m, u, { cookie: owner.cookie, body: b });
   const db = new Database(s.dbPath); const cust = crypto.randomUUID(), at = new Date().toISOString();
+
+  const integrations = await s.call(
+    'GET',
+    '/api/saas/integrations/self-service',
+    { cookie: owner.cookie }
+  );
+
+  assert.equal(integrations.status, 200, integrations.text);
+
+  const token_bundle = createIntegrationRuntime({env}).encryptBundle({
+    email: {
+      api_key: 'synthetic-tenant-email',
+      sender: 'office@harbour.example'
+    }
+  });
+
+  const transport = {
+    email: {
+      status: 'verified',
+      sender: 'office@harbour.example'
+    }
+  };
+
+  assert.equal(db.prepare(
+    "UPDATE organisation_integrations SET status='connected',settings_json=? WHERE organisation_id=? AND provider='email_sms'"
+  ).run(JSON.stringify({
+    tenant_transport: true,
+    token_bundle,
+    transport
+  }), owner.org).changes, 1);
+
   db.prepare("UPDATE organisations SET timezone='Australia/Perth' WHERE id=?").run(owner.org);
-  db.prepare("INSERT INTO tenant_customers(id,organisation_id,name,email,phone,status,source,created_at,updated_at) VALUES (?,?,?,?,?,'current','manual',?,?)").run(cust, owner.org, 'Sam Lee', 'sam@example.test', '0412 345 678', at, at);
+  db.prepare("INSERT INTO tenant_customers(id,organisation_id,name,email,phone,status,source,created_at,updated_at) VALUES (?,?,?,?,?,'current','manual',?,?)").run(cust, owner.org, 'Sam Lee', 'sam@example.org', '0412 345 678', at, at);
   db.close();
   // Suggested free times on a future weekday in the business's hours.
   const day = new Date(Date.now() + 7 * 864e5); while ([0, 6].includes(day.getUTCDay())) day.setUTCDate(day.getUTCDate() + 1);
@@ -48,7 +89,7 @@ test('appointments: calendar, free times, clashes, video link, approved reminder
   r=await O('POST','/api/saas/appointments/preview',originalReminder);
 
   assert.equal(r.status,200,r.text);
-  assert.equal(r.json.recipient,'sam@example.test');
+  assert.equal(r.json.recipient,'sam@example.org');
 
   const token=r.json.approval_token;
 
@@ -225,15 +266,35 @@ test('appointments: calendar, free times, clashes, video link, approved reminder
 
   const sent=calls.filter(c=>c.path==='/resend/emails');
 
-  assert.equal(sent.length,1,'Approved reminder sent exactly once');
-  assert.deepEqual(sent[0].body.to,['sam@example.test']);
-  assert.match(sent[0].body.html,/Join the video call/);
+   assert.equal(sent.length,0,
+     'Synthetic reminder must not reach the provider');
 
-  await new Promise(res=>setTimeout(res,1500));
+   const simulatedDb=new Database(s.dbPath,{readonly:true});
+
+   try{
+     const attempt=simulatedDb.prepare(
+       'SELECT * FROM appointment_reminder_attempts WHERE appointment_id=? AND organisation_id=?'
+     ).get(approvedId,owner.org);
+
+     assert.equal(attempt.state,'submitted');
+     assert.match(attempt.provider_reference,/^simulated-/);
+
+     const row=simulatedDb.prepare(
+       'SELECT reminded_at,reminder_error,reminder_text FROM appointments WHERE id=? AND organisation_id=?'
+     ).get(approvedId,owner.org);
+
+     assert.equal(row.reminded_at,null);
+     assert.equal(row.reminder_error,null);
+     assert.match(row.reminder_text,/Join the video call/);
+   }finally{
+     simulatedDb.close();
+   }
+
+   await new Promise(res=>setTimeout(res,1500));
 
   assert.equal(
     calls.filter(c=>c.path==='/resend/emails').length,
-    1,
+    0,
     'Repeated sweeps must not resend the reminder'
   );
 
@@ -241,10 +302,10 @@ test('appointments: calendar, free times, clashes, video link, approved reminder
 
   assert.equal(
     r.json.events.find(e=>e.id===approvedId).reminder,
-    'sent'
+    'simulated'
   );
 
-  console.log('PASS: Approved reminder delivered exactly once');
+  console.log('PASS: Approved reminder simulated without provider transmission');
 
   assert.equal(
     (await O('PATCH',`/api/saas/appointments/${approvedId}`,{
@@ -275,7 +336,7 @@ test('appointments: calendar, free times, clashes, video link, approved reminder
   );
 
   assert.equal(repreview.status,200,repreview.text);
-  assert.equal(repreview.json.recipient,'sam@example.test');
+  assert.equal(repreview.json.recipient,'sam@example.org');
   assert.match(repreview.json.text,/Join the video call/);
 
   const missingApproval=await O(
@@ -302,7 +363,7 @@ test('appointments: calendar, free times, clashes, video link, approved reminder
 
   assert.equal(
     calls.filter(c=>c.path==='/resend/emails').length,
-    2,
+    0,
     'Fresh approval authorises the rescheduled reminder'
   );
 
@@ -313,7 +374,15 @@ test('appointments: calendar, free times, clashes, video link, approved reminder
       'SELECT * FROM appointments WHERE id=? AND organisation_id=?'
     ).get(apptId,owner.org);
 
-    assert.ok(row.reminded_at);
+    assert.equal(row.reminded_at,null);
+     assert.equal(row.reminder_error,null);
+
+     const attempt=verifyDb.prepare(
+       'SELECT * FROM appointment_reminder_attempts WHERE appointment_id=? AND organisation_id=?'
+     ).get(apptId,owner.org);
+
+     assert.equal(attempt.state,'submitted');
+     assert.match(attempt.provider_reference,/^simulated-/);
 
     assert.equal(verifyDb.prepare(
       'SELECT COUNT(*) n FROM appointments WHERE organisation_id=? AND title=?'
@@ -339,7 +408,7 @@ test('appointments: calendar, free times, clashes, video link, approved reminder
   assert.equal(repeatedApproval.status,409);
 
   console.log('PASS: Existing appointment reapproved without duplication');
-  console.log('PASS: Reapproved reminder delivered');
+  console.log('PASS: Reapproved reminder simulated without external delivery');
   console.log('PASS: Repeated reapproval refused');
 
   // Cancelling closes the video room.

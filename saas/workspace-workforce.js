@@ -2,7 +2,6 @@ const section = document.querySelector('.workforce-review');
 const roster = section?.querySelector('[data-workforce-roster]');
 const profiles = section?.querySelector('[data-workforce-profiles]');
 const walkthrough = section?.querySelector('[data-workforce-walkthrough]');
-const videoHost = walkthrough?.querySelector('[data-workforce-video]');
 const form = document.querySelector('#assistant-form');
 
 if (form && !form.elements.namedItem('agent_id')) {
@@ -117,31 +116,10 @@ function addProfile(agent) {
   ]) {
     facts.append(element('dt', label), element('dd', value));
   }
-  const introduction = element('details', '');
-  introduction.className = 'workforce-introduction';
-  introduction.append(element('summary', 'Watch introduction'));
-  const playerHost = element('div', '');
-  introduction.append(playerHost);
-  introduction.addEventListener('toggle', () => {
-    if (!introduction.open || !card.open || !roster.open) {
-      playerHost.querySelector('video')?.pause();
-      return;
-    }
-    if (playerHost.childElementCount) return;
-    const id = encodeURIComponent(agent.id);
-    const player = createVideo(agent.name + ' · AI character introduction',
-      '/api/saas/ai/threads?view=workforce-intro&agent=' + id,
-      '/api/saas/ai/threads?view=workforce-intro-captions&agent=' + id);
-    player.addEventListener('error', () => playerHost.replaceChildren(element('p', 'Video unavailable. Read the profile above.')));
-    playerHost.append(player);
-  });
-  card.addEventListener('toggle', () => {
-    if (!card.open) playerHost.querySelector('video')?.pause();
-  });
   card.append(summary, element('p', agent.introduction), facts,
     element('p', agent.availability),
     element('p', 'Instructions can be attributed to this specialist and saved in workspace task history. Responses require human review. Independent execution is not enabled.'),
-    introduction, draft, status);
+    draft, status);
   profiles.append(card);
 }
 
@@ -168,7 +146,6 @@ let revision = 0;
 let pending = false;
 roster?.addEventListener('toggle', async () => {
   if (!roster.open) {
-    profiles.querySelectorAll('video').forEach(video => video.pause());
     return;
   }
   if (pending || profiles.querySelector('.workforce-profile')) return;
@@ -220,39 +197,9 @@ function createVideo(label, source, captionsSource, poster) {
   return video;
 }
 
-const onboardingGuide = document.querySelector('#workspace-onboarding-guide');
-onboardingGuide?.addEventListener('toggle', () => {
-  const host = onboardingGuide.querySelector('[data-workspace-guide]');
-  if (!onboardingGuide.open) {
-    host.querySelector('video')?.pause();
-    return;
-  }
-  if (host.childElementCount) return;
-  const video = createVideo('Synthetic workspace setup guide',
-    '/api/saas/ai/threads?view=workspace-onboarding-video',
-    '/api/saas/ai/threads?view=workspace-onboarding-captions');
-  video.addEventListener('error', () => host.replaceChildren(element('p', 'The setup guide is currently unavailable.')));
-  host.append(video);
-});
-
-walkthrough?.addEventListener('toggle', () => {
-  if (!walkthrough.open) {
-    videoHost.querySelector('video')?.pause();
-    return;
-  }
-  if (videoHost.childElementCount) return;
-  const video = createVideo('Synthetic workforce draft walkthrough',
-    '/api/saas/ai/threads?view=workforce-video', '/api/saas/ai/threads?view=workforce-captions');
-  video.addEventListener('error',() => {
-    videoHost.replaceChildren(element('p','Video unavailable. Read the transcript below.'));
-  });
-  videoHost.append(video);
-});
 window.addEventListener('superpro:context-invalidated', () => {
   if (walkthrough) walkthrough.open = false;
-  videoHost?.replaceChildren();
 });
-
 
 const moduleGuides = document.getElementById('manual-module-guides');
 const moduleGuideList = moduleGuides?.querySelector('[data-module-guide-list]');

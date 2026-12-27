@@ -1,3 +1,4 @@
+import { ensureTestModeTable } from './workspace-class.js';
 // T-184: Appointments and the business calendar (Work > Bookings).
 // - One calendar: bookings (work orders), appointments, Oprun video meetings and Zoom meetings.
 // - Suggested free times inside the business's hours, with clash warnings.
@@ -115,7 +116,7 @@ export function installAppointments(app, { db, env = {}, requireSaasUser, requir
     `);
 
   const reminderAttempt=(o,id)=>db.prepare(
-    `SELECT state FROM appointment_reminder_attempts
+    `SELECT state,provider_reference FROM appointment_reminder_attempts
      WHERE organisation_id=? AND appointment_id=?`
   ).get(o,id);
 
@@ -128,6 +129,10 @@ export function installAppointments(app, { db, env = {}, requireSaasUser, requir
        attempt?.state==='uncertain'||
        a.reminder_error==='Reminder delivery could not be confirmed.')
       return 'delivery_uncertain';
+
+    if(attempt?.state==='submitted'&&
+       String(attempt.provider_reference||'').startsWith('simulated-'))
+      return 'simulated';
 
     if(attempt?.state==='submitted'||a.reminded_at)
       return 'sent';
@@ -780,12 +785,25 @@ export function installAppointments(app, { db, env = {}, requireSaasUser, requir
   });
 
   // ---- reminders and team alerts ----
+  ensureTestModeTable(db);
+
+  const workspaceRevoked = org => Boolean(
+    db.prepare(`
+      SELECT 1 FROM organisation_test_mode
+      WHERE organisation_id=?
+        AND revoked_at IS NOT NULL
+    `).get(org)
+  );
+
   let sweeping = false;
   async function sweep() {
     if (sweeping) return; sweeping = true;
     try {
       const t = now(), soon = new Date(t + 49 * 36e5).toISOString(), past = new Date(t - 36e5).toISOString();
       for (const a of db.prepare("SELECT * FROM appointments WHERE status='scheduled' AND starts_at BETWEEN ? AND ? ORDER BY starts_at LIMIT 200").all(past, soon)) {
+        if(workspaceRevoked(a.organisation_id))
+          continue;
+
         const start = Date.parse(a.starts_at);
         if (a.remind_customer && !a.reminded_at && !a.reminder_error && t >= start - a.remind_before_min * 6e4 && t < start) {
           // Persist a unique attempt before contacting any provider.
@@ -793,6 +811,9 @@ export function installAppointments(app, { db, env = {}, requireSaasUser, requir
           const attemptId=crypto.randomUUID();
 
           const claimed=db.transaction(()=>{
+            if(workspaceRevoked(a.organisation_id))
+              return false;
+
             if(reminderAttempt(a.organisation_id,a.id))
               return false;
 
@@ -846,15 +867,31 @@ export function installAppointments(app, { db, env = {}, requireSaasUser, requir
                 body:a.reminder_text
               });
 
-              if(typeof externalId!=='string'||
-                 !externalId.trim())
-                throw new Error(
-                  'Provider acceptance could not be confirmed.'
-                );
+              if(externalId?.simulated===true){
+                const reference=externalId.reference;
 
-              state='submitted';
-              reason=null;
-              providerReference=externalId.trim();
+                if(typeof reference!=='string'||
+                   !reference.startsWith('simulated-'))
+                  throw new Error(
+                    'Simulation reference could not be confirmed.'
+                  );
+
+                // Preserve the existing durable state constraint.
+                // A simulated reference is not provider acceptance.
+                state='submitted';
+                reason=null;
+                providerReference=reference;
+              }else{
+                if(typeof externalId!=='string'||
+                   !externalId.trim())
+                  throw new Error(
+                    'Provider acceptance could not be confirmed.'
+                  );
+
+                state='submitted';
+                reason=null;
+                providerReference=externalId.trim();
+              }
 
             }catch(error){
               if(error?.code==='NOT_CONFIGURED'){
@@ -884,12 +921,14 @@ export function installAppointments(app, { db, env = {}, requireSaasUser, requir
               db.prepare(`
                 UPDATE appointments SET
                   reminded_at=CASE
-                    WHEN ?='submitted' THEN ?
+                    WHEN ?='submitted' AND ?=0 THEN ?
                     ELSE reminded_at END,
                   reminder_error=?
                 WHERE id=? AND organisation_id=?
               `).run(
-                state,iso(),reason,
+                state,
+                String(providerReference||'').startsWith('simulated-')?1:0,
+                iso(),reason,
                 a.id,a.organisation_id
               );
             }).immediate();
@@ -909,11 +948,19 @@ export function installAppointments(app, { db, env = {}, requireSaasUser, requir
             }
           }
         }
+        if(workspaceRevoked(a.organisation_id))
+          continue;
+
         if (a.staff_before_min && !a.staff_alerted_at && t >= start - a.staff_before_min * 6e4 && t < start + 5 * 6e4) {
           if (db.prepare(`UPDATE appointments SET staff_alerted_at=?
       WHERE id=? AND organisation_id=?
         AND status='scheduled'
         AND staff_alerted_at IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM organisation_test_mode tm
+          WHERE tm.organisation_id=appointments.organisation_id
+            AND tm.revoked_at IS NOT NULL
+        )
         AND starts_at=?
         AND updated_at=?`)
       .run(iso(),a.id,a.organisation_id,

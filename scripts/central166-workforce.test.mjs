@@ -67,7 +67,7 @@ test('authenticated workspace reviews the roster and prepares a local draft unde
   const candidates = [[1440,900,'dark','dark'],[820,1180,'light','light'],[390,844,'system','dark']];
   if (output) await mkdir(output,{recursive:true});
   for (const [width,height,appearance,colorScheme] of candidates) {
-    const record = width === 1440 && process.env.OPRUN_CENTRAL166_RECORD === '1' && output;
+    const record = false; // Founder video production hold.
     const ctx = await ownerContext(browser,server,owner,{viewport:{width,height},colorScheme,reducedMotion:'reduce',
       ...(record ? {recordVideo:{dir:output,size:{width:1280,height:800}}} : {})});
     try {
@@ -105,57 +105,52 @@ test('authenticated workspace reviews the roster and prepares a local draft unde
       assert.match(await instruction.inputValue(),/Do not initiate a call or process call media/);
       await mira.getByRole('status').getByText(/Draft ready/).waitFor();
       assert.equal(submissions,0);
-      if (process.env.OPRUN_CENTRAL166_RECORD !== '1') {
-        assert.equal(await roster.locator('video').count(),0);
-        await roster.getByText('Watch the workspace draft walkthrough').click();
-        const player=roster.locator('video');
-        await player.waitFor();
-        assert.equal(await player.evaluate(v=>v.paused && !v.autoplay),true);
-        await player.evaluate(v=>v.play());
-        await page.waitForFunction(()=>document.querySelector('.workforce-review video')?.currentTime > 0.5);
-        await player.evaluate(v=>v.pause());
-        const caption = await page.request.get(server.base+'/api/saas/ai/threads?view=workforce-captions');
-        assert.equal(caption.status(),200);
-        assert.match(await caption.text(),/^WEBVTT/);
-      }
-      await mira.getByText('Watch introduction', {exact:true}).click();
-      const intro = mira.locator('.workforce-introduction video');
-      assert.equal(await intro.evaluate(v=>v.paused && !v.autoplay && v.preload==='none'),true);
-      await intro.evaluate(v=>v.play());
-      await page.waitForFunction(()=>document.querySelector('.workforce-review .workforce-introduction video')?.currentTime > 0.25);
-      await page.waitForFunction(()=>document.querySelector('.workforce-review .workforce-introduction track')?.track.activeCues?.length === 1);
-      const cue = await intro.evaluate(v=>v.textTracks[0].activeCues[0].text);
-      assert.match(cue,/Mira Ellison.*Fictional OPRUN AI character/);
-      if (output) await intro.screenshot({path:path.join(output,'workforce-intro-'+width+'.png')});
-      await mira.getByText('Watch introduction', {exact:true}).click();
-      await page.waitForFunction(()=>document.querySelector('.workforce-review .workforce-introduction video')?.paused);
+      assert.equal(await roster.locator('video').count(),0);
+
+      const guide=roster.locator('[data-workforce-walkthrough]');
+      await guide.locator('summary').click();
+
+      assert.ok(await guide.getByText(
+        /Prepare a draft, then review it/
+      ).isVisible());
+
+      assert.equal(await guide.locator('video').count(),0);
+      assert.equal(await mira.getByText(
+        'Watch introduction',{exact:true}
+      ).count(),0);
+
+      assert.equal(await mira.locator('video, track').count(),0);
+
       if (width===1440) {
-        const verified = await page.evaluate(async ids => {
-          const root = '/api/saas/ai/threads?view=workforce-intro';
-          const results = [];
-          for (const id of ids) {
-            const video = document.createElement('video');
-            video.muted = true;
-            const played = new Promise((resolve, reject) => {
-              video.addEventListener('timeupdate', () => {
-                if (video.currentTime > 0.1) resolve();
-              });
-              video.addEventListener('error', reject, {once:true});
-            });
-            video.src = root+'&agent='+id;
-            await video.play();
-            await played;
-            video.pause();
-            video.removeAttribute('src');
-            video.load();
-            const captions = await fetch(root+'-captions&agent='+id);
-            const text = await captions.text();
-            results.push(captions.ok && text.startsWith('WEBVTT') && text.includes('00:00:34.000'));
+        for (const agent of workforceCandidates) {
+          for (const view of [
+            'workforce-intro',
+            'workforce-intro-captions'
+          ]) {
+            const response=await server.call(
+              'GET',
+              '/api/saas/ai/threads?view='+view+
+                '&agent='+encodeURIComponent(agent.id),
+              {cookie:owner.cookie}
+            );
+            assert.equal(response.status,404,agent.id+' '+view);
           }
-          return results;
-        }, workforceCandidates.map(agent=>agent.id));
-        assert.deepEqual(verified, Array(13).fill(true));
+        }
+
+        for (const view of [
+          'workforce-video',
+          'workforce-captions'
+        ]) {
+          const response=await server.call(
+            'GET',
+            '/api/saas/ai/threads?view='+view,
+            {cookie:owner.cookie}
+          );
+          assert.equal(response.status,404,view);
+        }
       }
+
+      assert.equal(submissions,0);
       if (record) await page.waitForTimeout(9000);
       metrics.push(await page.evaluate(({width,appearance})=>{
         const nav=performance.getEntriesByType('navigation')[0];

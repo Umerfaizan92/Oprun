@@ -43,7 +43,7 @@ test('canonicalising an authorised legacy deep link preserves its section withou
  const n=nav(),fn=fs.readFileSync(new URL('../saas/app.js',import.meta.url),'utf8').match(/^function showView.*$/m)[0];
  for(const [hash,target,expected] of [['#b07/ledger?section=reports','finance','#'+n.pathFor('finance')+'?section=reports'],['#b07/ledger?section=reports','jobs','#'+n.pathFor('jobs')]]){
   let pushed;
-  const c={NAV:{...n,reveal(){}},currentRole:'owner',viewSequence:n.sequence('owner'),pageMeta:{},location:{hash},history:{pushState(_a,_b,url){pushed=url}},$:()=>null,$$:()=>[],note(){},updateFlowNav(){},closeSidebar(){},window:{dispatchEvent(){}},CustomEvent:class{},requestAnimationFrame(){},loadFinance:async()=>{}};
+  const c={NAV:{...n,reveal(){}},currentRole:'owner',viewSequence:n.sequence('owner'),pageMeta:{},location:{hash},history:{pushState(_a,_b,url){pushed=url}},$:()=>null,$$:()=>[],note(){},updateFlowNav(){},closeSidebar(){},window:{dispatchEvent(){},scrollTo(){}},CustomEvent:class{},requestAnimationFrame(){},loadFinance:async()=>{}};
   vm.runInNewContext(fn+`;showView('${target}')`,c);assert.equal(pushed,expected);
  }
 });

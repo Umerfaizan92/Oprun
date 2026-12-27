@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import { createDb } from '../src/db.js';
+import { installAppointments } from '../src/appointments.js';
 import { installTestMode, cleanupTestWorkspace } from '../src/test-mode.js';
 import { createPlatformFinance } from '../src/finance/platform.js';
 import { installPayments } from '../src/payments.js';
@@ -36,6 +37,17 @@ const platformIdentity = {
 };
 const app = express(); app.use(express.json());
 installPayments(app, { db, env, runtime: {}, requireSaasUser: (req, _res, next) => { req.saas = { organisation_id: saasOrg, user_id: 'u', role: 'owner' }; next(); }, requireSaasRole: () => (_q, _s, n) => n(), saasAudit() {}, financeRoles: ['owner'], syncJobFinance() {}, uploadRoot, notify: null, isAuthorised: () => true });
+installAppointments(app, {
+  db,
+  env: { APPOINTMENT_SWEEP_MS: '2147483647' },
+  requireSaasUser: (_q,_s,n) => n(),
+  requireSaasRole: () => (_q,_s,n) => n(),
+  saasAudit() {},
+  authorizeMutation: () => false,
+  dispatch: async () => {
+    throw new Error('Provider dispatch forbidden in cleanup test');
+  }
+});
 installTestMode(app, { db, env, platformIdentity, hashPassword: (p, s) => crypto.scryptSync(p, s, 32).toString('hex'), uploadRoot });
 const server = await new Promise((ok) => { const s = app.listen(0, '127.0.0.1', () => ok(s)); }); const base = `http://127.0.0.1:${server.address().port}`;
 const call = (method, p, body) => fetch(base + p, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }));
@@ -237,4 +249,116 @@ test('cleanup is never marked complete when the upload root cannot be verified',
     assert.notEqual(stateOf(o), 'cleaned');
   }
   assert.equal(db.prepare('SELECT COUNT(*) n FROM memberships WHERE organisation_id=?').get(o).n > 0, true, 'no record was removed');
+});
+
+
+test('appointment cleanup preserves foreign tenants and unresolved delivery', async () => {
+  const created=await call(
+    'POST',
+    '/api/operator/test-mode/workspaces',
+    {name:'Appointment cleanup',code:'123456'}
+  );
+
+  assert.equal(created.status,201);
+
+  const o=created.body.organisation_id;
+  const actor=db.prepare(
+    'SELECT user_id FROM memberships WHERE organisation_id=?'
+  ).get(o).user_id;
+
+  const seed=(tenant,id,user)=>{
+    db.prepare(`
+      INSERT INTO appointments(
+        id,organisation_id,title,starts_at,
+        created_at,updated_at
+      ) VALUES(?,?,?,?,?,?)
+    `).run(id,tenant,'Cleanup fixture',at,at,at);
+
+    db.prepare(`
+      INSERT INTO appointment_approval_consumptions(
+        token_hash,organisation_id,actor_id,
+        appointment_id,consumed_at,expires_at
+      ) VALUES(?,?,?,?,?,?)
+    `).run('token-'+id,tenant,user,id,at,Date.now()+60000);
+
+    db.prepare(`
+      INSERT INTO appointment_reminder_attempts(
+        id,organisation_id,appointment_id,
+        appointment_revision,channel,state,claimed_at
+      ) VALUES(?,?,?,?,?,'claimed',?)
+    `).run('attempt-'+id,tenant,id,at,'email',at);
+  };
+
+  seed(o,'cleanup-test-appt',actor);
+  seed('org-real','cleanup-real-appt','u-real');
+
+  const cleanup=()=>call(
+    'POST',
+    '/api/operator/test-mode/workspaces/'+o+'/cleanup',
+    {code:'123456'}
+  );
+
+  const tables=[
+    'appointments',
+    'appointment_approval_consumptions',
+    'appointment_reminder_attempts'
+  ];
+
+  const snapshot=tenant=>tables.map(table=>
+    db.prepare(
+      'SELECT * FROM '+table+' WHERE organisation_id=?'
+    ).all(tenant)
+  );
+
+  const realBefore=snapshot('org-real');
+
+  assert.equal((await cleanup()).status,409);
+  assert.deepEqual(snapshot(o).map(x=>x.length),[1,1,1]);
+
+  const revoked=await call(
+    'POST',
+    '/api/operator/test-mode/workspaces/'+o+'/revoke',
+    {code:'123456'}
+  );
+
+  assert.equal(revoked.status,200);
+
+  for(const state of ['claimed','uncertain']){
+    db.prepare(`
+      UPDATE appointment_reminder_attempts
+      SET state=? WHERE organisation_id=?
+    `).run(state,o);
+
+    const before=snapshot(o);
+    const blocked=await cleanup();
+
+    assert.equal(blocked.status,409);
+    assert.match(blocked.body.error,/appointment reminder/);
+    assert.deepEqual(snapshot(o),before);
+    assert.deepEqual(snapshot('org-real'),realBefore);
+  }
+
+  // Synthetic fixture settlement only.
+  db.prepare(`
+    UPDATE appointment_reminder_attempts
+    SET state='submitted',resolved_at=?,
+        provider_reference='simulated-cleanup-fixture'
+    WHERE organisation_id=?
+  `).run(at,o);
+
+  const cleaned=await cleanup();
+
+  assert.equal(cleaned.status,200,JSON.stringify(cleaned.body));
+  assert.deepEqual(snapshot(o),[[],[],[]]);
+  assert.deepEqual(snapshot('org-real'),realBefore);
+
+  assert.equal(
+    db.prepare(`
+      SELECT cleanup_state FROM organisation_test_mode
+      WHERE organisation_id=?
+    `).get(o).cleanup_state,
+    'cleaned'
+  );
+
+  assert.equal((await cleanup()).status,200);
 });
