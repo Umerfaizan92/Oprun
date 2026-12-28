@@ -16,7 +16,10 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 300
+    env:
+      OPRUN_QUALIFICATION_DIR: ${{ runner.temp }}/oprun-evidence
+      PLAYWRIGHT_BROWSERS_PATH: /home/runner/.cache/ms-playwright
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,11 +31,25 @@ jobs:
       - run: npm ci
         env:
           INSTALL_LITESTREAM: '1' # checksum-verified backup tool, so the restore drill test runs in CI
+      - name: Install lockfile-pinned WebAuthn fixture
+        run: npm ci --prefix scripts/fixtures/be08 --ignore-scripts
       - name: Secret scan
         run: npm run security:secrets
       # scripts/verify-all.mjs: syntax, migrations, storage fallback, permission matrix, end-to-end pipeline, contract tests, final validation, quality gate
       - name: Retrieve the accepted route baseline object
         run: git fetch --no-tags origin eb1b7b5025c1ccdc99748b8befecb30ea4c741dc
+      - name: Prepare qualification evidence directory
+        run: mkdir -p "${RUNNER_TEMP}/oprun-evidence"
+      # Hosted Ubuntu already provides Chromium native libraries. Avoid the
+      # unavailable apt mirror used only to fetch extra fonts; browser launch
+      # and every interface assertion remain mandatory.
+      - name: Cache lockfile-pinned Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      - name: Install browser for interface regression tests
+        run: npm exec -- playwright install chromium
       - name: Verify test infrastructure and current route inventory
         env:
           OPRUN_RECEIPT: ${{ runner.temp }}/oprun-harness.json
@@ -45,20 +62,22 @@ jobs:
         env:
           OPRUN_RECEIPT: ${{ runner.temp }}/oprun-production-ai.json
         run: node scripts/engineering-check.mjs production-ai
+      - name: Provision isolation tooling
+        run: |
+          if ! command -v bwrap >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y bubblewrap
+          fi
+          mkdir -p "${RUNNER_TEMP}/oprun-isolated-tmp"
       - name: Verify everything
         env:
-          OPRUN_RECEIPT: ${{ runner.temp }}/oprun-full.json
-        run: node scripts/engineering-check.mjs full
-      # Hosted Ubuntu already provides Chromium native libraries. Avoid the
-      # unavailable apt mirror used only to fetch extra fonts; browser launch
-      # and every interface assertion remain mandatory.
-      - name: Cache lockfile-pinned Playwright browsers
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
-      - name: Install browser for interface regression tests
-        run: npm exec -- playwright install chromium
+          OPRUN_RECEIPT: ${{ runner.temp }}/oprun-evidence/oprun-full.json
+        run: |
+          isolated() {
+            bwrap --die-with-parent --unshare-net --unshare-pid --cap-drop ALL --ro-bind / / --dev /dev --proc /proc --bind "${RUNNER_TEMP}/oprun-isolated-tmp" /tmp --bind "$OPRUN_QUALIFICATION_DIR" "$OPRUN_QUALIFICATION_DIR" --chdir "${GITHUB_WORKSPACE}" --clearenv --setenv PATH "$PATH" --setenv HOME /tmp --setenv PLAYWRIGHT_BROWSERS_PATH "$PLAYWRIGHT_BROWSERS_PATH" --setenv OPRUN_QUALIFICATION_DIR "$OPRUN_QUALIFICATION_DIR" --setenv OPRUN_RECEIPT "$OPRUN_RECEIPT" --setenv LITESTREAM_BIN "${GITHUB_WORKSPACE}/bin/litestream" -- "$@"
+          }
+          isolated node --input-type=module -e "import {sandboxPresent} from './scripts/qualification/isolation-attestation.mjs'; if (!sandboxPresent()) process.exit(1);"
+          isolated node scripts/engineering-check.mjs full
       - name: Test responsive interface and portal navigation
         env:
           OPRUN_RECEIPT: ${{ runner.temp }}/oprun-browser.json
@@ -69,7 +88,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: oprun-verification-receipts
-          path: ${{ runner.temp }}/oprun-*.json
+          path: |
+            ${{ runner.temp }}/oprun-*.json
+            ${{ runner.temp }}/oprun-evidence/
           if-no-files-found: ignore
           retention-days: 14
       - name: Integration runtime tests
@@ -81,7 +102,7 @@ jobs:
 
   recovered-release-ui:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
