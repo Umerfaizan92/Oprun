@@ -19,6 +19,7 @@ function inventory(ref) {
   for (const f of files.filter((x) => /^src\/.*\.js$/.test(x))) {
     const s = read(ref, f);
     for (const m of s.matchAll(/\bapp\.(get|post|put|patch|delete)\(\s*(['"`])([^'"`]+)\2/g)) routes.add(`${m[1].toUpperCase()} ${m[3].replace(/\$\{prefix\}/g, '{prefix}')}`);
+    for (const m of s.matchAll(/\b(?:register\(\s*|registerLegacyRoute\(\s*legacyRegistry\s*,\s*app\s*,\s*)'(get|post|put|patch|delete)'\s*,\s*'([^']+)'/g)) routes.add(`${m[1].toUpperCase()} ${m[2]}`);
     for (const m of s.matchAll(/campaignRoutes\('([^']+)'/g)) for (const [mth, p] of [['GET', ''], ['POST', ''], ['PUT', '/:id']]) routes.add(`${mth} ${m[1]}${p}`);
   }
   for (const f of files.filter((x) => /\.html$/.test(x) && !/^(node_modules|qa|docs)\//.test(x))) {

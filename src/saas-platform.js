@@ -325,7 +325,7 @@ export function installSaasPlatform(app, deps) {
     if (!channel.success || !body.success) return fail(res, 400, 'Choose a channel and an address.');
     const address = normaliseAddress(channel.data, body.data.address);
     const social = SOCIAL_CHANNELS.includes(channel.data);
-    const valid = channel.data === 'email' ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) : social ? /^[\w.\-:]{2,120}$/.test(address) : /^\+\d{8,15}$/.test(address);
+    const valid = channel.data === 'email' ? address.length<=200 && /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(address) : social ? /^[\w.\-:]{2,120}$/.test(address) : /^\+\d{8,15}$/.test(address);
     if (!valid) return fail(res, 400, channel.data === 'email' ? 'Enter a valid email address.' : social ? 'Enter the account handle or page ID (letters, numbers, dots, dashes).' : 'Enter the number in international format, for example +61400000000.');
     const taken = db.prepare(`SELECT organisation_id FROM comms_channels WHERE channel=? AND address=?`).get(channel.data, address);
     if (taken && taken.organisation_id !== req.saas.organisation_id) return fail(res, 409, 'That address is already registered to another workspace.');
@@ -1192,7 +1192,8 @@ export function installSaasPlatform(app, deps) {
   // Meta Messenger / Instagram DMs: same verify token and app secret as WhatsApp. The page or account id is the channel address.
   app.get('/api/webhooks/meta-messaging', (req, res) => {
     const token = String(env.WHATSAPP_VERIFY_TOKEN || '');
-    if (token && req.query['hub.mode'] === 'subscribe' && safeEqual(String(req.query['hub.verify_token'] || ''), token)) return res.status(200).type('text/plain').send(String(req.query['hub.challenge'] || ''));
+    const challenge=req.query["hub.challenge"], supplied=req.query["hub.verify_token"];
+    if (token && req.query["hub.mode"]==="subscribe" && typeof supplied==="string" && supplied.length<=1024 && safeEqual(supplied,token) && typeof challenge==="string" && /^[A-Za-z0-9_-]{1,128}$/.test(challenge)) return res.status(200).set("X-Content-Type-Options","nosniff").type("text/plain").send(challenge);
     res.status(403).json({ ok: false, error: 'Verification failed.' });
   });
   app.post('/api/webhooks/meta-messaging', hookLimiter, (req, res) => {
@@ -1218,7 +1219,8 @@ export function installSaasPlatform(app, deps) {
   // WhatsApp Cloud API: GET verification handshake and signed POST deliveries (X-Hub-Signature-256).
   app.get('/api/webhooks/whatsapp', (req, res) => {
     const token = String(env.WHATSAPP_VERIFY_TOKEN || '');
-    if (token && req.query['hub.mode'] === 'subscribe' && safeEqual(String(req.query['hub.verify_token'] || ''), token)) return res.status(200).type('text/plain').send(String(req.query['hub.challenge'] || ''));
+    const challenge=req.query["hub.challenge"], supplied=req.query["hub.verify_token"];
+    if (token && req.query["hub.mode"]==="subscribe" && typeof supplied==="string" && supplied.length<=1024 && safeEqual(supplied,token) && typeof challenge==="string" && /^[A-Za-z0-9_-]{1,128}$/.test(challenge)) return res.status(200).set("X-Content-Type-Options","nosniff").type("text/plain").send(challenge);
     res.status(403).json({ ok: false, error: 'Verification failed.' });
   });
   app.post('/api/webhooks/whatsapp', hookLimiter, (req, res) => {

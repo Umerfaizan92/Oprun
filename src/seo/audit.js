@@ -1,3 +1,5 @@
+import { boundedPublicHost } from "../public-network.js";
+import { publicFetch } from '../public-http.js';
 // Phase 06 Module A: the technical SEO audit engine.
 //
 // crawlSite() reads a website the way a polite search crawler does: robots.txt first, then the sitemap(s) and the
@@ -54,21 +56,26 @@ export function parseSitemap(xml) {
 }
 
 /* ------------------------------------------------------------------ crawling --- */
-export async function crawlSite(startUrl, { fetchImpl = globalThis.fetch, resolveHost = publicHost, maxPages = 40, timeoutMs = 8000, ownSite = false, checkExternal = 15, concurrency = 4, scopePath = '/', now = () => Date.now() } = {}) {
+export async function crawlSite(startUrl, { fetchImpl = publicFetch, resolveHost = publicHost, permittedTarget = () => true, maxPages = 40, timeoutMs = 8000, ownSite = false, checkExternal = 15, concurrency = 4, scopePath = '/', now = () => Date.now() } = {}) {
   let start; try { start = new URL(startUrl); } catch { return { ok: false, error: 'The website address is not valid.' }; }
-  if (!/^https?:$/.test(start.protocol)) return { ok: false, error: 'Only http and https websites can be audited.' };
-  if (!ownSite && !(await resolveHost(start.hostname))) return { ok: false, error: 'Only public websites can be audited.' };
+  if (start.username || start.password || !/^https?:$/.test(start.protocol)) return { ok: false, error: 'Only http and https websites can be audited.' };
+  if (!permittedTarget(start)) return { ok: false, error: "Blocked out-of-scope audit target" };
+  if (!(fetchImpl !== publicFetch && ownSite) && !(await boundedPublicHost(start.hostname, resolveHost, timeoutMs))) return { ok: false, error: 'Only public websites can be audited.' };
   const started = now();
   const allowedTarget = async (value) => {
     let target; try { target = new URL(value); } catch { return false; }
-    if (!/^https?:$/.test(target.protocol)) return false;
-    if (ownSite && target.origin === start.origin) return true;
-    try { return Boolean(await resolveHost(target.hostname)); } catch { return false; }
+    if (target.username || target.password || !/^https?:$/.test(target.protocol)) return false;
+    if (!permittedTarget(target)) return false;
+    if (fetchImpl !== publicFetch && ownSite && target.origin === start.origin) return true;
+    try { return Boolean(await boundedPublicHost(target.hostname, resolveHost, timeoutMs)); } catch { return false; }
   };
-  async function get(url, { method = 'GET', accept = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.5' } = {}) {
+  async function get(url, { externalCheck = false, respectRobots = false, method = 'GET', accept = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.5' } = {}) {
     const chain = []; let current = url;
     for (let hop = 0; hop < 6; hop++) {
       if (!(await allowedTarget(current))) return { url, status: 0, chain, final_url: current, error: 'Blocked non-public audit target', ms: 0 };
+      if (chain.length && new URL(chain[chain.length-1].from).protocol === "https:" && new URL(current).protocol === "http:") return { url, status: 0, chain, final_url: current, error: "Blocked insecure redirect downgrade", ms: 0 };
+      if ((!externalCheck && !inScope(current)) || (externalCheck && sameAuditOrigin(new URL(current)) && !inScope(current))) return { url, status: 0, chain, final_url: current, error: 'Blocked out-of-scope audit target', ms: 0 };
+      if ((respectRobots || externalCheck) && inScope(current) && !allowed(current)) return { url, status: 0, chain, final_url: current, error: "Blocked by robots.txt", ms: 0 };
       const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), timeoutMs), t0 = now();
       try {
         const r = await fetchImpl(current, { method, redirect: 'manual', signal: ctl.signal, headers: { 'user-agent': UA, accept } });
@@ -90,12 +97,21 @@ export async function crawlSite(startUrl, { fetchImpl = globalThis.fetch, resolv
   }
 
   const origin = start.origin;
+  const sameAuditOrigin = x => x.origin === origin || (!ownSite && scopePath === "/" && start.protocol === "http:" && !start.port && x.protocol === "https:" && !x.port && x.hostname === start.hostname);
   // A site that lives under a path of a shared host (a Website Builder site at /sites/name/) is crawled only inside that path.
   const prefix = scopePath.endsWith('/') ? scopePath : scopePath + '/';
-  const inScope = (u) => { try { const x = new URL(u); return x.origin === origin && (prefix === '/' || x.pathname === prefix.slice(0, -1) || x.pathname.startsWith(prefix)); } catch { return false; } };
+  const inScope = (u) => { try { const x = new URL(u); if (!sameAuditOrigin(x) || x.username || x.password) return false; if (prefix === '/') return true; if (x.search || x.pathname.includes("%")) return false; if (x.pathname === prefix.slice(0, -1) || x.pathname === prefix) return true; if (!x.pathname.startsWith(prefix)) return false; const relative = x.pathname.slice(prefix.length); return /^(?:[a-z0-9-]+\/?|robots\.txt|sitemap\.xml|llms\.txt)$/.test(relative); } catch { return false; } };
   const robots = await get(origin + (prefix === '/' ? '/robots.txt' : prefix + 'robots.txt'), { accept: 'text/plain' });
   const robotsText = robots.status === 200 ? robots.body : '';
-  const allowed = (u) => !robotsText || robotsAllows(robotsText, new URL(u).pathname);
+  const policies = new Map();
+  const policy = r => ({ readable: r.status === 200 || (r.status >= 400 && r.status < 500 && r.status !== 429), text: r.status === 200 ? r.body : "" });
+  policies.set(origin, policy(robots));
+  if (!ownSite && prefix === "/" && start.protocol === "http:" && !start.port) {
+    const secureOrigin = "https://" + start.host;
+    const secureRobots = await get(secureOrigin + "/robots.txt", { accept: "text/plain" });
+    policies.set(secureOrigin, policy(secureRobots));
+  }
+  const allowed = u => { const x = new URL(u), p = policies.get(x.origin); return Boolean(p?.readable && (!p.text || robotsAllows(p.text, x.pathname))); };
   const sitemapUrls = [...robotsText.matchAll(/^\s*sitemap\s*:\s*(\S+)/gim)].map((m) => m[1]);
   if (!sitemapUrls.length) sitemapUrls.push(origin + (prefix === '/' ? '/sitemap.xml' : prefix + 'sitemap.xml'));
   const sitemaps = [], sitemapLocs = new Set();
@@ -109,11 +125,13 @@ export async function crawlSite(startUrl, { fetchImpl = globalThis.fetch, resolv
 
   const queue = [{ url: start.href, depth: 0, from: null }], seen = new Set([start.href]), pages = [], blockedByRobots = [];
   for (const l of sitemapLocs) { try { const u = new URL(l); u.hash = ''; if (inScope(u.href) && !seen.has(u.href)) { seen.add(u.href); queue.push({ url: u.href, depth: 1, from: 'sitemap' }); } } catch { /* ignore invalid */ } }
+  let reservedPages = 0;
   async function worker() {
-    while (queue.length && pages.length + blockedByRobots.length < maxPages) {
+    while (queue.length && reservedPages < maxPages) {
       const item = queue.shift();
+      reservedPages++;
       if (!allowed(item.url)) { blockedByRobots.push(item.url); continue; }
-      const r = await get(item.url);
+      const r = await get(item.url, { respectRobots: true });
       const page = { url: item.url, depth: item.depth, found_from: item.from, in_sitemap: sitemapLocs.has(item.url), status: r.status, error: r.error || null, redirects: r.chain, final_url: r.final_url, content_type: r.content_type || '', bytes: r.bytes || 0, ms: r.ms || 0, x_robots: r.x_robots || '', hsts: r.hsts || false };
       if (r.status === 200 && /html/i.test(r.content_type || '')) {
         const parsed = parsePage(r.body, r.final_url);
@@ -136,11 +154,10 @@ export async function crawlSite(startUrl, { fetchImpl = globalThis.fetch, resolv
   const linkStatus = {};
   for (const t of internalTargets) { if (crawled.has(t)) linkStatus[t] = crawled.get(t).status; }
   const unchecked = [...internalTargets].filter((t) => !(t in linkStatus)).slice(0, 30);
-  for (const t of unchecked) { if (!allowed(t)) { linkStatus[t] = 'blocked'; continue; } const r = await get(t, { method: 'HEAD' }); linkStatus[t] = r.status === 405 ? (await get(t)).status : r.status; }
+  for (const t of unchecked) { if (!allowed(t)) { linkStatus[t] = 'blocked'; continue; } const r = await get(t, { method: "HEAD", respectRobots: true }); linkStatus[t] = r.status === 405 ? (await get(t, { respectRobots: true })).status : r.status; }
   const external = [];
   for (const [t, from] of [...externalTargets].slice(0, checkExternal)) {
-    if (!ownSite && !(await resolveHost(new URL(t).hostname).catch(() => false))) { external.push({ url: t, from, status: null, note: 'Not a public address' }); continue; }
-    const r = await get(t, { method: 'HEAD' });
+    const r = await get(t, { method: 'HEAD', externalCheck: true });
     external.push({ url: t, from, status: r.status || null, note: r.status ? null : 'Could not be reached from the audit (not counted as broken)' });
   }
   return { ok: true, start: start.href, origin, scope_path: prefix, https: start.protocol === 'https:', robots: { status: robots.status, text: robotsText.slice(0, 20000) }, sitemaps, sitemap_urls: [...sitemapLocs], pages, blocked_by_robots: blockedByRobots, link_status: linkStatus, external_links: external, external_total: externalTargets.size, duration_ms: now() - started, budget: maxPages, truncated: queue.length > 0 };

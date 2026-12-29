@@ -100,9 +100,60 @@ try{
   const dl = await fetch(`${base}/api/saas/hiring/documents/${det.json.applicant.documents[0].id}/download`, { headers: { cookie: cookies.owner } });
   assert.equal(dl.status, 200); assert.equal(dl.headers.get('content-type'), 'application/pdf'); assert.match(dl.headers.get('content-disposition'), /^attachment/); assert.equal(dl.headers.get('x-content-type-options'), 'nosniff');
   const dlB = await fetch(`${base}/api/saas/hiring/documents/${det.json.applicant.documents[0].id}/download`, { headers: { cookie: cookies.ownerB } }); assert.equal(dlB.status, 404);
+  const documentId=det.json.applicant.documents[0].id;
+  const document=db.prepare("SELECT * FROM hiring_documents WHERE id=?").get(documentId);
+  const download=()=>fetch(`${base}/api/saas/hiring/documents/${documentId}/download`,{headers:{cookie:cookies.owner}});
+  assert.deepEqual(Buffer.from(await dl.arrayBuffer()),pdf);
+  assert.equal((await call("GET",`/api/public/hiring/${token.slice(0,4)}-${token.slice(4)}`)).status,404);
+  const original=document.stored_path;
+  const preserved=original+".qualification-preserved";
+  fs.renameSync(original,preserved);
+  try{
+    fs.symlinkSync(preserved,original);
+    assert.equal((await download()).status,404,"symbolic link refused");
+    fs.unlinkSync(original);
+    fs.linkSync(preserved,original);
+    assert.equal((await download()).status,404,"hard link refused");
+    fs.unlinkSync(original);
+    fs.writeFileSync(original,Buffer.alloc(8*1024*1024+1));
+    assert.equal((await download()).status,404,"oversized stored file refused");
+    fs.unlinkSync(original);
+    fs.writeFileSync(original,Buffer.alloc(pdf.length,65));
+    assert.equal((await download()).status,404,"altered document refused");
+  }finally{
+    if(fs.existsSync(original)||fs.lstatSync(original,{throwIfNoEntry:false}))fs.unlinkSync(original);
+    fs.renameSync(preserved,original);
+  }
+  try{
+    db.prepare("UPDATE hiring_documents SET stored_path=? WHERE id=?").run(original+".unexpected",documentId);
+    assert.equal((await download()).status,404,"unexpected path refused");
+    db.prepare("UPDATE hiring_documents SET stored_path=?,organisation_id=? WHERE id=?").run(original,B,documentId);
+    assert.equal((await download()).status,404,"inconsistent tenant refused");
+    assert.equal((await call("GET",`/api/saas/hiring/applicants/${aid}`,{cookie:cookies.owner})).json.applicant.documents.length,0);
+  }finally{
+    db.prepare("UPDATE hiring_documents SET stored_path=?,organisation_id=? WHERE id=?").run(original,A,documentId);
+  }
+  const restored=await download();
+  assert.equal(restored.status,200);
+  assert.deepEqual(Buffer.from(await restored.arrayBuffer()),pdf);
+  console.log("PASS hiring document containment, integrity and tenant relationship checks");
   const sm = await call('POST', `/api/saas/hiring/applicants/${aid}/summarise`, { cookie: cookies.owner, body: {} }); assert.equal(sm.status, 200); assert.match(sm.json.note, /not a recommendation/i);
   // isolation: the whole-workspace export never contains hiring data
   const ex = await call('GET', '/api/saas/data-export?format=json', { cookie: cookies.owner }); assert.ok(!ex.text.includes('alex.applicant@example.com'), 'applicant data must stay out of exports');
+  const applicantCount=()=>db.prepare("SELECT COUNT(*) n FROM hiring_applicants WHERE organisation_id=?").get(A).n;
+  const documentCount=()=>db.prepare("SELECT COUNT(*) n FROM hiring_documents WHERE organisation_id=?").get(A).n;
+  const tenantDirectory=original.slice(0,original.lastIndexOf("/")).split("/").slice(0,-1).join("/");
+  const before={applicants:applicantCount(),documents:documentCount(),directories:fs.readdirSync(tenantDirectory).sort()};
+  db.exec("CREATE TRIGGER qualification_hiring_failure BEFORE INSERT ON hiring_documents BEGIN SELECT RAISE(ABORT, "+String.fromCharCode(39)+"Synthetic persistence failure"+String.fromCharCode(39)+"); END");
+  try{
+    const failed=await send({consent:"true"},[{kind:"resume",name:"failure.pdf",bytes:pdf}]);
+    assert.equal(failed.status,500);
+    assert.equal(applicantCount(),before.applicants);
+    assert.equal(documentCount(),before.documents);
+    assert.deepEqual(fs.readdirSync(tenantDirectory).sort(),before.directories);
+    assert.deepEqual(fs.readFileSync(original),pdf);
+  }finally{db.exec("DROP TRIGGER qualification_hiring_failure")}
+  console.log("PASS hiring transaction rollback and failed upload cleanup");
   // closing the role stops applications; deleting removes the files
   assert.equal((await call('POST', `/api/saas/hiring/roles/${rid}/close`, { cookie: cookies.owner, body: {} })).status, 200);
   assert.equal((await send({ consent: 'true' })).status, 410);

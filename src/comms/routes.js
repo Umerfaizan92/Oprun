@@ -184,7 +184,25 @@ export function installCommsRoutes(app, { db, comms, voice, engine, requireSaasU
     const isForm = !req.is('application/json');
     const b = formSchema.safeParse(req.body);
     const ownBack = () => { try { const u = new URL(String(req.body?.return_to || '')), own = siteOrigin(req.params.slug); return own && u.origin.toLowerCase() === own && !u.username && !u.password ? own + u.pathname : null; } catch { return null; } };
-    const back = (q) => { const rt = String(req.body?.return_to || ''), local = rt.startsWith('/sites/') || (req.edgeSite && /^\/(?![/\\])/.test(rt)) ? rt.split('?')[0].split('#')[0] : null, to = local || ownBack(); if (!to) return false; res.redirect(303, `${to}?${q}#contact`); return true; };
+    const back = (q) => {
+      const rt = req.body?.return_to;
+      if (typeof rt !== "string" || rt.length > 300 || /[\x00-\x20\x7f\\]/.test(rt)) return false;
+      const pathname = rt.split("?")[0].split("#")[0];
+      const prefix = `/sites/${req.params.slug}`;
+      const validPage = (value) => /^\/(?:[a-z0-9][a-z0-9-]{0,79}\/?){0,1}$/.test(value);
+      let to = null;
+      if (req.edgeSite) {
+        if (req.edgeSite.slug !== req.params.slug || !validPage(pathname)) return false;
+        to = pathname;
+      } else if (pathname === prefix || (pathname.startsWith(prefix + "/") && validPage(pathname.slice(prefix.length)))) {
+        to = pathname;
+      } else {
+        to = ownBack();
+      }
+      if (!to) return false;
+      res.redirect(303, `${to}?${q}#contact`);
+      return true;
+    };
     if (!b.success || (!b.data.email && !b.data.phone)) { if (isForm && back('form=error')) return; return res.status(400).json({ ok: false, error: 'Add your name, a message, and an email or phone number.' }); }
     if (b.data.website) { if (isForm && back('form=sent')) return; return res.status(201).json({ ok: true }); }
     // T-071: a visitor who arrived through a tracked link carries its code in the form or in the page address.

@@ -42,6 +42,10 @@ scripts/console-page-merge.test.mjs
 scripts/country-rules.test.mjs
 scripts/country-signup.test.mjs
 scripts/customer-links.test.mjs
+scripts/public-http-security.test.mjs
+scripts/workforce-upload-security.test.mjs
+scripts/hiring-upload-security.test.mjs
+scripts/studio-media-security.test.mjs
 scripts/public-link-routing.test.mjs
 scripts/db-schema.test.mjs
 scripts/design-catalogue.test.mjs

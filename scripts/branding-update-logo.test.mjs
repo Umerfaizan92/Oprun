@@ -113,6 +113,26 @@ try{
   assert.equal(Buffer.compare(Buffer.from(served.data),png),0);
   assert.equal((await call(r.data.logo_url)).status,401);
   assert.equal((await call(r.data.logo_url,'other_owner')).status,404);
+  // Stored logo security
+  const logoDirectory=path.join(uploadDir,"branding",a);
+  const outside=path.join(root,"outside.png");
+  fs.writeFileSync(outside,png);
+  const unsafeLogo=path.join(logoDirectory,randomUUID()+".png");
+  const unsafeUrl="/api/saas/branding/logo/"+a+"/"+path.basename(unsafeLogo);
+  fs.symlinkSync(outside,unsafeLogo);
+  await expectStatus(unsafeUrl,"owner","GET",undefined,404);
+  fs.unlinkSync(unsafeLogo);
+  fs.linkSync(outside,unsafeLogo);
+  await expectStatus(unsafeUrl,"owner","GET",undefined,404);
+  fs.unlinkSync(unsafeLogo);
+  fs.writeFileSync(unsafeLogo,Buffer.alloc(1024*1024+1));
+  await expectStatus(unsafeUrl,"owner","GET",undefined,404);
+  fs.writeFileSync(unsafeLogo,Buffer.from("Invalid stored image"));
+  await expectStatus(unsafeUrl,"owner","GET",undefined,404);
+  fs.unlinkSync(unsafeLogo);
+  assert.deepEqual(fs.readFileSync(outside),png);
+  assert.equal((await call(r.data.logo_url,"owner")).status,200);
+  console.log("Stored logo security: four unsafe file scenarios refused; original logo preserved.");
   const safeSvg=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" fill="#abc"/></svg>');
   r=await expectStatus(upload,'admin','POST',form(safeSvg,'image/svg+xml','logo.svg'),200);
   served=await expectStatus(r.data.logo_url,'owner','GET',undefined,200);

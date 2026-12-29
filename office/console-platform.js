@@ -266,7 +266,7 @@
         section('Payment credential custody',
           table([['provider','Provider',label],['status','Deployment readiness',label]],custody.credential_readiness || []),
           table([['invoice_id','Invoice identifier'],['provider','Provider',label],['created_at','Held since']],custody.holds,'No uncertain checkout holds.'),
-          table([['number','Invoice'],['provider','Provider',label],['state','Custody state',label]],custody.attempts,'No recorded platform attempts.')));
+          table([['number','Invoice'],['provider','Provider',label],['state','Custody state',label],['credential_state','Credential state',label]],custody.attempts,'No recorded platform attempts.')));
 
     },
     async system(host, api) {

@@ -1,3 +1,4 @@
+import { createIsolatedTestTransport } from '../src/seo/test-transport.js';
 // Phase 06 Module A: the technical audit engine against real HTTP servers (a fixture site with known problems, and the
 // Oprun public site served by the real application).
 import test from 'node:test';
@@ -88,7 +89,7 @@ test('parsers: sitemap index and page facts', () => {
 
 test('the real Oprun public site, served by the application, audits without crawl errors', async (t) => {
   const s = await startServer(); t.after(() => s.stop());
-  const crawl = await crawlSite(s.base + '/', { ownSite: true, maxPages: 25, checkExternal: 0 });
+  const crawl = await crawlSite(s.base + '/', { fetchImpl: createIsolatedTestTransport(s.base), ownSite: true, maxPages: 25, checkExternal: 0 });
   assert.equal(crawl.ok, true);
   const a = auditCrawl(crawl);
   assert.equal(find(a, 'crawl', 'start').level, 'good');
@@ -119,4 +120,94 @@ test('own-site permission does not extend to another origin in a redirect', asyn
   const fetchImpl=async url=>{fetched.push(url);if(url.endsWith('/robots.txt'))return new Response('');if(url.endsWith('/sitemap.xml'))return new Response('<urlset></urlset>');return new Response('',{status:302,headers:{location:'http://169.254.169.254/metadata'}});};
   const crawl=await crawlSite('http://127.0.0.1:12345/',{ownSite:true,fetchImpl,resolveHost:async()=>false,maxPages:1,checkExternal:0});
   assert.equal(crawl.ok,true);assert.ok(fetched.every(url=>url.startsWith('http://127.0.0.1:12345/')));assert.match(crawl.pages[0].error,/Blocked non-public/);
+});
+
+
+test("crawler enforces destination authority before network access",async()=>{
+  const fetched=[];const resolved=[];
+  const crawl=await crawlSite("https://blocked.example/",{permittedTarget:()=>false,resolveHost:async h=>{resolved.push(h);return true;},fetchImpl:async u=>{fetched.push(u);throw new Error("Unexpected fetch");}});
+  assert.equal(crawl.ok,false);assert.deepEqual(fetched,[]);assert.deepEqual(resolved,[]);
+});
+test("crawler refuses unauthorized aliases in redirects, sitemaps and external links",async()=>{
+  const fetched=[];const resolved=[];
+  const blocked=new Set(["oprun.ai","www.oprun.ai","oprun-ai.onrender.com"]);
+  const crawl=await crawlSite("https://public.example/",{permittedTarget:u=>!blocked.has(u.hostname),resolveHost:async h=>{resolved.push(h);return true;},maxPages:4,checkExternal:4,fetchImpl:async u=>{
+    fetched.push(u);const path=new URL(u).pathname;
+    if(path==="/robots.txt")return new Response("User-agent: *\nSitemap: https://oprun.ai/sitemap.xml");
+    if(path==="/redirect")return new Response("",{status:302,headers:{location:"https://www.oprun.ai/sites/other/"}});
+    return new Response("<html><body><a href=\"/redirect\">Redirect</a><a href=\"https://oprun-ai.onrender.com/sites/other/\">External</a></body></html>",{headers:{"content-type":"text/html"}});
+  }});
+  assert.equal(crawl.ok,true);assert.equal(crawl.sitemaps[0].status,0);assert.ok(crawl.pages.some(p=>p.url.endsWith("/redirect")&&p.status===0));assert.ok(crawl.external_links.some(x=>x.status===null));assert.ok(fetched.every(u=>new URL(u).hostname==="public.example"));assert.ok(resolved.every(h=>h==="public.example"));
+});
+test("scoped crawler refuses other tenant paths and preview queries",async()=>{
+  const fetched=[];const base="https://public.example";
+  const crawl=await crawlSite(base+"/sites/owned/",{scopePath:"/sites/owned/",resolveHost:async()=>true,maxPages:8,checkExternal:0,fetchImpl:async u=>{
+    fetched.push(u);const path=new URL(u).pathname;
+    if(path.endsWith("robots.txt"))return new Response("");
+    if(path.endsWith("sitemap.xml"))return new Response("<urlset></urlset>");
+    if(path.endsWith("/redirect"))return new Response("",{status:302,headers:{location:"/sites/other/"}});
+    return new Response("<html><body><a href=\"/sites/owned/redirect\">Redirect</a><a href=\"/sites/other/\">Other</a><a href=\"/sites/owned/home?preview=secret\">Preview</a><a href=\"/sites/owned/%68ome\">Encoded</a></body></html>",{headers:{"content-type":"text/html"}});
+  }});
+  assert.equal(crawl.ok,true);assert.ok(crawl.pages.some(p=>p.url.endsWith("/redirect")&&p.status===0));assert.ok(fetched.every(u=>u.startsWith(base+"/sites/owned/")&&!u.includes("?")&&!u.includes("%")));
+});
+
+
+test("canonical redirect upgrades preserve security boundaries",async()=>{
+  for(const [start,target,permit,expected] of [["http://public.example/","https://public.example/",true,true],["https://public.example/","http://public.example/",true,false],["http://public.example/","https://public.example:8443/",true,false],["http://public.example/","https://other.example/",true,false],["http://public.example/","https://public.example/",false,false]]){
+    const fetched=[];
+    const crawl=await crawlSite(start,{maxPages:1,checkExternal:0,resolveHost:async()=>true,permittedTarget:u=>permit||u.protocol!=="https:",fetchImpl:async u=>{
+      fetched.push(u);const x=new URL(u);
+      if(x.pathname==="/robots.txt")return new Response("");
+      if(x.pathname==="/sitemap.xml")return new Response("<urlset></urlset>");
+      if(u===start)return new Response("",{status:301,headers:{location:target}});
+      if(u===target)return new Response("<html><body><h1>Canonical page</h1></body></html>",{headers:{"content-type":"text/html"}});
+      throw new Error("Unexpected destination");
+    }});
+    assert.equal(crawl.ok,true);assert.equal(fetched.includes(target),expected,target);
+    assert.equal(crawl.pages[0].status,expected?200:0,target);
+    if(expected)assert.equal(crawl.pages[0].final_url,target);
+  }
+});
+
+
+test("redirected internal requests respect robots restrictions",async()=>{
+  const fetched=[];const base="https://public.example";
+  const crawl=await crawlSite(base+"/",{maxPages:1,checkExternal:0,resolveHost:async()=>true,fetchImpl:async(u,opts)=>{
+    fetched.push({url:u,method:opts.method});const path=new URL(u).pathname;
+    if(path==="/robots.txt")return new Response("User-agent: *\nDisallow: /restricted\n");
+    if(path==="/sitemap.xml")return new Response("<urlset></urlset>");
+    if(path==="/")return new Response("<html><body><a href=\"/redirect\">Link</a></body></html>",{headers:{"content-type":"text/html"}});
+    if(path==="/redirect"&&opts.method==="HEAD")return new Response("",{status:405});
+    if(path==="/redirect")return new Response("",{status:302,headers:{location:"/restricted"}});
+    throw new Error("Unexpected destination");
+  }});
+  assert.equal(crawl.ok,true);assert.equal(crawl.pages[0].status,200);
+  assert.ok(fetched.some(x=>x.url===base+"/redirect"&&x.method==="HEAD"));
+  assert.ok(fetched.some(x=>x.url===base+"/redirect"&&x.method==="GET"));
+  assert.ok(!fetched.some(x=>x.url===base+"/restricted"));
+  assert.equal(crawl.link_status[base+"/redirect"],0);
+  const direct=await crawlSite(base+"/redirect",{maxPages:1,checkExternal:0,resolveHost:async()=>true,fetchImpl:async u=>{
+    if(u.endsWith("/robots.txt"))return new Response("User-agent: *\nDisallow: /restricted\n");
+    if(u.endsWith("/sitemap.xml"))return new Response("<urlset></urlset>");
+    assert.notEqual(u,base+"/restricted");return new Response("",{status:302,headers:{location:"/restricted"}});
+  }});
+  assert.equal(direct.pages[0].status,0);assert.equal(direct.pages[0].error,"Blocked by robots.txt");
+});
+
+
+test("HTTPS upgrade independently enforces destination robots policy",async()=>{
+  for(const robotsStatus of [200,429,503]){
+    const fetched=[];const start="http://public.example/",target="https://public.example/restricted";
+    const crawl=await crawlSite(start,{maxPages:1,checkExternal:0,resolveHost:async()=>true,fetchImpl:async u=>{
+      fetched.push(u);
+      if(u==="http://public.example/robots.txt")return new Response("User-agent: *\nAllow: /\n");
+      if(u==="https://public.example/robots.txt")return new Response("User-agent: *\nDisallow: /restricted\n",{status:robotsStatus});
+      if(u.endsWith("/sitemap.xml"))return new Response("<urlset></urlset>");
+      if(u===start)return new Response("",{status:301,headers:{location:target}});
+      throw new Error("Forbidden destination fetched");
+    }});
+    assert.ok(fetched.includes("https://public.example/robots.txt"));
+    assert.ok(fetched.includes(start));assert.ok(!fetched.includes(target));
+    assert.equal(crawl.pages[0].status,0);assert.equal(crawl.pages[0].error,"Blocked by robots.txt");
+  }
 });

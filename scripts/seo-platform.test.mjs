@@ -25,7 +25,7 @@ function member(server, org, role) {
 const sql = (s, q, ...a) => { const db = new Database(s.dbPath); try { return /^\s*select/i.test(q) ? db.prepare(q).all(...a) : db.prepare(q).run(...a); } finally { db.close(); } };
 
 async function setup() {
-  const s = await startServer(EDGE_ENV);
+  const s = await startServer({ ...EDGE_ENV, RENDER_EXTERNAL_HOSTNAME: "render-alias.example.test", APP_HOSTS: "platform-alias.example.test,secondary-alias.example.test" });
   const owner = await seedOwner(s, { business: 'Harbour Plumbing Pty Ltd' });
   const O = (m, u, b) => s.call(m, u, { cookie: owner.cookie, body: b });
   const r = await O('PUT', '/api/saas/seo/profile', { business_name: 'Harbour Plumbing', services: ['Blocked drains', 'Hot water repairs'], areas: ['Fremantle', 'Cottesloe'], phone: '0400 111 222', website_url: '' });
@@ -151,6 +151,23 @@ test('audit, clusters, studio, dashboard and reports on the business site; measu
   assert.equal(r.status, 201, r.text);
   assert.ok(r.json.audit.pages.length >= 2); assert.equal(r.json.audit.checks.find((c) => c.category === 'cwv').level, 'not_measured');
   assert.ok(r.json.audit.categories.length === 19);
+  // Security: authenticated audit authority is checked before creating an audit record.
+  const outsider = await seedOwner(s, { business: "Audit Outsider", email: "audit-outsider@example.test" });
+  const X = (url) => s.call("POST", "/api/saas/seo/audit", { cookie: outsider.cookie, body: { url } });
+  const countAudits = () => sql(s, "SELECT COUNT(*) n FROM seo_audits")[0].n;
+  const beforeRefusals = countAudits();
+  for (const url of [s.base+"/sites/harbour-two/",s.base+"/",s.base+"/api/saas/seo/command",s.base+"/sites/harbour-two/home?preview=forged.token"]) {
+    const denied=await X(url); assert.equal(denied.status,403,denied.text);
+  }
+  for (const url of [s.base+"/sites/harbour-two/home?preview=forged.token",s.base+"/sites/harbour-two/%68ome",s.base+"/sites/harbour-two/unknown/nested"]) {
+    const denied=await O("POST","/api/saas/seo/audit",{url}); assert.equal(denied.status,403,denied.text);
+  }
+  for (const url of ["not-a-url","file:///tmp/example","https://user:password@example.test/"]) {
+    const denied=await O("POST","/api/saas/seo/audit",{url}); assert.equal(denied.status,400,denied.text);
+  }
+  assert.equal(countAudits(),beforeRefusals,"refused destinations create no audit records");
+  assert.equal((await s.call("GET","/api/saas/seo/audit",{cookie:outsider.cookie})).json.audit,null);
+
 
   assert.equal((await O('POST', '/api/saas/seo/keywords/inputs', { manual: ['how to unblock a drain'], csv: 'keyword,volume\nhot water repairs fremantle,210\nemergency plumber fremantle,', source_name: 'Keyword Planner export' })).json.with_volume, 1);
   sql(s, "INSERT INTO seo_gsc_rows(owner_key,site_url,date,query,page,clicks,impressions,ctr,position,fetched_at) VALUES (?,?,?,?,?,?,?,?,?,?)", owner.org, 'sc-domain:harbour.test', new Date(Date.now() - 5 * 86400000).toISOString().slice(0, 10), 'blocked drains fremantle', s.base + '/sites/harbour-two/blocked-drains', 9, 240, 0.0375, 8.4, new Date().toISOString());
@@ -240,4 +257,100 @@ test('Founder Console: Oprun public site audit, clusters and reports, separated 
   assert.equal((await O('GET', '/api/saas/seo/audit')).json.audit, null, "a business never sees the platform's audit");
   assert.equal((await s.call('GET', '/api/operator/seo/command')).status, 401);
   assert.equal((await O('GET', '/api/operator/seo/command')).status, 401, 'a business session cannot open the founder routes');
+});
+
+
+test("configured platform hostname aliases refuse subscriber audits",async(t)=>{
+  const {s,O}=await setup();t.after(()=>s.stop());
+  const X=url=>O("POST","/api/saas/seo/audit",{url});
+  const before=sql(s,"SELECT COUNT(*) n FROM seo_audits")[0].n;
+  for (const host of ["render-alias.example.test","platform-alias.example.test","secondary-alias.example.test","PLATFORM-ALIAS.EXAMPLE.TEST","platform-alias.example.test."]) {
+    for (const scheme of ["http","https"]) {
+      const denied=await X(scheme+"://"+host+"/sites/harbour-two/"); assert.equal(denied.status,403,denied.text);
+    }
+  }
+  assert.equal(sql(s,"SELECT COUNT(*) n FROM seo_audits")[0].n,before,"alias refusals create no audit records");
+  assert.equal((await O("GET","/api/saas/seo/audit")).json.audit,null);
+  const limited=await X("https://render-alias.example.test/sites/harbour-two/");
+  assert.equal(limited.status,429,limited.text);
+  assert.equal(sql(s,"SELECT COUNT(*) n FROM seo_audits")[0].n,before);
+});
+
+
+test("registered custom domains enforce subscriber audit authority",async(t)=>{
+  const {s,owner,O}=await setup();t.after(()=>s.stop());
+  const other=await seedOwner(s,{business:"Domain Security Other",email:"domain-security-other@example.test"});
+  const now=new Date().toISOString();
+  for(const [org,host,status,hosting] of [[other.org,"other-domain.example.test","verified","active"],[owner.org,"pending-domain.example.test","dns_pending","waiting"],[owner.org,"inactive-domain.example.test","verified","waiting"],[owner.org,"owned-domain.example.test","verified","active"]]){
+    sql(s,"INSERT INTO website_domains(id,organisation_id,hostname,status,verify_token,hosting_status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",randomUUID(),org,host,status,"synthetic-token",hosting,now,now);
+  }
+  const count=()=>sql(s,"SELECT COUNT(*) n FROM seo_audits")[0].n;
+  const before=count();
+  for(const url of ["https://other-domain.example.test/","http://other-domain.example.test/","https://OTHER-DOMAIN.EXAMPLE.TEST/","https://other-domain.example.test./","https://other-domain.example.test:8443/","https://pending-domain.example.test/","https://inactive-domain.example.test/"]){
+    const r=await O("POST","/api/saas/seo/audit",{url});assert.equal(r.status,403,r.text);
+  }
+  const denied=await s.call("POST","/api/saas/seo/audit",{cookie:other.cookie,body:{url:"https://owned-domain.example.test/"}});
+  assert.equal(denied.status,403,denied.text);
+  assert.equal(count(),before,"domain authority refusals create no audit records");
+  assert.equal((await O("GET","/api/saas/seo/audit")).json.audit,null);
+});
+
+
+test("failed audit preserves previous successful assessment",async(t)=>{
+  const {s,owner,O}=await setup();t.after(()=>s.stop());
+  const previous=randomUUID();
+  const now=new Date(Date.now()-60000).toISOString();
+  const prior={score:87,checks:[],pages:[],categories:[],counts:{pages:1},score_note:"Synthetic previous successful assessment"};
+  sql(s,"INSERT INTO seo_audits(id,owner_key,site_url,trigger,created_at,status,score,result_json) VALUES(?,?,?,?,?,?,?,?)",previous,owner.org,"https://previous.example.test/","manual",now,"done",87,JSON.stringify(prior));
+  const r=await O("POST","/api/saas/seo/audit",{url:"https://unreachable.invalid/"});
+  assert.equal(r.status,422,r.text);
+  assert.equal(r.json.ok,false);
+  assert.equal(r.json.audit.status,"failed");
+  assert.equal(r.json.audit.score,null);
+  assert.ok(r.json.error);
+  const row=sql(s,"SELECT * FROM seo_audits WHERE id=?",r.json.audit.id)[0];
+  assert.equal(row.owner_key,owner.org);
+  assert.equal(row.status,"failed");assert.equal(row.score,null);assert.ok(row.error);
+  const stored=JSON.parse(row.result_json);
+  assert.deepEqual(stored.page_facts,[]);assert.deepEqual(stored.link_graph,{});
+  const latest=await O("GET","/api/saas/seo/audit");
+  assert.equal(latest.status,200);assert.equal(latest.json.audit.id,previous);assert.equal(latest.json.audit.score,87);
+  assert.ok(latest.json.history.some(a=>a.id===row.id&&a.status==="failed"&&a.score===null));
+});
+
+
+test("scheduled SEO failure preserves successful assessment",async(t)=>{
+  const {s,owner,O}=await setup();t.after(()=>s.stop());
+  const previous=randomUUID(),now=new Date(Date.now()-60000).toISOString();
+  const prior={score:87,checks:[],pages:[],categories:[],counts:{pages:1},score_note:"Synthetic successful assessment"};
+  sql(s,"INSERT INTO seo_audits(id,owner_key,site_url,trigger,created_at,status,score,result_json) VALUES(?,?,?,?,?,?,?,?)",previous,owner.org,"https://previous.example.test/","manual",now,"done",87,JSON.stringify(prior));
+  sql(s,"UPDATE seo_profiles SET website_url=? WHERE organisation_id=?","https://scheduled-unreachable.invalid/",owner.org);
+  const schedules=await O("POST","/api/saas/seo/schedules",{enabled:true});
+  assert.equal(schedules.status,200,schedules.text);
+  const daily=schedules.json.schedules.find(x=>x.key==="seo_daily_monitor");assert.ok(daily?.workflow_id);
+  const started=await O("POST",`/api/saas/automation/workflows/${daily.workflow_id}/run`,{});assert.equal(started.status,201,started.text);
+  let run;for(let i=0;i<150;i++){run=(await O("GET",`/api/saas/automation/runs/${started.json.run.id}`)).json.run;if(!["queued","executing"].includes(run.status))break;await sleep(100);}
+  assert.ok(["completed","completed_warning"].includes(run.status),JSON.stringify(run));
+  const latest=(await O("GET","/api/saas/seo/audit")).json;
+  assert.equal(latest.audit.id,previous);assert.equal(latest.audit.score,87);
+  const failed=latest.history.find(x=>x.status==="failed"&&x.site_url==="https://scheduled-unreachable.invalid/");assert.ok(failed);assert.equal(failed.score,null);
+  assert.ok(sql(s,"SELECT COUNT(*) n FROM seo_reports WHERE owner_key=? AND kind=?",owner.org,"daily")[0].n>=1);
+  console.log("Scheduled failure result:",JSON.stringify(run));
+});
+
+
+test("audit retention protects two successful assessments",async(t)=>{
+  const {s,owner,O}=await setup();t.after(()=>s.stop());
+  const other=await seedOwner(s,{business:"Retention Other",email:"retention-other@example.test"});
+  const ids=[];const base=Date.now()-86400000;
+  const insert=(org,id,status,score,time)=>sql(s,"INSERT INTO seo_audits(id,owner_key,site_url,trigger,created_at,status,score,result_json) VALUES(?,?,?,?,?,?,?,?)",id,org,"https://retention.example.test/","manual",new Date(time).toISOString(),status,score,JSON.stringify({score,checks:[],pages:[],categories:[],counts:{pages:1}}));
+  for(let i=0;i<3;i++){const id=randomUUID();ids.push(id);insert(owner.org,id,"done",85+i,base+i*1000);}
+  for(let i=0;i<35;i++)insert(owner.org,randomUUID(),"failed",null,base+10000+i*1000);
+  const foreign=randomUUID();insert(other.org,foreign,"done",91,base);
+  const r=await O("POST","/api/saas/seo/audit",{url:"https://retention-unreachable.invalid/"});assert.equal(r.status,422,r.text);
+  const rows=sql(s,"SELECT id,status,score FROM seo_audits WHERE owner_key=?",owner.org);
+  assert.equal(rows.length,32);assert.equal(rows.filter(x=>x.status==="failed").length,30);
+  assert.ok(rows.some(x=>x.id===ids[1]));assert.ok(rows.some(x=>x.id===ids[2]));assert.ok(!rows.some(x=>x.id===ids[0]));
+  assert.equal(sql(s,"SELECT score FROM seo_audits WHERE id=?",foreign)[0].score,91);
+  const latest=(await O("GET","/api/saas/seo/audit")).json.audit;assert.equal(latest.id,ids[2]);assert.equal(latest.score,87);
 });

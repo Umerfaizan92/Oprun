@@ -307,7 +307,7 @@ test('website contact form creates an enquiry and an inbox conversation, records
   assert.equal(sql("SELECT status FROM marketing_consents WHERE owner_key=? AND address='sam@lee.example.test'", owner.org)[0].status, 'granted');
   const items = (await O('GET', '/api/saas/comms/unified?folder=inbox&view=enquiries')).json.items;
   assert.ok(items.some((i) => i.channel === 'website' && i.links.enquiry_id));
-  r = await fetch(`${s.base}/api/public/contact/${owner.slug}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ name: 'Kim Park', phone: '0400 222 333', message: 'Quote for drains please', return_to: '/sites/x/contact' }), redirect: 'manual' });
+  r = await fetch(`${s.base}/api/public/contact/${owner.slug}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ name: 'Kim Park', phone: '0400 222 333', message: 'Quote for drains please', return_to: `/sites/${owner.slug}/contact` }), redirect: 'manual' });
   assert.equal(r.status, 303); assert.match(r.headers.get('location'), /form=sent/);
   assert.equal(sql("SELECT COUNT(*) n FROM marketing_consents WHERE owner_key=? AND address LIKE '%400222333'", owner.org)[0].n, 0, 'no consent without the box ticked');
   r = await fetch(`${s.base}/api/public/contact/${owner.slug}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Bot', email: 'bot@spam.example.test', message: 'Buy now buy now', website: 'http://spam' }) });
@@ -663,4 +663,35 @@ test('inbox messages become enquiries only with the owner rule on, once per conv
   assert.equal(enquiries(), 2, 'marketing reply ignored');
   // Nothing was written for any other business.
   assert.equal(sql("SELECT COUNT(*) n FROM tenant_documents WHERE kind='enquiry' AND organisation_id<>?", owner.org)[0].n, 0);
+});
+
+test("contact redirects reject unauthorized and malformed destinations", async (t) => {
+  const { s, owner, stop } = await setup(); t.after(stop);
+  const send = (return_to) => fetch(`${s.base}/api/public/contact/${owner.slug}`, {
+    method: "POST", redirect: "manual",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ name: "Security Fixture", email: "redirect@example.test", message: "Synthetic redirect security test.", return_to })
+  });
+  for (const destination of [`/sites/${owner.slug}/`, `/sites/${owner.slug}/contact`]) {
+    const r = await send(destination);
+    assert.equal(r.status, 303, destination);
+    assert.equal(r.headers.get("location"), `${destination}?form=sent#contact`);
+  }
+  const destinations = ["/sites/another-business/contact", `/sites/${owner.slug}/../another-business`, `/sites/${owner.slug}/%2e%2e/another-business`, `/sites/${owner.slug}//evil.example`, "//evil.example/contact", "https://evil.example/contact", `/sites/${owner.slug}/%5cevil.example`, `/sites/${owner.slug}/%0d%0aLocation:evil.example`, "/office/", "javascript:alert(1)"];
+  for (const destination of destinations.slice(0,4)) {
+    const r = await send(destination);
+    assert.equal(r.status, 201, destination);
+    assert.equal(r.headers.get("location"), null, destination);
+  }
+  const second = await setup(); t.after(second.stop);
+  for (const destination of destinations.slice(4)) {
+    const target = destination.replace(`/sites/${owner.slug}/`, `/sites/${second.owner.slug}/`);
+    const r = await fetch(`${second.s.base}/api/public/contact/${second.owner.slug}`, {
+      method: "POST", redirect: "manual",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ name: "Security Fixture", email: "redirect@example.test", message: "Synthetic redirect security test.", return_to: target })
+    });
+    assert.equal(r.status, 201, target);
+    assert.equal(r.headers.get("location"), null, target);
+  }
 });

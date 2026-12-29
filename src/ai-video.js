@@ -1,3 +1,4 @@
+import {checkedMediaPath,checkedMediaDirectory,verifyStudioMedia} from "./studio-media-safety.js";
 // T-185: AI Video Generator for Media Studio.
 // Each business connects its OWN account with a video-generation provider and pays that provider directly:
 //   - Google (Gemini API key): Gemini Omni video through the Interactions API (up to 4K, 3 to 15 seconds).
@@ -41,7 +42,7 @@ const PROVIDERS = {
 const MAX_TOTAL = 86400, MAX_PLANNED_SHOTS = 40, TTS_MODEL = 'eleven_multilingual_v2';
 const RUNWAY_RATIO = { '16:9': '1280:720', '9:16': '720:1280' };
 
-export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser, requireSaasRole, saasAudit, runtime, generateAiText, notify, fetchImpl = globalThis.fetch, fetchMedia = null, timers = true }) {
+export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser, requireSaasRole, currentMediaAuthority, backgroundMediaAuthority, saasAudit, runtime, generateAiText, notify, fetchImpl = globalThis.fetch, fetchMedia = null, timers = true }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS ai_video_providers (organisation_id TEXT NOT NULL, provider TEXT NOT NULL, secret_bundle TEXT NOT NULL, key_hint TEXT,
       last_error TEXT, connected_by TEXT, connected_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (organisation_id, provider));
@@ -76,9 +77,16 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
   const err = (message, status = 400) => Object.assign(new Error(message), { status });
   const parse = (schema, body, res) => { const p = schema.safeParse(body || {}); if (!p.success) { fail(res, 400, p.error.issues[0]?.message || 'Check the details.'); return null; } return p.data; };
   const limiter = rateLimit({ windowMs: 60_000, limit: Number(env.AI_VIDEO_RATE_LIMIT || 20), standardHeaders: true, legacyHeaders: false });
-  const googleBase = () => String(env.GEMINI_API_BASE_URL || 'https://generativelanguage.googleapis.com').replace(/\/$/, '');
-  const elevenBase = () => String(env.ELEVENLABS_API_BASE_URL || 'https://api.elevenlabs.io').replace(/\/$/, '');
-  const runwayBase = () => String(env.RUNWAY_API_BASE_URL || 'https://api.dev.runwayml.com').replace(/\/$/, '');
+  function trustedProviderBase(value,official){
+    const u=new URL(String(value||official));
+    const localTest=env.NODE_ENV==="test"&&u.protocol==="http:"&&["127.0.0.1","localhost","[::1]"].includes(u.hostname)&&Boolean(u.port);
+    const fixturePath=localTest&&["/","/g","/r","/e"].includes(u.pathname);
+    if(u.username||u.password||u.search||u.hash||(!fixturePath&&(u.pathname!=="/"||u.origin!==official)))throw err("Unapproved provider API endpoint.",503);
+    return u.origin+(localTest&&u.pathname!=="/"?u.pathname:"");
+  }
+  const googleBase=()=>trustedProviderBase(env.GEMINI_API_BASE_URL,"https://generativelanguage.googleapis.com");
+  const elevenBase=()=>trustedProviderBase(env.ELEVENLABS_API_BASE_URL,"https://api.elevenlabs.io");
+  const runwayBase=()=>trustedProviderBase(env.RUNWAY_API_BASE_URL,"https://api.dev.runwayml.com");
   const maxBytes = Number(env.STUDIO_MEDIA_MAX_MB || 200) * 1048576;
   const projectByteBudget=Math.max(1,Math.min(Number(env.AI_VIDEO_PROJECT_MAX_BYTES)||maxBytes*3,maxBytes*3));
   const pollMs = Math.max(2000, Number(env.AI_VIDEO_POLL_MS || 10000));
@@ -87,7 +95,7 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
   const download = fetchMedia || (env.NODE_ENV === 'test' && env.AI_VIDEO_TEST_DOWNLOAD === '1'
     ? async (url) => { const r = await fetchImpl(url); if (!r.ok) throw err('Download failed.', 502); const body = Buffer.from(await r.arrayBuffer()); return { body, type: 'video/mp4', size: body.length }; }
     : createMediaFetcher());
-  const orgDir = (o) => path.join(uploadRoot, 'studio', String(o).replace(/[^a-zA-Z0-9-]/g, ''));
+  const orgDir = (o) => checkedMediaDirectory(uploadRoot,"studio",o,{create:true});
 
   const keyOf = (o, provider) => { const r = db.prepare('SELECT secret_bundle FROM ai_video_providers WHERE organisation_id=? AND provider=?').get(o, provider); return r ? runtime.decryptBundle(JSON.parse(r.secret_bundle)).api_key : null; };
   const status = (o) => {
@@ -95,14 +103,33 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
     return Object.fromEntries(Object.entries(PROVIDERS).map(([id, p]) => { const r = rows.find((x) => x.provider === id); return [id, { kind: 'video', ...p, connected: Boolean(r), key_hint: r?.key_hint || null, problem: r?.last_error || null, problem_code:r?.last_error_code||null, readiness:!r?'not_connected':r.last_error_code==='BILLING_REQUIRED'?'billing_required':r.last_error_code?'needs_attention':r.last_success_at?'generation_verified':r.last_checked_at?'credential_valid':'connected_unverified', funding:r?.last_error_code==='BILLING_REQUIRED'?'billing_required':'unknown',last_checked_at:r?.last_checked_at||null,last_success_at:r?.last_success_at||null, connected_at: r?.connected_at || null }]; }));
   };
 
+  const providerFetch=(url,options={})=>fetchImpl(url,{...options,redirect:"error",signal:options.signal||AbortSignal.timeout(60000)});
   // ---------- provider calls ----------
-  async function json(r) { const t = await r.text(); try { return t ? JSON.parse(t) : {}; } catch { return { message: t.slice(0, 200) }; } }
+  async function boundedBody(r,limit){
+    if(!Number.isSafeInteger(limit)||limit<=0)throw err("Invalid response limit.",502);
+    const declared=Number(r.headers.get("content-length")||0);
+    if(declared>limit){await r.body?.cancel();throw err("Provider response exceeds the permitted size.",502);}
+    if(!r.body)return Buffer.alloc(0);
+    const reader=r.body.getReader(),chunks=[];let total=0;
+    try{
+      while(true){
+        const {done,value}=await reader.read();if(done)break;
+        total+=value.byteLength;
+        if(total>limit)throw err("Provider response exceeds the permitted size.",502);
+        chunks.push(Buffer.from(value));
+      }
+      return Buffer.concat(chunks,total);
+    }catch(error){await reader.cancel().catch(()=>{});throw error;}
+    finally{reader.releaseLock();}
+  }
+  async function json(r,limit=1048576){const t=(await boundedBody(r,limit)).toString("utf8");try{return t?JSON.parse(t):{}}catch{return {message:t.slice(0,200)}}}
+
   const why = (j, s) => String(j?.error?.message || j?.error || j?.message || j?.failure || `status ${s}`).slice(0, 300);
-  const google = (key, method, p, body) => fetchImpl(googleBase() + p, { method,signal:AbortSignal.timeout(60000), headers: { 'x-goog-api-key': key, 'api-revision': '2026-05-20', 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
-  const runway = (key, method, p, body) => fetchImpl(runwayBase() + p, { method,signal:AbortSignal.timeout(60000), headers: { authorization: `Bearer ${key}`, 'x-runway-version': '2024-11-06', 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const google = (key, method, p, body) => providerFetch(googleBase() + p, { method,signal:AbortSignal.timeout(60000), headers: { 'x-goog-api-key': key, 'api-revision': '2026-05-20', 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const runway = (key, method, p, body) => providerFetch(runwayBase() + p, { method,signal:AbortSignal.timeout(60000), headers: { authorization: `Bearer ${key}`, 'x-runway-version': '2024-11-06', 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
 
   async function checkKey(provider, key) {
-    const r = provider === 'google' ? await google(key, 'GET', '/v1beta/models?pageSize=1') : provider === 'elevenlabs' ? await fetchImpl(elevenBase() + '/v1/user', { headers: { 'xi-api-key': key } }) : await runway(key, 'GET', '/v1/organization');
+    const r = provider === 'google' ? await google(key, 'GET', '/v1beta/models?pageSize=1') : provider === 'elevenlabs' ? await providerFetch(elevenBase() + '/v1/user', { headers: { 'xi-api-key': key } }) : await runway(key, 'GET', '/v1/organization');
     if(!r.ok)throw mediaProviderError(provider,r.status,{credentialCheck:true});
   }
   function providerProblem(o,provider,x){
@@ -116,8 +143,41 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
   }
 
   const mediaRow = (o, id) => db.prepare('SELECT * FROM tenant_media WHERE id=? AND organisation_id=?').get(id, o);
-  const mediaPath = (o, m) => path.join(orgDir(o), m.stored_name);
-  const workDir = (o, ...p) => { const d = path.join(orgDir(o), 'ai-work', ...p.map((x) => String(x).replace(/[^a-zA-Z0-9-]/g, ''))); fs.mkdirSync(d, { recursive: true }); return d; };
+  const mediaPath = (o,m) => {try{const file=checkedMediaPath(uploadRoot,o,m.stored_name,{size:m.size_bytes});verifyStudioMedia(file,m.mime_type);return file;}catch(x){if(x.code==="ENOENT")throw err(`"${m.original_name}" is missing from storage. Upload it again.`,400);throw err("Media storage validation failed. Upload the file again.",400);}};
+  const workDir = (o,...parts) => {
+    let dir=orgDir(o);
+    for(const part of ["ai-work",...parts]){
+      if(typeof part!=="string"||!/^[A-Za-z0-9-]{1,128}$/.test(part))throw err("Invalid working directory.");
+      dir=path.join(dir,part);
+      try{fs.mkdirSync(dir,{mode:0o700})}catch(error){if(error.code!=="EEXIST")throw error;}
+      const st=fs.lstatSync(dir);
+      if(!st.isDirectory()||st.isSymbolicLink()||fs.realpathSync(dir)!==dir)throw err("Unsafe working directory.");
+    }
+    return dir;
+  };
+  const projectRemovalPath=(o,id)=>{
+    if(typeof id!=="string"||!/^[A-Za-z0-9-]{1,128}$/.test(id))throw err("Invalid project identity.");
+    let dir;
+    try{
+      dir=checkedMediaDirectory(uploadRoot,"studio",o);
+      for(const part of ["ai-work","projects",id]){
+        dir=path.join(dir,part);
+        const st=fs.lstatSync(dir);
+        if(!st.isDirectory()||st.isSymbolicLink()||fs.realpathSync(dir)!==dir)throw err("Unsafe project directory.");
+      }
+      return dir;
+    }catch(error){if(error.code==="ENOENT")return null;throw error;}
+  };
+  const checkedProjectClip=(project,clip)=>{
+    if(!Number.isSafeInteger(clip.seq)||clip.seq<0)throw err("Invalid clip sequence.");
+    const dir=workDir(project.organisation_id,"projects",project.id);
+    const file=path.join(dir,`clip-${String(clip.seq).padStart(3,"0")}.mp4`);
+    if(typeof clip.file_path!=="string"||path.resolve(clip.file_path)!==file)throw err("Invalid project clip path.");
+    const st=fs.lstatSync(file);
+    if(!st.isFile()||st.isSymbolicLink()||st.nlink!==1||st.size<=0||st.size>maxBytes||fs.realpathSync(file)!==file)throw err("Unsafe project clip.");
+    verifyStudioMedia(file,"video/mp4");
+    return file;
+  };
   const readImage = (file, mime = 'image/jpeg') => {
     const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
     try {
@@ -131,13 +191,21 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
   async function imagesFor(job) {
     const ids = [...new Set([job.source_media_id, ...JSON.parse(job.refs_json || '[]')].filter(Boolean))].slice(0, 3);
     const out = [];
-    if (job.continue_file && fs.existsSync(job.continue_file)) out.push(readImage(await tools.frame(job.continue_file, job.continue_file + '.last.jpg', 'end', env)));
+    if(job.continue_file){
+      if(!job.project_id||!Number.isSafeInteger(job.seq)||job.seq<1)throw err("Invalid continuation footage.");
+      const project=db.prepare("SELECT id,organisation_id FROM ai_video_projects WHERE id=? AND organisation_id=?").get(job.project_id,job.organisation_id);
+      const previous=db.prepare("SELECT seq,file_path FROM ai_video_jobs WHERE project_id=? AND organisation_id=? AND seq=? AND status=?").get(job.project_id,job.organisation_id,job.seq-1,"succeeded");
+      if(!project||!previous||previous.file_path!==job.continue_file)throw err("Continuation footage requires storage review.");
+      const file=checkedProjectClip(project,previous);
+      out.push(readImage(await tools.frame(file,file+".last.jpg","end",env)));
+    }
+
     for (const id of ids) {
       const m = mediaRow(job.organisation_id, id);
       if (!m) throw err('A guide photo or video is no longer in your library. Choose it again.');
       const file = mediaPath(job.organisation_id, m); if (!fs.existsSync(file)) throw err(`"${m.original_name}" is missing from storage. Upload it again.`);
       if (m.kind === 'photo' && /^image\/(jpeg|png|webp)$/.test(m.mime_type)) out.push(readImage(file, m.mime_type));
-      else if (m.kind === 'video') { const at = Math.min(1, Math.max(0, ((await tools.probe(file, env)).seconds || 0) / 2)); out.push(readImage(await tools.frame(file, path.join(workDir(job.organisation_id, 'frames'), `${m.id}.jpg`), at, env))); }
+      else if (m.kind === 'video') { if(typeof m.id!=="string"||!/^[A-Za-z0-9-]{1,128}$/.test(m.id))throw err("Invalid guide media identity.");const at = Math.min(1, Math.max(0, ((await tools.probe(file, env)).seconds || 0) / 2)); out.push(readImage(await tools.frame(file, path.join(workDir(job.organisation_id, 'frames'), `${m.id}.jpg`), at, env))); }
       else throw err('Use JPG, PNG or WebP photos, or videos, to guide the AI.');
     }
     return out;
@@ -147,7 +215,7 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
     if (!mediaId) return null;
     const m = db.prepare("SELECT * FROM tenant_media WHERE id=? AND organisation_id=? AND kind='photo'").get(mediaId, o);
     if (!m || !/^image\/(jpeg|png|webp)$/.test(m.mime_type)) throw err('Choose a JPG, PNG or WebP photo from your library as the starting frame.');
-    const file = path.join(orgDir(o), m.stored_name);
+    const file = mediaPath(o,m);
     if (!fs.existsSync(file)) throw err('That photo is missing from storage. Upload it again.');
     const st = fs.statSync(file); if (st.size > 15 * 1048576) throw err('The starting photo must be under 15 MB.');
     return { mime: m.mime_type, b64: fs.readFileSync(file).toString('base64') };
@@ -157,12 +225,14 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
   // swallowed, it is recorded on the reservation and logged.
   const settleCommit = (meter, h, info) => { try { meter?.commit(h, info); } catch (x) { try { meter?.hold(h, { reason: 'settlement failed: ' + x.message }); } catch { /* logged below */ } console.error('[ai-video] usage settlement failed and was held for reconciliation:', x.message); } };
   const settleFail = (meter, h, x, dispatched = true) => { try { if (dispatched && isAmbiguousOutcome(x)) meter?.hold(h, { reason: String(x?.message || x?.status || 'ambiguous provider outcome') }); else meter?.release(h, x); } catch (y) { console.error('[ai-video] usage settlement failed:', y.message); } };
-  async function start(job, key) {
+  async function start(job, key, authorize=null) {
     const e = ENGINES.find((x) => x.id === job.engine);
     const imgs = (job.refs_json || job.continue_file) ? await imagesFor(job) : [imageOf(job.organisation_id, job.source_media_id)].filter(Boolean);
     const img = imgs[0] || null;
     // Reference extraction is asynchronous. Finish may arrive after reservation but before this paid dispatch.
     if(job.project_id){const p=db.prepare('SELECT status,stop_requested FROM ai_video_projects WHERE id=? AND organisation_id=?').get(job.project_id,job.organisation_id);if(!p||p.status!=='rendering'||p.stop_requested)throw Object.assign(err('Generation stopped before provider submission.',409),{code:'CANCELLED_BEFORE_SUBMISSION'});}
+    if(authorize)authorize();
+    if(keyOf(job.organisation_id,e.provider)!==key)throw Object.assign(err("Provider credentials changed before submission.",409),{code:"PROVIDER_CREDENTIAL_CHANGED"});
     if (e.provider === 'google') {
       const input = imgs.length ? [...imgs.map((i) => ({ type: 'image', data: i.b64, mime_type: i.mime })), { type: 'text', text: job.prompt }] : job.prompt;
       job._dispatching = true;
@@ -181,18 +251,25 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
     const e = ENGINES.find((x) => x.id === job.engine);
     if (e.provider === 'google') {
       let j = early;
-      if (!j || j.status !== 'completed') { const r = await google(key, 'GET', `/v1beta/interactions/${encodeURIComponent(job.provider_task_id)}`); j = await json(r); if (!r.ok) throw mediaProviderError('google',r.status); }
+      if (!j || j.status !== 'completed') { const r = await google(key, 'GET', `/v1beta/interactions/${encodeURIComponent(job.provider_task_id)}`); j = await json(r,Math.ceil(maxBytes*4/3)+1048576); if (!r.ok) throw mediaProviderError('google',r.status); }
       if (['failed', 'cancelled', 'incomplete'].includes(j.status)) throw err(`Google could not make this video: ${why(j, j.status)}`);
       if (j.status !== 'completed') return { done: false };
       const video = (j.steps || []).flatMap((s) => (s.type === 'model_output' ? s.content || [] : [])).concat(j.outputs || []).find((c) => c?.type === 'video');
       if (!video) throw err('Google finished but sent no video. The prompt may have been blocked by its safety filters; reword it and try again.');
-      if (video.data) return { done: true, body: Buffer.from(video.data, 'base64') };
+      if(video.data){if(typeof video.data!=="string"||video.data.length>Math.ceil(maxBytes/3)*4)throw err("Inline video exceeds the permitted size.",502);const body=Buffer.from(video.data,"base64");if(body.length>maxBytes)throw err("Video exceeds the permitted size.",502);return {done:true,body};}
       if (video.uri) {
-        const u = new URL(video.uri); const g = new URL(googleBase());
-        if (!(u.hostname === g.hostname || u.hostname.endsWith('.googleapis.com') || u.hostname.endsWith('.googleusercontent.com'))) throw err('Google sent the video from an unexpected address.');
-        const r = await fetchImpl(u.href, { headers: { 'x-goog-api-key': key } }); if (!r.ok) throw err(`Downloading the video from Google failed (status ${r.status}).`, 503);
+        const u=new URL(video.uri),g=new URL(googleBase());
+        const localTest=env.NODE_ENV==="test"&&u.protocol==="http:"&&["127.0.0.1","localhost","[::1]"].includes(u.hostname)&&u.origin===g.origin;
+        if(u.username||u.password||u.hash||(!localTest&&(u.protocol!=="https:"||u.port||g.origin!=="https://generativelanguage.googleapis.com")))throw err("Google sent an unsafe video address.");
+        if(u.origin!==g.origin){
+          if(!u.hostname.endsWith(".googleusercontent.com")&&!u.hostname.endsWith(".googleapis.com"))throw err("Google sent the video from an unexpected address.");
+          const result=await download(u.href,{kind:"video",maxBytes});
+          return {done:true,body:result.body};
+        }
+        const r=await providerFetch(u.href,{headers:{"x-goog-api-key":key}});
+        if(!r.ok)throw err(`Downloading the video from Google failed (status ${r.status}).`,503);
         const len = Number(r.headers.get('content-length') || 0); if (len > maxBytes) throw err('The video is larger than your library allows.');
-        return { done: true, body: Buffer.from(await r.arrayBuffer()) };
+        return { done: true, body: await boundedBody(r,maxBytes) };
       }
       throw err('Google sent the video in a format Oprun does not recognise.');
     }
@@ -206,13 +283,16 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
   function save(job, body) {
     if (!body?.length) throw err('The provider sent an empty video.');
     if (body.length > maxBytes) throw err('The video is larger than your library allows.');
-    if (job.project_id) { const f = path.join(workDir(job.organisation_id, 'projects', job.project_id), `clip-${String(job.seq).padStart(3, '0')}.mp4`); tools.writePrivateFile(f, body); return { file: f }; }
-    const dir = orgDir(job.organisation_id); fs.mkdirSync(dir, { recursive: true });
-    const stored = crypto.randomUUID() + '.mp4'; fs.writeFileSync(path.join(dir, stored), body);
+    if (job.project_id) { const f = path.join(workDir(job.organisation_id, 'projects', job.project_id), `clip-${String(job.seq).padStart(3, '0')}.mp4`); tools.writePrivateFile(f,body);try{verifyStudioMedia(f,"video/mp4")}catch(error){fs.unlinkSync(f);throw error;}return {file:f}; }
+    const dir=orgDir(job.organisation_id);
+    const stored=crypto.randomUUID()+".mp4", destination=path.join(dir,stored);
+    tools.writePrivateFile(destination,body);
     const id = crypto.randomUUID(), e = ENGINES.find((x) => x.id === job.engine);
     const name = `AI video – ${(job.idea || job.prompt).replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)}.mp4`;
+    try{verifyStudioMedia(destination,"video/mp4");
     db.prepare(`INSERT INTO tenant_media (id,organisation_id,original_name,stored_name,mime_type,kind,size_bytes,source,tags,created_by_user_id,created_at) VALUES (?,?,?,?,'video/mp4','video',?,'ai-video',?,?,?)`)
       .run(id, job.organisation_id, name, stored, body.length, JSON.stringify(['ai', e.label]), job.created_by, iso());
+    }catch(error){fs.unlinkSync(destination);throw error;}
     return id;
   }
   const finish = (job, fields) => db.prepare(`UPDATE ai_video_jobs SET ${Object.keys(fields).map((k) => `${k}=?`).join(',')},updated_at=? WHERE id=?`).run(...Object.values(fields), iso(), job.id);
@@ -226,6 +306,7 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
     if (!key) { finish(job, { status: 'failed', error: 'The provider account was disconnected before the video finished.', next_poll_at: null }); if(job.project_id)projectFailed(job.project_id,'The provider account was disconnected.'); return; }
     try {
       const r = await check(job, key, early);
+      if(keyOf(job.organisation_id,e.provider)!==key)throw Object.assign(err("Provider credentials changed during generation.",409),{code:"PROVIDER_CREDENTIAL_CHANGED"});
       if (!r.done) {
         if (Date.parse(job.created_at) + giveUpMs < Date.now()) { finish(job, { status: 'failed', error: 'The provider took longer than 30 minutes. Check your provider account, then try again.', next_poll_at: null }); if (job.project_id) projectFailed(job.project_id, 'A clip took longer than 30 minutes at the provider.'); else tell(job, false); return; }
         finish(job, { status: 'running', polls: job.polls + 1, next_poll_at: iso(Date.now() + pollMs) }); return;
@@ -262,7 +343,22 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
     if(!count)return;
     if(db.prepare("UPDATE ai_video_projects SET status='joining',clips_total=?,updated_at=? WHERE id=? AND status IN ('rendering','failed')").run(count,iso(),id).changes===1)join(id).catch(()=>{});
   }
-  async function startClip(p, seq, continueFile, billingRetryConfirmed=false) {
+  db.exec(`CREATE TABLE IF NOT EXISTS ai_video_project_authority(project_id TEXT PRIMARY KEY,organisation_id TEXT NOT NULL,user_id TEXT NOT NULL,membership_created_at TEXT NOT NULL)`);
+  if(!db.prepare("PRAGMA table_info(ai_video_project_authority)").all().some(c=>c.name==="authority_revision"))db.exec("ALTER TABLE ai_video_project_authority ADD COLUMN authority_revision TEXT");
+  function bindProjectAuthority(req,id){
+    const member=db.prepare(`SELECT created_at FROM memberships WHERE organisation_id=? AND user_id=? AND status=?`).get(org(req),req.saas.user_id,"active");
+    if(!member)throw err("Project authority changed.",403);
+    db.prepare(`INSERT INTO ai_video_project_authority(project_id,organisation_id,user_id,membership_created_at,authority_revision) VALUES (?,?,?,?,?) ON CONFLICT(project_id) DO UPDATE SET user_id=excluded.user_id,membership_created_at=excluded.membership_created_at,authority_revision=excluded.authority_revision WHERE organisation_id=excluded.organisation_id`).run(id,org(req),req.saas.user_id,member.created_at,crypto.randomUUID());
+  }
+  function assertBackgroundAuthority(p,expected=null){
+    const binding=db.prepare(`SELECT * FROM ai_video_project_authority WHERE project_id=? AND organisation_id=?`).get(p.id,p.organisation_id);
+    if(!binding||!binding.authority_revision||!backgroundMediaAuthority?.(p.organisation_id,binding.user_id,binding.membership_created_at,p.continuous?OWNERS:STUDIO,Boolean(p.continuous)))throw Object.assign(err("Generation paused because workspace authority requires confirmation.",403),{code:"AUTHORITY_CHANGED"});
+    if(expected&&(binding.authority_revision!==expected.authority_revision||binding.user_id!==expected.user_id||binding.membership_created_at!==expected.membership_created_at))throw Object.assign(err("Project authority changed during preparation.",403),{code:"AUTHORITY_CHANGED"});
+    return binding;
+  }
+  async function startClip(p, seq, continueFile, billingRetryConfirmed=false, authorize=null) {
+    if(authorize)authorize();
+    const authority=assertBackgroundAuthority(p);
     const e = ENGINES.find((x) => x.id === p.engine), key = keyOf(p.organisation_id, e.provider);
     if (!key) throw err(`Connect your ${PROVIDERS[e.provider].label} key first.`, 409);
     if(!billingRetryConfirmed&&db.prepare('SELECT last_error_code FROM ai_video_providers WHERE organisation_id=? AND provider=?').get(p.organisation_id,e.provider)?.last_error_code==='BILLING_REQUIRED')throw mediaProviderError(e.provider,402);
@@ -270,33 +366,33 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
     const duration=e.provider==='runway'?e.max:p.continuous?p.clip_seconds:Math.max(e.min,Math.min(p.clip_seconds,Math.ceil(targetSeconds(p)-p.produced_seconds)));
     const prompt=shots[seq]||`${shots[0]} Continue seamlessly from the supplied last frame. Same people, place, clothing, lighting and colour; natural continuous action. No on-screen text.`;
     const job = { id, organisation_id: p.organisation_id, engine: e.id, prompt, idea: p.idea, aspect_ratio: p.aspect_ratio, resolution: p.resolution, duration,
-      source_media_id: null, refs_json: p.refs_json, continue_file: continueFile || null, project_id: p.id, seq, polls: 0, created_by: p.created_by, created_at: now };
+      source_media_id: null, refs_json: p.refs_json, continue_file: continueFile || null, project_id: p.id, seq, polls: 0, created_by: authority.user_id, created_at: now };
     // Reserve before calling a billable provider. Concurrent refresh/finish calls
     // cannot create a second request for the same continuation.
     const inserted=db.prepare(`INSERT INTO ai_video_jobs (id,organisation_id,engine,prompt,idea,aspect_ratio,resolution,duration,status,created_by,created_at,updated_at,project_id,seq,refs_json,continue_file)
       SELECT ?,?,?,?,?,?,?,?,'queued',?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM ai_video_projects WHERE id=? AND status='rendering' AND stop_requested=0)
       AND NOT EXISTS(SELECT 1 FROM ai_video_jobs WHERE project_id=? AND seq=? AND status IN ('queued','running','succeeded'))`)
-      .run(id,job.organisation_id,e.id,job.prompt,p.idea,p.aspect_ratio,p.resolution,duration,p.created_by,now,now,p.id,seq,p.refs_json,job.continue_file,p.id,p.id,seq);
+      .run(id,job.organisation_id,e.id,job.prompt,p.idea,p.aspect_ratio,p.resolution,duration,authority.user_id,now,now,p.id,seq,p.refs_json,job.continue_file,p.id,p.id,seq);
     if(!inserted.changes){beginJoin(p.id);return null;}
     // CENTRAL-277: project clips use the same durable reservation as single videos. The identity is the project and clip
     // position, so a retry, a refresh or recovery can never dispatch the same clip twice; an unresolved earlier submission
     // needs reconciliation first.
     const meter=getAiMeter();let vh;
-    try{vh=meter?.reserve({organisation_id:p.organisation_id,actor:'member',source:'ai-video.project.'+e.id,req:null},{operation:'video',funding:'subscriber',idempotencyKey:`ai-video-clip:${p.id}:${seq}`})}
+    try{vh=meter?.reserve({organisation_id:p.organisation_id,user_id:authority.user_id,actor:'member',source:'ai-video.project.'+e.id,req:null},{operation:'video',funding:'subscriber',idempotencyKey:`ai-video-clip:${p.id}:${seq}`})}
     catch(x){finish(job,{status:'failed',error:x.message,error_code:x.code||null,next_poll_at:null});throw x}
     if(vh?.duplicate){finish(job,{status:'failed',error:'This clip was already submitted to the provider, so it was not sent again. Check your provider account, then continue the video.',error_code:'DUPLICATE_SUBMISSION',next_poll_at:null});return null}
-    let s;try{s=await withMeteredDispatch(()=>start(job,key))}catch(x){settleFail(meter,vh,x,job._dispatching===true);if(x.code==='CANCELLED_BEFORE_SUBMISSION'){finish(job,{status:'failed',error:x.message,error_code:x.code,next_poll_at:null});if(P(p.id)?.clips_done>0)beginJoin(p.id);else setP(p.id,{status:'failed',error:'Stopped before the first provider submission. No video was generated. Your idea and guides are saved; return to Create to start again.',error_code:x.code});return null}if(!x.status)x=Object.assign(err('The provider request was interrupted. Check your provider account before continuing.',502),{code:'SUBMISSION_UNCERTAIN',action:'check_provider'});finish(job,{status:'failed',error:x.message,error_code:x.code||null});providerProblem(p.organisation_id,e.provider,x);throw x;}
+    let s;try{s=await withMeteredDispatch(()=>start(job,key,()=>{if(authorize)authorize();assertBackgroundAuthority(p,authority);}))}catch(x){settleFail(meter,vh,x,job._dispatching===true);if(x.code==='CANCELLED_BEFORE_SUBMISSION'){finish(job,{status:'failed',error:x.message,error_code:x.code,next_poll_at:null});if(P(p.id)?.clips_done>0)beginJoin(p.id);else setP(p.id,{status:'failed',error:'Stopped before the first provider submission. No video was generated. Your idea and guides are saved; return to Create to start again.',error_code:x.code});return null}if(!x.status)x=Object.assign(err('The provider request was interrupted. Check your provider account before continuing.',502),{code:'SUBMISSION_UNCERTAIN',action:'check_provider'});finish(job,{status:'failed',error:x.message,error_code:x.code||null});providerProblem(p.organisation_id,e.provider,x);throw x;}
     settleCommit(meter,vh,{provider:e.provider||e.id});
     finish(job,{status:'running',provider_task_id:s.task,next_poll_at:iso(Date.now()+pollMs)});
     if (s.early?.status === 'completed') await advance({ ...db.prepare('SELECT * FROM ai_video_jobs WHERE id=?').get(id) }, s.early);
     return id;
   }
   async function clipDone(job, file) {
-    const p = P(job.project_id); if (!p || p.status !== 'rendering') return;
-    for(const old of db.prepare("SELECT * FROM ai_video_jobs WHERE project_id=? AND status='succeeded' AND actual_seconds=0").all(p.id)){
-      if(old.file_path){const info=await tools.probe(old.file_path,env);finish(old,{actual_seconds:info.seconds});}
+    const p = P(job.project_id); if (!p || p.organisation_id!==job.organisation_id || p.status !== 'rendering') return;
+    for(const old of db.prepare("SELECT * FROM ai_video_jobs WHERE project_id=? AND organisation_id=? AND status='succeeded' AND actual_seconds=0").all(p.id,p.organisation_id)){
+      if(old.file_path){const info=await tools.probe(checkedProjectClip(p,old),env);finish(old,{actual_seconds:info.seconds});}
     }
-    const done = db.prepare("SELECT COUNT(*) n,COALESCE(SUM(actual_seconds),0) seconds,COALESCE(SUM(file_bytes),0) bytes FROM ai_video_jobs WHERE project_id=? AND status='succeeded'").get(p.id);
+    const done = db.prepare("SELECT COUNT(*) n,COALESCE(SUM(actual_seconds),0) seconds,COALESCE(SUM(file_bytes),0) bytes FROM ai_video_jobs WHERE project_id=? AND organisation_id=? AND status='succeeded'").get(p.id,p.organisation_id);
     setP(p.id, { clips_done: done.n,produced_seconds:done.seconds });
     if(done.bytes>=projectByteBudget)setP(p.id,{stop_requested:1,completion_reason:'storage_limit'});
     const latest=P(p.id);
@@ -314,7 +410,7 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
     const heartbeat=setInterval(()=>{try{db.prepare("UPDATE ai_video_projects SET updated_at=? WHERE id=? AND status='joining'").run(iso(),id)}catch{}},30000);heartbeat.unref?.();
     const p = P(id);
     try {
-      const clips = db.prepare("SELECT file_path FROM ai_video_jobs WHERE project_id=? AND status='succeeded' ORDER BY seq").all(id).map((r) => r.file_path).filter((f) => f && fs.existsSync(f));
+      const clips=db.prepare("SELECT seq,file_path FROM ai_video_jobs WHERE project_id=? AND organisation_id=? AND status=? ORDER BY seq").all(id,p.organisation_id,"succeeded").map(c=>checkedProjectClip(p,c));
       if (clips.length !== p.clips_total) throw err('Some clips are missing. Continue the video to make them again.');
       const dir = workDir(p.organisation_id, 'projects', id);
       const length=p.stop_requested||p.continuous?null:targetSeconds(p);
@@ -324,13 +420,19 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
         final = await tools.addVoice(final, mediaPath(p.organisation_id, n), path.join(dir, 'final.mp4'), { keep: Boolean(p.keep_sound) }, env);
         if(length)final=await tools.trim(final,path.join(dir,'trimmed.mp4'),length,env);
       }
-      const size = fs.statSync(final).size; if (size > maxBytes * 4) throw err('The finished video is too large for your library.');
-      const stored = crypto.randomUUID() + '.mp4'; tools.copyPrivateFile(final, path.join(orgDir(p.organisation_id), stored));
+      verifyStudioMedia(final,"video/mp4");
+      const info=await tools.probe(final,env);
+      const size = fs.statSync(final).size; if (size<=0 || size > maxBytes * 4) throw err('The finished video is too large for your library.');
+      const stored = crypto.randomUUID() + '.mp4'; const destination=path.join(orgDir(p.organisation_id),stored);tools.copyPrivateFile(final,destination);
       const mid = crypto.randomUUID(), e = ENGINES.find((x) => x.id === p.engine);
+      try{verifyStudioMedia(destination,"video/mp4");
+      db.transaction(()=>{
+        const current=P(id);if(!current||current.organisation_id!==p.organisation_id||current.status!=="joining")throw err("Project state changed.");
       db.prepare(`INSERT INTO tenant_media (id,organisation_id,original_name,stored_name,mime_type,kind,size_bytes,source,tags,created_by_user_id,created_at) VALUES (?,?,?,?,'video/mp4','video',?,'ai-video',?,?,?)`)
         .run(mid, p.organisation_id, `AI video – ${p.title.replace(/[\u0000-\u001f]/g, ' ').slice(0, 60)}.mp4`, stored, size, JSON.stringify(['ai', e?.label || 'AI', p.narration_media_id ? 'voice-over' : 'generated']), p.created_by, iso());
-      const info=await tools.probe(final,env);
-      setP(id, { status: 'succeeded', media_id: mid,finished_seconds:info.seconds, error: null,error_code:null }); tellProject(P(id), true);
+      setP(id, { status: 'succeeded', media_id: mid,finished_seconds:info.seconds, error: null,error_code:null }); }).immediate();
+      }catch(error){fs.unlinkSync(destination);throw error;}
+      tellProject(P(id),true);
       for (const f of fs.readdirSync(dir)) if (/^(joined|final|trimmed)\.mp4$/.test(f)) fs.rmSync(path.join(dir, f), { force: true }); // clips stay until the project is cleared
     } catch (x) { setP(id, { status: 'failed', error: `Preparing the full video failed: ${String(x.message).slice(0, 300)}` }); tellProject(P(id), false); }
     finally{clearInterval(heartbeat);joiningNow.delete(id);}
@@ -352,18 +454,23 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
     return fallback;
   }
   // ElevenLabs: speak a script in a cloned voice and keep the audio in the library (so it can be reused and checked).
-  async function speak(o, userId, voice, text) {
+  async function speak(o, userId, voice, text, authorize) {
     const key = keyOf(o, 'elevenlabs'); if (!key) throw err('Connect your ElevenLabs key first (owner or admin).', 409);
     // CENTRAL-264: the business's own ElevenLabs account pays; recorded as subscriber-funded (never OPRUN allowance).
+    authorize();
+    const currentVoice=db.prepare(`SELECT provider_voice_id FROM ai_voices WHERE id=? AND organisation_id=?`).get(voice.id,o);
+    if(!currentVoice||currentVoice.provider_voice_id!==voice.provider_voice_id||keyOf(o,"elevenlabs")!==key)throw err("Voice or provider authority changed.",409);
     const meter = getAiMeter(), handle = meter?.reserve({ organisation_id: o, user_id: userId || null, actor: 'member', source: 'ai-video.voice', req: null }, { operation: 'voice', funding: 'subscriber' });
-    let r; try { r = await withMeteredDispatch(() => fetchImpl(`${elevenBase()}/v1/text-to-speech/${encodeURIComponent(voice.provider_voice_id)}?output_format=mp3_44100_128`, { method: 'POST', headers: { 'xi-api-key': key, 'content-type': 'application/json', accept: 'audio/mpeg' }, body: JSON.stringify({ text, model_id: TTS_MODEL }) })); } catch (x) { settleFail(meter, handle, x); throw x; }
+    let r; try { r = await withMeteredDispatch(() => providerFetch(`${elevenBase()}/v1/text-to-speech/${encodeURIComponent(voice.provider_voice_id)}?output_format=mp3_44100_128`, { method: 'POST', headers: { 'xi-api-key': key, 'content-type': 'application/json', accept: 'audio/mpeg' }, body: JSON.stringify({ text, model_id: TTS_MODEL }) })); } catch (x) { settleFail(meter, handle, x); throw x; }
     if (!r.ok) settleFail(meter, handle, r.status); else settleCommit(meter, handle, { provider: 'elevenlabs' });
     if (!r.ok) { const j = await json(r); throw err(`ElevenLabs could not read the script: ${why(j?.detail ? { message: j.detail.message || j.detail } : j, r.status)}`, 502); }
-    const body = Buffer.from(await r.arrayBuffer()); if (body.length < 500) throw err('ElevenLabs sent back empty audio.', 502);
-    const stored = crypto.randomUUID() + '.mp3'; tools.writePrivateFile(path.join(orgDir(o), stored), body);
+    const body = await boundedBody(r,Math.min(maxBytes,32*1048576)); if (body.length < 500 || body.length > Math.min(maxBytes,32*1048576)) throw err('ElevenLabs sent back empty audio.', 502);
+    const stored = crypto.randomUUID() + '.mp3'; const destination=path.join(orgDir(o),stored);tools.writePrivateFile(destination,body);
     const id = crypto.randomUUID();
+    try{verifyStudioMedia(destination,"audio/mpeg");
     db.prepare(`INSERT INTO tenant_media (id,organisation_id,original_name,stored_name,mime_type,kind,size_bytes,source,tags,created_by_user_id,created_at) VALUES (?,?,?,?,'audio/mpeg','audio',?,'ai-voice',?,?,?)`)
       .run(id, o, `Voice-over – ${voice.name} – ${text.replace(/\s+/g, ' ').slice(0, 40)}.mp3`, stored, body.length, JSON.stringify(['voice-over', voice.name]), userId, iso());
+    }catch(error){fs.unlinkSync(destination);throw error;}
     return id;
   }
 
@@ -401,6 +508,9 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
   };
 
   // ---------- routes ----------
+  const assertCurrentAuthority=(req,roles=STUDIO)=>{
+    if(typeof currentMediaAuthority!=="function"||!currentMediaAuthority(req,roles))throw Object.assign(err("Your workspace authority changed. Sign in again or contact your administrator.",403),{code:"AUTHORITY_CHANGED"});
+  };
   const studio = [requireSaasUser, requireSaasRole(...STUDIO)];
   app.get('/api/saas/ai-video', ...studio, (req, res) => {
     const st = status(org(req));
@@ -416,6 +526,7 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
     try {
       const same=keyOf(org(req),provider)===d.api_key;
       await checkKey(provider, d.api_key);
+      assertCurrentAuthority(req,OWNERS);
       const now = iso();
       db.prepare(`INSERT INTO ai_video_providers(organisation_id,provider,secret_bundle,key_hint,last_error,connected_by,connected_at,updated_at) VALUES (?,?,?,?,NULL,?,?,?)
         ON CONFLICT(organisation_id,provider) DO UPDATE SET secret_bundle=excluded.secret_bundle,key_hint=excluded.key_hint,last_error=ai_video_providers.last_error,connected_by=excluded.connected_by,connected_at=excluded.connected_at,updated_at=excluded.updated_at`)
@@ -429,7 +540,7 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
   app.post('/api/saas/ai-video/providers/:provider/check',limiter,requireSaasUser,requireSaasRole(...OWNERS),async(req,res)=>{
     const provider=req.params.provider;if(!PROVIDERS[provider])return fail(res,404,'Unknown provider.');
     const key=keyOf(org(req),provider);if(!key)return fail(res,404,'Connect this provider first.');
-    try{await checkKey(provider,key);db.prepare('UPDATE ai_video_providers SET last_checked_at=? WHERE organisation_id=? AND provider=?').run(iso(),org(req),provider);db.prepare("UPDATE ai_video_providers SET last_error=NULL,last_error_code=NULL WHERE organisation_id=? AND provider=? AND COALESCE(last_error_code,'')<>'BILLING_REQUIRED'").run(org(req),provider);res.json({ok:true,providers:status(org(req)),note:'Credentials checked. This does not verify available video credits. A known billing block remains until a confirmed generation succeeds.'});}
+    try{await checkKey(provider,key);assertCurrentAuthority(req,OWNERS);if(keyOf(org(req),provider)!==key)throw err("Provider credentials changed during verification.",409);db.prepare('UPDATE ai_video_providers SET last_checked_at=? WHERE organisation_id=? AND provider=?').run(iso(),org(req),provider);db.prepare("UPDATE ai_video_providers SET last_error=NULL,last_error_code=NULL WHERE organisation_id=? AND provider=? AND COALESCE(last_error_code,'')<>'BILLING_REQUIRED'").run(org(req),provider);res.json({ok:true,providers:status(org(req)),note:'Credentials checked. This does not verify available video credits. A known billing block remains until a confirmed generation succeeds.'});}
     catch(x){providerProblem(org(req),provider,x);fail(res,x.status||502,x);}
   });
   app.delete('/api/saas/ai-video/providers/:provider', requireSaasUser, requireSaasRole(...OWNERS), (req, res) => {
@@ -464,6 +575,7 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
     try{submissionAllowed(req,e.provider,d.billing_retry_confirmed)}catch(x){return fail(res,x.status||402,x)}
     const open = db.prepare("SELECT COUNT(*) n FROM ai_video_jobs WHERE organisation_id=? AND status IN ('queued','running')").get(org(req)).n;
     if (open >= Number(env.AI_VIDEO_MAX_OPEN || 4)) return fail(res, 429, 'A few videos are already being made. Wait for one to finish, then try again.');
+    if(d.source_media_id){try{const m=mediaRow(org(req),d.source_media_id);if(!m)throw err("That guide file is not in your library.",400);mediaPath(org(req),m);}catch(x){return fail(res,x.status||400,x.message);}}
     const now = iso(), id = crypto.randomUUID();
     const job = { id, organisation_id: org(req), engine: e.id, prompt: d.prompt, idea: d.idea || null, aspect_ratio: d.aspect_ratio, resolution: d.resolution, duration: d.duration, source_media_id: d.source_media_id || null, polls: 0, created_by: req.saas.user_id, created_at: now };
     try {
@@ -473,7 +585,7 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
       const vh = getAiMeter()?.reserve({ organisation_id: job.organisation_id, actor: 'member', source: 'ai-video.' + e.id, req: null }, { operation: 'video', funding: 'subscriber', idempotencyKey: 'ai-video:' + id });
       // CENTRAL-275: a duplicate reservation means this job was already dispatched once; it is never sent a second time.
       if (vh?.duplicate) throw Object.assign(err('This video request was already submitted, so it was not sent again.', 409), { code: 'DUPLICATE_SUBMISSION' });
-      let s; try { s = await withMeteredDispatch(() => start(job, key)); } catch (startError) { settleFail(getAiMeter(), vh, startError, job._dispatching === true); throw startError; }
+      let s; try { s = await withMeteredDispatch(() => start(job,key,()=>assertCurrentAuthority(req))); } catch (startError) { settleFail(getAiMeter(), vh, startError, job._dispatching === true); throw startError; }
       settleCommit(getAiMeter(), vh, { provider: e.provider || e.id });
       finish(job,{status:'running',provider_task_id:s.task,next_poll_at:iso(Date.now()+pollMs)});
       saasAudit(req, 'ai_video.started', 'ai_video_job', id, { engine: e.id, seconds: d.duration, resolution: d.resolution });
@@ -495,32 +607,64 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
   app.delete('/api/saas/ai-video/jobs/:id', ...studio, (req, res) => {
     const j = db.prepare("SELECT * FROM ai_video_jobs WHERE id=? AND organisation_id=? AND status IN ('succeeded','failed')").get(req.params.id, org(req));
     if (!j) return fail(res, 404, 'Only finished or failed videos can be cleared from this list.');
-    db.prepare('DELETE FROM ai_video_jobs WHERE id=?').run(j.id); // the saved video stays in the media library
+    const removed=db.prepare("DELETE FROM ai_video_jobs WHERE id=? AND organisation_id=? AND status IN ('succeeded','failed') AND NOT EXISTS(SELECT 1 FROM ai_video_projects p WHERE p.id=ai_video_jobs.project_id AND p.organisation_id=ai_video_jobs.organisation_id AND p.status IN ('rendering','joining'))").run(j.id,org(req));
+    if(removed.changes!==1)return fail(res,409,"This clip belongs to an active project.");
     res.json({ ok: true });
   });
   // Media Studio redesign: an owner can permanently delete this workspace's AI-generated material in one step
   // (finished/stopped AI videos and their files, AI voice-over files, and the old saved render specifications).
   // Anything still rendering is left alone and reported. Other workspaces are never touched.
-  const generated = (o) => ({
-    media: db.prepare("SELECT id,stored_name FROM tenant_media WHERE organisation_id=? AND source IN ('ai-video','ai-voice')").all(o),
+  // Preserve generated assets referenced by other Studio workflows and saved versions.
+  const sharedMediaProtection=(o)=>{
+    const ids=new Set();
+    const sources=[["studio_exports","spec_json"],["reel_jobs","spec_json"],["studio_projects","document_json"],["studio_project_versions","document_json"]];
+    for(const [table,column] of sources){
+      const rows=db.prepare(`SELECT ${column} AS document FROM ${table} WHERE organisation_id=?`).iterate(o);
+      for(const row of rows){
+        let document;try{document=JSON.parse(row.document)}catch{return ()=>true;}
+        if(!document||typeof document!=="object")return ()=>true;
+        for(const match of JSON.stringify(document).matchAll(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi))ids.add(match[0].toLowerCase());
+      }
+    }
+    for(const row of db.prepare("SELECT media_id FROM studio_transcriptions WHERE organisation_id=?").iterate(o))ids.add(String(row.media_id).toLowerCase());
+    return id=>ids.has(String(id).toLowerCase());
+  };
+  const generated = (o) => { const protectedMedia=sharedMediaProtection(o); return ({
+    media: db.prepare(`SELECT m.id,m.stored_name,m.size_bytes FROM tenant_media m WHERE m.organisation_id=? AND m.source IN ('ai-video','ai-voice')
+      AND NOT EXISTS(SELECT 1 FROM ai_video_projects p WHERE p.organisation_id=m.organisation_id AND p.status IN ('rendering','joining') AND (p.narration_media_id=m.id OR NOT json_valid(p.refs_json) OR EXISTS(SELECT 1 FROM json_each(CASE WHEN json_valid(p.refs_json) THEN p.refs_json ELSE '[]' END) r WHERE r.value=m.id)))
+      AND NOT EXISTS(SELECT 1 FROM ai_video_jobs j WHERE j.organisation_id=m.organisation_id AND j.status IN ('queued','running') AND (j.source_media_id=m.id OR (j.refs_json IS NOT NULL AND NOT json_valid(j.refs_json)) OR EXISTS(SELECT 1 FROM json_each(CASE WHEN json_valid(j.refs_json) THEN j.refs_json ELSE '[]' END) r WHERE r.value=m.id)))`).all(o).filter(m=>!protectedMedia(m.id)),
     projects: db.prepare("SELECT id FROM ai_video_projects WHERE organisation_id=? AND status IN ('succeeded','failed')").all(o),
-    jobs: db.prepare("SELECT COUNT(*) n FROM ai_video_jobs WHERE organisation_id=? AND status IN ('succeeded','failed')").get(o).n,
+    jobs: db.prepare("SELECT COUNT(*) n FROM ai_video_jobs WHERE organisation_id=? AND status IN ('succeeded','failed') AND NOT EXISTS(SELECT 1 FROM ai_video_projects p WHERE p.id=ai_video_jobs.project_id AND p.organisation_id=ai_video_jobs.organisation_id AND p.status IN ('rendering','joining'))").get(o).n,
     specs: db.prepare('SELECT COUNT(*) n FROM video_render_jobs WHERE organisation_id=?').get(o).n,
     running: db.prepare("SELECT (SELECT COUNT(*) FROM ai_video_projects WHERE organisation_id=? AND status IN ('rendering','joining'))+(SELECT COUNT(*) FROM ai_video_jobs WHERE organisation_id=? AND status IN ('queued','running')) n").get(o, o).n,
-  });
+  }); };
   const counts = (g) => ({ files: g.media.length, videos: g.projects.length + g.jobs, specs: g.specs, running: g.running });
   app.get('/api/saas/ai-video/generated', requireSaasUser, requireSaasRole(...OWNERS), (req, res) => { res.set('cache-control', 'private, no-store'); res.json({ ok: true, ...counts(generated(org(req))) }); });
   app.post('/api/saas/ai-video/generated/delete', limiter, requireSaasUser, requireSaasRole(...OWNERS), (req, res) => {
     if (req.body?.confirm !== 'DELETE') return fail(res, 400, 'Confirm the deletion first.');
     const o = org(req), g = generated(o), done = counts(g);
-    db.transaction(() => {
+    const files=[],directories=[];
+    try{
+      for(const m of g.media){
+        if(typeof m.stored_name!=="string"||!/^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$/.test(m.stored_name)||m.stored_name.includes(".."))throw err("Invalid stored media name.");
+        try{files.push(checkedMediaPath(uploadRoot,o,m.stored_name,{size:m.size_bytes}))}catch(error){if(error.code!=="ENOENT")throw error;}
+      }
+      for(const p of g.projects){const directory=projectRemovalPath(o,p.id);if(directory)directories.push(directory);}
+    }catch{return fail(res,409,"Generated media storage requires review before deletion.");}
+
+    try{db.transaction(() => {
+      assertCurrentAuthority(req,OWNERS);
+      const current=generated(o);
+      const ids=rows=>rows.map(r=>r.id).sort();
+      if(JSON.stringify(ids(current.media))!==JSON.stringify(ids(g.media))||JSON.stringify(ids(current.projects))!==JSON.stringify(ids(g.projects))||JSON.stringify(counts(current))!==JSON.stringify(done))throw err("Generated material changed. Review the deletion again.",409);
+      for(const p of current.projects){if(db.prepare("SELECT 1 FROM ai_video_jobs WHERE project_id=? AND organisation_id=? AND status IN ('queued','running')").get(p.id,o))throw err("A project still has active generation.",409);}
       for (const m of g.media) db.prepare('DELETE FROM tenant_media WHERE id=? AND organisation_id=?').run(m.id, o);
-      for (const p of g.projects) { db.prepare('DELETE FROM ai_video_jobs WHERE project_id=? AND organisation_id=?').run(p.id, o); db.prepare('DELETE FROM ai_video_projects WHERE id=? AND organisation_id=?').run(p.id, o); }
-      db.prepare("DELETE FROM ai_video_jobs WHERE organisation_id=? AND status IN ('succeeded','failed')").run(o);
+      for (const p of g.projects) { db.prepare("DELETE FROM ai_video_project_authority WHERE project_id=? AND organisation_id=?").run(p.id,o); db.prepare('DELETE FROM ai_video_jobs WHERE project_id=? AND organisation_id=?').run(p.id, o); db.prepare('DELETE FROM ai_video_projects WHERE id=? AND organisation_id=?').run(p.id, o); }
+      db.prepare("DELETE FROM ai_video_jobs WHERE organisation_id=? AND status IN ('succeeded','failed') AND NOT EXISTS(SELECT 1 FROM ai_video_projects p WHERE p.id=ai_video_jobs.project_id AND p.organisation_id=ai_video_jobs.organisation_id AND p.status IN ('rendering','joining'))").run(o);
       db.prepare('DELETE FROM video_render_jobs WHERE organisation_id=?').run(o);
-    })();
-    for (const m of g.media) { if (path.basename(m.stored_name) === m.stored_name) fs.rmSync(path.join(orgDir(o), m.stored_name), { force: true }); }
-    for (const p of g.projects) fs.rmSync(path.join(orgDir(o), 'ai-work', 'projects', p.id.replace(/[^a-zA-Z0-9-]/g, '')), { recursive: true, force: true });
+    }).immediate();}catch(x){return fail(res,x.status||409,"Generated material changed or requires authorization review.");}
+    for(const file of files)fs.rmSync(file,{force:true});
+    for(const directory of directories)fs.rmSync(directory,{recursive:true,force:true});
     saasAudit(req, 'ai_video.generated_deleted', 'ai_video', o, done);
     res.json({ ok: true, deleted: done });
   });
@@ -548,7 +692,7 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
       if (!narration && d.voice_id) {
         const v = db.prepare('SELECT * FROM ai_voices WHERE id=? AND organisation_id=?').get(d.voice_id, o); if (!v) return fail(res, 404, 'That voice is not in your account.');
         if (!d.script || d.script.length < 3) return fail(res, 400, 'Write the script for your voice-over.');
-        narration = mediaRow(o, await speak(o, req.saas.user_id, v, d.script));
+        narration = mediaRow(o, await speak(o,req.saas.user_id,v,d.script,()=>assertCurrentAuthority(req)));
       }
       let total = d.total_seconds;
       if (narration) { const n = await tools.probe(mediaPath(o, narration), env).catch(() => ({ seconds: 0 })); if (!n.seconds) return fail(res, 400, 'The voice-over could not be read. Record or upload it again.'); if (n.seconds > MAX_TOTAL) return fail(res, 400, `Voice-overs can be up to ${MAX_TOTAL / 60} minutes.`); total = total || Math.ceil(n.seconds); }
@@ -557,13 +701,15 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
       const clips = continuous?1:Math.max(1, Math.ceil(total / clip));
       if (!tools.ffmpegPath(env)) return fail(res, 503, 'Full-length video processing is not available on this server yet.');
       const shots = continuous?[brief]:await planShots(o, { idea: d.idea || brief, prompt: d.prompt, clips, seconds: clip, aspect: d.aspect_ratio });
+      assertCurrentAuthority(req,continuous?OWNERS:STUDIO);
       const id = crypto.randomUUID(), now = iso(), title = (d.idea || brief).replace(/\s+/g, ' ').slice(0, 80);
       db.prepare(`INSERT INTO ai_video_projects (id,organisation_id,title,idea,engine,aspect_ratio,resolution,clip_seconds,clips_total,shots_json,refs_json,narration_media_id,keep_sound,status,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'rendering',?,?,?)`)
         .run(id, o, title, d.idea || null, e.id, d.aspect_ratio, d.resolution, clip, clips, JSON.stringify(shots), JSON.stringify(d.reference_media_ids), narration?.id || null, d.keep_sound ? 1 : 0, req.saas.user_id, now, now);
       if(d.request_id)db.prepare("UPDATE ai_video_requests SET project_id=?,status='assigned' WHERE organisation_id=? AND request_id=?").run(id,o,d.request_id);
       setP(id,{original_prompt:brief,requested_seconds:continuous?null:total,continuous:continuous?1:0});
       saasAudit(req, 'ai_video.project_started', 'ai_video_project', id, { engine: e.id, clips, clip_seconds: clip,duration_mode:d.duration_mode,ongoing_charges_confirmed:continuous, references: d.reference_media_ids.length, voice_over: Boolean(narration) });
-      try { await startClip(P(id), 0, null,d.billing_retry_confirmed); } catch (x) { projectFailed(id, x.message,x.code); return fail(res,x.status||502,x); }
+      bindProjectAuthority(req,id);
+      try { await startClip(P(id),0,null,d.billing_retry_confirmed,()=>assertCurrentAuthority(req,continuous?OWNERS:STUDIO)); } catch (x) { projectFailed(id, x.message,x.code); return fail(res,x.status||502,x); }
       res.status(201).json({ ok: true, project: projOut(P(id)) });
     } catch (x) { fail(res, x.status && x.status < 600 ? x.status : 400, x.message); }
   });
@@ -592,19 +738,41 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
     if(!p.stop_requested){try{submissionAllowed(req,ENGINES.find(e=>e.id===p.engine).provider,retry.data.billing_retry_confirmed)}catch(x){return fail(res,x.status||402,x)}}
     if(p.continuous&&!p.stop_requested&&!OWNERS.includes(req.saas.role))return fail(res,403,'Only an owner or admin can resume unlimited generation.');
     if(p.stop_requested){if(!p.clips_done)return fail(res,409,'This video was stopped before any footage was generated. Return to Create to start a new video from your saved idea.');beginJoin(p.id);return res.json({ok:true,project:projOut(P(p.id))});}
-    const done = db.prepare("SELECT seq,file_path FROM ai_video_jobs WHERE project_id=? AND status='succeeded' ORDER BY seq").all(p.id).filter((c) => c.file_path && fs.existsSync(c.file_path));
+    let done;
+    try{done=db.prepare("SELECT seq,file_path FROM ai_video_jobs WHERE project_id=? AND organisation_id=? AND status=? ORDER BY seq").all(p.id,p.organisation_id,"succeeded").filter(c=>{try{checkedProjectClip(p,c);return true}catch(error){if(error.code==="ENOENT")return false;throw error;}})}catch{return fail(res,409,"Project footage requires storage review before continuation.");}
     let next = 0; while (done.some((c) => c.seq === next)) next += 1;
-    db.prepare("DELETE FROM ai_video_jobs WHERE project_id=? AND status='failed'").run(p.id);
-    if (!p.continuous&&p.produced_seconds+0.02>=targetSeconds(p)) { setP(p.id, { status: 'rendering', error: null,error_code:null });beginJoin(p.id); return res.json({ ok: true, project: projOut(P(p.id)) }); }
-    setP(p.id, { status: 'rendering', error: null,error_code:null, clips_done: done.length });
-    try { await startClip(P(p.id), next, done.find((c) => c.seq === next - 1)?.file_path || null,retry.data.billing_retry_confirmed); res.json({ ok: true, project: projOut(P(p.id)) }); }
+    try{
+      db.transaction(()=>{
+        assertCurrentAuthority(req,p.continuous?OWNERS:STUDIO);
+        const current=db.prepare("SELECT status,stop_requested FROM ai_video_projects WHERE id=? AND organisation_id=?").get(p.id,p.organisation_id);
+        if(!current||current.status!=="failed"||current.stop_requested)throw err("Project state changed. Refresh before continuing.",409);
+        bindProjectAuthority(req,p.id);
+        db.prepare("DELETE FROM ai_video_jobs WHERE project_id=? AND organisation_id=? AND status=?").run(p.id,p.organisation_id,"failed");
+        setP(p.id,{status:"rendering",error:null,error_code:null,clips_done:done.length});
+      }).immediate();
+    }catch(x){return fail(res,x.status||409,x);}
+    if(!p.continuous&&p.produced_seconds+0.02>=targetSeconds(p)){beginJoin(p.id);return res.json({ok:true,project:projOut(P(p.id))});}
+    try { await startClip(P(p.id), next, done.find((c) => c.seq === next - 1)?.file_path || null,retry.data.billing_retry_confirmed,()=>assertCurrentAuthority(req,p.continuous?OWNERS:STUDIO)); res.json({ ok: true, project: projOut(P(p.id)) }); }
     catch (x) { projectFailed(p.id, x.message,x.code); fail(res,x.status||502,x); }
   });
   app.delete('/api/saas/ai-video/projects/:id', ...studio, (req, res) => {
     const p = db.prepare("SELECT * FROM ai_video_projects WHERE id=? AND organisation_id=? AND status IN ('succeeded','failed')").get(req.params.id, org(req));
     if (!p) return fail(res, 404, 'Only finished or stopped videos can be cleared.');
-    fs.rmSync(path.join(orgDir(p.organisation_id), 'ai-work', 'projects', p.id.replace(/[^a-zA-Z0-9-]/g, '')), { recursive: true, force: true });
-    db.prepare('DELETE FROM ai_video_jobs WHERE project_id=?').run(p.id); db.prepare('DELETE FROM ai_video_projects WHERE id=?').run(p.id);
+    let directory;
+    try{
+      db.transaction(()=>{
+        assertCurrentAuthority(req);
+        const current=db.prepare("SELECT status FROM ai_video_projects WHERE id=? AND organisation_id=?").get(p.id,p.organisation_id);
+        if(!current||!["succeeded","failed"].includes(current.status))throw err("Project state changed.",409);
+        if(db.prepare("SELECT COUNT(*) n FROM ai_video_jobs WHERE project_id=? AND organisation_id=? AND status IN ('queued','running')").get(p.id,p.organisation_id).n)throw err("Project still has active generation.",409);
+        directory=projectRemovalPath(p.organisation_id,p.id);
+        db.prepare("DELETE FROM ai_video_project_authority WHERE project_id=? AND organisation_id=?").run(p.id,p.organisation_id);
+        db.prepare("DELETE FROM ai_video_jobs WHERE project_id=? AND organisation_id=?").run(p.id,p.organisation_id);
+        const removed=db.prepare("DELETE FROM ai_video_projects WHERE id=? AND organisation_id=?").run(p.id,p.organisation_id);
+        if(removed.changes!==1)throw err("Project state changed.",409);
+      }).immediate();
+    }catch(x){return fail(res,x.status||409,"Project deletion requires authorization or storage review.");}
+    try{if(directory)fs.rmSync(directory,{recursive:true,force:true});}catch{console.error("[ai-video] Deleted project requires storage reconciliation:",p.id);return fail(res,500,"Project records were removed but storage cleanup requires review.");}
     res.json({ ok: true }); // the finished video stays in the media library
   });
 
@@ -616,9 +784,19 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
       const m = pick(o, d.media_id, ['audio', 'video']);
       const info = await tools.probe(mediaPath(o, m), env); if (info.seconds < 10) return fail(res, 400, 'Record at least 10 seconds of clear speech (30 seconds to 2 minutes works best).');
       const mp3 = await tools.toMp3(mediaPath(o, m), path.join(workDir(o, 'voices'), `${crypto.randomUUID()}.mp3`), env);
-      const form = new FormData(); form.append('name', `Oprun - ${d.name}`); form.append('files', new Blob([fs.readFileSync(mp3)], { type: 'audio/mpeg' }), 'sample.mp3');
-      form.append('description', 'Created in Oprun by the speaker or with their permission.');
-      const r = await fetchImpl(`${elevenBase()}/v1/voices/add`, { method: 'POST', headers: { 'xi-api-key': key }, body: form }); fs.rmSync(mp3, { force: true });
+      let r;
+      try{
+        assertCurrentAuthority(req);
+        if(keyOf(o,"elevenlabs")!==key)throw err("Provider credentials changed before voice creation.",409);
+        const sample=fs.statSync(mp3);
+        if(!sample.isFile()||sample.size<=0||sample.size>32*1048576)throw err("Voice sample exceeds the supported limit.",400);
+        verifyStudioMedia(mp3,"audio/mpeg");
+        const form=new FormData();
+        form.append("name",`Oprun - ${d.name}`);
+        form.append("files",new Blob([fs.readFileSync(mp3)],{type:"audio/mpeg"}),"sample.mp3");
+        form.append("description","Created in Oprun by the speaker or with their permission.");
+        r=await providerFetch(`${elevenBase()}/v1/voices/add`,{method:"POST",headers:{"xi-api-key":key},body:form});
+      }finally{fs.rmSync(mp3,{force:true});}
       const j = await json(r); if (!r.ok || !j.voice_id) return fail(res, 502, `ElevenLabs could not make the voice: ${why(j?.detail ? { message: j.detail.message || j.detail } : j, r.status)}`);
       const id = crypto.randomUUID(), consent = `${req.saas.user_id} confirmed on ${iso()}: this is my own voice, or I have the speaker's permission.`;
       db.prepare('INSERT INTO ai_voices (id,organisation_id,provider_voice_id,name,consent_text,created_by,created_at) VALUES (?,?,?,?,?,?,?)').run(id, o, String(j.voice_id), d.name, consent, req.saas.user_id, iso());
@@ -629,26 +807,51 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
   app.post('/api/saas/ai-video/voices/:id/speak', limiter, ...studio, async (req, res) => {
     const d = parse(z.object({ text: z.string().trim().min(3).max(9000) }).strict(), req.body, res); if (!d) return;
     const v = db.prepare('SELECT * FROM ai_voices WHERE id=? AND organisation_id=?').get(req.params.id, org(req)); if (!v) return fail(res, 404, 'Voice not found.');
-    try { const id = await speak(org(req), req.saas.user_id, v, d.text); saasAudit(req, 'ai_video.voice_over_made', 'tenant_media', id, { chars: d.text.length }); res.status(201).json({ ok: true, media_id: id }); }
+    try { const id = await speak(org(req),req.saas.user_id,v,d.text,()=>assertCurrentAuthority(req)); saasAudit(req, 'ai_video.voice_over_made', 'tenant_media', id, { chars: d.text.length }); res.status(201).json({ ok: true, media_id: id }); }
     catch (x) { fail(res, x.status && x.status < 600 ? x.status : 400, x.message); }
   });
   app.delete('/api/saas/ai-video/voices/:id', requireSaasUser, requireSaasRole(...OWNERS), async (req, res) => {
+    if(!OWNERS.includes(req.saas.role))return fail(res,403,"Only authorised senior account owners can delete provider voices.");
     const v = db.prepare('SELECT * FROM ai_voices WHERE id=? AND organisation_id=?').get(req.params.id, org(req)); if (!v) return fail(res, 404, 'Voice not found.');
     const key = keyOf(org(req), 'elevenlabs');
-    if (key) await fetchImpl(`${elevenBase()}/v1/voices/${encodeURIComponent(v.provider_voice_id)}`, { method: 'DELETE', headers: { 'xi-api-key': key } }).catch(() => null);
-    db.prepare('DELETE FROM ai_voices WHERE id=?').run(v.id); saasAudit(req, 'ai_video.voice_deleted', 'ai_voice', v.id, {});
+    if(!key)return fail(res,409,"Reconnect ElevenLabs before deleting this provider voice.");
+    try{
+      assertCurrentAuthority(req,OWNERS);
+      const response=await providerFetch(`${elevenBase()}/v1/voices/${encodeURIComponent(v.provider_voice_id)}`,{method:"DELETE",headers:{"xi-api-key":key}});
+      if(response.body)await response.body.cancel().catch(()=>{});
+      if(!response.ok)return fail(res,502,"Provider voice deletion was not confirmed. Check your provider account before continuing.");
+      assertCurrentAuthority(req,OWNERS);
+      if(keyOf(org(req),"elevenlabs")!==key)return fail(res,409,"Provider credentials changed. Voice deletion requires reconciliation.");
+      const removed=db.prepare(`DELETE FROM ai_voices WHERE id=? AND organisation_id=? AND provider_voice_id=?`).run(v.id,org(req),v.provider_voice_id);
+      if(removed.changes!==1)return fail(res,409,"Voice registration changed during deletion.");
+      saasAudit(req,"ai_video.voice_deleted","ai_voice",v.id,{});
+    }catch(x){return fail(res,x.status||502,"Voice deletion requires provider reconciliation.");}
     res.json({ ok: true });
   });
   // Camera recordings arrive as WebM; this makes a phone-friendly MP4 copy (iPhones cannot play WebM).
   app.post('/api/saas/ai-video/media/:id/mp4', limiter, ...studio, async (req, res) => {
     try {
       const o = org(req), m = pick(o, req.params.id, ['video']); if (m.mime_type === 'video/mp4') return res.json({ ok: true, media_id: m.id });
-      const stored = crypto.randomUUID() + '.mp4', outFile = path.join(orgDir(o), stored);
-      await tools.toMp4(mediaPath(o, m), outFile, env);
-      // Same library item (same id, so nothing that uses it breaks); the WebM file is replaced by the MP4.
-      const size = fs.statSync(outFile).size, oldFile = mediaPath(o, m);
-      db.prepare("UPDATE tenant_media SET stored_name=?,mime_type='video/mp4',size_bytes=?,original_name=? WHERE id=? AND organisation_id=?").run(stored, size, m.original_name.replace(/\.[a-z0-9]+$/i, '') + '.mp4', m.id, o);
-      fs.rmSync(oldFile, { force: true }); const id = m.id;
+      const stored=crypto.randomUUID()+".mp4",outFile=path.join(orgDir(o),stored),oldFile=mediaPath(o,m);
+      let committed=false;
+      try{
+        await tools.toMp4(oldFile,outFile,env);
+        verifyStudioMedia(outFile,"video/mp4");
+        const size=fs.statSync(outFile).size;
+        if(size<=0||size>maxBytes)throw err("Converted video exceeds the library limit.");
+        db.transaction(()=>{
+          assertCurrentAuthority(req);
+          const current=mediaRow(o,m.id);
+          if(!current||current.stored_name!==m.stored_name||current.size_bytes!==m.size_bytes||current.mime_type!==m.mime_type)throw err("Media changed during conversion.",409);
+          const changed=db.prepare("UPDATE tenant_media SET stored_name=?,mime_type=?,size_bytes=?,original_name=? WHERE id=? AND organisation_id=? AND stored_name=?").run(stored,"video/mp4",size,m.original_name.replace(/\.[a-z0-9]+$/i,"")+".mp4",m.id,o,m.stored_name);
+          if(changed.changes!==1)throw err("Media changed during conversion.",409);
+        }).immediate();
+        committed=true;
+      }finally{
+        if(!committed)fs.rmSync(outFile,{force:true});
+      }
+      try{const previous=checkedMediaPath(uploadRoot,o,m.stored_name,{size:m.size_bytes});fs.unlinkSync(previous)}catch{/* preserve committed replacement; storage reconciliation required */}
+      const id=m.id;
       res.status(201).json({ ok: true, media_id: id });
     } catch (x) { fail(res, x.status && x.status < 600 ? x.status : 400, x.message); }
   });

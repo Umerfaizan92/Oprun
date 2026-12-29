@@ -56,14 +56,6 @@ jobs:
         env:
           OPRUN_RECEIPT: ${{ runner.temp }}/oprun-harness.json
         run: node scripts/engineering-check.mjs harness
-      - name: Verify security boundaries
-        env:
-          OPRUN_RECEIPT: ${{ runner.temp }}/oprun-security.json
-        run: node scripts/engineering-check.mjs security
-      - name: Verify production AI controls
-        env:
-          OPRUN_RECEIPT: ${{ runner.temp }}/oprun-production-ai.json
-        run: node scripts/engineering-check.mjs production-ai
       - name: Provision isolation tooling
         run: |
           if ! command -v bwrap >/dev/null; then
@@ -71,6 +63,19 @@ jobs:
             sudo apt-get install -y bubblewrap
           fi
           mkdir -p "${RUNNER_TEMP}/oprun-isolated-tmp"
+      - name: Verify security boundaries
+        env:
+          OPRUN_RECEIPT: ${{ runner.temp }}/oprun-evidence/oprun-security.json
+        run: |
+          isolated() {
+            bwrap --die-with-parent --unshare-net --unshare-pid --cap-drop ALL --ro-bind /usr /usr --ro-bind /bin /bin --ro-bind /lib /lib --ro-bind /lib64 /lib64 --ro-bind /etc /etc --ro-bind "${GITHUB_WORKSPACE}" "${GITHUB_WORKSPACE}" --ro-bind "${RUNNER_TOOL_CACHE}" "${RUNNER_TOOL_CACHE}" --ro-bind "$PLAYWRIGHT_BROWSERS_PATH" "$PLAYWRIGHT_BROWSERS_PATH" --dev /dev --proc /proc --bind "${RUNNER_TEMP}/oprun-isolated-tmp" /tmp --bind "$OPRUN_QUALIFICATION_DIR" "$OPRUN_QUALIFICATION_DIR" --chdir "${GITHUB_WORKSPACE}" --clearenv --setenv PATH "$PATH" --setenv HOME /tmp --setenv PLAYWRIGHT_BROWSERS_PATH "$PLAYWRIGHT_BROWSERS_PATH" --setenv OPRUN_QUALIFICATION_DIR "$OPRUN_QUALIFICATION_DIR" --setenv OPRUN_RECEIPT "$OPRUN_RECEIPT" --setenv LITESTREAM_BIN "${GITHUB_WORKSPACE}/bin/litestream" -- "$@"
+          }
+          isolated node --input-type=module -e "import {sandboxPresent} from './scripts/qualification/isolation-attestation.mjs'; if (!sandboxPresent()) process.exit(1);"
+          isolated node scripts/engineering-check.mjs security
+      - name: Verify production AI controls
+        env:
+          OPRUN_RECEIPT: ${{ runner.temp }}/oprun-production-ai.json
+        run: node scripts/engineering-check.mjs production-ai
       - name: Verify everything
         env:
           OPRUN_RECEIPT: ${{ runner.temp }}/oprun-evidence/oprun-full.json

@@ -70,7 +70,7 @@ test('empty blocks render nothing, and pre-publish checks say what is missing', 
 test('the quote form sends service and suburb into the enquiry', async (t) => {
   const s = await startServer(); t.after(() => s.stop());
   const owner = await seedOwner(s, { business: 'Quote Co', email: 'quote@quote.example.test' });
-  const r = await fetch(`${s.base}/api/public/contact/${owner.slug}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ name: 'Priya', phone: '0400 111 222', service: 'Hot water\nINJECT', suburb: 'Fremantle', message: 'No hot water since this morning.', return_to: '/sites/x/contact' }), redirect: 'manual' });
+  const r = await fetch(`${s.base}/api/public/contact/${owner.slug}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ name: 'Priya', phone: '0400 111 222', service: 'Hot water\nINJECT', suburb: 'Fremantle', message: 'No hot water since this morning.', return_to: `/sites/${owner.slug}/contact` }), redirect: 'manual' });
   assert.equal(r.status, 303, await r.text());
   const d = new Database(s.dbPath); t.after(() => d.close());
   const row = JSON.stringify(d.prepare("SELECT * FROM tenant_documents WHERE organisation_id=? AND kind='enquiry'").all(owner.org));

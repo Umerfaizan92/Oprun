@@ -38,9 +38,9 @@ test('credential readiness distinguishes an authorised re-save without disclosin
       VALUES ('stripe',1,?,'synthetic') ON CONFLICT(provider) DO UPDATE SET config_enc=excluded.config_enc`);
     const config = { v:{ secret_key:'sk_test_synthetic',webhook_secret:'whsec_synthetic' } };
     configure.run(JSON.stringify(obsolete.encryptBundle(config)));
-    assert.deepEqual(pay.credentialReadiness(),[{provider:'stripe',status:'authorised_resave_required'},{provider:'square',status:'disabled'}]);
+    assert.deepEqual(pay.credentialReadiness(),[{provider:'stripe',status:'authorised_resave_required'},{provider:'square',status:'disabled'},{provider:'paypal',status:'disabled'}]);
     configure.run(JSON.stringify(runtime.encryptBundle(config)));
-    assert.deepEqual(pay.credentialReadiness(),[{provider:'stripe',status:'ready'},{provider:'square',status:'disabled'}]);
+    assert.deepEqual(pay.credentialReadiness(),[{provider:'stripe',status:'ready'},{provider:'square',status:'disabled'},{provider:'paypal',status:'disabled'}]);
   } finally {
     db.close();
   }

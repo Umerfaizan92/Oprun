@@ -1,7 +1,6 @@
+import {checkedMediaPath,verifyStudioMedia} from "./studio-media-safety.js";
 // Metadata and expiring/revocable sharing over the existing tenant media store.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
 import {z} from 'zod';
 export function installStudioLibrary(app,{db,env={},uploadRoot,requireSaasUser,requireSaasRole,saasAudit}){
  db.exec(`CREATE TABLE IF NOT EXISTS studio_asset_metadata(organisation_id TEXT NOT NULL,media_id TEXT NOT NULL,folder TEXT NOT NULL DEFAULT '',label TEXT NOT NULL DEFAULT '',notes TEXT NOT NULL DEFAULT '',version_of TEXT,retention_review_at TEXT,updated_at TEXT NOT NULL,PRIMARY KEY(organisation_id,media_id));
@@ -24,8 +23,10 @@ export function installStudioLibrary(app,{db,env={},uploadRoot,requireSaasUser,r
  app.post('/api/saas/studio-library/shares/:id/revoke',...owners,(req,res)=>{const r=db.prepare('UPDATE studio_asset_shares SET revoked_at=COALESCE(revoked_at,?) WHERE id=? AND organisation_id=?').run(now(),req.params.id,org(req));if(!r.changes)return fail(res,404,'Share not found.');saasAudit(req,'studio.asset_share_revoked','studio_share',req.params.id,{});res.json({ok:true})});
  app.get('/s/:shareId/:token',(req,res)=>{
   const s=db.prepare('SELECT * FROM studio_asset_shares WHERE id=?').get(req.params.shareId),hash=crypto.createHash('sha256').update(String(req.params.token)).digest('hex');
-  if(!s||s.revoked_at||s.expires_at<=now()||!crypto.timingSafeEqual(Buffer.from(hash),Buffer.from(s.token_hash)))return res.status(404).type('text/plain').send('Not found');
-  const m=media(s.organisation_id,s.media_id);if(!m||path.basename(m.stored_name)!==m.stored_name)return res.status(404).end();const file=path.resolve(uploadRoot,'studio',s.organisation_id.replace(/[^a-zA-Z0-9-]/g,''),m.stored_name);if(!fs.existsSync(file))return res.status(404).end();
+  if(!s||s.revoked_at||!Number.isFinite(Date.parse(s.expires_at))||Date.parse(s.expires_at)<=Date.now()||typeof s.token_hash!=="string"||!/^[a-f0-9]{64}$/.test(s.token_hash)||!crypto.timingSafeEqual(Buffer.from(hash),Buffer.from(s.token_hash)))return res.status(404).type('text/plain').send('Not found');
+  const m=media(s.organisation_id,s.media_id);if(!m)return res.status(404).end();
+  let file;
+  try{file=checkedMediaPath(uploadRoot,s.organisation_id,m.stored_name,{size:m.size_bytes});verifyStudioMedia(file,m.mime_type)}catch{return res.status(404).end();}
   res.set({'content-type':m.mime_type,'x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; sandbox",'cache-control':'private, no-store','x-robots-tag':'noindex, nofollow','referrer-policy':'no-referrer'});res.sendFile(file);
  });
 }

@@ -99,6 +99,23 @@ try{
   const tid=threads.json.threads[0].id;
   assert.equal((await call('GET','/api/saas/comms/threads/'+tid,cookies.ownerB)).status,404,'cross-tenant thread read');
   assert.equal((await call('GET','/api/saas/comms/threads/'+tid,cookies.manager)).json.messages.length,1);
+  // Webhook verification security
+  for(const endpoint of ["whatsapp","meta-messaging"]){
+    const prefix="/api/webhooks/"+endpoint+"?hub.mode=subscribe&hub.verify_token=verify-me&hub.challenge=";
+    for(const challenge of ["abc123","123456789","fixture_123-ABC"]){
+      const verified=await call("GET",prefix+encodeURIComponent(challenge));
+      assert.equal(verified.status,200,endpoint);
+      assert.equal(verified.text,challenge);
+      assert.ok(verified.headers.get("content-type").startsWith("text/plain"));
+      assert.equal(verified.headers.get("x-content-type-options"),"nosniff");
+    }
+    for(const challenge of ["","<script>alert(1)</script>","a b","abc\n","x".repeat(129)]){
+      const refused=await call("GET",prefix+encodeURIComponent(challenge));
+      assert.equal(refused.status,403,endpoint+" invalid challenge");
+    }
+    assert.equal((await call("GET",prefix+"abc&hub.challenge=def")).status,403);
+    assert.equal((await call("GET",prefix+"abc&hub.verify_token=verify-me")).status,403);
+  }
   // WhatsApp
   assert.equal((await call('GET','/api/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=verify-me&hub.challenge=abc123')).text,'abc123');
   assert.equal((await call('GET','/api/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=abc123')).status,403);

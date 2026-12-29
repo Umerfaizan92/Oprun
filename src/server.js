@@ -1,4 +1,5 @@
 import { applicationIsolation, installIsolationRoutes } from './application-isolation.js';
+import { createIsolatedTestTransport } from './seo/test-transport.js';
 import { assertIsolatedPreview } from './preview-preflight.js';
 import { createServer } from 'node:http';
 import { ffmpegPath } from './media-tools.js';
@@ -144,7 +145,8 @@ import {reconcileGoogleResourceLinks} from './integration-resources.js';
 import { createIntegrationInsights } from './integration-insights.js';
 import { workforceSkillSuggestions, workStatusRequirements, industryComplianceSuggestions, officialSource } from './workforce-compliance.js';
 import { installTeamAccounts } from './team-accounts.js';
-import { inspectUpload } from './file-safety.js';
+import { inspectUpload,scanFile,scannerConfig } from './file-safety.js';
+import {checkedMediaDirectory,checkedMediaPath,verifyStudioMedia} from './studio-media-safety.js';
 import { createJobQueue, installJobRoutes } from './job-queue.js';
 import { registerPlatformReceiptWorker } from './platform-receipt-queue.js';
 import { createReceiptRecipientProvisioning } from './platform-receipt-recipient-provisioning.js';
@@ -1644,7 +1646,7 @@ app.get(
           err.statusCode || 500
         )
         .send(
-          `TikTok authorization could not start: ${err.message}`
+          "TikTok authorization could not start. Please check the connection configuration and try again."
         );
     }
   }
@@ -1680,7 +1682,7 @@ app.get(
         return res
           .status(400)
           .send(
-            `TikTok authorization failed: ${detail}`
+            "TikTok authorization failed. Please restart the connection."
           );
       }
 
@@ -1852,7 +1854,7 @@ Check social statistics
           err.statusCode || 500
         )
         .send(
-          `TikTok authorization failed: ${err.message}`
+          "TikTok authorization failed. Please restart the connection and try again."
         );
     }
   }
@@ -2050,7 +2052,7 @@ app.post(
         }
 
         if (
-          !req.files ||
+          !Array.isArray(req.files) ||
           req.files.length < 1
         ) {
 
@@ -2503,6 +2505,7 @@ function requireSaasUser(req,res,next){
   db.prepare(`UPDATE user_sessions SET last_seen_at=?,expires_at=? WHERE id=?`).run(sessionNow.toISOString(),sessionExpiry.toISOString(),row.session_id);
   res.setHeader('Set-Cookie',`${sessionCookieName}=${encodeURIComponent(raw)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${Math.floor(SESSION_TTL_MS/1000)}${env.NODE_ENV==='production'?'; Secure':''}`);
   req.saas=row;
+  delete req.staffAccess;
   const state=syncSubscriptionLifecycle(row.organisation_id);req.subscription=state.subscription;req.subscription_lifecycle=state.lifecycle;
   if(!staffAccess.enforce(req,res))return;
   // Account identity and saved workspace data must remain available after billing changes.
@@ -3447,6 +3450,18 @@ function brandLogoContent(buffer,mime){
   return null;
 }
 
+function checkedBrandDirectory(organisationId,create=false){
+  if(typeof organisationId!=="string"||!/^[a-f0-9-]{36}$/i.test(organisationId))throw new Error("Invalid branding organisation");
+  const root=fs.realpathSync(uploadRoot);
+  let directory=root;
+  for(const segment of ["branding",organisationId]){
+    directory=path.join(directory,segment);
+    if(create){try{fs.mkdirSync(directory,{mode:0o700})}catch(error){if(error.code!=="EEXIST")throw error}}
+    const stat=fs.lstatSync(directory);
+    if(!stat.isDirectory()||stat.isSymbolicLink()||fs.realpathSync(directory)!==directory)throw new Error("Unsafe branding directory");
+  }
+  return directory;
+}
 app.post('/api/saas/branding/logo',
   requireSaasUser,requireSaasRole('owner','admin','super_admin'),parseBrandLogo,
   (req,res)=>{
@@ -3455,12 +3470,13 @@ app.post('/api/saas/branding/logo',
     if(!checked)return res.status(415).json({ok:false,error:'Image content does not match its type or the SVG contains unsafe elements.'});
     const organisationId=req.saas.organisation_id;
     const filename=crypto.randomUUID()+'.'+checked.extension;
-    const directory=path.join(uploadRoot,'branding',organisationId);
-    const filePath=path.join(directory,filename);
+    let filePath=null,created=false;
     const logoUrl='/api/saas/branding/logo/'+organisationId+'/'+filename;
     try{
-      fs.mkdirSync(directory,{recursive:true,mode:0o700});
-      fs.writeFileSync(filePath,req.file.buffer,{flag:'wx',mode:0o600});
+      filePath=path.join(checkedBrandDirectory(organisationId,true),filename);
+      const fd=fs.openSync(filePath,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_NOFOLLOW,0o600);
+      created=true;
+      try{fs.writeFileSync(fd,req.file.buffer)}finally{fs.closeSync(fd)}
       db.transaction(()=>{
         const result=db.prepare('UPDATE organisations SET brand_logo_url=?,updated_at=? WHERE id=?')
           .run(logoUrl,new Date().toISOString(),organisationId);
@@ -3471,7 +3487,7 @@ app.post('/api/saas/branding/logo',
       })();
       res.json({ok:true,logo_url:logoUrl,branding:saasBrandingForOrganisation(organisationId)});
     }catch(error){
-      try{fs.unlinkSync(filePath)}catch{}
+      if(created&&filePath)try{fs.unlinkSync(filePath)}catch{}
       console.error('[BRANDING] Logo upload failed:',error.message);
       res.status(500).json({ok:false,error:'Could not save the logo.'});
     }
@@ -3487,8 +3503,17 @@ app.get('/api/saas/branding/logo/:organisationId/:filename',requireSaasUser,(req
   const member=db.prepare(`SELECT 1 FROM memberships WHERE organisation_id=? AND user_id=? AND status='active'`).get(organisationId,req.saas.user_id);
   if(!member)return res.status(404).json({ok:false,error:'Logo not found.'});
   const mime={png:'image/png',jpg:'image/jpeg',webp:'image/webp',svg:'image/svg+xml'}[path.extname(filename).slice(1).toLowerCase()];
-  const logoPath=path.join(uploadRoot,'branding',organisationId,filename);
-  if(!fs.existsSync(logoPath))return res.status(404).json({ok:false,error:'Logo not found.'});
+  let logoBytes;
+  try{
+    const logoPath=path.join(checkedBrandDirectory(organisationId),filename);
+    const fd=fs.openSync(logoPath,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);
+    try{
+      const stat=fs.fstatSync(fd);
+      if(!stat.isFile()||stat.nlink!==1||stat.size>1024*1024)throw new Error("Invalid logo file");
+      logoBytes=fs.readFileSync(fd);
+      if(logoBytes.length>1024*1024||!brandLogoContent(logoBytes,mime))throw new Error("Invalid logo content");
+    }finally{fs.closeSync(fd)}
+  }catch{return res.status(404).json({ok:false,error:"Logo not found."})}
   res.set({
     'Content-Type':mime,
     'Content-Security-Policy':"sandbox; default-src 'none'; script-src 'none'; object-src 'none'",
@@ -3496,7 +3521,7 @@ app.get('/api/saas/branding/logo/:organisationId/:filename',requireSaasUser,(req
     'Cache-Control':'private, no-store',
     'Cross-Origin-Resource-Policy':'same-origin'
   });
-  res.sendFile(logoPath);
+  res.send(logoBytes);
 });
 
 // The authenticated user may list only organisations with an active membership.
@@ -3589,11 +3614,12 @@ function geminiApiKey(){
 }
 function openAiSpeechConfig(){
   const explicitBase=meaningfulConfigValue(env.AI_TTS_PROVIDER_BASE_URL)?String(env.AI_TTS_PROVIDER_BASE_URL).trim().replace(/\/$/,''):'';
+  const trustedSpeechBase=value=>{try{const u=new URL(value);return u.origin==="https://api.openai.com"&&!u.username&&!u.password&&!u.search&&!u.hash&&["/v1","/v1/"].includes(u.pathname)}catch{return false}};
   const primary=resolveAiProviderConfig();
-  const primaryBase=primary&&/api\.openai\.com/i.test(primary.base)?String(primary.base).trim().replace(/\/$/,''):'';
+  const primaryBase=primary&&trustedSpeechBase(primary.base)?String(primary.base).trim().replace(/\/$/,''):'';
   const base=explicitBase||primaryBase||(meaningfulConfigValue(env.OPENAI_API_KEY)?'https://api.openai.com/v1':'');
   const key=meaningfulConfigValue(env.AI_TTS_API_KEY)?String(env.AI_TTS_API_KEY).trim():(primaryBase&&meaningfulConfigValue(primary?.key)?String(primary.key).trim():(meaningfulConfigValue(env.OPENAI_API_KEY)?String(env.OPENAI_API_KEY).trim():''));
-  return base&&key&&/api\.openai\.com/i.test(base)?{base,key}:null;
+  return base&&key&&trustedSpeechBase(base)?{base,key}:null;
 }
 function speechVoiceChoice(preference='auto'){
   if(preference==='male')return meaningfulConfigValue(env.AI_TTS_MALE_VOICE)?String(env.AI_TTS_MALE_VOICE).trim():'cedar';
@@ -3631,7 +3657,7 @@ async function makeGeminiSpeechAudio({text,language='en',voice='auto'}){
 const platformSpeechApproved=()=>{try{return Boolean(aiUsage.dispatchAuthorised('voice'))}catch{return false}};
 async function makeOpenAiSpeechAudio({text,language='en',voice='auto'}){
   const cfg=openAiSpeechConfig();if(!cfg)throw Object.assign(new Error('OpenAI server speech is not configured.'),{status:503});
-  const response=await fetch(cfg.base+'/audio/speech',{method:'POST',headers:{authorization:'Bearer '+cfg.key,'content-type':'application/json','accept':'audio/mpeg'},body:JSON.stringify({model:meaningfulConfigValue(env.AI_TTS_MODEL)?String(env.AI_TTS_MODEL).trim():'gpt-4o-mini-tts',voice:speechVoiceChoice(voice),input:text,response_format:'mp3',instructions:speechInstructions(language,voice)})});
+  const response=await fetch(cfg.base+'/audio/speech',{method:'POST',redirect:'error',signal:AbortSignal.timeout(45000),headers:{authorization:'Bearer '+cfg.key,'content-type':'application/json','accept':'audio/mpeg'},body:JSON.stringify({model:meaningfulConfigValue(env.AI_TTS_MODEL)?String(env.AI_TTS_MODEL).trim():'gpt-4o-mini-tts',voice:speechVoiceChoice(voice),input:text,response_format:'mp3',instructions:speechInstructions(language,voice)})});
   if(!response.ok){const detail=await response.text().catch(()=> '');console.warn('[VOICE TTS OPENAI] provider error',response.status,detail.slice(0,400));throw Object.assign(new Error('OpenAI server voice is temporarily unavailable.'),{status:502});}
   const audio=Buffer.from(await response.arrayBuffer());if(!audio.length)throw Object.assign(new Error('OpenAI voice returned empty audio.'),{status:502});return {audio,contentType:'audio/mpeg',provider:'openai'};
 }
@@ -3762,7 +3788,7 @@ async function transcribeWithGemini(file,requested='auto'){
 async function transcribeWithOpenAi(file,requested='auto'){
   const cfg=openAiSpeechConfig();if(!cfg)throw new Error('OpenAI transcription is not configured.');
   const form=new FormData();const mime=file.mimetype||'audio/webm';form.append('file',new Blob([file.buffer],{type:mime}),file.originalname||'microphone.webm');form.append('model',meaningfulConfigValue(env.AI_STT_MODEL)?String(env.AI_STT_MODEL).trim():'gpt-4o-mini-transcribe');if(requested&&requested!=='auto')form.append('language',requested);
-  const response=await fetch(cfg.base+'/audio/transcriptions',{method:'POST',signal:AbortSignal.timeout(45000),headers:{authorization:'Bearer '+cfg.key},body:form});const data=await response.json().catch(()=>({}));const text=String(data.text||'').trim();
+  const response=await fetch(cfg.base+'/audio/transcriptions',{method:'POST',redirect:'error',signal:AbortSignal.timeout(45000),headers:{authorization:'Bearer '+cfg.key},body:form});const data=await response.json().catch(()=>({}));const text=String(data.text||'').trim();
   if(!response.ok||!text){console.warn('[VOICE STT OPENAI] provider request rejected',response.status);throw Object.assign(new Error('Speech transcription could not be completed.'),{upstreamStatus:response.ok?502:response.status});}
   return {text,language:requested==='auto'?detectGuideLanguage(text):requested,source:'openai-transcription'};
 }
@@ -4043,6 +4069,28 @@ function saasAudit(req,eventType,entityType=null,entityId=null,detail={}){
   appendGovernanceLedger(req.saas.organisation_id,eventType,entityType,entityId,req.saas.user_id,detail);
   notifications.auditEvent(req,eventType,entityId,result.id);
   return {id:result.id,eventHash:result.eventHash};
+}
+function backgroundMediaAuthority(org,user,membershipCreated,roles,continuous){
+  const member=db.prepare(`SELECT m.organisation_id,m.user_id,m.role,m.created_at FROM memberships m JOIN users u ON u.id=m.user_id JOIN organisations o ON o.id=m.organisation_id WHERE m.organisation_id=? AND m.user_id=? AND m.created_at=? AND m.status=? AND u.status=?`).get(org,user,membershipCreated,"active","active");
+  if(!member)return false;
+  const fresh={saas:member,method:"POST",originalUrl:"/api/saas/ai-video/projects"};
+  const policy=staffAccess.policy(org,user,member.role);
+  if(!policy.grants.includes("content.read")||!policy.grants.includes("content.create"))return false;
+  return roles.includes(member.role)||(!continuous&&staffAccess.delegated(fresh));
+}
+function currentMediaAuthority(req,roles){
+  const expected=req.saas,raw=cookieValue(req,sessionCookieName);
+  if(!expected||!raw)return false;
+  const member=db.prepare(`SELECT s.id session_id,s.created_at session_created_at,s.user_id,m.organisation_id,m.role FROM user_sessions s JOIN users u ON u.id=s.user_id JOIN memberships m ON m.user_id=u.id JOIN organisations o ON o.id=m.organisation_id WHERE s.id=? AND s.token_hash=? AND s.expires_at>? AND s.user_id=? AND m.organisation_id=? AND u.status=? AND m.status=?`).get(expected.session_id,sha256(raw),new Date().toISOString(),expected.user_id,expected.organisation_id,"active","active");
+  if(!member||sessionTooOld(member.session_created_at,env))return false;
+  const fresh=Object.assign(Object.create(req),{saas:member,staffAccess:undefined});
+  let permitted=false;
+  const refusal={status(){return this},json(){return this},setHeader(){return this}};
+  if(!staffAccess.enforce(fresh,refusal))return false;
+  const ownerOnly=roles.every(role=>["owner","admin","super_admin"].includes(role));
+  if(ownerOnly&&!roles.includes(member.role))return false;
+  requireSaasRole(...roles)(fresh,refusal,()=>{permitted=true});
+  return permitted;
 }
 function requireSaasRole(...roles){
   return (req,res,next)=>{
@@ -4394,9 +4442,10 @@ async function sendWorkerInviteSms(to,{workerName,businessName,inviteUrl}){
 }
 function workforceInviteRow(rawToken){
   const row=db.prepare(`SELECT i.*,w.full_name,w.email worker_email,w.phone worker_phone,w.role_title,w.employment_type,w.worker_level,w.declared_work_status,o.name organisation_name
-    FROM worker_onboarding_invites i JOIN workers w ON w.id=i.worker_id JOIN organisations o ON o.id=i.organisation_id
+    FROM worker_onboarding_invites i JOIN workers w ON w.id=i.worker_id AND w.organisation_id=i.organisation_id JOIN organisations o ON o.id=i.organisation_id
     WHERE i.token_hash=?`).get(sha256(rawToken));
-  if(!row||row.status!=='active'||new Date(row.expires_at).getTime()<=Date.now())return null;
+  const expiry=row?.expires_at?Date.parse(row.expires_at):NaN;
+  if(!row||row.status!=="active"||!Number.isFinite(expiry)||expiry<=Date.now())return null;
   return row;
 }
 function publicWorkerOnboarding(invite){
@@ -4896,34 +4945,101 @@ app.post('/api/saas/work-orders/:id/offer',requireSaasUser,requireSaasRole('owne
 
 const workforceOnboardingLimiter=rateLimit({windowMs:15*60*1000,limit:80,standardHeaders:true,legacyHeaders:false,message:{ok:false,error:'Too many onboarding requests. Please wait briefly and try again.'}});
 
+function workforceEvidenceDocument(documentId,workerId,organisationId){
+  return db.prepare(`SELECT d.* FROM worker_documents d JOIN workers w ON w.id=d.worker_id WHERE d.id=? AND d.worker_id=? AND w.organisation_id=?`).get(documentId,workerId,organisationId);
+}
+function validWorkforceEvidenceContent(file){
+  const b=file?.buffer;
+  if(!Buffer.isBuffer(b)||b.length<12)return false;
+  switch(file.mimetype){
+    case "image/jpeg":return b[0]===255&&b[1]===216&&b[2]===255&&b[b.length-2]===255&&b[b.length-1]===217;
+    case "image/png":return b.subarray(0,8).equals(Buffer.from("89504e470d0a1a0a","hex"));
+    case "image/webp":return b.toString("ascii",0,4)==="RIFF"&&b.toString("ascii",8,12)==="WEBP"&&b.readUInt32LE(4)+8===b.length;
+    case "application/pdf":return b.toString("ascii",0,5)==="%PDF-"&&b.subarray(Math.max(0,b.length-1024)).includes(Buffer.from("%%EOF"));
+    default:return false;
+  }
+}
+let activeWorkforceUploads=0;
+function boundedWorkforceUpload(middleware){
+  return (req,res,next)=>{
+    if(activeWorkforceUploads>=2)return res.status(429).json({ok:false,error:"Workforce upload capacity reached. Please retry shortly."});
+    activeWorkforceUploads++;
+    let released=false;
+    const release=()=>{if(!released){released=true;activeWorkforceUploads--}};
+    res.once("finish",release);
+    res.once("close",release);
+    try{middleware(req,res,error=>{if(error)release();next(error)})}catch(error){release();next(error)}
+  };
+}
+function currentWorkforceUploadAuthority(req,doc){
+  if(req.workforceInviteAuthority){
+    const invite=workforceInviteRow(String(req.params.token||""));
+    return Boolean(invite&&["id","worker_id","organisation_id"].every(k=>invite[k]===req.workforceInviteAuthority[k])&&workforceEvidenceDocument(doc.id,invite.worker_id,invite.organisation_id));
+  }
+  const expected=req.workforceUploadAuthority;
+  const raw=cookieValue(req,sessionCookieName);
+  if(!expected||!raw)return false;
+  const member=db.prepare(`SELECT s.id session_id,s.created_at session_created_at,s.user_id,m.organisation_id,m.role FROM user_sessions s JOIN users u ON u.id=s.user_id JOIN memberships m ON m.user_id=u.id JOIN organisations o ON o.id=m.organisation_id WHERE s.id=? AND s.token_hash=? AND s.expires_at>? AND s.user_id=? AND m.organisation_id=? AND u.status=? AND m.status=?`).get(expected.session_id,sha256(raw),new Date().toISOString(),expected.user_id,expected.organisation_id,"active","active");
+  if(!member||sessionTooOld(member.session_created_at,env)||!workforceEvidenceDocument(doc.id,doc.worker_id,member.organisation_id))return false;
+  const fresh={...req,saas:member,staffAccess:undefined};
+  const policy=staffAccess.policy(member.organisation_id,member.user_id,member.role);
+  if(policy.mode==="custom"&&(!policy.grants.includes("workforce.read")||!policy.grants.includes("workforce.create")))return false;
+  if(canManageWorkers(fresh))return true;
+  return staffAccess.delegated(fresh)&&Boolean(db.prepare(`SELECT 1 FROM workers WHERE id=? AND organisation_id=? AND user_id=?`).get(doc.worker_id,member.organisation_id,member.user_id));
+}
+function persistWorkforceEvidence(req,doc,file){
+  const extensions={"image/jpeg":".jpg","image/png":".png","image/webp":".webp","application/pdf":".pdf"};
+  const ext=extensions[file.mimetype];
+  if(!ext||!Buffer.isBuffer(file.buffer)||!file.buffer.length||!/^[A-Za-z0-9-]{1,128}$/.test(doc.worker_id))throw new Error("Invalid workforce evidence");
+  const root=fs.realpathSync(uploadRoot);
+  let directory=root;
+  for(const segment of ["workforce",doc.worker_id]){
+    directory=path.join(directory,segment);
+    try{fs.mkdirSync(directory,{mode:0o700})}catch(error){if(error.code!=="EEXIST")throw error}
+    const stat=fs.lstatSync(directory);
+    if(!stat.isDirectory()||stat.isSymbolicLink()||fs.realpathSync(directory)!==directory)throw new Error("Unsafe workforce directory");
+  }
+  const filename=crypto.randomUUID()+ext,target=path.join(directory,filename);
+  let created=false;
+  try{
+    return db.transaction(()=>{
+    if(!currentWorkforceUploadAuthority(req,doc))return null;
+    const fd=fs.openSync(target,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_NOFOLLOW,0o600);
+    created=true;
+    try{fs.writeFileSync(fd,file.buffer)}finally{fs.closeSync(fd)}
+    const now=new Date().toISOString();
+    const result=db.prepare(`UPDATE worker_documents SET document_name=?,stored_path=?,mime_type=?,size_bytes=?,verification_status=?,updated_at=? WHERE id=? AND worker_id=?`).run(String(file.originalname||"evidence").slice(0,250),["workforce",doc.worker_id,filename].join("/"),file.mimetype,file.buffer.length,"review_required",now,doc.id,doc.worker_id);
+    if(result.changes!==1)throw new Error("Document authority changed");
+    return now;
+    }).immediate();
+  }catch(error){if(created)try{fs.unlinkSync(target)}catch{};throw error}
+}
+function workforceEvidenceScope(req,res,next){
+  if(canManageWorkers(req))return next();
+  const own=db.prepare(`SELECT id FROM workers WHERE id=? AND organisation_id=? AND user_id=?`).get(req.params.id,req.saas.organisation_id,req.saas.user_id);
+  if(!own)return res.status(403).json({ok:false,error:"Workforce evidence access is restricted to your own worker record."});
+  next();
+}
 const workerStaffEvidenceUpload=multer({
-  storage:multer.diskStorage({
-    destination(req,file,cb){const dir=path.join(uploadRoot,'workforce',String(req.params.id||'unknown').replace(/[^A-Za-z0-9-]/g,''));fs.mkdirSync(dir,{recursive:true});cb(null,dir)},
-    filename(req,file,cb){const ext=path.extname(file.originalname||'').toLowerCase().slice(0,12);cb(null,`${crypto.randomUUID()}${ext}`)}
-  }),
-  limits:{fileSize:Number(env.WORKFORCE_MAX_FILE_MB||10)*1024*1024,files:1},
+  storage:multer.memoryStorage(),
+  limits:{fileSize:Math.min(20,Math.max(1,Number(env.WORKFORCE_MAX_FILE_MB)||10))*1024*1024,files:1,fields:4,fieldSize:4096,parts:5},
   fileFilter(req,file,cb){const allowed=['image/jpeg','image/png','image/webp','application/pdf'];if(!allowed.includes(file.mimetype))return cb(new Error('Workforce evidence may be JPG, PNG, WEBP or PDF.'));cb(null,true)}
 });
 
-app.post('/api/saas/workers/:id/documents/:documentId/upload',requireSaasUser,requireSaasRole(...workforceSeniorRoles),workerStaffEvidenceUpload.single('file'),(req,res)=>{
+app.post('/api/saas/workers/:id/documents/:documentId/upload',requireSaasUser,requireSaasRole(...workforceSeniorRoles),workforceEvidenceScope,(req,res,next)=>{if(!workforceEvidenceDocument(req.params.documentId,req.params.id,req.saas.organisation_id))return res.status(404).json({ok:false,error:"Worker document not found."});req.workforceUploadAuthority={organisation_id:req.saas.organisation_id,user_id:req.saas.user_id,session_id:req.saas.session_id};next()},boundedWorkforceUpload(workerStaffEvidenceUpload.single("file")),requireSaasUser,requireSaasRole(...workforceSeniorRoles),workforceEvidenceScope,(req,res)=>{if(!req.workforceUploadAuthority||["organisation_id","user_id","session_id"].some(k=>req.workforceUploadAuthority[k]!==req.saas[k]))return res.status(403).json({ok:false,error:"Upload authority changed."});
   const doc=db.prepare(`SELECT d.* FROM worker_documents d JOIN workers w ON w.id=d.worker_id WHERE d.id=? AND d.worker_id=? AND w.organisation_id=?`).get(req.params.documentId,req.params.id,req.saas.organisation_id);
-  if(!doc){if(req.file)try{fs.unlinkSync(req.file.path)}catch{};return res.status(404).json({ok:false,error:'Worker document not found.'})}
+  if(!doc){return res.status(404).json({ok:false,error:'Worker document not found.'})}
   if(!req.file)return res.status(400).json({ok:false,error:'Choose a document or image to upload.'});
-  const now=new Date().toISOString(),relative=path.relative(uploadRoot,req.file.path).replaceAll('\\','/');
-  db.prepare(`UPDATE worker_documents SET document_name=?,stored_path=?,mime_type=?,size_bytes=?,verification_status='review_required',updated_at=? WHERE id=?`).run(String(req.file.originalname||'evidence').slice(0,250),relative,req.file.mimetype,req.file.size,now,doc.id);
+  if(!validWorkforceEvidenceContent(req.file))return res.status(415).json({ok:false,error:"File content does not match the supported evidence format."});
+  const now=persistWorkforceEvidence(req,doc,req.file);
+  if(!now)return res.status(403).json({ok:false,error:"Upload authority changed."});
   saasAudit(req,'worker.document_uploaded','worker',req.params.id,{document_id:doc.id,document_type:doc.document_type});
   res.status(201).json({ok:true,status:'review_required'});
 });
 
 const workerOnboardingUpload=multer({
-  storage:multer.diskStorage({
-    destination(req,file,cb){
-      const dir=path.join(uploadRoot,'workforce',String(req.workerInvite.worker_id).replace(/[^A-Za-z0-9-]/g,''));
-      fs.mkdirSync(dir,{recursive:true});cb(null,dir);
-    },
-    filename(req,file,cb){const ext=path.extname(file.originalname||'').toLowerCase().slice(0,12);cb(null,`${crypto.randomUUID()}${ext}`)}
-  }),
-  limits:{fileSize:Number(env.WORKFORCE_MAX_FILE_MB||10)*1024*1024,files:1},
+  storage:multer.memoryStorage(),
+  limits:{fileSize:Math.min(20,Math.max(1,Number(env.WORKFORCE_MAX_FILE_MB)||10))*1024*1024,files:1,fields:4,fieldSize:4096,parts:5},
   fileFilter(req,file,cb){
     const allowed=['image/jpeg','image/png','image/webp','application/pdf'];
     if(!allowed.includes(file.mimetype))return cb(new Error('Workforce evidence may be JPG, PNG, WEBP or PDF.'));
@@ -4983,13 +5099,13 @@ app.post('/api/workforce/onboarding/:token/skills',workforceOnboardingLimiter,re
   res.status(201).json({ok:true,status:'pending_review'});
 });
 
-app.post('/api/workforce/onboarding/:token/documents/:documentId',workforceOnboardingLimiter,requireWorkerInvite,(req,res,next)=>{next()},workerOnboardingUpload.single('file'),(req,res)=>{
+app.post('/api/workforce/onboarding/:token/documents/:documentId',workforceOnboardingLimiter,requireWorkerInvite,(req,res,next)=>{if(!workforceEvidenceDocument(req.params.documentId,req.workerInvite.worker_id,req.workerInvite.organisation_id))return res.status(404).json({ok:false,error:"Requested document item not found."});req.workforceInviteAuthority={id:req.workerInvite.id,worker_id:req.workerInvite.worker_id,organisation_id:req.workerInvite.organisation_id};next()},boundedWorkforceUpload(workerOnboardingUpload.single("file")),requireWorkerInvite,(req,res)=>{if(!req.workforceInviteAuthority||["id","worker_id","organisation_id"].some(k=>req.workforceInviteAuthority[k]!==req.workerInvite[k]))return res.status(403).json({ok:false,error:"Upload authority changed."});
   const doc=db.prepare(`SELECT d.* FROM worker_documents d JOIN workers w ON w.id=d.worker_id WHERE d.id=? AND d.worker_id=? AND w.organisation_id=?`).get(req.params.documentId,req.workerInvite.worker_id,req.workerInvite.organisation_id);
-  if(!doc){if(req.file)try{fs.unlinkSync(req.file.path)}catch{};return res.status(404).json({ok:false,error:'Requested document item not found.'})}
+  if(!doc){return res.status(404).json({ok:false,error:'Requested document item not found.'})}
   if(!req.file)return res.status(400).json({ok:false,error:'Choose a document or image to upload.'});
-  const now=new Date().toISOString(),relative=path.relative(uploadRoot,req.file.path).replaceAll('\\\\','/');
-  db.prepare(`UPDATE worker_documents SET document_name=?,stored_path=?,mime_type=?,size_bytes=?,verification_status='review_required',updated_at=? WHERE id=?`)
-    .run(String(req.file.originalname||'evidence').slice(0,250),relative,req.file.mimetype,req.file.size,now,doc.id);
+  if(!validWorkforceEvidenceContent(req.file))return res.status(415).json({ok:false,error:"File content does not match the supported evidence format."});
+  const now=persistWorkforceEvidence(req,doc,req.file);
+  if(!now)return res.status(403).json({ok:false,error:"Upload authority changed."});
   addWorkerOnboardingEvent(req.workerInvite,'document_uploaded',{document_id:doc.id,document_type:doc.document_type});
   notifications.notifyRoles(req.workerInvite.organisation_id,['owner','admin'],{kind:'document_uploaded',title:'Worker document uploaded',body:'New onboarding evidence is ready for review.',link:'#workforce',dedupe:`document:${doc.id}:${now}`}).catch(()=>{});
   res.status(201).json({ok:true,status:'review_required'});
@@ -5650,40 +5766,110 @@ app.get('/api/admin/jobs/:id', requireAdmin, (req,res)=>{
 
 app.post('/api/admin/jobs/:id/media', requireAdmin, (req,res)=>{
   jobMediaUpload.array('media',10)(req,res,err=>{
+    const files=Array.isArray(req.files)?req.files:[];
     if(err)return res.status(400).json({ok:false,error:err.message});
     const booking=db.prepare(`SELECT id FROM bookings WHERE id=?`).get(req.params.id);
-    if(!booking){for(const file of req.files||[])fs.rmSync(file.path,{force:true});return res.status(404).json({ok:false,error:'Job not found'});}
-    const stage=String(req.body.stage||'');if(!['before','after'].includes(stage)){for(const file of req.files||[])fs.rmSync(file.path,{force:true});return res.status(400).json({ok:false,error:'Choose before or after work.'});}
-    if(!req.files?.length)return res.status(400).json({ok:false,error:'Select at least one photo or video.'});
+    if(!booking){for(const file of files)fs.rmSync(file.path,{force:true});return res.status(404).json({ok:false,error:'Job not found'});}
+    const stage=String(req.body.stage||'');if(!['before','after'].includes(stage)){for(const file of files)fs.rmSync(file.path,{force:true});return res.status(400).json({ok:false,error:'Choose before or after work.'});}
+    if(!files.length)return res.status(400).json({ok:false,error:'Select at least one photo or video.'});
     const now=new Date().toISOString(),marketingApproved=Boolean(db.prepare(`SELECT id FROM job_consents WHERE booking_id=? AND consent_type='marketing_media' AND granted=1`).get(booking.id)),insert=db.prepare(`INSERT INTO job_media (id,booking_id,stage,media_type,original_name,stored_name,mime_type,size_bytes,relative_path,notes,marketing_approved,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`);
-    db.transaction(()=>{for(const file of req.files){insert.run(crypto.randomUUID(),booking.id,stage,file.mimetype.startsWith('video/')?'video':'photo',file.originalname,file.filename,file.mimetype,file.size,path.relative(uploadRoot,file.path),String(req.body.notes||'').slice(0,2000),marketingApproved?1:0,now)}})();
-    res.status(201).json({ok:true,files_saved:req.files.length,private:true,marketing_approved:marketingApproved});
+    db.transaction(()=>{for(const file of files){insert.run(crypto.randomUUID(),booking.id,stage,file.mimetype.startsWith('video/')?'video':'photo',file.originalname,file.filename,file.mimetype,file.size,path.relative(uploadRoot,file.path),String(req.body.notes||'').slice(0,2000),marketingApproved?1:0,now)}})();
+    res.status(201).json({ok:true,files_saved:files.length,private:true,marketing_approved:marketingApproved});
   });
 });
 
 // ===== Content Studio media library: private per business, uploads from any device =====
 const STUDIO_TYPES={'image/jpeg':['photo','.jpg'],'image/png':['photo','.png'],'image/webp':['photo','.webp'],'image/heic':['photo','.heic'],'image/heif':['photo','.heif'],'video/mp4':['video','.mp4'],'video/quicktime':['video','.mov'],'video/webm':['video','.webm'],'audio/mpeg':['audio','.mp3'],'audio/mp4':['audio','.m4a'],'audio/wav':['audio','.wav'],'audio/webm':['audio','.weba']};
+const studioUploadLimit=Math.min(200,Math.max(1,Number(env.STUDIO_MEDIA_MAX_MB)||200))*1024*1024;
+const studioStorage={
+  _handleFile(req,file,cb){
+    let directory,target,fd;
+    try{
+      directory=checkedMediaDirectory(uploadRoot,"studio",req.saas.organisation_id,{create:true});
+      const disk=fs.statfsSync(directory);
+      if(Number(disk.bavail)*Number(disk.bsize)<studioUploadLimit+64*1024*1024)throw new Error("Insufficient media storage capacity.");
+      target=path.join(directory,crypto.randomUUID()+STUDIO_TYPES[file.mimetype][1]);
+      fd=fs.openSync(target,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_NOFOLLOW,0o600);
+    }catch(error){return cb(error);}
+    const output=fs.createWriteStream(target,{fd,autoClose:true});
+    let size=0,finished=false;
+    const finish=error=>{
+      if(finished)return;finished=true;
+      file.stream.removeListener("data",count);
+      req.removeListener("aborted",abort);
+      if(error){file.stream.unpipe(output);output.destroy();try{fs.unlinkSync(target)}catch{}return cb(error);}
+      cb(null,{destination:directory,filename:path.basename(target),path:target,size});
+    };
+    const count=chunk=>{size+=chunk.length;req.studioUploadBytes=(req.studioUploadBytes||0)+chunk.length;if(req.studioUploadBytes>studioUploadLimit)finish(new Error("Combined media upload is too large."));};
+    const abort=()=>finish(new Error("Media upload interrupted."));
+    req.once("aborted",abort);
+    file.stream.once("limit",()=>finish(new Error("Media file exceeds the upload limit.")));
+    file.stream.on("data",count);
+    file.stream.once("error",finish);
+    output.once("error",finish);
+    output.once("close",()=>{if(!finished)finish(output.writableFinished?undefined:new Error("Media storage interrupted."));});
+    if(req.aborted)return abort();
+    file.stream.pipe(output);
+  },
+  _removeFile(req,file,cb){fs.unlink(file.path,error=>cb(error&&error.code!=="ENOENT"?error:null));}
+};
 const studioUpload=multer({
-  storage:multer.diskStorage({
-    destination(req,file,cb){const dir=path.join(uploadRoot,'studio',String(req.saas.organisation_id).replace(/[^a-zA-Z0-9-]/g,''));fs.mkdirSync(dir,{recursive:true});cb(null,dir)},
-    filename(req,file,cb){cb(null,crypto.randomUUID()+(STUDIO_TYPES[file.mimetype]?.[1]||''))}
-  }),
-  limits:{fileSize:Number(env.STUDIO_MEDIA_MAX_MB||200)*1024*1024,files:10},
+  storage:studioStorage,
+  limits:{fileSize:studioUploadLimit,files:10,fields:8,fieldSize:8192,parts:18,fieldNameSize:128,fieldNestingDepth:2,fieldArrayIndexLimit:16},
   fileFilter(req,file,cb){STUDIO_TYPES[file.mimetype]?cb(null,true):cb(new Error('Use a photo (JPG, PNG, WebP, HEIC), a video (MP4, MOV, WebM) or audio file.'))}
 });
+let studioUploadsActive=0;
+const studioUploadsByOrg=new Set();
+function studioUploadAdmission(req,res,next){
+  const org=req.saas.organisation_id;
+  if(studioUploadsActive>=2||studioUploadsByOrg.has(org)){res.set("Retry-After","10");return res.status(429).json({ok:false,error:"Another media upload is in progress. Please try again shortly."});}
+  studioUploadsActive++;studioUploadsByOrg.add(org);
+  let released=false;
+  const release=()=>{if(released)return;released=true;studioUploadsActive--;studioUploadsByOrg.delete(org);};
+  res.once("finish",release);res.once("close",release);
+  next();
+}
 const studioRoles=['owner','admin','manager','super_admin','director'];
 const imageVariants=createImageVariants({uploadRoot});
 app.get('/api/saas/media',requireSaasUser,requireSaasRole(...studioRoles),(req,res)=>{
   const media=db.prepare(`SELECT id,original_name,mime_type,kind,size_bytes,source,tags,created_at FROM tenant_media WHERE organisation_id=? ORDER BY created_at DESC LIMIT 300`).all(req.saas.organisation_id);
   res.json({ok:true,media});
 });
-app.post('/api/saas/media',requireSaasUser,requireSaasRole(...studioRoles),(req,res)=>{
-  studioUpload.array('files',10)(req,res,err=>{
-    if(err)return res.status(400).json({ok:false,error:err.code==='LIMIT_FILE_SIZE'?'That file is too large. Keep each file under '+(env.STUDIO_MEDIA_MAX_MB||200)+' MB.':err.message});
+app.post('/api/saas/media',requireSaasUser,requireSaasRole(...studioRoles),studioUploadAdmission,(req,res)=>{
+  studioUpload.array('files',10)(req,res,async err=>{
+    const files=Array.isArray(req.files)?req.files:[];
+    const cleanup=()=>{for(const f of files){try{const target=checkedMediaPath(uploadRoot,req.saas.organisation_id,f.filename,{allowEmpty:true});if(target===f.path)fs.unlinkSync(target);}catch(error){if(error.code!=="ENOENT")console.warn("[studio-upload] cleanup requires review");}}};
+    if(req.aborted||res.destroyed){cleanup();return;}
+
+    if(err){cleanup();return res.status(400).json({ok:false,error:err.code==='LIMIT_FILE_SIZE'?'That file is too large. Keep each file under '+(env.STUDIO_MEDIA_MAX_MB||200)+' MB.':'Media upload failed. Check the file type and upload limits.'});}
     if(!req.files?.length)return res.status(400).json({ok:false,error:'Choose at least one photo, video or audio file.'});
+    if(!currentMediaAuthority(req,studioRoles)){cleanup();return res.status(403).json({ok:false,error:"Workspace authorization changed."});}
+    try{for(const f of files){const target=checkedMediaPath(uploadRoot,req.saas.organisation_id,f.filename,{size:f.size});if(target!==f.path)throw new Error("Invalid media storage path");verifyStudioMedia(target,f.mimetype);}}catch{cleanup();return res.status(400).json({ok:false,error:"Invalid or unsafe media file."});}
+    try{
+      const cfg=scannerConfig(env);
+      for(const f of files){
+        if(req.aborted||res.destroyed){cleanup();return;}
+        if(!currentMediaAuthority(req,studioRoles)){cleanup();return res.status(403).json({ok:false,error:"Workspace authorization changed."});}
+        const scan=await scanFile(f.path,cfg,studioUploadLimit);
+        if(req.aborted||res.destroyed){cleanup();return;}
+        if(scan.status==="infected"){cleanup();return res.status(400).json({ok:false,error:"Media blocked by malware scanner."});}
+        if(cfg.required&&scan.status!=="clean"){cleanup();return res.status(503).json({ok:false,error:"Media cannot be checked right now. Please try again shortly."});}
+        const target=checkedMediaPath(uploadRoot,req.saas.organisation_id,f.filename,{size:f.size});
+        if(target!==f.path)throw new Error("Media storage changed");
+        verifyStudioMedia(target,f.mimetype);
+      }
+    }catch{cleanup();if(!res.destroyed)return res.status(400).json({ok:false,error:"Media validation failed."});return;}
+    if(req.aborted||res.destroyed){cleanup();return;}
+    try{
+      for(const f of files){
+        const target=checkedMediaPath(uploadRoot,req.saas.organisation_id,f.filename,{size:f.size});
+        if(target!==f.path)throw new Error("Media storage changed");
+        verifyStudioMedia(target,f.mimetype);
+      }
+    }catch{cleanup();return res.status(400).json({ok:false,error:"Media storage validation failed."});}
     const now=new Date().toISOString(),ins=db.prepare(`INSERT INTO tenant_media (id,organisation_id,original_name,stored_name,mime_type,kind,size_bytes,source,created_by_user_id,created_at) VALUES (?,?,?,?,?,?,?,'upload',?,?)`);
     const ids=[];
-    db.transaction(()=>{for(const f of req.files){const id=crypto.randomUUID();ids.push(id);ins.run(id,req.saas.organisation_id,String(f.originalname||'file').replace(/[\u0000-\u001f]/g,'').slice(0,200),f.filename,f.mimetype,STUDIO_TYPES[f.mimetype][0],f.size,req.saas.user_id,now)}})();
+    try{db.transaction(()=>{if(!currentMediaAuthority(req,studioRoles))throw Object.assign(new Error("Workspace authorization changed."),{status:403});for(const f of files){const id=crypto.randomUUID();ids.push(id);ins.run(id,req.saas.organisation_id,String(f.originalname||'file').replace(/[\u0000-\u001f]/g,'').slice(0,200),f.filename,f.mimetype,STUDIO_TYPES[f.mimetype][0],f.size,req.saas.user_id,now)}}).immediate();}catch(error){cleanup();return res.status(error.status===403?403:500).json({ok:false,error:error.status===403?"Workspace authorization changed.":"Media could not be saved."});}
     saasAudit(req,'media.uploaded','tenant_media',ids[0],{count:ids.length});
     res.status(201).json({ok:true,saved:ids.length,ids});
   });
@@ -5693,25 +5879,33 @@ app.get('/m/:token',(req,res)=>{
   const t=readMediaToken(env,req.params.token);
   const m=t&&db.prepare(`SELECT * FROM tenant_media WHERE id=? AND organisation_id=? AND kind IN ('photo','video')`).get(t.id,t.org);
   if(!m)return res.status(404).type('text/plain').send('Not found');
-  const file=path.join(uploadRoot,'studio',String(m.organisation_id).replace(/[^a-zA-Z0-9-]/g,''),m.stored_name);
-  if(!fs.existsSync(file))return res.status(404).type('text/plain').send('Not found');
+  let file;try{file=checkedMediaPath(uploadRoot,m.organisation_id,m.stored_name,{size:m.size_bytes});verifyStudioMedia(file,m.mime_type)}catch{return res.status(404).type('text/plain').send('Not found');}
   const send=(f,type)=>{res.set({'content-type':type,'x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; sandbox",'cache-control':'public, max-age=86400','x-robots-tag':'noindex'});res.sendFile(f)};
   // T-051: ?w=320|640|960|1280|1920 serves a WebP copy of a photo at that width (the original if it cannot be made).
-  if(req.query.w!==undefined&&m.kind==='photo')return imageVariants.variant(m,Number(req.query.w)).then(v=>v?send(v,'image/webp'):send(file,m.mime_type)).catch(()=>send(file,m.mime_type));
+  if(req.query.w!==undefined&&m.kind==='photo'){
+    const deliver=v=>{
+      const current=db.prepare("SELECT * FROM tenant_media WHERE id=? AND organisation_id=? AND kind='photo'").get(m.id,m.organisation_id);
+      if(!current||current.stored_name!==m.stored_name||current.mime_type!==m.mime_type||current.size_bytes!==m.size_bytes)return res.status(404).type('text/plain').send('Not found');
+      let original;try{original=checkedMediaPath(uploadRoot,current.organisation_id,current.stored_name,{size:current.size_bytes});verifyStudioMedia(original,current.mime_type)}catch{return res.status(404).type('text/plain').send('Not found');}
+      if(v){let variant;try{variant=checkedMediaPath(uploadRoot,current.organisation_id,path.basename(v),{category:'studio-variants'});if(variant!==v)throw new Error("Invalid variant path");verifyStudioMedia(variant,'image/webp')}catch{return send(original,current.mime_type);}return send(variant,'image/webp');}
+      return send(original,current.mime_type);
+    };
+    return imageVariants.variant(m,Number(req.query.w)).then(deliver,()=>deliver(null));
+  }
   send(file,m.mime_type);
 });
 // T-051: a public link to one of the business's photos for its website. The link names one file of this business only.
 app.post('/api/saas/media/:id/site-link',requireSaasUser,requireSaasRole(...studioRoles),(req,res)=>{
-  const m=db.prepare(`SELECT id,kind,original_name FROM tenant_media WHERE id=? AND organisation_id=?`).get(req.params.id,req.saas.organisation_id);
+  const m=db.prepare(`SELECT * FROM tenant_media WHERE id=? AND organisation_id=?`).get(req.params.id,req.saas.organisation_id);
   if(!m)return res.status(404).json({ok:false,error:'Media not found.'});
   if(m.kind!=='photo')return res.status(400).json({ok:false,error:'Choose a photo for a website image.'});
+  try{const file=checkedMediaPath(uploadRoot,m.organisation_id,m.stored_name,{size:m.size_bytes});verifyStudioMedia(file,m.mime_type)}catch{return res.status(404).json({ok:false,error:'Media not available.'});}
   res.json({ok:true,url:`/m/${mediaToken(env,req.saas.organisation_id,m.id)}`,name:m.original_name});
 });
 app.get('/api/saas/media/:id/file',requireSaasUser,requireSaasRole(...studioRoles),(req,res)=>{
   const m=db.prepare(`SELECT * FROM tenant_media WHERE id=? AND organisation_id=?`).get(req.params.id,req.saas.organisation_id);
   if(!m)return res.status(404).json({ok:false,error:'Media not found.'});
-  const file=path.join(uploadRoot,'studio',String(req.saas.organisation_id).replace(/[^a-zA-Z0-9-]/g,''),m.stored_name);
-  if(!fs.existsSync(file))return res.status(404).json({ok:false,error:'The stored file is missing.'});
+  let file;try{file=checkedMediaPath(uploadRoot,m.organisation_id,m.stored_name,{size:m.size_bytes});verifyStudioMedia(file,m.mime_type)}catch{return res.status(404).json({ok:false,error:'Media not available.'});}
   res.set({'content-type':m.mime_type,'x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; sandbox",'cache-control':'private, no-store'});
   res.sendFile(file);
 });
@@ -7524,7 +7718,7 @@ jobQueue.register('campaign.send',async({owner,id},{organisationId})=>{
   const r=await commsService.sendBatch(owner,id,{isPaused:()=>automationEngine.pauseState(owner==='platform'?null:owner).paused});if(!r.done&&!r.reconciliation_required)commsService.enqueueSend(owner,id,r.wait_until||new Date(Date.now()+(r.paused?60000:1000)).toISOString());return r},{maxAttempts:3,baseDelayMs:30000,timeoutMs:120000});
 if(env.NODE_ENV!=='test')setInterval(()=>{commsService.sendDue().catch(e=>console.warn('[comms] scheduled send:',e.message))},30000).unref();
 const seoEngineRef={current:null};
-const seoService=createSeoService({db,env,resolveHost:seoPublicHost,profileOf:seoCluster.profileOf,connections:integrationConnections,
+const seoService=createSeoService({db,env,crawlFetchImpl:!isolation && testReadiness ? createIsolatedTestTransport(`http://127.0.0.1:${port}`) : undefined,resolveHost:seoPublicHost,profileOf:seoCluster.profileOf,connections:integrationConnections,
   ai:async({system,user})=>(await generateAiText({system,messages:[{role:'user',content:user}],remember_conversation:false,max_output_tokens:1800})).text,
   aiAvailable:()=>aiProviderStatus().configured,ownBase:()=>String(env.PUBLIC_BASE_URL||'').replace(/\/$/,''),engineRef:seoEngineRef});
 let agentSupervisor=null; // MB-13: the AI Supervisor over the agents (set with the registry)
@@ -7634,7 +7828,7 @@ installAppointments(app,{
     return authorizeC02Request(req,context,'jobs',action);
   }
 });
-installAiVideo(app,{db,env,uploadRoot,requireSaasUser,requireSaasRole,saasAudit,runtime:integrationRuntime,generateAiText,notify:notifications});
+installAiVideo(app,{db,env,uploadRoot,requireSaasUser,requireSaasRole,currentMediaAuthority,backgroundMediaAuthority,saasAudit,runtime:integrationRuntime,generateAiText,notify:notifications});
 installStudioProjects(app,{db,requireSaasUser,requireSaasRole,saasAudit,generateAiText});
 installStudioLibrary(app,{db,env,uploadRoot,requireSaasUser,requireSaasRole,saasAudit});
 installStudioCaptions(app,{db,env,uploadRoot,requireSaasUser,requireSaasRole,saasAudit,generateAiText,transcribe:async(file,language)=>{if(!freeAiModeEnabled()&&openAiSpeechConfig())return transcribeWithOpenAi(file,language);if(geminiApiKey())return transcribeWithGemini(file,language);throw Object.assign(new Error('Speech unavailable'),{upstreamStatus:503})}});

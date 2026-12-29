@@ -466,12 +466,12 @@ function seoOps(key, label, trigger, period) {
     preview: () => ({ description: label, data_involved: ['Your website', 'Connected Google data'], expected_outcome: period === 'daily' ? 'An audit and an alert if anything critical is broken.' : period === 'weekly' ? 'Google data synced, audit re-run, clusters refreshed and a weekly report.' : 'A monthly report with clusters and recommendations.' }),
     async executeAsync(ctx) {
       const owner = ctx.org || 'platform', r = await ctx.deps.seo[period](owner);
-      if (period === 'daily' && (r.critical?.length || r.outage || r.not_indexed?.length)) {
-        const lines = [...(r.outage ? ['The home page did not load.'] : []), ...r.critical.map((c) => `${c.title} (${c.count})`), ...r.not_indexed.map((n) => `Google: ${n.url} is ${n.coverage || 'not indexed'}`)];
-        ctx.deps.outputs.add(ctx, { kind: 'alert', title: 'SEO: critical problems found today', body: lines.map((l) => '• ' + l).join('\n'), link: '#growth/seo' });
-        if (ctx.org) ctx.deps.notify(ctx.org, { kind: 'seo_alert', title: 'Website problems found', body: lines.slice(0, 3).join('; '), link: '#growth/seo', dedupe: `seo-daily:${ctx.org}:${new Date().toISOString().slice(0, 10)}` });
+      if (period === 'daily' && (r.critical?.length || r.outage || r.audit_failed || r.not_indexed?.length)) {
+        const lines = [...(r.outage ? ['The home page did not load.'] : []), ...(r.audit_failed ? ["The website audit could not complete. Website availability is unconfirmed."] : []), ...r.critical.map((c) => `${c.title} (${c.count})`), ...r.not_indexed.map((n) => `Google: ${n.url} is ${n.coverage || 'not indexed'}`)];
+        ctx.deps.outputs.add(ctx, { kind: 'alert', title: r.audit_failed ? "SEO: audit could not complete" : "SEO: critical problems found today", body: lines.map((l) => '• ' + l).join('\n'), link: '#growth/seo' });
+        if (ctx.org) ctx.deps.notify(ctx.org, { kind: 'seo_alert', title: r.audit_failed ? "Website audit incomplete" : "Website problems found", body: lines.slice(0, 3).join('; '), link: '#growth/seo', dedupe: `seo-daily:${ctx.org}:${new Date().toISOString().slice(0, 10)}` });
       }
-      return { ref: r.report_id || r.audit_id || null, summary: r.skipped || (period === 'daily' ? `Audit score ${r.score}; ${r.critical.length} critical problem(s).` : period === 'weekly' ? `${r.clusters} topic clusters; weekly report ready.` : `Monthly report ready; ${r.gaps} content gap(s).`), link: '#growth/seo-reports' };
+      return { ref: r.report_id || r.audit_id || null, summary: r.skipped || (period === 'daily' ? (r.audit_failed ? "Website audit incomplete; availability unconfirmed. No new audit score measured." : `Audit score ${r.score}; ${r.critical.length} critical problem(s).`) : period === 'weekly' ? `${r.clusters} topic clusters; weekly report ready.` : `Monthly report ready; ${r.gaps} content gap(s).`), link: '#growth/seo-reports' };
     },
     verify(ctx, p, r) { if (!r.ref) return { ok: true, warning: true, detail: r.summary }; const ok = ctx.db.prepare('SELECT 1 FROM seo_reports WHERE id=? UNION SELECT 1 FROM seo_audits WHERE id=?').get(r.ref, r.ref); return ok ? { ok: true, detail: 'Report saved in Website & Visibility > Reports.' } : { ok: false, detail: 'The report was not saved.' }; } });
   return { [key]: def('business'), ['platform_' + key]: def('platform') };

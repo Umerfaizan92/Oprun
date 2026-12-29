@@ -1,3 +1,5 @@
+import { publicHost, boundedPublicHost } from './public-network.js';
+import { publicFetch } from './public-http.js';
 // Weekly SEO and AI-search (GEO) check of Oprun's own public pages, with an optional, polite competitor comparison.
 // Own pages are read from disk. Competitor pages are fetched only when the operator lists them, over https, honouring robots.txt.
 // No scraping of logged-in or private pages, and nothing here touches any subscriber's data.
@@ -77,13 +79,9 @@ export function robotsAllows(robotsTxt, pathname) {
   return !best || best[0] === 'allow';
 }
 
-export async function publicHost(host) {
-  if (net.isIP(host)) return !isPrivateIp(host);
-  try { const a = await dns.lookup(host, { all: true }); return a.length > 0 && a.every((x) => !isPrivateIp(x.address)); } catch { return false; }
-}
-function isPrivateIp(ip) { return /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.|::1$|fc|fd|fe80)/i.test(ip) || ip === '::'; }
+export { publicHost };
 
-export function installVisibility(app, { db, env, requireAdmin, siteRoot, generateAiText, fetchImpl = fetch, resolveHost = publicHost, timers = true }) {
+export function installVisibility(app, { db, env, requireAdmin, siteRoot, generateAiText, fetchImpl = publicFetch, resolveHost = publicHost, timers = true }) {
   db.exec(`CREATE TABLE IF NOT EXISTS visibility_competitors (id TEXT PRIMARY KEY, url TEXT NOT NULL UNIQUE, label TEXT, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS visibility_reports (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, trigger TEXT NOT NULL, score INTEGER NOT NULL, previous_score INTEGER, pages_json TEXT NOT NULL, site_json TEXT NOT NULL, competitors_json TEXT NOT NULL, summary TEXT, summary_source TEXT, seen_at TEXT);
     CREATE INDEX IF NOT EXISTS idx_visibility_reports ON visibility_reports(created_at);`);
@@ -92,7 +90,7 @@ export function installVisibility(app, { db, env, requireAdmin, siteRoot, genera
 
   async function fetchText(url, ms = 8000) {
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
-    try { const r = await fetchImpl(url, { signal: ctl.signal, redirect: 'manual', headers: { 'user-agent': UA, accept: 'text/html,text/plain' } }); const body = (await r.text()).slice(0, 400000); return { ok: r.status >= 200 && r.status < 300, status: r.status, body }; }
+    try { const r = await fetchImpl(url, { signal: ctl.signal, redirect: 'manual', maxBytes: 400000, headers: { 'user-agent': UA, accept: 'text/html,text/plain' } }); const body = (await r.text()).slice(0, 400000); return { ok: r.status >= 200 && r.status < 300, status: r.status, body }; }
     catch (e) { return { ok: false, status: 0, body: '', error: e.name === 'AbortError' ? 'timed out' : 'unreachable' }; } finally { clearTimeout(t); }
   }
 
@@ -126,9 +124,10 @@ export function installVisibility(app, { db, env, requireAdmin, siteRoot, genera
   }
 
   async function checkCompetitor(c, mine) {
-    const res = { url: c.url, label: c.label || new URL(c.url).hostname, ok: false };
+    const res = { url: c.url, label: c.label || String(c.url || ""), ok: false };
     let u; try { u = new URL(c.url); } catch { return { ...res, note: 'Not a valid address.' }; }
-    if (u.protocol !== 'https:' || !(await resolveHost(u.hostname))) return { ...res, note: 'Skipped: only public https sites can be checked.' };
+    res.label = c.label || u.hostname;
+    if (u.username || u.password || u.protocol !== 'https:' || !(await boundedPublicHost(u.hostname, resolveHost, 5000))) return { ...res, note: 'Skipped: only public https sites can be checked.' };
     const rb = await fetchText(`${u.origin}/robots.txt`, 5000);
     if (rb.ok && !robotsAllows(rb.body, u.pathname || '/')) return { ...res, note: 'Skipped: their robots.txt asks automated tools not to read this page.' };
     const pg = await fetchText(u.href);

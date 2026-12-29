@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { probe, runMediaTool, writePrivateFile, copyPrivateFile, ffmpegPath } from './media-tools.js';
-import { verifyStudioMedia } from './studio-media-safety.js';
+import { verifyStudioMedia, checkedMediaPath, checkedMediaDirectory } from './studio-media-safety.js';
 
 const FONTS = path.join(path.dirname(fileURLToPath(import.meta.url)), 'assets', 'fonts');
 const F = { hook: path.join(FONTS, 'Anton-Regular.ttf'), bold: path.join(FONTS, 'Poppins-ExtraBold.ttf'), semi: path.join(FONTS, 'Poppins-SemiBold.ttf') };
@@ -116,7 +116,6 @@ export function installReelMaker(app, { db, env = {}, uploadRoot, queue, require
   const gate = [requireSaasUser, requireSaasRole(...STAFF)], org = (r) => r.saas.organisation_id, iso = () => new Date().toISOString();
   const fail = (res, s, e) => res.status(s).json({ ok: false, error: e });
   const media = (o, id) => db.prepare('SELECT * FROM tenant_media WHERE organisation_id=? AND id=?').get(o, id);
-  const stored = (o, name) => { if (path.basename(name) !== name) throw Error('Invalid media path'); return path.join(uploadRoot, 'studio', o.replace(/[^a-zA-Z0-9-]/g, ''), name); };
   const profile = (o) => db.prepare('SELECT o.name,o.display_name,o.brand_primary_color,o.city,op.business_type,op.phone,op.website,op.service_area,op.services FROM organisations o LEFT JOIN onboarding_profiles op ON op.organisation_id=o.id WHERE o.id=?').get(o) || {};
   const get = (o, id) => db.prepare('SELECT * FROM reel_jobs WHERE organisation_id=? AND id=?').get(o, id);
   const pub = (r) => { const s = JSON.parse(r.spec_json); return { id: r.id, title: s.title || s.hook, template: s.template, aspect_ratio: s.aspect_ratio, status: r.status, media_id: r.media_id, preview_url: r.media_id ? `/api/saas/media/${r.media_id}/file` : null, caption: s.caption, error: r.error, seconds: r.seconds, created_at: r.created_at }; };
@@ -195,7 +194,7 @@ export function installReelMaker(app, { db, env = {}, uploadRoot, queue, require
     for (let i = 0; i < scenes.length; i++) {
       if (get(o, row.id)?.status === 'cancelled') return null;
       const sc = scenes[i], m = media(o, sc.media_id); if (!m) throw Error('A photo or video was removed from the library.');
-      const file = stored(o, m.stored_name); verifyStudioMedia(file, m.mime_type);
+      const file = checkedMediaPath(uploadRoot,o,m.stored_name,{size:m.size_bytes}); verifyStudioMedia(file, m.mime_type);
       const info = await probe(file, env), isPhoto = m.kind === 'photo';
       const textSecs = sc.blocks.reduce((n, b) => n + b.lines.join(' ').length, 0) / 14; // reading time
       let secs = sc.seconds || (isPhoto ? Math.min(6, Math.max(i === 0 ? 3.2 : 2.6, 1.2 + textSecs)) : Math.min(6, Math.max(2, (info.seconds || 3) - sc.start)));
@@ -233,7 +232,7 @@ export function installReelMaker(app, { db, env = {}, uploadRoot, queue, require
       let graph = `[0:v]vignette=PI/4,format=yuv420p,${textFilters(temp, 'end', W, H, lines).join(',')}[v]`;
       if (s.logo_media_id) {
         const lm = media(o, s.logo_media_id); if (!lm) throw Error('The logo was removed from the library.');
-        const lf = stored(o, lm.stored_name); verifyStudioMedia(lf, lm.mime_type); args.push('-loop', '1', '-t', String(secs), '-i', lf);
+        const lf = checkedMediaPath(uploadRoot,o,lm.stored_name,{size:lm.size_bytes}); verifyStudioMedia(lf, lm.mime_type); args.push('-loop', '1', '-t', String(secs), '-i', lf);
         const box = Math.round(base * 0.26);
         graph = `[0:v]vignette=PI/4[b0];[2:v]scale=${box}:${box}:force_original_aspect_ratio=decrease,format=rgba[lg];[b0][lg]overlay=(W-w)/2:${Math.round(H * (vertical ? 0.42 : 0.36)) - box - Math.round(base * 0.05)}:shortest=1,format=yuv420p,${textFilters(temp, 'end', W, H, lines).join(',')}[v]`;
       }
@@ -258,7 +257,7 @@ export function installReelMaker(app, { db, env = {}, uploadRoot, queue, require
     // Voice or music on top: fades out at the end; the reel keeps its length.
     if (s.audio) {
       const m = media(o, s.audio.media_id); if (!m) throw Error('The voice or music was removed from the library.');
-      const af = stored(o, m.stored_name); verifyStudioMedia(af, m.mime_type);
+      const af = checkedMediaPath(uploadRoot,o,m.stored_name,{size:m.size_bytes}); verifyStudioMedia(af, m.mime_type);
       const out = path.join(temp, 'mixed.mp4'), fadeAt = Math.max(0, total - 1.2).toFixed(2);
       const mix = s.audio.keep_original ? `[1:a]volume=${s.audio.volume},apad,afade=t=out:st=${fadeAt}:d=1.2[m];[0:a][m]amix=inputs=2:duration=first:normalize=0[a]` : `[1:a]volume=${s.audio.volume},apad,afade=t=out:st=${fadeAt}:d=1.2[a]`;
       await runMediaTool(['-y', '-i', final, '-i', af, '-filter_complex', mix, '-map', '0:v:0', '-map', '[a]', '-t', total.toFixed(3), '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out], { env, timeoutMs: 20 * 60_000 });
@@ -271,7 +270,7 @@ export function installReelMaker(app, { db, env = {}, uploadRoot, queue, require
     const row = get(o, id); if (!row || ['cancelled', 'succeeded'].includes(row.status)) return { skipped: true };
     const allowed = () => Boolean(db.prepare(`SELECT 1 FROM memberships WHERE organisation_id=? AND user_id=? AND status='active' AND role IN (${STAFF.map(() => '?').join(',')})`).get(o, row.created_by, ...STAFF));
     if (!allowed()) { db.prepare("UPDATE reel_jobs SET status='failed',error='Workspace access changed before the reel was made.',updated_at=? WHERE id=?").run(iso(), id); return { failed: true }; }
-    const dir = path.join(uploadRoot, 'studio', o.replace(/[^a-zA-Z0-9-]/g, '')); fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const dir = checkedMediaDirectory(uploadRoot,"studio",o,{create:true});
     const temp = fs.mkdtempSync(path.join(dir, '.reel-'));
     try {
       db.prepare("UPDATE reel_jobs SET status='processing',error=NULL,updated_at=? WHERE id=?").run(iso(), id);

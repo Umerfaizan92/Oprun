@@ -84,16 +84,17 @@ export function installDocumentAttachments(app, { db, requireSaasUser, staffAcce
   app.post('/api/saas/documents/:id/attachments', requireSaasUser, (req, res) => {
     const r = recordFor(req, req.params.id, 'edit'); if (!r.doc) return res.status(r.status).json({ ok: false, error: r.error });
     upload.array('files', MAX_FILES)(req, res, async (err) => {
-      const drop = () => { for (const f of req.files || []) fs.rmSync(f.path, { force: true }); };
+      const files = Array.isArray(req.files) ? req.files : [];
+      const drop = () => { for (const f of files) fs.rmSync(f.path, { force: true }); };
       if (err) { drop(); return res.status(400).json({ ok: false, error: err.code === 'LIMIT_FILE_SIZE' ? 'That file is too large.' : err.code === 'LIMIT_FILE_COUNT' ? `Add up to ${MAX_FILES} files at a time.` : err.message }); }
-      if (!req.files?.length) return res.status(400).json({ ok: false, error: 'Choose at least one photo or PDF.' });
+      if (!files.length) return res.status(400).json({ ok: false, error: 'Choose at least one photo or PDF.' });
       const label = Object.hasOwn(ATTACHMENT_LABELS, String(req.body?.label || '')) ? String(req.body.label) : 'other';
       const org = req.saas.organisation_id;
       const have = db.prepare('SELECT COUNT(*) n FROM document_attachments WHERE organisation_id=? AND document_id=?').get(org, r.doc.id).n;
-      if (have + req.files.length > MAX_PER_DOCUMENT) { drop(); return res.status(400).json({ ok: false, error: `A record can hold up to ${MAX_PER_DOCUMENT} files. Remove some first.` }); }
+      if (have + files.length > MAX_PER_DOCUMENT) { drop(); return res.status(400).json({ ok: false, error: `A record can hold up to ${MAX_PER_DOCUMENT} files. Remove some first.` }); }
       if (objectStorage.config.mode === 's3' && !objectStorage.config.ready) { drop(); return res.status(503).json({ ok: false, error: 'File storage is being set up. Please try again later.' }); }
       try {
-        for (const f of req.files) {
+        for (const f of files) {
           const check = await inspectUpload(fs.readFileSync(f.path), { declaredType: f.mimetype, maxBytes, env, allowed: Object.keys(ATTACHMENT_TYPES) });
           if (!check.ok) { drop(); saasAudit(req, 'document_attachment.blocked', r.doc.kind, r.doc.id, { reason: check.reason, scan: check.scan?.status || null }); return res.status(400).json({ ok: false, error: check.message }); }
           f.scan = check.scan?.status || 'not_scanned';
@@ -106,7 +107,7 @@ export function installDocumentAttachments(app, { db, requireSaasUser, staffAcce
           });
         }
 
-        if (objectStorage.config.ready) for (const f of req.files) {
+        if (objectStorage.config.ready) for (const f of files) {
           const permitted = recordFor(req,r.doc.id,'edit');
           if (!permitted.doc) {
             drop();
@@ -129,13 +130,13 @@ export function installDocumentAttachments(app, { db, requireSaasUser, staffAcce
           'SELECT COUNT(*) n FROM document_attachments WHERE organisation_id=? AND document_id=?'
         ).get(org,r.doc.id).n;
 
-        if (count + req.files.length > MAX_PER_DOCUMENT)
+        if (count + files.length > MAX_PER_DOCUMENT)
           return {
             status:400,
             error:`A record can hold up to ${MAX_PER_DOCUMENT} files. Remove some first.`
           };
 
-        for (const f of req.files) { const id = crypto.randomUUID(); ids.push(id); ins.run(id, org, r.doc.id, label, String(f.originalname || 'file').replace(/[\u0000-\u001f/\\]/g, '').slice(0, 200) || 'file', f.filename, f.mimetype, f.size, req.saas.user_id, now); }
+        for (const f of files) { const id = crypto.randomUUID(); ids.push(id); ins.run(id, org, r.doc.id, label, String(f.originalname || 'file').replace(/[\u0000-\u001f/\\]/g, '').slice(0, 200) || 'file', f.filename, f.mimetype, f.size, req.saas.user_id, now); }
         return {saved:true};
       }).immediate();
 
