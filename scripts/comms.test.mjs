@@ -582,7 +582,7 @@ test('media studio: "Select all platforms" saves one render per platform in that
 test('campaigns and posts: several photos and a video travel with a campaign, appear in the email and the calendar (T-179)', async (t) => {
   const { s, mock, owner, O, sql, stop } = await setup(); t.after(stop);
   const now = new Date().toISOString();
-  const upload = async (cookie, files) => { const form = new FormData(); for (const [name, type] of files) form.append('files', new Blob([Buffer.from('fake-bytes-' + name)], { type }), name); const r = await fetch(s.base + '/api/saas/media', { method: 'POST', headers: { cookie }, body: form }); return { status: r.status, json: await r.json() }; };
+  const upload = async (cookie, files) => { const form = new FormData(); for (const [name, type] of files) form.append('files', new Blob([type === 'image/jpeg' ? await (await import('sharp')).default({create:{width:32,height:32,channels:3,background:'#246789'}}).jpeg().toBuffer() : Buffer.concat([Buffer.from([0,0,0,24]),Buffer.from('ftypmp42'),Buffer.alloc(200,7)])], { type }), name); const r = await fetch(s.base + '/api/saas/media', { method: 'POST', headers: { cookie }, body: form }); return { status: r.status, json: await r.json() }; };
   const up = await upload(owner.cookie, [['before.jpg', 'image/jpeg'], ['after.jpg', 'image/jpeg'], ['walkthrough.mp4', 'video/mp4']]);
   assert.equal(up.status, 201, JSON.stringify(up.json)); const [p1, p2, v1] = up.json.ids;
   const other = await seedOwner(s, { business: 'Other Media Co', email: 'other-media@other.example.test' });

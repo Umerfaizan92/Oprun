@@ -110,6 +110,25 @@
     // Retain live references even if a module replaces its tabs with identical text.
     const sameSources = dock._sources?.length === sources.length && sources.every((s, i) => s.buttons.length === dock._sources[i].buttons.length && s.buttons.every((b, j) => b === dock._sources[i].buttons[j]));
     if (next === signature && sameSources) return;
+    // Preserve live controls when only the selected or disabled state changes.
+    if (sameSources && sources.length && signature) {
+      const previous = JSON.parse(signature), current = JSON.parse(next);
+      const structure = value => JSON.stringify([...value.slice(0, 6), value[6].map(([label, buttons]) => [label, buttons.map(button => button[0])])]);
+      if (structure(previous) === structure(current) && sources.every(({buttons}, i) => buttons.every((b, j) => sections.querySelector(`[data-dock-key="section-${i}-${j}"]`)))) {
+        signature = next;
+        dock._sources = sources;
+        sources.forEach(({buttons}, i) => buttons.forEach((b, j) => {
+          const proxy = sections.querySelector(`[data-dock-key="section-${i}-${j}"]`);
+          const selected = b.getAttribute("aria-selected") === "true" || !!b.getAttribute("aria-current");
+          proxy.disabled = b.disabled;
+          if (selected) proxy.setAttribute("aria-current", "location");
+          else proxy.removeAttribute("aria-current");
+          if (b.hasAttribute("aria-controls")) proxy.setAttribute("aria-controls", b.getAttribute("aria-controls"));
+          else proxy.removeAttribute("aria-controls");
+        }));
+        return;
+      }
+    }
     signature = next; dock._sources = sources;
     const focused = dock.contains(document.activeElement) || actions?.contains(document.activeElement) ? document.activeElement.dataset.dockKey : null;
     const sectionScroll = sections.childElementCount ? sections.scrollLeft : 0; // TR-72: an empty bar has nothing to keep (reading it forces a layout)

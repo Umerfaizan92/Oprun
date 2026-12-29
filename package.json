@@ -120,7 +120,7 @@
     "@mediapipe/selfie_segmentation": "^0.1.1675465747",
     "axe-core": "4.14.0",
     "esbuild": "0.25.12",
-    "jsdom": "26.1.0",
+    "jsdom": "29.1.1",
     "pixelmatch": "7.2.0",
     "playwright": "1.62.1",
     "pngjs": "7.0.0",
