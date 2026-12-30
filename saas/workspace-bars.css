@@ -277,7 +277,7 @@ html[data-theme="light"] body #workspace .cc-group .cc-tile-icon{background:colo
   }
 }
 
-@media (max-width:699px) {
+@media (max-width:700px) {
   html body.portal-workspace #finreconcile-view
   > .page-heading p:not(.kicker) {
     display: block !important;

@@ -30,8 +30,9 @@ async function mock() {
   const server = http.createServer((req, res) => {
     const chunks = []; req.on('data', (c) => chunks.push(c)); req.on('end', () => {
       const raw = Buffer.concat(chunks); let body = null; try { body = JSON.parse(raw.toString()); } catch { body = raw.length ? { raw: raw.length } : null; }
-      calls.push({ method: req.method, path: req.url, body, headers: req.headers });
-      const send = (s, o) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
+      const call = { method: req.method, path: req.url, body, headers: req.headers };
+      calls.push(call);
+      const send = (s, o) => { call.httpStatus = s; res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
       if (req.url.startsWith('/g/v1beta/models')) return send(200, { models: [] });
       if (req.url === '/g/v1beta/interactions') { n += 1; if(failNext){failNext=false;return send(429,{error:{message:'Quota exceeded'}})}tasks.set(`int-${n}`,clipFor(parseInt(body.response_format.duration,10)));return send(200,{id:`int-${n}`,status:'in_progress'}); }
       if (/^\/g\/v1beta\/interactions\/int-\d+$/.test(req.url)) return send(200, { status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'video', mime_type: 'video/mp4', data: tasks.get(req.url.split('/').at(-1)).toString('base64') }] }] });
@@ -154,16 +155,68 @@ test('long AI video: clips planned, continued from the last frame, joined; own p
   assert.ok(ended.total_seconds>=14.9&&ended.total_seconds<30.2,'only available or already-submitted current footage finishes into one full video');
   assert.equal(m.calls.filter(c=>c.path==='/g/v1beta/interactions').length,acknowledged,'Finish acknowledgement prevents any later billable request');
   const roleDb=new Database(s.dbPath);
-  { // CENTRAL-277/290: every clip has one durable reservation. Finish allows the one pre-acknowledgement dispatch to complete
-    // after the project has already joined, so give an IN-FLIGHT reservation (reserved, not held) a bounded time to settle.
-    // Held rows (needs_reconciliation=1), released rows, wrong funding or duplicate keys are never waited for and still fail.
-    const rows=()=>roleDb.prepare("SELECT idempotency_key,status,funding,needs_reconciliation held FROM ai_usage_ledger WHERE idempotency_key LIKE 'ai-video-clip:%'").all();
-    const inFlight=r=>r.status==='reserved'&&!r.held;
-    for(let i=0;i<150&&rows().some(inFlight);i++)await wait(200);
-    const ledger=rows();
-    assert.ok(ledger.length>=2,'project clips are reserved');
-    assert.ok(ledger.every(r=>r.status==='committed'&&r.funding==='subscriber'&&!r.held),'each is committed and subscriber-funded: '+JSON.stringify(ledger));
-    assert.equal(new Set(ledger.map(r=>r.idempotency_key)).size,ledger.length,'one reservation per clip'); }
+  { // Every accepted dispatch must be committed; an undispatched cancellation must be released.
+    const rows = () => roleDb.prepare(
+      "SELECT idempotency_key,status,funding,counted,needs_reconciliation held FROM ai_usage_ledger WHERE organisation_id=? AND idempotency_key LIKE 'ai-video-clip:%'"
+    ).all(owner.org);
+
+    const inFlight = r => r.status === 'reserved' && !r.held;
+    for (let i=0; i<150 && rows().some(inFlight); i++) await wait(200);
+
+    const ledger = rows();
+    assert.ok(ledger.length >= 2, 'project clips are reserved');
+
+    assert.ok(ledger.every(r =>
+      r.funding === 'subscriber' &&
+      !r.held &&
+      r.counted === 0 &&
+      ['committed','released'].includes(r.status)
+    ), 'All reservations are settled without platform allowance charges: ' + JSON.stringify(ledger));
+
+    const releasedProjects = new Set();
+
+    for (const row of ledger.filter(r => r.status === 'released')) {
+      const parts = row.idempotency_key.split(':');
+      assert.equal(parts.length, 3);
+      const project = parts[1];
+      const seq = Number(parts[2]);
+      assert.ok(Number.isInteger(seq) && seq > 0);
+
+      const state = roleDb.prepare(
+        'SELECT status,stop_requested FROM ai_video_projects WHERE id=? AND organisation_id=?'
+      ).get(project, owner.org);
+
+      assert.ok(state);
+      assert.equal(state.status, 'succeeded');
+      assert.equal(state.stop_requested, 1);
+
+      const jobs = roleDb.prepare(
+        'SELECT status,error_code,provider_task_id FROM ai_video_jobs WHERE project_id=? AND organisation_id=? AND seq=?'
+      ).all(project, owner.org, seq);
+
+      assert.equal(jobs.length, 1);
+      assert.equal(jobs[0].status, 'failed');
+      assert.equal(jobs[0].error_code, 'CANCELLED_BEFORE_SUBMISSION');
+      assert.equal(jobs[0].provider_task_id, null);
+
+      assert.ok(!releasedProjects.has(project), 'Only one pre-dispatch cancellation per stopped project');
+      releasedProjects.add(project);
+    }
+
+    const submissions = m.calls.filter(c =>
+      c.method === 'POST' && c.path === '/g/v1beta/interactions'
+    );
+
+    assert.equal(submissions.filter(c => c.httpStatus === 429).length, 1);
+    assert.ok(submissions.every(c => [200,429].includes(c.httpStatus)));
+    assert.equal(
+      ledger.filter(r => r.status === 'committed').length,
+      submissions.filter(c => c.httpStatus === 200).length,
+      'Every accepted provider submission has one committed reservation'
+    );
+
+    assert.equal(new Set(ledger.map(r => r.idempotency_key)).size, ledger.length);
+  }
   roleDb.prepare("UPDATE memberships SET role='manager' WHERE organisation_id=? AND user_id=?").run(owner.org,owner.uid);
   assert.equal((await O('POST','/api/saas/ai-video/projects',{...unlimited,continuous_consent:true})).status,403,'unlimited spending is owner/admin only');
   roleDb.prepare("UPDATE memberships SET role='owner' WHERE organisation_id=? AND user_id=?").run(owner.org,owner.uid);

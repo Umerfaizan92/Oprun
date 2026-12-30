@@ -92,7 +92,9 @@ test('AUD-04: subscriber summary renders structured data safely', async () => {
         location.hash = 'f09/staff';
       });
       await p.getByText('Permission reference', { exact: true }).waitFor();
-      const reference = await p.locator('dl.portal-facts').innerText();
+      const reference = await p.getByRole('heading', {
+        name: 'Permission reference', exact: true
+      }).locator('xpath=..').locator(':scope > dl.portal-facts').innerText();
       assert.ok(reference.includes('overview; support'));
       assert.ok(reference.includes('read; create'));
       assert.ok(!reference.includes('[object Object]'));
@@ -129,7 +131,9 @@ test('AUD-04: subscriber summary renders structured data safely', async () => {
         name: 'Read approved customers', exact: true
       }).click();
       await p.getByText('Read-only support view', { exact: true }).waitFor();
-      const support = await p.locator('dl.portal-facts').innerText();
+      const support = await p.getByRole('heading', {
+        name: 'Read-only support view', exact: true
+      }).locator('xpath=..').locator(':scope > dl.portal-facts').innerText();
       assert.ok(support.includes('Synthetic customer'));
       assert.ok(support.includes('count: 0'));
       assert.ok(support.includes('None'));

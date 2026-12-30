@@ -92,7 +92,11 @@
           ? item.right - right
           : 0;
       if (Math.abs(delta) > 0.5) {
-        sections.scrollBy({left:delta,top:0,behavior:"instant"});
+        if (typeof sections.scrollBy === 'function') {
+          sections.scrollBy({left:delta,top:0,behavior:"instant"});
+        } else {
+          sections.scrollLeft += delta;
+        }
       }
     });
   }
@@ -201,7 +205,11 @@
       }
     }
     sections.hidden = !sections.children.length;
-    sections.scrollTo({left:sectionScroll,top:0,behavior:"instant"});
+    if (typeof sections.scrollTo === 'function') {
+      sections.scrollTo({left:sectionScroll,top:0,behavior:"instant"});
+    } else {
+      sections.scrollLeft = sectionScroll;
+    }
     if (focused) { const selector = `[data-dock-key="${CSS.escape(focused)}"]`; (dock.querySelector(selector) || actions?.querySelector(selector) || (rail?.dataset.drawer === 'true' ? rail.querySelector('.business-navigation-close') : menu))?.focus({preventScroll:true}); }
     // TR-72: on the next frame, when the browser has already laid the bar out (doing it here forced an extra full layout).
     if (!dock.hidden) ensureActiveSectionVisible();
