@@ -13,7 +13,7 @@ const axe = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 let browser;
 try {
   const owner = await seedOwner(server);
-  const db = new Database(server.dbPath), now = new Date().toISOString(), token = randomBytes(18).toString('hex'), role = randomUUID();
+  const db = new Database(server.dbPath), now = new Date().toISOString(), token = randomBytes(12).toString('hex'), role = randomUUID();
   db.prepare("INSERT INTO hiring_roles(id,organisation_id,title,employment_type,public_token,created_at,updated_at) VALUES (?,?,'Site assistant','casual',?,?,?)").run(role,owner.org,token,now,now);
   for (const name of ['Pat Opted','Sam Private']) {
     db.prepare("INSERT INTO hiring_applicants(id,organisation_id,role_id,full_name,email,consent_at,notice_version,retention_until,created_at,updated_at,ai_consent_at) VALUES (?,?,?,?,'application@example.test',?,'2026-12','2099',?,?,?)")

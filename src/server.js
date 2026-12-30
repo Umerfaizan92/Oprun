@@ -54,7 +54,7 @@ import {installStaffPresence} from './staff-presence.js';
 import {installCommunicationTracking,finishTracked} from './message-delivery.js';
 import {createRecipientSendCap} from './recipient-send-cap.js';
 import {renderEmail,platformBrand} from './email-templates.js';
-import {normalizeRecoveryCode,verifyRecoveryChallenge} from './recovery-verification.js';
+import {normalizeRecoveryCode,verifyRecoveryChallenge,verificationCodeDigest,verificationCodeKeyAvailable,equalVerificationDigest} from './recovery-verification.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -2667,7 +2667,11 @@ function validAcnChecksum(acn){
 function maskEmail(email){const [name,domain='']=String(email).split('@');return `${(name||'').slice(0,2)}***@${domain}`}
 function maskPhone(phone){return `${String(phone).slice(0,4)}••••${String(phone).slice(-3)}`}
 function otpCode(){return String(crypto.randomInt(0,1000000)).padStart(6,'0')}
-function otpHash(id,code){return sha256(`${id}:${code}`)}
+function otpHash(purpose,id,code){return verificationCodeDigest(env,purpose,id,code)}
+function requireVerificationCodeKey(req,res,next){
+  if(!verificationCodeKeyAvailable(env))return res.status(503).json({ok:false,error:'Verification codes are temporarily unavailable.'});
+  next();
+}
 function parseAbrJsonp(text){const trimmed=String(text||'').trim(),first=trimmed.indexOf('('),last=trimmed.lastIndexOf(')');return JSON.parse((first>=0&&last>first)?trimmed.slice(first+1,last):trimmed)}
 function canonicalBusinessName(value){return String(value||'').toLowerCase().replace(/&/g,'and').replace(/\b(pty|proprietary|limited|ltd|the)\b/g,'').replace(/[^a-z0-9]+/g,'').trim()}
 function businessNameMatches(input,legalName,businessNames=[]){const candidate=canonicalBusinessName(input);if(!candidate)return false;return [legalName,...businessNames].filter(Boolean).some(name=>{const official=canonicalBusinessName(name);return official&&(official===candidate||official.includes(candidate)||candidate.includes(official))})}
@@ -2904,12 +2908,12 @@ async function startInternationalRegistration(req,res,country){
   const id=crypto.randomUUID(),salt=crypto.randomBytes(16).toString('hex'),emailCode=otpCode(),smsCode=otpCode(),now=new Date(),expires=new Date(now.getTime()+10*60*1000);
   const addressFormatted=[d.address_line1,d.address_line2,d.city,d.region,d.postal_code,profile.name].filter(Boolean).join(', ');
   db.prepare(`INSERT INTO pending_registrations (id,business_name,legal_name,abn,business_identifier_type,business_identifier,abn_status,abn_payload_json,state,postcode,address_formatted,address_source,full_name,email,phone,password_hash,password_salt,plan_id,terms_version,referral_code,email_code_hash,sms_code_hash,expires_at,created_at,updated_at,country,address_line1,address_line2,city,region,postal_code,registration_number_unverified,timezone) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .run(id,d.business_name,d.business_name,'','NONE',null,'not_applicable','{}',d.region||'',d.postal_code||'',addressFormatted,'manual',d.full_name,email,phone,passwordHash(d.password,salt),salt,d.plan_id,d.terms_version,referralCode||null,otpHash(id,emailCode),otpHash(id,smsCode),expires.toISOString(),now.toISOString(),now.toISOString(),country,d.address_line1,d.address_line2||null,d.city,d.region||null,d.postal_code||null,d.registration_number||null,validTimeZone(d.timezone)||null);
+    .run(id,d.business_name,d.business_name,'','NONE',null,'not_applicable','{}',d.region||'',d.postal_code||'',addressFormatted,'manual',d.full_name,email,phone,passwordHash(d.password,salt),salt,d.plan_id,d.terms_version,referralCode||null,otpHash('registration-email',id,emailCode),otpHash('registration-sms',id,smsCode),expires.toISOString(),now.toISOString(),now.toISOString(),country,d.address_line1,d.address_line2||null,d.city,d.region||null,d.postal_code||null,d.registration_number||null,validTimeZone(d.timezone)||null);
   const delivery=await deliverRegistrationCodes({id,business_name:d.business_name,email,phone},emailCode,smsCode);
   res.status(202).json({ok:true,pending_id:id,expires_at:expires.toISOString(),email:maskEmail(email),phone:maskPhone(phone),country,business:{identifier_type:'NONE',identifier:'',status:'not_verified',legal_name:d.business_name,abn:'',source:'self_declared',address:addressFormatted},delivery,voice_available:voiceCodesAvailable(),test_mode:verificationTestMode,message:delivery.all_sent?'Enter the security codes sent to your email and mobile.':'Your verification session is saved. One or more codes could not be delivered yet; use the resend buttons, or ask for a voice call.'});
 }
 
-app.post('/api/saas/registration/start',registrationStartLimiter,async(req,res)=>{
+app.post('/api/saas/registration/start',registrationStartLimiter,requireVerificationCodeKey,async(req,res)=>{
   const signupCountry=String(req.body?.country||'AU').trim().toUpperCase();
   if(signupCountry!=='AU'){
     if(!isCountryCode(signupCountry))return res.status(400).json({ok:false,error:'Choose the country where your business operates.'});
@@ -2935,14 +2939,14 @@ app.post('/api/saas/registration/start',registrationStartLimiter,async(req,res)=
     const id=crypto.randomUUID(),salt=crypto.randomBytes(16).toString('hex'),emailCode=otpCode(),smsCode=otpCode(),now=new Date(),expires=new Date(now.getTime()+10*60*1000);
     const row={id,business_name:parsed.data.business_name,email,phone};
     const addressFormatted=parsed.data.address_formatted||[parsed.data.address_unit,parsed.data.address_street_number,parsed.data.address_street_name,parsed.data.address_suburb,parsed.data.state,parsed.data.postcode].filter(Boolean).join(' ');
-    db.prepare(`INSERT INTO pending_registrations (id,business_name,legal_name,abn,business_identifier_type,business_identifier,abn_status,abn_payload_json,state,postcode,address_unit,address_street_number,address_street_name,address_suburb,address_state,address_postcode,address_formatted,address_source,full_name,email,phone,password_hash,password_salt,plan_id,terms_version,referral_code,email_code_hash,sms_code_hash,expires_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id,parsed.data.business_name,business.legal_name||parsed.data.business_name,business.abn||'',identifierType,identifier,business.status,JSON.stringify({source:business.source,state:business.state,postcode:business.postcode,business_names:business.business_names||[],identifier_type:identifierType,identifier}),parsed.data.state,parsed.data.postcode,parsed.data.address_unit||null,parsed.data.address_street_number||null,parsed.data.address_street_name||null,parsed.data.address_suburb||null,parsed.data.state,parsed.data.postcode,addressFormatted||null,parsed.data.address_source||'manual',parsed.data.full_name,email,phone,passwordHash(parsed.data.password,salt),salt,parsed.data.plan_id,parsed.data.terms_version,referralCode||null,otpHash(id,emailCode),otpHash(id,smsCode),expires.toISOString(),now.toISOString(),now.toISOString());
+    db.prepare(`INSERT INTO pending_registrations (id,business_name,legal_name,abn,business_identifier_type,business_identifier,abn_status,abn_payload_json,state,postcode,address_unit,address_street_number,address_street_name,address_suburb,address_state,address_postcode,address_formatted,address_source,full_name,email,phone,password_hash,password_salt,plan_id,terms_version,referral_code,email_code_hash,sms_code_hash,expires_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id,parsed.data.business_name,business.legal_name||parsed.data.business_name,business.abn||'',identifierType,identifier,business.status,JSON.stringify({source:business.source,state:business.state,postcode:business.postcode,business_names:business.business_names||[],identifier_type:identifierType,identifier}),parsed.data.state,parsed.data.postcode,parsed.data.address_unit||null,parsed.data.address_street_number||null,parsed.data.address_street_name||null,parsed.data.address_suburb||null,parsed.data.state,parsed.data.postcode,addressFormatted||null,parsed.data.address_source||'manual',parsed.data.full_name,email,phone,passwordHash(parsed.data.password,salt),salt,parsed.data.plan_id,parsed.data.terms_version,referralCode||null,otpHash('registration-email',id,emailCode),otpHash('registration-sms',id,smsCode),expires.toISOString(),now.toISOString(),now.toISOString());
     const delivery=await deliverRegistrationCodes({...row,id},emailCode,smsCode);
     const deliveryMessage=delivery.all_sent?'Business identity verified. Enter the security codes sent to your email and Australian mobile.':'Business identity verified and your verification session is saved. One or more codes could not be delivered yet; use the resend buttons after checking the provider configuration.';
     res.status(202).json({ok:true,pending_id:id,expires_at:expires.toISOString(),email:maskEmail(email),phone:maskPhone(phone),business:{identifier_type:identifierType,identifier,status:business.status,legal_name:business.legal_name||parsed.data.business_name,abn:business.abn||'',source:business.source,address:addressFormatted||''},delivery,test_mode:verificationTestMode,message:deliveryMessage});
   }catch(err){res.status(err.statusCode||400).json({ok:false,error:err.message});}
 });
 
-app.post('/api/saas/registration/resend',otpResendLimiter,async(req,res)=>{
+app.post('/api/saas/registration/resend',otpResendLimiter,requireVerificationCodeKey,async(req,res)=>{
   const parsed=z.object({pending_id:z.string().uuid(),channel:z.enum(['email','sms','voice'])}).safeParse(req.body);if(!parsed.success)return res.status(400).json({ok:false,error:'Invalid verification request.'});
   const row=db.prepare(`SELECT * FROM pending_registrations WHERE id=? AND expires_at>?`).get(parsed.data.pending_id,new Date().toISOString());if(!row)return res.status(410).json({ok:false,error:'This verification request expired. Start registration again.'});
   if(parsed.data.channel==='voice'){
@@ -2958,7 +2962,7 @@ app.post('/api/saas/registration/resend',otpResendLimiter,async(req,res)=>{
       return res.status(503).json({ok:false,error:err.message});
     }
   }
-  const code=otpCode(),hash=otpHash(row.id,code),now=new Date(),expires=new Date(now.getTime()+10*60*1000);
+  const code=otpCode(),hash=otpHash('registration-'+parsed.data.channel,row.id,code),now=new Date(),expires=new Date(now.getTime()+10*60*1000);
   try{
     const delivery=parsed.data.channel==='email'
       ?await sendCodeEmail(env,{to:row.email,code,businessName:row.business_name,registration:true})
@@ -2976,10 +2980,10 @@ app.post('/api/saas/registration/resend',otpResendLimiter,async(req,res)=>{
   }
 });
 
-app.post('/api/saas/registration/verify',otpVerifyLimiter,async(req,res)=>{
+app.post('/api/saas/registration/verify',otpVerifyLimiter,requireVerificationCodeKey,async(req,res)=>{
   const parsed=z.object({pending_id:z.string().uuid(),email_code:z.string().regex(/^\d{6}$/),sms_code:z.string().regex(/^\d{4,8}$/)}).safeParse(req.body);if(!parsed.success)return res.status(400).json({ok:false,error:'Enter the 6-digit email code and the SMS verification code exactly as received.'});
   const row=db.prepare(`SELECT * FROM pending_registrations WHERE id=?`).get(parsed.data.pending_id);if(!row||row.expires_at<=new Date().toISOString())return res.status(410).json({ok:false,error:'The verification codes expired. Start registration again.'});if(row.verification_attempts>=8)return res.status(429).json({ok:false,error:'Too many incorrect codes. Start registration again for your security.'});
-  const emailOk=crypto.timingSafeEqual(Buffer.from(otpHash(row.id,parsed.data.email_code)),Buffer.from(row.email_code_hash));
+  const emailOk=equalVerificationDigest(otpHash('registration-email',row.id,parsed.data.email_code),row.email_code_hash);
   let smsOk=false,smsReason='';
   // Check the SMS code the same way it was sent: Telnyx Verify only when it was used to send (API key and profile set,
   // not test mode); otherwise the code was made here. Before, a profile ID on its own sent every code to Telnyx to check.
@@ -2987,7 +2991,7 @@ app.post('/api/saas/registration/verify',otpVerifyLimiter,async(req,res)=>{
     const verified=await verifySmsVerificationCode(row.phone,parsed.data.sms_code).catch(err=>({ok:false,reason:err.message}));
     smsOk=Boolean(verified.ok);const rawSmsReason=String(verified.reason||verified.response_code||'').trim();smsReason=/^(accepted|ok|verified|success)$/i.test(rawSmsReason)?'':rawSmsReason;
   }else{
-    smsOk=crypto.timingSafeEqual(Buffer.from(otpHash(row.id,parsed.data.sms_code)),Buffer.from(row.sms_code_hash));
+    smsOk=equalVerificationDigest(otpHash('registration-sms',row.id,parsed.data.sms_code),row.sms_code_hash);
   }
   if(!emailOk||!smsOk){db.prepare(`UPDATE pending_registrations SET verification_attempts=verification_attempts+1,updated_at=? WHERE id=?`).run(new Date().toISOString(),row.id);return res.status(401).json({ok:false,error:smsReason?`SMS verification was not accepted: ${smsReason}`:'One or both verification codes are incorrect.'});}
   const duplicateUser=db.prepare(`SELECT id,email,phone FROM users WHERE email=? OR phone=?`).get(row.email,row.phone);
@@ -3025,7 +3029,7 @@ async function deliverRecoveryCode({id,user,recoveryType,channel,code}){
   if(delivery.sent){const provider=delivery.provider==='telnyx_verify'?'telnyx_verify':'local';db.prepare('UPDATE account_recovery_challenges SET verification_provider=?,expires_at=? WHERE id=?').run(provider,new Date(Date.now()+(provider==='telnyx_verify'?(delivery.timeout_seconds||300):600)*1000).toISOString(),id)}
   return delivery;
 }
-app.post('/api/saas/recovery/start',authLimiter,async(req,res)=>{
+app.post('/api/saas/recovery/start',authLimiter,requireVerificationCodeKey,async(req,res)=>{
   const parsed=z.object({recovery_type:z.enum(['password','email']),email:z.string().trim().email().optional().or(z.literal('')),phone:z.string().trim().max(30).optional().or(z.literal('')),business_identifier_type:z.enum(['ABN','ACN']).optional(),business_identifier:z.string().max(30).optional().or(z.literal('')),channel:z.enum(['email','sms']).optional()}).safeParse(req.body);
   if(!parsed.success)return res.status(400).json({ok:false,error:'Check the recovery details and try again.'});
   const user=recoveryLookup(parsed.data);
@@ -3035,7 +3039,7 @@ app.post('/api/saas/recovery/start',authLimiter,async(req,res)=>{
   if(channel==='email'&&!user.email)return res.json(generic);if(channel==='sms'&&!user.phone)return res.json(generic);
   db.prepare(`DELETE FROM account_recovery_challenges WHERE expires_at<=? OR (user_id=? AND recovery_type=?)`).run(new Date().toISOString(),user.id,recoveryType);
   const id=crypto.randomUUID(),code=otpCode(),now=new Date(),expires=new Date(now.getTime()+10*60*1000),destination=channel==='email'?user.email:user.phone;
-  db.prepare(`INSERT INTO account_recovery_challenges (id,user_id,recovery_type,channel,destination,business_identifier_type,business_identifier,code_hash,expires_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(id,user.id,recoveryType,channel,destination,parsed.data.business_identifier_type||null,parsed.data.business_identifier||null,otpHash(id,code),expires.toISOString(),now.toISOString(),now.toISOString());
+  db.prepare(`INSERT INTO account_recovery_challenges (id,user_id,recovery_type,channel,destination,business_identifier_type,business_identifier,code_hash,expires_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(id,user.id,recoveryType,channel,destination,parsed.data.business_identifier_type||null,parsed.data.business_identifier||null,otpHash('account-recovery',id,code),expires.toISOString(),now.toISOString(),now.toISOString());
   const delivery=await deliverRecoveryCode({id,user,recoveryType,channel,code});
   if(!delivery.sent)return res.status(503).json({ok:false,error:`${channel==='email'?'Email':'SMS'} recovery delivery is not configured or was rejected by the provider. Your recovery request was saved; retry after the provider configuration is corrected.`,challenge_id:id});
   res.status(202).json({ok:true,challenge_id:id,channel,destination:channel==='email'?maskEmail(user.email):maskPhone(user.phone),expires_at:db.prepare('SELECT expires_at FROM account_recovery_challenges WHERE id=?').get(id).expires_at,message:'Security code sent. Enter the code exactly as received to continue.'});
@@ -3045,7 +3049,8 @@ app.post('/api/saas/recovery/verify',authLimiter,async(req,res)=>{
   const row=db.prepare(`SELECT r.*,u.email,u.phone FROM account_recovery_challenges r JOIN users u ON u.id=r.user_id WHERE r.id=?`).get(parsed.data.challenge_id);
   if(!row||row.expires_at<=new Date().toISOString())return res.status(410).json({ok:false,error:'This recovery code has expired. Start again.'});if(row.attempts>=8)return res.status(429).json({ok:false,error:'Too many incorrect recovery attempts. Start again.'});
   if(row.verified_at)return res.status(409).json({ok:false,error:'This code was already used. Continue with your password reset or start again.'});
-  let ok;try{ok=await verifyRecoveryChallenge(row,parsed.data.code,{verifySms:verifySmsVerificationCode,hash:otpHash})}catch{return res.status(503).json({ok:false,error:'SMS verification is temporarily unavailable. Try again or use email recovery.'})}
+  if(row.verification_provider==='local'&&!verificationCodeKeyAvailable(env))return res.status(503).json({ok:false,error:'Verification codes are temporarily unavailable.'});
+  let ok;try{ok=await verifyRecoveryChallenge(row,parsed.data.code,{verifySms:verifySmsVerificationCode,hash:(id,code)=>otpHash('account-recovery',id,code)})}catch{return res.status(503).json({ok:false,error:'SMS verification is temporarily unavailable. Try again or use email recovery.'})}
   if(!ok){db.prepare(`UPDATE account_recovery_challenges SET attempts=attempts+1,updated_at=? WHERE id=?`).run(new Date().toISOString(),row.id);return res.status(401).json({ok:false,error:'The recovery code is incorrect.'});}
   const token=crypto.randomBytes(32).toString('base64url'),now=new Date(),tokenExpiry=new Date(now.getTime()+15*60*1000);
   const consumed=db.prepare(`UPDATE account_recovery_challenges SET verified_at=?,reset_token_hash=?,reset_token_expires_at=?,updated_at=? WHERE id=? AND verified_at IS NULL`).run(now.toISOString(),sha256(token),tokenExpiry.toISOString(),now.toISOString(),row.id).changes;if(!consumed)return res.status(409).json({ok:false,error:'This recovery code was already used.'});
@@ -3137,24 +3142,24 @@ app.get('/api/saas/account/lifecycle',requireSaasUser,(req,res)=>{
   const pending=db.prepare(`SELECT id,status,requested_at,confirmed_at,eligible_after,expires_at,last_message FROM account_deletion_requests WHERE organisation_id=? AND status IN ('pending_verification','scheduled') ORDER BY requested_at DESC LIMIT 1`).get(req.saas.organisation_id);
   res.json({ok:true,account:{status:'active',automatic_deletion:false,preserved_indefinitely:true},subscription:req.subscription_lifecycle,deletion_request:pending||null});
 });
-app.post('/api/saas/account/deletion/start',requireSaasUser,async(req,res)=>{
+app.post('/api/saas/account/deletion/start',requireSaasUser,requireVerificationCodeKey,async(req,res)=>{
   if(String(req.saas.role||'').toLowerCase()!=='owner')return res.status(403).json({ok:false,error:'Only the workspace owner can request deletion of the business account.'});
   if(hasC03Subject(db,req.saas.organisation_id))return res.status(409).json({ok:false,error:'Evidence retention review is required before account deletion.'});
   const user=db.prepare(`SELECT * FROM users WHERE id=? AND status='active'`).get(req.saas.user_id);if(!user)return res.status(404).json({ok:false,error:'Account not found.'});
   db.prepare(`UPDATE account_deletion_requests SET status='cancelled',cancelled_at=? WHERE organisation_id=? AND status IN ('pending_verification','scheduled')`).run(new Date().toISOString(),req.saas.organisation_id);
   const id=crypto.randomUUID(),code=otpCode(),now=new Date(),expires=new Date(now.getTime()+10*60*1000);
-  db.prepare(`INSERT INTO account_deletion_requests (id,organisation_id,requested_by_user_id,status,code_hash,expires_at,requested_at,last_message) VALUES (?,?,?,?,?,?,?,?)`).run(id,req.saas.organisation_id,req.saas.user_id,'pending_verification',otpHash(id,code),expires.toISOString(),now.toISOString(),'Deletion verification started');
+  db.prepare(`INSERT INTO account_deletion_requests (id,organisation_id,requested_by_user_id,status,code_hash,expires_at,requested_at,last_message) VALUES (?,?,?,?,?,?,?,?)`).run(id,req.saas.organisation_id,req.saas.user_id,'pending_verification',otpHash('account-deletion',id,code),expires.toISOString(),now.toISOString(),'Deletion verification started');
   const delivery=await sendCodeEmail(env,{to:user.email,code,businessName:req.saas.organisation_name||'Oprun'}).catch(err=>({sent:false,reason:err.message}));
   logVerificationDelivery({purpose:'account_deletion',subjectId:id,userId:user.id,channel:'email',destination:user.email,provider:'resend',messageId:delivery.email_id,status:delivery.sent?'sent':'failed',reason:delivery.reason});
   if(!delivery.sent)return res.status(503).json({ok:false,error:'Deletion verification email could not be sent. Your account has not been scheduled for deletion.',request_id:id});
   res.status(202).json({ok:true,request_id:id,expires_at:expires.toISOString(),destination:maskEmail(user.email),message:'A verification code was sent to your verified email. No account or data deletion is scheduled until you confirm the code.'});
 });
-app.post('/api/saas/account/deletion/confirm',requireSaasUser,(req,res)=>{
+app.post('/api/saas/account/deletion/confirm',requireSaasUser,otpVerifyLimiter,requireVerificationCodeKey,(req,res)=>{
   if(String(req.saas.role||'').toLowerCase()!=='owner')return res.status(403).json({ok:false,error:'Only the workspace owner can confirm deletion.'});
   const parsed=z.object({request_id:z.string().uuid(),code:z.string().regex(/^\d{6}$/),confirm_text:z.literal('DELETE MY ACCOUNT')}).safeParse(req.body);if(!parsed.success)return res.status(400).json({ok:false,error:'Enter the six-digit code and type DELETE MY ACCOUNT exactly to confirm.'});
   const row=db.prepare(`SELECT * FROM account_deletion_requests WHERE id=? AND organisation_id=? AND status='pending_verification'`).get(parsed.data.request_id,req.saas.organisation_id);
   if(!row||row.expires_at<=new Date().toISOString())return res.status(410).json({ok:false,error:'This deletion verification request expired. Start again.'});
-  const expected=otpHash(row.id,parsed.data.code);if(expected.length!==row.code_hash.length||!crypto.timingSafeEqual(Buffer.from(expected),Buffer.from(row.code_hash)))return res.status(401).json({ok:false,error:'The deletion verification code is incorrect.'});
+  const expected=otpHash('account-deletion',row.id,parsed.data.code);if(!equalVerificationDigest(expected,row.code_hash))return res.status(401).json({ok:false,error:'The deletion verification code is incorrect.'});
   const confirmedAt=new Date(),eligibleAfter=new Date(confirmedAt.getTime()+7*DAY_MS);
   db.prepare(`UPDATE account_deletion_requests SET status='scheduled',confirmed_at=?,eligible_after=?,last_message=? WHERE id=?`).run(confirmedAt.toISOString(),eligibleAfter.toISOString(),'Customer confirmed deletion; seven-day cancellation window active.',row.id);
   saasAudit(req,'account.deletion_scheduled','organisation',req.saas.organisation_id,{eligible_after:eligibleAfter.toISOString(),automatic:false});
@@ -3871,6 +3876,17 @@ app.post('/api/saas/regulatory/check',requireSaasUser,async(req,res)=>{
   if(!parsed.success)return res.status(400).json({ok:false,error:'Invalid industry selection.'});
   const saved=db.prepare(`SELECT industry_code FROM onboarding_profiles WHERE organisation_id=?`).get(req.saas.organisation_id);
   const industry=industryByCode(parsed.data.industry_code||saved?.industry_code||'custom');
+  // SECURITY-2375: automated qualification must not contact official sources.
+  if(process.env.NODE_ENV==='test'){
+    return res.json({
+      ok:true,
+      industry,
+      results:[],
+      skipped:true,
+      reason:'test_environment',
+      message:'External regulatory source checks are disabled in automated tests.'
+    });
+  }
   const sources=industrySources(industry,req.saas.address_state||'');
   const checkedAt=new Date().toISOString(),results=[];
   for(const source of sources){

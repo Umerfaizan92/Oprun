@@ -17,7 +17,21 @@ try {
     const p = await ctx.newPage();
     const errors = [];
     p.on('pageerror', (e) => errors.push(e.message));
-    p.on('response', (r) => { if (/\/api\/operator\//.test(r.url()) && r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
+    const responses = [];
+    let missingSession = 0, authenticated = false;
+    p.on("response", r => {
+      const route = new URL(r.url()).pathname;
+      if (!route.startsWith("/api/operator/")) return;
+      responses.push((async () => {
+        if (route === "/api/operator/me" && r.status() === 200) authenticated = true;
+        if (r.status() < 400) return;
+        if (route === "/api/operator/me" && r.status() === 401 && !authenticated) {
+          const body = await r.json().catch(() => ({}));
+          if (body.code === "PLATFORM_SESSION_MISSING" && ++missingSession === 1) return;
+        }
+        errors.push(`${r.status()} ${r.url()}`);
+      })());
+    });
     await p.goto(s.base + '/saas/operator-sign-in.html');
     await p.locator('#operator-form input[name=key]').fill(s.adminKey);
     await Promise.all([p.waitForURL(s.base + '/office/'), p.locator('#operator-form button[type=submit]').click()]);
@@ -36,6 +50,8 @@ try {
       assert.ok(over <= 1, `${hash} scrolls sideways at ${width}px`);
       passed += 1;
     }
+    await Promise.all(responses);
+    assert.equal(authenticated, true, "Founder identity must authenticate successfully");
     assert.deepEqual(errors, [], `errors at ${width}px`);
     console.log(`PASS founder platform tabs at ${width}px`);
     await ctx.close();

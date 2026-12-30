@@ -179,11 +179,30 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
     return file;
   };
   const readImage = (file, mime = 'image/jpeg') => {
-    const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    const limit = 15 * 1048576;
+    const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
     try {
       const st = fs.fstatSync(fd);
-      if (!st.isFile() || st.size > 15 * 1048576) throw err('A guide photo must be a file under 15 MB.');
-      return { mime, b64: fs.readFileSync(fd).toString('base64') };
+      if (!st.isFile() || st.nlink !== 1 || st.size <= 0 || st.size > limit) {
+        throw err('A guide photo must be a safe, non-empty file under 15 MB.');
+      }
+      const data = Buffer.alloc(st.size);
+      let offset = 0;
+      while (offset < data.length) {
+        const n = fs.readSync(fd, data, offset, data.length - offset, offset);
+        if (!n) throw err('Guide photo changed during reading.');
+        offset += n;
+      }
+      const after = fs.fstatSync(fd);
+      if (after.size !== st.size || after.nlink !== 1 || after.mtimeMs !== st.mtimeMs || after.ctimeMs !== st.ctimeMs) {
+        throw err('Guide photo changed during reading.');
+      }
+      const valid =
+        (mime === 'image/jpeg' && data.length >= 3 && data[0] === 255 && data[1] === 216 && data[2] === 255) ||
+        (mime === 'image/png' && data.length >= 8 && data.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) ||
+        (mime === 'image/webp' && data.length >= 12 && data.toString('ascii',0,4) === 'RIFF' && data.toString('ascii',8,12) === 'WEBP');
+      if (!valid) throw err('Guide photo does not match its media type.');
+      return { mime, b64: data.toString('base64') };
     } finally { fs.closeSync(fd); }
   };
   // Guide pictures for a clip: the photos chosen, a frame from each video chosen, and (for later clips in a long
@@ -217,8 +236,7 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
     if (!m || !/^image\/(jpeg|png|webp)$/.test(m.mime_type)) throw err('Choose a JPG, PNG or WebP photo from your library as the starting frame.');
     const file = mediaPath(o,m);
     if (!fs.existsSync(file)) throw err('That photo is missing from storage. Upload it again.');
-    const st = fs.statSync(file); if (st.size > 15 * 1048576) throw err('The starting photo must be under 15 MB.');
-    return { mime: m.mime_type, b64: fs.readFileSync(file).toString('base64') };
+    return readImage(file, m.mime_type);
   }
   // CENTRAL-277: one reservation lifecycle for every billable submission (single videos, project clips, voice). A definite
   // refusal releases it; an outcome that may have been delivered is held for reconciliation; a settlement failure is never

@@ -2,6 +2,7 @@
 // business's behalf (receipts, invoices, payment reminders) carry only that business's name, colour and logo.
 import fs from 'node:fs';
 import path from 'node:path';
+import { validateFile } from './file-safety.js';
 
 const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safeColor = (v, fallback) => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? v : fallback);
@@ -29,15 +30,55 @@ export const platformBrand = (env) => ({
   platform: true
 });
 
+// Attach only a raster image admitted by the managed tenant logo route.
+function readTenantLogo(uploadRoot, organisationId, logo) {
+  if (typeof organisationId !== 'string' || !/^[a-f0-9-]{36}$/i.test(organisationId)) return null;
+  const prefix = '/api/saas/branding/logo/' + organisationId + '/';
+  if (typeof logo !== 'string' || !logo.startsWith(prefix)) return null;
+  const file = logo.slice(prefix.length);
+  if (!/^[a-f0-9-]{36}\.(png|jpg|webp)$/i.test(file)) return null;
+  const ext = path.extname(file).slice(1).toLowerCase();
+  const mime = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' }[ext];
+  const minSize = { png: 24, jpg: 4, webp: 16 }[ext];
+  let directory = fs.realpathSync(uploadRoot);
+  const parents = [];
+  for (const segment of ['branding', organisationId]) {
+    directory = path.join(directory, segment);
+    const stat = fs.lstatSync(directory);
+    if (!stat.isDirectory() || stat.isSymbolicLink() || fs.realpathSync(directory) !== directory) return null;
+    parents.push({ directory, stat });
+  }
+  const filePath = path.join(directory, file);
+  const fd = fs.openSync(filePath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+  try {
+    const before = fs.fstatSync(fd);
+    if (!before.isFile() || before.nlink !== 1 || before.size < minSize || before.size >= 1_000_000) return null;
+    const data = Buffer.alloc(before.size);
+    let offset = 0;
+    while (offset < data.length) {
+      const n = fs.readSync(fd, data, offset, data.length - offset, offset);
+      if (!n) return null;
+      offset += n;
+    }
+    const unchanged = stat => stat.isFile() && stat.nlink === 1 &&
+      stat.dev === before.dev && stat.ino === before.ino && stat.size === before.size &&
+      stat.mtimeMs === before.mtimeMs && stat.ctimeMs === before.ctimeMs;
+    if (!unchanged(fs.fstatSync(fd)) || !unchanged(fs.lstatSync(filePath))) return null;
+    for (const parent of parents) {
+      const stat = fs.lstatSync(parent.directory);
+      if (!stat.isDirectory() || stat.isSymbolicLink() || stat.dev !== parent.stat.dev ||
+          stat.ino !== parent.stat.ino || fs.realpathSync(parent.directory) !== parent.directory) return null;
+    }
+    if (!validateFile(data, { declaredType: mime, maxBytes: 999_999, allowed: [mime] }).ok) return null;
+    return { filename: file, content: data.toString('base64'), contentId: 'brandlogo' };
+  } finally { fs.closeSync(fd); }
+}
+
 // The business logo is attached inline (it is private, so it cannot be linked). Returns null when the business has no logo.
 export function tenantBrandFor(db, uploadRoot, organisationId) {
   const o = db.prepare(`SELECT COALESCE(display_name,name) name, brand_primary_color color, brand_logo_url logo, abn,(SELECT phone FROM onboarding_profiles WHERE organisation_id=organisations.id) phone,(SELECT website FROM onboarding_profiles WHERE organisation_id=organisations.id) website FROM organisations WHERE id=?`).get(organisationId) || {};
   let attachment = null;
-  const file = path.basename(String(o.logo || ''));
-  if (/^[a-f0-9-]{36}\.(png|jpg|webp)$/i.test(file)) {
-    const p = path.join(uploadRoot, 'branding', organisationId, file);
-    if (fs.existsSync(p) && fs.statSync(p).size < 1_000_000) attachment = { filename: file, content: fs.readFileSync(p).toString('base64'), contentId: 'brandlogo' };
-  }
+  try { attachment = readTenantLogo(uploadRoot, organisationId, o.logo); } catch { /* unsafe or missing logo: retain text branding */ }
   const name = o.name || 'Your business';
   return { name, color: safeColor(o.color, '#b8892f'), logoSrc: attachment ? 'cid:brandlogo' : '', attachments: attachment ? [attachment] : [], links:communicationLinks(),footer: [name + (o.abn ? ` · ABN ${o.abn}` : ''), ...[o.phone,o.website].filter(Boolean),'Please keep this email for your records.'] };
 }

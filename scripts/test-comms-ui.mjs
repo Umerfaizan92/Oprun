@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import crypto from 'node:crypto';
+import { createIntegrationRuntime } from "../src/integration-runtime.js";
+import { seedSyntheticZeroRates } from "./synthetic-rates.mjs";
 import Database from 'better-sqlite3';
 import { chromium } from 'playwright';
 import { startServer } from './test-server.mjs';
@@ -17,7 +19,9 @@ const mock = http.createServer((req, res) => { let b = ''; req.on('data', (c) =>
 await new Promise((r) => mock.listen(0, '127.0.0.1', r));
 const mbase = `http://127.0.0.1:${mock.address().port}`;
 const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
-const s = await startServer({ PLATFORM_SMS_FOR_BUSINESSES: '1', TELNYX_API_BASE_URL: mbase + '/telnyx', RESEND_API_BASE_URL: mbase + '/resend', TELNYX_API_KEY: 'test-telnyx-key', TELNYX_PUBLIC_KEY: publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64'), TELNYX_FROM_NUMBER: '+61400000000', TELNYX_AI_ASSISTANT_ID: 'assistant-test', RESEND_API_KEY: 're_test_key', SAAS_VERIFY_FROM: 'Oprun <noreply@example.test>', PLATFORM_MAIL_FROM: 'Oprun <hello@example.test>', SUPERPRO_POSTAL_ADDRESS: 'PO Box 1, Perth WA 6000' });
+const raw = publicKey.export({ format: "der", type: "spki" }).subarray(-32).toString("base64");
+const env = { INTEGRATION_ENCRYPTION_KEY: crypto.randomBytes(32).toString("hex") };
+const s = await startServer({ ...env, COMMS_MOCK_BASE: mbase, NODE_OPTIONS: "--import=./scripts/comms-loopback.mjs", TELNYX_API_BASE_URL: mbase + '/telnyx', RESEND_API_BASE_URL: mbase + '/resend', TELNYX_API_KEY: 'test-telnyx-key', TELNYX_PUBLIC_KEY: publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64'), TELNYX_FROM_NUMBER: '+61400000000', TELNYX_AI_ASSISTANT_ID: 'assistant-test', RESEND_API_KEY: 're_test_key', SAAS_VERIFY_FROM: 'Oprun <noreply@example.test>', PLATFORM_MAIL_FROM: 'Oprun <hello@example.test>', SUPERPRO_POSTAL_ADDRESS: 'PO Box 1, Perth WA 6000' });
 const browser = await chromium.launch(process.env.UI_CHROMIUM_PATH ? { executablePath: process.env.UI_CHROMIUM_PATH } : {});
 const errors = [];
 let passed = 0;
@@ -29,7 +33,17 @@ const axe = (page, sel) => page.evaluate(async ([src, sc]) => { if (!window.axe)
 try {
   const owner = await seedOwner(s, { business: 'Harbour Plumbing Pty Ltd' });
   const O = (m, u, b) => s.call(m, u, { cookie: owner.cookie, body: b });
+  assert.equal((await O("GET", "/api/saas/integrations/self-service")).status, 200);
+  seedSyntheticZeroRates(s.dbPath);
   const db = new Database(s.dbPath), now = new Date().toISOString();
+  const token_bundle=createIntegrationRuntime({env}).encryptBundle({
+    sms:{api_key:'synthetic-tenant-sms',number:'+61400000000',public_key:raw},
+    email:{api_key:'synthetic-tenant-email',sender:'office@harbour.example'}
+  });
+  const transport={sms:{status:'verified',number:'+61400000000'},email:{status:'verified',sender:'office@harbour.example'}};
+  assert.equal(db.prepare("UPDATE organisation_integrations SET status='connected',settings_json=? WHERE organisation_id=? AND provider='email_sms'")
+    .run(JSON.stringify({tenant_transport:true,token_bundle,transport}),owner.org).changes,1);
+
   db.prepare("UPDATE organisations SET abn='51824753556', address_formatted='1 Beach Rd, Fremantle WA 6160' WHERE id=?").run(owner.org);
   db.prepare("INSERT INTO comms_channels(organisation_id,channel,address,status,activated_at,created_at) VALUES (?,'sms','+61400000000','active',?,?)").run(owner.org, now, now);
   db.prepare("INSERT INTO tenant_customers(id,organisation_id,name,phone,status,source,created_at,updated_at) VALUES (?,?,?,?,'current','manual',?,?)").run(crypto.randomUUID(), owner.org, 'Riley Quinn', '0412 345 678', now, now);

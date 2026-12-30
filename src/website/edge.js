@@ -24,11 +24,27 @@ export const WORKER_SOURCE = `export default {
     headers.set('x-oprun-site-host', host);
     headers.set('x-oprun-edge-key', env.EDGE_KEY);
     const method = request.method.toUpperCase();
-    const r = await fetch(new URL(url.pathname + url.search, env.ORIGIN), { method, headers, body: method === 'GET' || method === 'HEAD' ? undefined : request.body, redirect: 'manual' });
+    // Pin the destination to the configured HTTPS origin; a path is never a URL authority.
+    const upstream = new URL(env.ORIGIN);
+    if (upstream.protocol !== 'https:' || upstream.username || upstream.password) return new Response('Invalid origin', { status: 502 });
+    if (url.pathname.startsWith('//')) return new Response('Invalid path', { status: 400 });
+    upstream.pathname = url.pathname;
+    upstream.search = url.search;
+    upstream.hash = '';
+    const r = await fetch(upstream, { method, headers, body: method === 'GET' || method === 'HEAD' ? undefined : request.body, redirect: 'manual' });
     const out = new Response(r.body, r);
     out.headers.delete('set-cookie');
     const loc = out.headers.get('location');
-    if (loc && loc.startsWith(env.ORIGIN)) out.headers.set('location', 'https://' + host + loc.slice(env.ORIGIN.length));
+    if (loc) {
+      let target;
+      try { target = new URL(loc, upstream); } catch { return new Response('Invalid redirect', { status: 502 }); }
+      if (target.origin !== upstream.origin || target.username || target.password) return new Response('Invalid redirect', { status: 502 });
+      const publicTarget = new URL('https://' + host);
+      publicTarget.pathname = target.pathname;
+      publicTarget.search = target.search;
+      publicTarget.hash = target.hash;
+      out.headers.set('location', publicTarget.href);
+    }
     return out;
   }
 };
@@ -120,6 +136,16 @@ const notFound = (res) => res.status(404).set('Cache-Control', 'no-store').type(
  * a custom-domain request only ever reaches the business's published pages and its contact form.
  * Requests without the edge header pass straight through, so oprun.ai itself is unchanged.
  */
+function safeEdgeRedirect(value) {
+  if (typeof value !== 'string' || !value.startsWith('/') || /[\\\x00-\x1f\x7f]/.test(value)) return false;
+  try {
+    const pathname = decodeURIComponent(value.split(/[?#]/, 1)[0]);
+    if (pathname.startsWith('//') || /[\\\x00-\x1f\x7f]/.test(pathname)) return false;
+    const target = new URL(value, 'https://local.invalid');
+    return target.origin === 'https://local.invalid' && !target.pathname.startsWith('//');
+  } catch { return false; }
+}
+
 export function edgeHandler({ edge, hub, seo }) {
   return (req, res, next) => {
     const host = req.get('x-oprun-site-host');
@@ -133,9 +159,12 @@ export function edgeHandler({ edge, hub, seo }) {
     if (req.method === 'POST' && (path === `/api/public/contact/${site.slug}` || path === `/api/public/visit/${site.slug}`)) { delete req.headers.origin; return next(); }
     if (!['GET', 'HEAD'].includes(req.method)) return res.status(405).set('Allow', 'GET, HEAD').type('text').send('Method not allowed');
     const pref = `/sites/${site.slug}`;
-    if (path === pref || path.startsWith(`${pref}/`)) return res.redirect(301, (path.slice(pref.length) || '/') + q);
+    if (path === pref || path.startsWith(`${pref}/`)) {
+      const destination = (path.slice(pref.length) || '/') + q;
+      return safeEdgeRedirect(destination) ? res.redirect(301, destination) : notFound(res);
+    }
     const moved = hub().redirectFor(site.site_id, path) || (path.length > 1 && path.endsWith('/') ? hub().redirectFor(site.site_id, path.slice(0, -1)) : null);
-    if (moved) return res.redirect(moved.code === 302 ? 302 : 301, moved.to_path);
+    if (moved) return safeEdgeRedirect(moved.to_path) ? res.redirect(moved.code === 302 ? 302 : 301, moved.to_path) : notFound(res);
     const base = `https://${site.hostname}`, mount = { base, prefix: '' };
     if (path === '/robots.txt') { const x = seo.siteRobots ? seo.siteRobots(site.slug, mount) : null; return res.set('Cache-Control', 'public, max-age=3600').type('text/plain').send(x || `User-agent: *\nAllow: /\nSitemap: ${base}/sitemap.xml\n`); }
     if (path === '/llms.txt') { const x = seo.siteLlms?.(site.slug, mount); return x ? res.set({ 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff' }).type('text/markdown; charset=utf-8').send(x) : notFound(res); }

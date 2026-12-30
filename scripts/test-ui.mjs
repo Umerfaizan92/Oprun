@@ -3,16 +3,19 @@
 import { chromium } from 'playwright';
 import {createDb} from '../src/db.js';
 import { startServer } from './test-server.mjs';
-import { randomBytes, createHash } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
+import {verificationCodeDigest} from '../src/recovery-verification.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 
 const secret=()=>randomBytes(32).toString('hex');
 const adminKey=randomBytes(32).toString('hex');
+const otpEnv={SAAS_SESSION_SECRET:secret()};
 // Accelerated multi-context browser qualification shares one loopback address.
 // Dedicated API rate-limit contracts retain their independent low limits.
 const server=await startServer({
+  ...otpEnv,
   SAAS_VERIFICATION_TEST_MODE:'1',
   ADMIN_API_KEY:adminKey,
   API_RATE_LIMIT_TEST:'50000'
@@ -378,7 +381,7 @@ try{
     const worker=await post('/api/saas/workers',{full_name:'UI Test Employee',email:'ui.employee@example.test',role_title:'Office employee',employment_type:'casual',work_status:'australian_citizen'});
     const invitation=await post('/api/saas/team-accounts/invitations',{worker_id:worker.id,email:'ui.employee@example.test',role:'employee'});
     const db=createDb(dbPath);
-    try{const now=new Date().toISOString();db.prepare('INSERT INTO team_invite_verifications(invite_id,code_hash,expires_at,sent_at) VALUES (?,?,?,?)').run(invitation.id,createHash('sha256').update(invitation.id+':654321').digest('hex'),new Date(Date.now()+600000).toISOString(),now)}finally{db.close()}
+    try{const now=new Date().toISOString();db.prepare('INSERT INTO team_invite_verifications(invite_id,code_hash,expires_at,sent_at) VALUES (?,?,?,?)').run(invitation.id,verificationCodeDigest(otpEnv,'team-invite-email',invitation.id,'654321'),new Date(Date.now()+600000).toISOString(),now)}finally{db.close()}
     await post('/api/saas/team-accounts/accept',{token:invitation.invite_path.split('#')[1],email:'ui.employee@example.test',password,email_code:'654321',consent:true});
     await page.reload();await page.locator('[data-team-role]').waitFor({state:'visible'});
     const form=page.locator('[data-team-role]').first();

@@ -4,8 +4,9 @@ import crypto from 'node:crypto';
 import {createDb} from '../src/db.js';
 import {installNotifications} from '../src/notifications.js';
 import {installCommunicationTracking} from '../src/message-delivery.js';
-import {normalizeRecoveryCode,verifyRecoveryChallenge} from '../src/recovery-verification.js';
-const hash=(id,code)=>crypto.createHash('sha256').update(`${id}:${code}`).digest('hex');
+import {normalizeRecoveryCode,verifyRecoveryChallenge,verificationCodeDigest,equalVerificationDigest,verificationCodeKeyAvailable} from '../src/recovery-verification.js';
+const otpEnv={SAAS_SESSION_SECRET:crypto.randomBytes(32).toString('hex')};
+const hash=(id,code)=>verificationCodeDigest(otpEnv,'account-recovery',id,code);
 test('recovery verifies the persisted issuing provider, including 4-digit SMS and pasted codes',async()=>{
  const row={id:crypto.randomUUID(),destination:'+61412345678',verification_provider:'telnyx_verify',code_hash:hash('unused','999999')};let called=0;
  const verifySms=async(phone,code)=>{called++;assert.equal(phone,row.destination);assert.equal(code,'1234');return {ok:true}};
@@ -15,6 +16,11 @@ test('recovery verifies the persisted issuing provider, including 4-digit SMS an
  assert.equal(await verifyRecoveryChallenge(row,'012345',{verifySms,hash}),true);assert.equal(called,1);
  assert.equal(await verifyRecoveryChallenge(row,'1234',{verifySms,hash}),false);
  assert.equal(await verifyRecoveryChallenge(row,'999999',{verifySms,hash}),false);
+ row.code_hash=crypto.createHash('sha256').update(row.id+':012345').digest('hex');
+ assert.equal(await verifyRecoveryChallenge(row,'012345',{verifySms,hash}),false);
+ row.code_hash=hash(row.id,'012345');row.verification_provider='unknown';
+ assert.equal(await verifyRecoveryChallenge(row,'012345',{verifySms,hash}),false);
+ assert.equal(called,1);
 });
 function fixture(env={},path=':memory:'){
  const db=createDb(path),routes=new Map(),app={get:(p,...handlers)=>routes.set('GET '+p,handlers),post:(p,...handlers)=>routes.set('POST '+p,handlers),put:(p,...handlers)=>routes.set('PUT '+p,handlers)};
@@ -267,4 +273,20 @@ for(const mode of ['timeout','missing acknowledgement','interruption'])test('no 
  assert.equal(f.status(),'reconciliation_required');
  assert.equal(f.calls.length,1);
  assert.equal(f.service.counts(f.id).sent,0);
+});
+
+test('SECURITY-2375: local verification digests are secret-bound, purpose-bound and versioned',()=>{
+ const id=crypto.randomUUID(),code='012345',a=hash(id,code);
+ assert.match(a,/^v1:[a-f0-9]{64}$/);
+ assert.equal(equalVerificationDigest(a,hash(id,code)),true);
+ for(const b of [
+  hash(crypto.randomUUID(),code),hash(id,'012346'),
+  verificationCodeDigest(otpEnv,'registration-email',id,code),
+  verificationCodeDigest(otpEnv,'registration-sms',id,code),
+  verificationCodeDigest({SAAS_SESSION_SECRET:crypto.randomBytes(32).toString('hex')},'account-recovery',id,code),
+  crypto.createHash('sha256').update(id+':'+code).digest('hex'),null,'v1:'+ 'é'.repeat(64),a+'\n'
+ ])assert.equal(equalVerificationDigest(a,b),false);
+ assert.equal(verificationCodeKeyAvailable({SAAS_SESSION_SECRET:'short'}),false);
+ assert.throws(()=>verificationCodeDigest({},'account-recovery',id,code),e=>e.statusCode===503);
+ assert.equal(verificationCodeKeyAvailable({SESSION_SECRET:otpEnv.SAAS_SESSION_SECRET}),true);
 });

@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { constants as bufferConstants } from 'node:buffer';
 import Database from 'better-sqlite3';
 import { backupBucket, backupCredentials } from '../backup-env.js';
 import { backupEncryption } from '../s3-files.js';
@@ -37,6 +38,123 @@ export function backupRoot(env = process.env) {
   const db = String(env.BACKUP_S3_DB_PREFIX || 'super-pro/db').replace(/^\/+|\/+$/g, '');
   const parts = db.split('/');
   return parts.length > 1 ? parts.slice(0, -1).join('/') : 'super-pro';
+}
+
+// Local backup keys are relative to one configured, private directory tree.
+const LOCAL_TEMP_PREFIX = '.oprun-backup-write-';
+const LOCAL_MANIFEST_LIMIT = 16 * 1024 * 1024;
+const unsafeLocalBackup = () => new Error('Unsafe local backup path or file.');
+const privateLocalStat = stat => (stat.mode & 0o022n) === 0n &&
+  (!process.getuid || stat.uid === BigInt(process.getuid()));
+
+function localKeyParts(key) {
+  if (typeof key !== 'string' || !key || /[\\\x00-\x1f\x7f]/.test(key)) throw unsafeLocalBackup();
+  const parts = key.split('/');
+  if (parts.some(part => !part || part === '.' || part === '..' || part.startsWith(LOCAL_TEMP_PREFIX))) {
+    throw unsafeLocalBackup();
+  }
+  return parts;
+}
+
+function localBackupDirectory(base, parts = [], create = false) {
+  if (!base) throw unsafeLocalBackup();
+  const root = path.resolve(base), anchor = path.parse(root).root;
+  if (root === anchor) throw unsafeLocalBackup();
+  const rootParts = root.slice(anchor.length).split(path.sep);
+  let directory = anchor;
+  for (const [i, segment] of [...rootParts, ...parts].entries()) {
+    directory = path.join(directory, segment);
+    if (create) {
+      try { fs.mkdirSync(directory, { mode: 0o700 }); }
+      catch (error) { if (error.code !== 'EEXIST') throw error; }
+    }
+    const stat = fs.lstatSync(directory, { bigint: true });
+    if (!stat.isDirectory() || stat.isSymbolicLink() || fs.realpathSync(directory) !== directory ||
+        (i >= rootParts.length - 1 && !privateLocalStat(stat))) throw unsafeLocalBackup();
+  }
+  return directory;
+}
+
+function putLocalBackup(base, key, body) {
+  const parts = localKeyParts(key), name = parts.pop();
+  const directory = localBackupDirectory(base, parts, true);
+  const target = path.join(directory, name);
+  if (!body.length || (key.endsWith('.manifest.json') && body.length > LOCAL_MANIFEST_LIMIT)) throw unsafeLocalBackup();
+  const temporary = fs.mkdtempSync(path.join(directory, LOCAL_TEMP_PREFIX));
+  const file = path.join(temporary, 'payload');
+  let fd, created = false;
+  try {
+    fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT |
+      fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
+    created = true;
+    fs.writeFileSync(fd, body);
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = undefined;
+    // Publish without replacing any pre-existing name, including a symlink or hard link.
+    localBackupDirectory(base, parts);
+    fs.linkSync(file, target);
+    return target;
+  } finally {
+    try { if (fd !== undefined) fs.closeSync(fd); }
+    finally {
+      try { if (created) fs.unlinkSync(file); }
+      finally { fs.rmdirSync(temporary); }
+    }
+  }
+}
+
+function getLocalBackup(base, key, maxBytes = bufferConstants.MAX_LENGTH) {
+  const parts = localKeyParts(key), name = parts.pop();
+  const directory = localBackupDirectory(base, parts);
+  const file = path.join(directory, name);
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+  try {
+    const before = fs.fstatSync(fd, { bigint: true });
+    const limit = Math.min(maxBytes, bufferConstants.MAX_LENGTH,
+      key.endsWith('.manifest.json') ? LOCAL_MANIFEST_LIMIT : bufferConstants.MAX_LENGTH);
+    if (!Number.isSafeInteger(limit) || limit <= 0 || !before.isFile() || before.nlink !== 1n ||
+        !privateLocalStat(before) || before.size <= 0n || before.size > BigInt(limit)) throw unsafeLocalBackup();
+    const data = Buffer.alloc(Number(before.size));
+    let offset = 0;
+    while (offset < data.length) {
+      const n = fs.readSync(fd, data, offset, Math.min(data.length - offset, 1024 * 1024), offset);
+      if (!n) throw unsafeLocalBackup();
+      offset += n;
+    }
+    const unchanged = stat => stat.isFile() && stat.nlink === 1n && privateLocalStat(stat) &&
+      stat.dev === before.dev && stat.ino === before.ino && stat.size === before.size &&
+      stat.mtimeNs === before.mtimeNs && stat.ctimeNs === before.ctimeNs;
+    localBackupDirectory(base, parts);
+    if (!unchanged(fs.fstatSync(fd, { bigint: true })) ||
+        !unchanged(fs.lstatSync(file, { bigint: true }))) throw unsafeLocalBackup();
+    return data;
+  } finally { fs.closeSync(fd); }
+}
+
+function listLocalBackups(base, prefix) {
+  const parts = localKeyParts(prefix), out = [];
+  let directory;
+  try { directory = localBackupDirectory(base, parts); }
+  catch (error) { if (error.code === 'ENOENT') return out; throw error; }
+  const walk = (dir, segments) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const next = [...segments, entry.name];
+      try { localKeyParts(next.join('/')); } catch { continue; }
+      const file = path.join(dir, entry.name);
+      let stat;
+      try { stat = fs.lstatSync(file, { bigint: true }); }
+      catch (error) { if (error.code === 'ENOENT') continue; throw error; }
+      if (stat.isSymbolicLink() || !privateLocalStat(stat)) continue;
+      if (stat.isDirectory()) {
+        if (fs.realpathSync(file) === file) walk(file, next);
+      } else if (stat.isFile() && stat.nlink === 1n && stat.size > 0n) {
+        out.push({ key: next.join('/'), size: Number(stat.size), modified: stat.mtime.toISOString() });
+      }
+    }
+  };
+  walk(directory, parts);
+  return out;
 }
 
 export function createBackups({ db, env = process.env, databasePath, clientFactory = null, clock = () => Date.now(), log = console }) {
@@ -72,16 +190,16 @@ export function createBackups({ db, env = process.env, databasePath, clientFacto
       catch (e) { resetClient(); throw e; }
       return `s3://${bucket()}/${key}`;
     }
-    const file = path.join(localDir(), key); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, body); return `file://${file}`;
+    return `file://${putLocalBackup(localDir(), key, body)}`;
   }
-  async function get(key) {
+  async function get(key, { maxBytes = bufferConstants.MAX_LENGTH } = {}) {
     if (isolated) throw isolationBlocked();
     if (bucket()) {
       const { GetObjectCommand } = await import('@aws-sdk/client-s3');
       try { const r = await (await s3()).send(new GetObjectCommand({ Bucket: bucket(), Key: key })); return Buffer.from(await r.Body.transformToByteArray()); }
       catch (e) { resetClient(); throw e; }
     }
-    return fs.readFileSync(path.join(localDir(), key));
+    return getLocalBackup(localDir(), key, maxBytes);
   }
   async function list(pre) {
     if (bucket()) {
@@ -90,9 +208,7 @@ export function createBackups({ db, env = process.env, databasePath, clientFacto
       do { const p = await (await s3()).send(new ListObjectsV2Command({ Bucket: bucket(), Prefix: pre + '/', ContinuationToken: token })); for (const o of p.Contents || []) out.push({ key: o.Key, size: o.Size, modified: o.LastModified ? new Date(o.LastModified).toISOString() : null }); token = p.IsTruncated ? p.NextContinuationToken : undefined; } while (token && out.length < 20000);
       return out;
     }
-    const base = path.join(localDir(), pre), out = [];
-    const walk = (d) => { let e = []; try { e = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } for (const x of e) { const f = path.join(d, x.name); if (x.isDirectory()) walk(f); else { const st = fs.statSync(f); out.push({ key: path.relative(localDir(), f).split(path.sep).join('/'), size: st.size, modified: st.mtime.toISOString() }); } } };
-    walk(base); return out;
+    return listLocalBackups(localDir(), pre);
   }
 
   // ---------------- snapshot ----------------
@@ -165,12 +281,12 @@ export function createBackups({ db, env = process.env, databasePath, clientFacto
       const manifest = JSON.parse((await get(key.replace(/\.sqlite\.gz$/, '.manifest.json'))).toString('utf8'));
       if (manifest?.format !== 1 || manifest.kind !== 'sqlite-snapshot' || manifest.key !== key ||
           !/^[a-f0-9]{64}$/.test(manifest.sha256) || !Number.isSafeInteger(manifest.bytes) ||
-          !Number.isSafeInteger(manifest.raw_bytes) || manifest.raw_bytes <= 0 || !manifest.tables || Array.isArray(manifest.tables) ||
+          manifest.bytes <= 0 || !Number.isSafeInteger(manifest.raw_bytes) || manifest.raw_bytes <= 0 || !manifest.tables || Array.isArray(manifest.tables) ||
           typeof manifest.tables !== 'object' || !Object.keys(manifest.tables).length ||
           Object.values(manifest.tables).some((count) => !Number.isSafeInteger(count) || count < 0)) {
         return fail('Snapshot manifest is incomplete or does not match the requested object.');
       }
-      const gz = await get(key);
+      const gz = await get(key, { maxBytes: manifest.bytes });
       const checksum_ok = gz.length === manifest.bytes && sha256(gz) === manifest.sha256;
       if (!checksum_ok) return fail('The downloaded snapshot does not match its recorded SHA-256. It may be damaged or altered.', { key, checksum_ok: 0 });
       const raw = zlib.gunzipSync(gz, { maxOutputLength: manifest.raw_bytes });

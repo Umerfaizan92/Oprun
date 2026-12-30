@@ -169,23 +169,27 @@ try {
     const loaded = await page.evaluate(() => performance.getEntriesByType('resource').some((e) => e.name.includes('hero-3d.js')));
     assert.equal(loaded, false);
     assert.equal(await page.locator('[data-hero3d] canvas').count(), 0);
-    const film = page.locator('#brand-film video.lx-brand-film');
-    await film.scrollIntoViewIfNeeded();
-    await page.waitForFunction(() => document.querySelector('#brand-film video')?.poster.endsWith('/oprun-globe-poster-960.webp'));
-    assert.ok(await film.evaluate(video => video.paused && !video.autoplay && !video.loop));
+    const poster = page.locator("#brand-film img");
+    await poster.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => { const img = document.querySelector("#brand-film img"); return img?.complete && img.naturalWidth > 0 && img.naturalHeight > 0; });
+    assert.ok((await poster.getAttribute("src")).endsWith("/oprun-globe-poster-960.webp"));
+    assert.equal(await poster.getAttribute("width"), "960");
+    assert.equal(await poster.getAttribute("height"), "540");
+    assert.ok(await poster.isVisible());
+    assert.equal(await page.locator("#brand-film video").count(), 0);
     await ctx.close();
   });
 
-  await check('phone film stays idle until requested and plays inline without WebGL', async () => {
+  await check('phone brand poster loads without unpublished video or WebGL', async () => {
     const { page, ctx } = await open('/', { width: 390, height: 844, reducedMotion: 'no-preference' });
-    const film = page.locator('#brand-film video.lx-brand-film');
-    await film.scrollIntoViewIfNeeded();
-    assert.ok(await film.evaluate(video => video.paused && video.currentTime === 0 &&
-      video.controls && video.playsInline && !video.autoplay && !video.loop));
-    await film.evaluate(video => video.play());
-    await page.waitForFunction(() => document.querySelector('#brand-film video')?.currentTime > 0, null, { timeout: 15000 });
-    await film.evaluate(video => video.pause());
-    assert.ok(await film.evaluate(video => video.paused));
+    const poster = page.locator("#brand-film img");
+    await poster.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => { const img = document.querySelector("#brand-film img"); return img?.complete && img.naturalWidth > 0 && img.naturalHeight > 0; });
+    assert.ok((await poster.getAttribute("src")).endsWith("/oprun-globe-poster-960.webp"));
+    assert.equal(await poster.getAttribute("width"), "960");
+    assert.equal(await poster.getAttribute("height"), "540");
+    assert.ok(await poster.isVisible());
+    assert.equal(await page.locator("#brand-film video").count(), 0);
     assert.equal(await page.evaluate(() => performance.getEntriesByType('resource').some((e) => e.name.includes('hero-3d.js'))), false);
     assert.equal(await page.locator('[data-hero3d] canvas').count(), 0);
     await ctx.close();

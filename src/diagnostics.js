@@ -67,13 +67,52 @@ export function prepareStorage({ env = process.env, backendRoot = process.cwd(),
     const reason = broken.length ? `Cannot write to ${broken.join(' and ')}.` : `${persistentRoot} is not mounted.`;
     if (isolatedPreview) throw new Error('Isolated preview storage is not writable; refusing fallback outside its configured temporary paths.');
     if (requirePersistent) throw new Error(`${reason} REQUIRE_PERSISTENT_DISK is on, so the server will not start on non-durable storage. Check the Render disk mount and permissions.`);
-    const candidates = [path.resolve(backendRoot, 'data'), path.join(os.tmpdir(), 'super-pro-data')];
-    const usable = candidates.find((dir) => probeDirectory(dir).writable);
-    if (!usable) throw new Error(`${reason} No fallback folder is writable either.`);
+    const safeFallback = (dir) => {
+      try {
+        fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+        const st = fs.lstatSync(dir);
+        if (!st.isDirectory() || st.isSymbolicLink() || fs.realpathSync(dir) !== dir) return false;
+        if (process.getuid && st.uid !== process.getuid()) return false;
+        if ((st.mode & 0o022) !== 0) return false;
+        return probeDirectory(dir).writable;
+      } catch { return false; }
+    };
+    let usable = path.resolve(backendRoot, 'data');
+    if (!safeFallback(usable)) {
+      try {
+        usable = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'super-pro-data-'));
+        fs.chmodSync(usable, 0o700);
+      } catch {
+        throw new Error(`${reason} No private fallback folder could be created.`);
+      }
+      if (!safeFallback(usable)) throw new Error(`${reason} No safe fallback folder is writable.`);
+    }
     if (!dbProbe.writable) databasePath = path.join(usable, path.basename(requested.databasePath));
     if (!uploadProbe.writable) uploadRoot = path.join(usable, 'uploads');
     fallback = true;
     warnings.push(`${reason} Falling back to ${usable}. This storage may be erased on restart.`);
+  }
+  assertApplicationStorage(databasePath, uploadRoot);
+  if (fallback) {
+    for (const file of [databasePath, databasePath + '-wal', databasePath + '-shm', databasePath + '-journal']) {
+      let st;
+      try { st = fs.lstatSync(file); } catch (error) {
+        if (error.code === 'ENOENT') continue;
+        throw error;
+      }
+      if (!st.isFile() || st.isSymbolicLink() || st.nlink !== 1 ||
+          (process.getuid && st.uid !== process.getuid())) {
+        throw new Error('Unsafe database file in fallback storage.');
+      }
+    }
+    for (const dir of [path.dirname(databasePath), uploadRoot]) {
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      const st = fs.lstatSync(dir);
+      if (!st.isDirectory() || st.isSymbolicLink() ||
+          fs.realpathSync(dir) !== dir || !probeDirectory(dir).writable) {
+        throw new Error('Unsafe or unwritable fallback storage directory.');
+      }
+    }
   }
   const persistent = (replicated && !fallback) || ([databasePath, uploadRoot].every((p) => isUnder(p, persistentRoot)) && !fallback);
   return { databasePath, uploadRoot, requested, persistent, replicated, fallback, persistentRoot, mounted, probes: { database: dbProbe, uploads: uploadProbe }, warnings };

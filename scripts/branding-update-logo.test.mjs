@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
+import {tenantBrandFor} from '../src/email-templates.js';
 
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'superpro-branding-update-'));
 const port=32000+Math.floor(Math.random()*10000);
@@ -108,6 +109,10 @@ try{
   assert.match(r.data.logo_url,new RegExp('^/api/saas/branding/logo/'+a+'/[a-f0-9-]{36}\\.png$'));
   assert.equal(db.prepare('SELECT brand_logo_url FROM organisations WHERE id=?').get(a).brand_logo_url,r.data.logo_url);
   assert.ok(fs.existsSync(path.join(uploadDir,'branding',a,path.basename(r.data.logo_url))));
+  const emailBrand=tenantBrandFor(db,uploadDir,a);
+  assert.equal(emailBrand.logoSrc,'cid:brandlogo');
+  assert.deepEqual(emailBrand.attachments,[{filename:path.basename(r.data.logo_url),content:png.toString('base64'),contentId:'brandlogo'}]);
+  assert.deepEqual(tenantBrandFor(db,uploadDir,b).attachments,[]);
   let served=await expectStatus(r.data.logo_url,'owner','GET',undefined,200);
   assert.equal(served.headers.get('content-type'),'image/png');
   assert.equal(Buffer.compare(Buffer.from(served.data),png),0);

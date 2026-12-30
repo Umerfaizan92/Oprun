@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
@@ -64,6 +65,48 @@ try {
       try {
         const page = await ctx.newPage();
 
+        // SECURITY-2375: verify test-mode regulatory isolation.
+        const authCookie = (await ctx.cookies(server.base))
+          .map(c => `${c.name}=${c.value}`).join('; ');
+
+        assert.ok(authCookie,'Authenticated test context required');
+
+        const isolationDB = new Database(server.dbPath,{
+          readonly:true,
+          fileMustExist:true
+        });
+
+        try {
+          const count = () => isolationDB.prepare(
+            'SELECT COUNT(*) AS n FROM regulatory_source_snapshots'
+          ).get().n;
+
+          const before = count();
+
+          const isolated = await server.call(
+            'POST','/api/saas/regulatory/check',{
+              cookie:authCookie,
+              body:{}
+            }
+          );
+
+          assert.equal(isolated.status,200);
+          assert.equal(isolated.json.skipped,true);
+          assert.equal(isolated.json.reason,'test_environment');
+          assert.deepEqual(isolated.json.results,[]);
+          assert.equal(count(),before);
+
+          result.regulatoryIsolation={
+            skipped:true,
+            externalResults:0,
+            snapshotCountBefore:before,
+            snapshotCountAfter:count()
+          };
+        }finally{
+          isolationDB.close();
+        }
+
+
         page.on(
           'pageerror',
           e=>result.errors.push(e.message)
@@ -127,6 +170,94 @@ try {
           )
         });
 
+
+        // SECURITY-2375: verify the compact layout and navigation lifecycle.
+        result.visualCorrections = {};
+        if (device.width <= 760) {
+          await page.waitForFunction(() =>
+            document.body.classList.contains('ws-settled') &&
+            document.querySelector('#mobile-workspace-dock:not([hidden])')
+          );
+
+          if (device.width <= 374) {
+            const compact = await page.evaluate(() => {
+              const name = document.querySelector(
+                '.workspace-mobile-identity .navigation-identity-name'
+              );
+              const menu = document.querySelector(
+                '#mobile-workspace-dock [data-dock-key="menu"]'
+              );
+              const label = menu.querySelector('.mobile-workspace-label');
+              const m = menu.getBoundingClientRect();
+              const l = label.getBoundingClientRect();
+              return {
+                wordmark: getComputedStyle(name,'::before').content,
+                wrapping: getComputedStyle(name,'::before').whiteSpace,
+                menu: label.textContent.trim(),
+                labelFits: l.bottom <= m.bottom + 1 &&
+                  label.scrollHeight <= label.clientHeight + 2
+              };
+            });
+            result.visualCorrections.compact = compact;
+            assert.ok(compact.wordmark.includes('OPRUN'));
+            assert.equal(compact.wrapping,'nowrap');
+            assert.equal(compact.menu,'All Features');
+            assert.ok(compact.labelFits);
+          }
+
+          await page.evaluate(() => {location.hash='money/ledger';});
+          await page.locator('#lx-finance-deck').waitFor({state:'visible'});
+
+          await page.locator('#mobile-workspace-dock .mobile-workspace-sections')
+            .getByRole('button',{name:'Reports',exact:true}).click();
+
+          await page.waitForFunction(() =>
+            document.querySelector('#mobile-dock-announce')?.textContent === 'Reports'
+          );
+
+          const announcement = await page.evaluate(() => ({
+            floating:document.querySelector('#mobile-dock-announce')
+              .classList.contains('is-shown'),
+            selected:document.querySelector('.mobile-workspace-sections [aria-current]')
+              ?.getAttribute('aria-label')
+          }));
+          result.visualCorrections.announcement = announcement;
+          assert.equal(announcement.selected,'Reports');
+          assert.equal(announcement.floating,false);
+
+          await page.locator('#mobile-workspace-dock .mobile-workspace-sections')
+            .getByRole('button',{name:'Overview',exact:true}).click();
+
+          await page.evaluate(() => {location.hash='money/reconcile';});
+          await page.locator('#finreconcile-view').waitFor({state:'visible'});
+
+          const description = await page.evaluate(() => {
+            const e=document.querySelector('#finreconcile-view > .page-heading p:not(.kicker)');
+            return {
+              clamp:getComputedStyle(e).webkitLineClamp,
+              height:e.clientHeight,
+              scrollHeight:e.scrollHeight
+            };
+          });
+          result.visualCorrections.description=description;
+          assert.equal(description.clamp,'none');
+          assert.ok(description.scrollHeight <= description.height + 2);
+
+          await page.evaluate(() => {location.hash='dashboard';});
+          await page.locator('#lx-command-deck').waitFor({state:'visible'});
+
+          await page.waitForFunction(() => {
+            const s=document.querySelector('.mobile-workspace-sections');
+            const a=s?.querySelector('[aria-current]');
+            if(a?.getAttribute('aria-label') !== 'Business overview') return false;
+            const x=s.getBoundingClientRect(), y=a.getBoundingClientRect();
+            return y.left >= x.left-1 && y.right <= x.right+1;
+          });
+
+          result.visualCorrections.returnedNavigation=true;
+          await page.evaluate(() => window.scrollTo({top:0,behavior:'instant'}));
+        }
+
         // Inspect the canonical navigation authority.
         result.financeRoutes = await page.evaluate(()=>{
           return (window.SuperProNav?.DOMAINS || [])
@@ -180,6 +311,37 @@ try {
           },null,{timeout:10000});
 
           result.dockReadinessWaitMs=Date.now()-started;
+        }
+
+
+        if (device.width > 760) {
+          const workflow = await page.evaluate(() => {
+            const bar=document.getElementById('workspace-workflows');
+            const bounds=bar.getBoundingClientRect();
+            const controls=[...bar.querySelectorAll('.workflow-links a')]
+              .filter(e=>e.getClientRects().length)
+              .map(e=>{
+                const r=e.getBoundingClientRect();
+                return {
+                  label:e.textContent.trim(),
+                  visible:r.left>=bounds.left-1 &&
+                    r.right<=bounds.right+1 &&
+                    r.bottom<=bounds.bottom+1
+                };
+              });
+            return {
+              wrap:getComputedStyle(bar).flexWrap,
+              mask:getComputedStyle(bar).maskImage,
+              overflow:bar.scrollWidth-bar.clientWidth,
+              controls
+            };
+          });
+          result.visualCorrections.workflow=workflow;
+          assert.equal(workflow.wrap,'wrap');
+          assert.equal(workflow.mask,'none');
+          assert.ok(workflow.overflow<=2);
+          assert.ok(workflow.controls.length>0);
+          assert.ok(workflow.controls.every(c=>c.visible));
         }
 
         result.layout = await page.evaluate(()=>{

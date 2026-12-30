@@ -1,4 +1,5 @@
 import {deliverInvitation} from './invitation-delivery.js';
+import {verificationCodeDigest,verificationCodeKeyAvailable,equalVerificationDigest} from './recovery-verification.js';
 import crypto from 'node:crypto';
 import {z} from 'zod';
 const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
@@ -70,7 +71,8 @@ export function installTeamAccounts(app,{db,requireSaasUser,requireSaasRole,auth
   const invite=pending(parsed.data.token,parsed.data.email);if(!invite)return res.status(400).json({ok:false,error:'Invitation is invalid, expired or revoked.'});
   const previous=db.prepare('SELECT sent_at FROM team_invite_verifications WHERE invite_id=?').get(invite.id);
   if(previous&&Date.now()-Date.parse(previous.sent_at)<60000)return res.status(429).json({ok:false,error:'Wait one minute before requesting another code.'});
-  const code=String(crypto.randomInt(100000,1000000)),codeHash=hash(invite.id+':'+code),now=new Date().toISOString();
+  if(!verificationCodeKeyAvailable(env))return res.status(503).json({ok:false,error:'Verification codes are temporarily unavailable.'});
+  const code=String(crypto.randomInt(100000,1000000)),codeHash=verificationCodeDigest(env,'team-invite-email',invite.id,code),now=new Date().toISOString();
   db.prepare('INSERT OR REPLACE INTO team_invite_verifications (invite_id,code_hash,expires_at,attempts,sent_at) VALUES (?,?,?,0,?)').run(invite.id,codeHash,new Date(Date.now()+600000).toISOString(),now);
   const delivery=await sendVerification({to:invite.invited_email,code,businessName:invite.organisation_name}).catch(()=>({sent:false}));
   if(!delivery?.sent){db.prepare('DELETE FROM team_invite_verifications WHERE invite_id=? AND code_hash=?').run(invite.id,codeHash);return res.status(503).json({ok:false,error:'Verification email could not be delivered. Ask the business owner to check the email provider.'});}
@@ -91,7 +93,8 @@ export function installTeamAccounts(app,{db,requireSaasUser,requireSaasRole,auth
   if(!existing?.email_verified){
    const verification=db.prepare('SELECT * FROM team_invite_verifications WHERE invite_id=?').get(invite.id);
    if(!verification||verification.expires_at<=now||verification.attempts>=5)return res.status(400).json({ok:false,error:'Request a new email verification code.'});
-   if(!input.email_code||!equal(hash(invite.id+':'+input.email_code),verification.code_hash)){db.prepare('UPDATE team_invite_verifications SET attempts=attempts+1 WHERE invite_id=?').run(invite.id);return res.status(400).json({ok:false,error:'Email verification code is incorrect.'});}
+   if(!verificationCodeKeyAvailable(env))return res.status(503).json({ok:false,error:'Verification codes are temporarily unavailable.'});
+   if(!input.email_code||!equalVerificationDigest(verificationCodeDigest(env,'team-invite-email',invite.id,input.email_code),verification.code_hash)){db.prepare('UPDATE team_invite_verifications SET attempts=attempts+1 WHERE invite_id=?').run(invite.id);return res.status(400).json({ok:false,error:'Email verification code is incorrect.'});}
   }
   const userId=existing?.id||crypto.randomUUID();
   const accepted=db.transaction(()=>{

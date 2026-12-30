@@ -169,12 +169,6 @@
         control.append(svg, make('span', 'mobile-workspace-label', name));
         return [control];
       });
-      menu.removeAttribute('data-i18n-attr');
-      menu.removeAttribute('title');
-      menu.setAttribute('aria-label', more);
-      const menuLabel = menu.querySelector('.mobile-workspace-label');
-      menuLabel.removeAttribute('data-i18n');
-      menuLabel.textContent = more;
       row.replaceChildren(...controls, menu);
       markCurrent();
       if (row.parentElement !== dock) dock.prepend(row);

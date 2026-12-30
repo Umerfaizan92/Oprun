@@ -16,6 +16,63 @@ export async function makeClient(env = process.env) {
 }
 
 const RESTORE_MARKER = '.superpro-s3-restore.pending';
+const MARKER_LIMIT = 64 * 1024;
+const unsafeMarker = () => new Error('Unsafe S3 restore marker.');
+const safeMarkerStat = stat => stat.isFile() && stat.nlink === 1n &&
+  (stat.mode & 0o022n) === 0n && (!process.getuid || stat.uid === BigInt(process.getuid()));
+const sameMarker = (a, b) => safeMarkerStat(a) && safeMarkerStat(b) &&
+  a.dev === b.dev && a.ino === b.ino && a.size === b.size &&
+  a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
+
+function assertMarkerCurrent(file, expected) {
+  let current;
+  try { current = fs.lstatSync(file, { bigint: true }); } catch { throw unsafeMarker(); }
+  if (!sameMarker(expected, current)) throw unsafeMarker();
+}
+
+function readRestoreMarker(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw unsafeMarker();
+  }
+  try {
+    const before = fs.fstatSync(fd, { bigint: true });
+    if (!safeMarkerStat(before) || before.size <= 0n ||
+        before.size > BigInt(MARKER_LIMIT)) throw unsafeMarker();
+    const data = Buffer.alloc(Number(before.size));
+    let offset = 0;
+    while (offset < data.length) {
+      const n = fs.readSync(fd, data, offset, data.length - offset, offset);
+      if (!n) throw unsafeMarker();
+      offset += n;
+    }
+    if (!sameMarker(before, fs.fstatSync(fd, { bigint: true }))) throw unsafeMarker();
+    assertMarkerCurrent(file, before);
+    let pending;
+    try { pending = JSON.parse(data.toString('utf8')); } catch { throw unsafeMarker(); }
+    if (!pending || typeof pending !== 'object' || Array.isArray(pending)) throw unsafeMarker();
+    return { pending, stat: before };
+  } finally { fs.closeSync(fd); }
+}
+
+function createRestoreMarker(file, value) {
+  const data = Buffer.from(JSON.stringify(value));
+  if (!data.length || data.length > MARKER_LIMIT) throw unsafeMarker();
+  const fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT |
+    fs.constants.O_EXCL | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK, 0o600);
+  try {
+    fs.writeFileSync(fd, data);
+    fs.fsyncSync(fd);
+    const stat = fs.fstatSync(fd, { bigint: true });
+    if (!safeMarkerStat(stat) || stat.size !== BigInt(data.length)) throw unsafeMarker();
+    assertMarkerCurrent(file, stat);
+    return stat;
+  } finally { fs.closeSync(fd); }
+}
+
 const isRestoreInternal = (name) => name === RESTORE_MARKER || /^\.superpro-s3-restore-[0-9a-f-]+\.tmp$/.test(name);
 
 function* walk(dir, base = dir) {
@@ -40,20 +97,43 @@ export async function restoreUploads({ client, bucket, prefix, dir, seen = new M
   fs.mkdirSync(dir, { recursive: true });
   const root = fs.realpathSync(dir);
   const marker = path.join(root, RESTORE_MARKER);
-  let resuming = false;
-  try {
-    if (!fs.lstatSync(marker).isFile()) throw new Error('Unsafe S3 restore marker.');
-    const pending = JSON.parse(fs.readFileSync(marker, 'utf8'));
+  const rootStat = fs.lstatSync(root, { bigint: true });
+  const assertRestoreRoot = () => {
+    const currentRoot = fs.lstatSync(root, { bigint: true });
+    if (!currentRoot.isDirectory() || currentRoot.dev !== rootStat.dev ||
+        currentRoot.ino !== rootStat.ino || fs.realpathSync(root) !== root) {
+      throw new Error('S3 restore root changed.');
+    }
+  };
+  assertRestoreRoot();
+  const previous = readRestoreMarker(marker);
+  if (previous) {
+    const { pending } = previous;
     if (pending.version !== 1 || pending.bucket !== bucket || pending.prefix !== pre) throw new Error('Pending S3 restore belongs to a different backup source.');
-    resuming = true;
-  } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }
   const existing = [...walk(root)];
-  if (existing.length && !resuming) return { restored: 0, skipped: existing.length };
-  if (!resuming) fs.writeFileSync(marker, JSON.stringify({ version: 1, bucket, prefix: pre }), { flag: 'wx', mode: 0o600 });
+  if (existing.length && !previous) return { restored: 0, skipped: existing.length };
+  assertRestoreRoot();
+  const markerStat = previous?.stat || createRestoreMarker(marker, { version: 1, bucket, prefix: pre });
+  const assertRestoreAuthority = () => {
+    assertRestoreRoot();
+    assertMarkerCurrent(marker, markerStat);
+  };
+  assertRestoreAuthority();
+  const assertRestorePath = target => {
+    let parent = root;
+    for (const segment of path.relative(root, target).split(path.sep)) {
+      parent = path.join(parent, segment);
+      try { if (fs.lstatSync(parent).isSymbolicLink()) throw new Error('S3 restore refuses symbolic links.'); }
+      catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
+  };
   let token, restored = 0, skipped = 0;
   const tokens = new Set();
   do {
+    assertRestoreAuthority();
     const page = await client.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: pre, ContinuationToken: token }));
+    assertRestoreAuthority();
     for (const obj of page.Contents || []) {
       if (typeof obj.Key !== 'string' || !obj.Key.startsWith(pre)) continue;
       const rel = obj.Key.slice(pre.length);
@@ -61,16 +141,17 @@ export async function restoreUploads({ client, bucket, prefix, dir, seen = new M
       const target = path.resolve(root, rel);
       if (!target.startsWith(root + path.sep)) continue;
       // Reject symlinks even inside root: a link could cross tenant directories.
-      let parent = root;
-      for (const segment of path.relative(root, target).split(path.sep)) {
-        parent = path.join(parent, segment);
-        try { if (fs.lstatSync(parent).isSymbolicLink()) throw new Error('S3 restore refuses symbolic links.'); }
-        catch (error) { if (error.code !== 'ENOENT') throw error; }
-      }
+      assertRestorePath(target);
       if (fs.existsSync(target)) { skipped += 1; continue; }
+      assertRestoreAuthority();
       const got = await client.send(new GetObjectCommand({ Bucket: bucket, Key: obj.Key }));
+      assertRestoreAuthority();
       const bytes = Buffer.from(await got.Body.transformToByteArray());
+      // Revalidate after the awaited response, before creating any local file.
+      assertRestoreAuthority();
+      assertRestorePath(target);
       fs.mkdirSync(path.dirname(target), { recursive: true });
+      assertRestorePath(target);
       const temporary = path.join(path.dirname(target), `.superpro-s3-restore-${randomUUID()}.tmp`);
       try {
         fs.writeFileSync(temporary, bytes, { flag: 'wx', mode: 0o600 });
@@ -86,6 +167,7 @@ export async function restoreUploads({ client, bucket, prefix, dir, seen = new M
     if (page.IsTruncated && (!token || tokens.has(token))) throw new Error('S3 restore pagination did not advance.');
     if (token) tokens.add(token);
   } while (token);
+  assertRestoreAuthority();
   fs.unlinkSync(marker);
   log(`[backup] restored ${restored} uploaded file(s) from s3://${bucket}/${pre}`);
   return { restored, skipped };

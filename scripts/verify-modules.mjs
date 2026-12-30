@@ -130,6 +130,7 @@ try {
     p.on('pageerror', (e) => errs.push(e.message.slice(0, 160)));
     await p.goto(s.base + '/saas/operator-sign-in.html'); await p.locator('#operator-form input[name=key]').fill(s.adminKey);
     await Promise.all([p.waitForURL(s.base + '/office/'), p.locator('#operator-form button[type=submit]').click()]);
+    await p.locator("#console-content").waitFor({state:"visible"});
     for (const tab of [...new Set(FOUNDER.flatMap((m) => m[1]))]) {
       fails = []; errs = [];
       await p.evaluate((h) => { location.hash = h; }, tab); await p.waitForTimeout(1000);
