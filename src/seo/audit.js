@@ -13,7 +13,7 @@ import crypto from 'node:crypto';
 import { extractJsonLd, robotsAllows, publicHost } from '../visibility.js';
 
 const UA = 'OprunSEOAudit/1.0 (+https://oprun.ai/saas/answers.html)';
-const strip = (h) => String(h || '').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<noscript[\s\S]*?<\/noscript>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&rsquo;/g, "'").replace(/\s+/g, ' ').trim();
+const strip = (h) => String(h || '').replace(/<script(?=[\s/>])[^>]*>[\s\S]*?<\/script(?=[\s/>])[^>]*>|<style(?=[\s/>])[^>]*>[\s\S]*?<\/style(?=[\s/>])[^>]*>|<noscript(?=[\s/>])[^>]*>[\s\S]*?<\/noscript(?=[\s/>])[^>]*>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&amp;|&#39;|&rsquo;/g, entity => entity === '&nbsp;' ? ' ' : entity === '&amp;' ? '&' : "'").replace(/\s+/g, ' ').trim();
 const attr = (tag, name) => { const m = String(tag).match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i')); return m ? (m[1] ?? m[2] ?? m[3]) : undefined; };
 const tags = (html, name) => [...String(html).matchAll(new RegExp(`<${name}\\b[^>]*>`, 'gi'))].map((m) => m[0]);
 const metaContent = (html, key, val) => { for (const t of tags(html, 'meta')) if (String(attr(t, key) || '').toLowerCase() === val) return attr(t, 'content') ?? ''; return null; };

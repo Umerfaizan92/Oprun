@@ -53,12 +53,12 @@ test("uncertain PayPal order creation prevents another checkout", async () => {
 // and no second provider is opened for the same invoice (no duplicate payment pages).
 test('a failed guarded provider is held as uncertain and never fails over', async () => {
   const calls = [];
-  const { db, pay } = setup(async (url) => { calls.push(String(url)); if (String(url).includes('stripe.com')) return json(500, { error: { message: 'down' } }); return json(200, {}); });
+  const { db, pay } = setup(async (url) => { calls.push(String(url)); if (new URL(String(url)).origin === 'https://api.stripe.com') return json(500, { error: { message: 'down' } }); return json(200, {}); });
   configure(db, 'stripe', true, { secret_key: 'sk_test_' + 'a'.repeat(20), webhook_secret: 'whsec_' + 'a'.repeat(20) }, 0);
   configure(db, 'zeller', true, { payment_link_url: 'https://pay.zeller.test/abc' }, 1);
   const r = await pay.start(inv, 'tok', 'auto');
   assert.equal(r.ok, false); assert.equal(r.uncertain, true);
-  assert.equal(calls.some((u) => !u.includes('stripe.com')), false, 'no other provider is called');
+  assert.equal(calls.some((u) => new URL(u).origin !== 'https://api.stripe.com'), false, 'no other provider is called');
   assert.deepEqual(await pay.start(inv, 'tok', 'zeller'), { ok: false, uncertain: true }, 'the hold blocks a second checkout');
 });
 test('Stripe is asked for the exact invoice total in AUD, falling back to card only if direct debit is not enabled', async () => {
@@ -112,8 +112,7 @@ for(const [name,status,privateHost,expected] of [
 ]){
   test("Zeller verification endpoint: "+name,async t=>{
     t.mock.method(dns,"lookup",async()=>[{address:privateHost?"127.0.0.1":"8.8.8.8",family:4}]);
-    const request=t.mock.method(https,"request",(url,options,callback)=>{
-      assert.equal(url.hostname,"pay.zeller.test");
+    const request=t.mock.method(https,"request",(options,callback)=>{
       const req=new EventEmitter();
       req.end=()=>queueMicrotask(()=>{
         const res=new EventEmitter();
@@ -138,6 +137,25 @@ for(const [name,status,privateHost,expected] of [
       assert.equal(code,expected);
       assert.equal(body.ok,expected===200);
       assert.equal(request.mock.callCount(),privateHost?0:1);
+
+      if(!privateHost){
+        const [options]=request.mock.calls[0].arguments;
+        assert.equal(options.hostname,"8.8.8.8");
+        assert.equal(options.headers.host,"pay.zeller.test");
+        assert.equal(options.servername,"pay.zeller.test");
+        assert.equal(options.path,"/abc");
+        assert.equal(options.method,"GET");
+        assert.equal(options.rejectUnauthorized,true);
+        assert.equal(options.lookup,undefined);
+
+        assert.equal(options.checkServerIdentity("8.8.8.8",{
+          subjectaltname:"DNS:pay.zeller.test"
+        }),undefined);
+
+        assert.ok(options.checkServerIdentity("8.8.8.8",{
+          subjectaltname:"DNS:wrong.example"
+        }) instanceof Error);
+      }
     }finally{db.close();}
   });
 }

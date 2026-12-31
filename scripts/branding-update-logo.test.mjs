@@ -96,7 +96,7 @@ try{
   assert.equal(db.prepare('SELECT brand_voice FROM onboarding_profiles WHERE organisation_id=?').get(a).brand_voice,'friendly');
   assert.equal(db.prepare('SELECT brand_primary_color,brand_secondary_color FROM organisations WHERE id=?').get(a).brand_primary_color,'#abcdef');
   assert.equal((await expectStatus(edit,'other_owner','PUT',{brand_name:'B Updated'},200)).data.branding.brand_name,'B Updated');
-  assert.equal((await expectStatus(edit.replace('branding','branding'),'owner','GET',undefined,200)).data.branding.display_name,'Alpha Admin');
+  assert.equal((await expectStatus(edit,'owner','GET',undefined,200)).data.branding.display_name,'Alpha Admin');
   assert.equal((await expectStatus(edit,'other_owner','GET',undefined,200)).data.branding.display_name,'B Updated');
 
   const png=Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000b49444154789c636000020000050001a5f645400000000049454e44ae426082','hex');

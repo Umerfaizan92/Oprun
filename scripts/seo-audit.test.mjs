@@ -211,3 +211,16 @@ test("HTTPS upgrade independently enforces destination robots policy",async()=>{
     assert.equal(crawl.pages[0].status,0);assert.equal(crawl.pages[0].error,"Blocked by robots.txt");
   }
 });
+
+test('audit extracts visible text and decodes entities only once', () => {
+  const page = parsePage(
+    '<html><body><script>hiddenScript</script >' +
+    '<style>hiddenStyle</style >' +
+    '<noscript>hiddenFallback</noscript >' +
+    '<h1>Visible &amp;#39; &#39;</h1></body></html>',
+    'https://example.test/'
+  );
+
+  assert.equal(page.headings[0].text, "Visible &#39; '");
+  assert.equal(page.text, "Visible &#39; '");
+});

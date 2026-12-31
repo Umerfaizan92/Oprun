@@ -1988,7 +1988,7 @@ app.post(
       crypto.randomUUID();
 
     console.log(
-      `[enquiry] Incoming request ${req.enquiryId} from ${req.get('origin') || 'same-origin/direct'}`
+      `[enquiry] Incoming request ${req.enquiryId}`
     );
 
     upload.array(
@@ -2241,16 +2241,7 @@ app.post(
             );
 
           console.log(
-            `[enquiry] Saved ${id} with ${req.files.length} photo(s). Email: ${
-              mail.sent === true
-                ? 'sent'
-                : 'not sent (' +
-                  (
-                    mail.reason ||
-                    'unknown'
-                  ) +
-                  ')'
-            }`
+            `[enquiry] Saved ${id}. Email: ${mail.sent === true ? 'sent' : 'not sent'}`
           );
 
           return res
@@ -7058,12 +7049,12 @@ app.get('/api/saas/platform-capabilities',requireSaasUser,requireSaasRole('owner
 // This application's own web addresses: the public address, the hosting provider's address (Render sets
 // RENDER_EXTERNAL_HOSTNAME) and any extra ones listed in APP_HOSTS. Provider callbacks may use any of them.
 function ownHosts(req){const hosts=[];if(meaningfulConfigValue(env.PUBLIC_BASE_URL)){try{hosts.push(new URL(String(env.PUBLIC_BASE_URL)).host)}catch{}}for(const h of [env.RENDER_EXTERNAL_HOSTNAME,...String(env.APP_HOSTS||'').split(',')])if(/^[a-z0-9.-]+(:\d+)?$/i.test(String(h||'').trim()))hosts.push(String(h).trim());const requestHost=req?.get?.('host');if(requestHost&&env.NODE_ENV!=='production')hosts.push(requestHost);return [...new Set(hosts.map(h=>h.toLowerCase()))]}
-function oauthRedirectCheck(provider,req){const uri=oauthRedirectUri(provider,req),hosts=ownHosts(req),check=checkOauthRedirect({provider,uri,allowedHosts:hosts,production:env.NODE_ENV==='production'});if(!check.ok){let host='';try{host=new URL(uri).host}catch{}console.warn('[INTEGRATION OAUTH] callback check',provider,'callback host:',host||'invalid','own hosts:',hosts.join(','))}return {uri,...check}}
+function oauthRedirectCheck(provider,req){const uri=oauthRedirectUri(provider,req),hosts=ownHosts(req),check=checkOauthRedirect({provider,uri,allowedHosts:hosts,production:env.NODE_ENV==='production'});if(!check.ok){console.warn('[INTEGRATION OAUTH] callback authority check refused')}return {uri,...check}}
 app.post('/api/saas/integrations/self-service/:provider/authorise',requireSaasUser,requireSaasRole('owner','admin','super_admin'),(req,res)=>{
   const provider=req.params.provider,row=db.prepare(`SELECT * FROM organisation_integrations WHERE organisation_id=? AND provider=?`).get(req.saas.organisation_id,provider);if(!row)return res.status(404).json({ok:false,error:'Integration is not supported in this build.'});if(!['website','email_sms'].includes(provider)&&!providerReadyFor(req.saas.organisation_id,provider)){const missing=integrationMissing(provider);return res.status(409).json({ok:false,error:'This connection is not switched on yet. The Oprun administrator needs to add'+(missing.length?': '+missing.join(', '):' the provider credentials')+' in the hosting settings, then try again.',missing_setup:missing})}
   if(integrationOperations.has(req.saas.organisation_id+':'+provider))return res.status(409).json({ok:false,error:'Wait for the provider check to finish.'});
   if(provider==='website'||provider==='email_sms')return res.status(409).json({ok:false,code:'workspace_setup_required',error:'Use the workspace setup form to connect your own website or email/SMS account. Platform transport is a separate service.'});
-  if(!oauthStateSecret())return res.status(503).json({ok:false,error:'Secure OAuth state signing is not configured on this deployment.'});const redirectCheck=oauthRedirectCheck(provider,req);if(!redirectCheck.ok){console.warn('[INTEGRATION OAUTH]',provider,'redirect_misconfigured',redirectCheck.reason);return res.status(409).json({ok:false,code:'redirect_misconfigured',error:'This connection has a setup problem on the Oprun side, so it was stopped before you left this page. The Oprun administrator needs to correct the callback address in the hosting settings.'})}const oauthApp=oauthApps.resolve(req.saas.organisation_id,provider),switchAccount=req.body?.switch_account===true;if(!oauthApp)return res.status(409).json({ok:false,error:'Add your own app keys for this connection, or ask the Oprun administrator to switch it on.'});const uri=redirectCheck.uri,flow=integrationOAuthStore.begin({organisation_id:req.saas.organisation_id,user_id:req.saas.user_id,session_id:req.saas.session_id,provider,redirect_uri:uri,origin_host:ownHosts(req).includes(String(req.get('host')).toLowerCase())?req.get('host'):null,app_binding:oauthAppBinding(oauthApp)}),state=flow.state;res.append('Set-Cookie',flow.cookie);let authorizeUrl='';
+  if(!oauthStateSecret())return res.status(503).json({ok:false,error:'Secure OAuth state signing is not configured on this deployment.'});const redirectCheck=oauthRedirectCheck(provider,req);if(!redirectCheck.ok){console.warn('[INTEGRATION OAUTH] redirect_misconfigured');return res.status(409).json({ok:false,code:'redirect_misconfigured',error:'This connection has a setup problem on the Oprun side, so it was stopped before you left this page. The Oprun administrator needs to correct the callback address in the hosting settings.'})}const oauthApp=oauthApps.resolve(req.saas.organisation_id,provider),switchAccount=req.body?.switch_account===true;if(!oauthApp)return res.status(409).json({ok:false,error:'Add your own app keys for this connection, or ask the Oprun administrator to switch it on.'});const uri=redirectCheck.uri,flow=integrationOAuthStore.begin({organisation_id:req.saas.organisation_id,user_id:req.saas.user_id,session_id:req.saas.session_id,provider,redirect_uri:uri,origin_host:ownHosts(req).includes(String(req.get('host')).toLowerCase())?req.get('host'):null,app_binding:oauthAppBinding(oauthApp)}),state=flow.state;res.append('Set-Cookie',flow.cookie);let authorizeUrl='';
   if(provider==='tiktok'){const scope=String(env.TIKTOK_SCOPES||'user.info.basic,video.list');authorizeUrl=`https://www.tiktok.com/v2/auth/authorize/?client_key=${encodeURIComponent(oauthApp.client_id)}&scope=${encodeURIComponent(scope)}&response_type=code&redirect_uri=${encodeURIComponent(uri)}&state=${encodeURIComponent(state)}&disable_auto_auth=1`}
   else if(provider==='youtube'||provider==='google_business'||provider==='google_seo'||provider==='gmail'){const scope=provider==='gmail'?'openid email profile https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send':provider==='google_seo'?['openid email profile https://www.googleapis.com/auth/webmasters https://www.googleapis.com/auth/analytics.readonly https://www.googleapis.com/auth/tagmanager.readonly',...(meaningfulConfigValue(env.GOOGLE_ADS_DEVELOPER_TOKEN)?['https://www.googleapis.com/auth/adwords']:[])].join(' '):provider==='youtube'?'openid email profile https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.readonly':'openid email profile https://www.googleapis.com/auth/business.manage';authorizeUrl=`https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(oauthApp.client_id)}&redirect_uri=${encodeURIComponent(uri)}&response_type=code&access_type=offline&prompt=${encodeURIComponent('select_account consent')}&scope=${encodeURIComponent(scope)}&state=${encodeURIComponent(state)}`}
   else if(provider==='meta'||provider==='whatsapp'){const scope=metaScopes(provider);authorizeUrl=`https://www.facebook.com/${encodeURIComponent(String(env.META_GRAPH_VERSION||'v23.0'))}/dialog/oauth?client_id=${encodeURIComponent(oauthApp.client_id)}&redirect_uri=${encodeURIComponent(uri)}&state=${encodeURIComponent(state)}&scope=${encodeURIComponent(scope)}`}

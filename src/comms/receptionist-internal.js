@@ -157,7 +157,7 @@ export function installReceptionistInternal(app, { db, env, pipeline, comms, boo
       const out = await TOOLS[tool](org, call, p.data);
       purge();
       return send(out.status || 200, out.code || 'OK', out.data || {}, out.speak || '');
-    } catch (e) { log.error?.('[receptionist] tool failed:', tool, e.message); return send(500, 'ERR_INTERNAL', {}, SPEAK_FALLBACK); }
+    } catch { log.error?.('[receptionist] tool execution failed'); return send(500, 'ERR_INTERNAL', {}, SPEAK_FALLBACK); }
   });
 
   const TOOLS = {
