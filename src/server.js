@@ -1196,7 +1196,9 @@ const assetBundles=createAssetBundler({root:siteRoot,production:env.NODE_ENV==='
 installPublicSite(app, { env, siteRoot, bundleHomepage: () => assetBundles.html('saas/site/home.html') });
 app.get('/healthz', (req, res) => res.status(200).json({ ok: true, service: 'oprun-ai', time: new Date().toISOString() }));
 
-app.get('/favicon.ico', (req,res)=>res.sendFile(path.join(siteRoot,'saas','favicon.ico'),{maxAge:'7d'}));
+const publicPageLimiter=rateLimit({windowMs:60*1000,limit:300,standardHeaders:true,legacyHeaders:false});
+const publicMediaLimiter=rateLimit({windowMs:60*1000,limit:600,standardHeaders:true,legacyHeaders:false});
+app.get('/favicon.ico',publicPageLimiter,(req,res)=>res.sendFile(path.join(siteRoot,'saas','favicon.ico'),{maxAge:'7d'}));
 app.get('/robots.txt', (req,res)=>{
   const base=(env.PUBLIC_BASE_URL||`${req.protocol}://${req.get('host')}`).replace(/\/$/,'');
   res.type('text/plain').send(`User-agent: *\nAllow: /saas/\nDisallow: /saas/workspace.html\nDisallow: /saas/site/\nDisallow: /saas/sign-in.html\nDisallow: /saas/create-account.html\nDisallow: /saas/verify-account.html\nDisallow: /office/\nDisallow: /api/\nSitemap: ${base}/sitemap.xml\n`);
@@ -1226,7 +1228,6 @@ app.get(['/saas','/saas/'],(req,res)=>res.redirect(302,'/'));
 // as a historical record only.
 app.get('/saas/index.html',(req,res)=>res.redirect(301,'/'));
 // Public pages read from disk on each request: a generous per-visitor limit keeps file reads bounded.
-const publicPageLimiter=rateLimit({windowMs:60*1000,limit:300,standardHeaders:true,legacyHeaders:false});
 app.get('/saas/answers.html',publicPageLimiter,serveSeoPublicHtml('answers.html'));
 // T-050: legal pages carry a canonical address (they stay noindex and out of the sitemap).
 for(const f of ['trust-center','privacy','terms','complaints','subprocessors','policy-center'])app.get(`/saas/${f}.html`,publicPageLimiter,serveSeoPublicHtml(`${f}.html`));
@@ -5891,7 +5892,7 @@ app.post('/api/saas/media',requireSaasUser,requireSaasRole(...studioRoles),studi
   });
 });
 // T-179: public, signed link for campaign photos and videos (emails and social platforms load these).
-app.get('/m/:token',(req,res)=>{
+app.get('/m/:token',publicMediaLimiter,(req,res)=>{
   const t=readMediaToken(env,req.params.token);
   const m=t&&db.prepare(`SELECT * FROM tenant_media WHERE id=? AND organisation_id=? AND kind IN ('photo','video')`).get(t.id,t.org);
   if(!m)return res.status(404).type('text/plain').send('Not found');
@@ -7462,7 +7463,7 @@ registerLegacyRoute(legacyRegistry,app,'post','/api/admin/search-visibility/inde
 
 // CENTRAL-264: signed referral link. A valid signature pre-fills the code and remembers the channel for 30 days;
 // anything else lands on the normal sign-up page with nothing stored.
-app.get('/r/:token',(req,res,next)=>{res.set('Cache-Control','no-store');const token=String(req.params.token||'');if(/^[A-Za-z0-9_-]{32}$/.test(token))return next();const code=referrals.verifyToken(token);if(!code||!referrals.validCode(code))return res.redirect(302,'/saas/create-account.html');res.cookie('oprun_ref',token+(req.query.via==='qr'?'~qr':''),{httpOnly:true,sameSite:'lax',secure:env.NODE_ENV==='production',maxAge:30*86400000,path:'/'});res.redirect(302,'/saas/create-account.html?ref='+encodeURIComponent(code))});
+app.get('/r/:token',publicPageLimiter,(req,res,next)=>{res.set('Cache-Control','no-store');const token=String(req.params.token||'');if(/^[A-Za-z0-9_-]{32}$/.test(token))return next();const code=referrals.verifyToken(token);if(!code||!referrals.validCode(code))return res.redirect(302,'/saas/create-account.html');res.cookie('oprun_ref',token+(req.query.via==='qr'?'~qr':''),{httpOnly:true,sameSite:'lax',secure:env.NODE_ENV==='production',maxAge:30*86400000,path:'/'});res.redirect(302,'/saas/create-account.html?ref='+encodeURIComponent(code))});
 // CENTRAL-264: personal referral code, signed link, QR and dashboard for every eligible member (owners and employees).
 app.get('/api/saas/referrals/me',requireSaasUser,(req,res)=>{const r=referrals.dashboard(req.saas.organisation_id,req.saas.user_id);res.status(r.ok?200:403).json(r)});
 app.get('/api/saas/referrals/me/qr.svg',requireSaasUser,async(req,res)=>{const r=await referrals.qrSvg(req.saas.organisation_id,req.saas.user_id);if(!r.ok)return res.status(403).json(r);res.set('Content-Type','image/svg+xml').set('Cache-Control','private, no-store').send(r.svg)});

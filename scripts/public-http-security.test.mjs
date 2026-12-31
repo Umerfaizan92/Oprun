@@ -9,14 +9,27 @@ import { resolvePublicAddresses } from "../src/public-network.js";
 
 function fixture(t, transport, scenario) {
   const lookup=t.mock.method(dns,"lookup",async(host,options)=>{assert.equal(host,"public.example");assert.equal(options.all,true);return [{address:"8.8.8.8",family:4}];});
-  const request=t.mock.method(transport,"request",(url,options,callback)=>{
-    assert.equal(url.hostname,"public.example");
+  const request=t.mock.method(transport,"request",(options,callback)=>{
+    assert.equal(options.hostname,"8.8.8.8");
+    assert.equal(options.headers.host,scenario.authority||"public.example");
+    assert.equal(options.path,scenario.path||"/");
+    assert.equal(options.port,scenario.port);
+    assert.equal(options.lookup,undefined);
+
+    if(transport===https){
+      assert.equal(options.servername,"public.example");
+      assert.equal(options.rejectUnauthorized,true);
+      assert.equal(options.checkServerIdentity("8.8.8.8",{
+        subjectaltname:"DNS:public.example"
+      }),undefined);
+      assert.ok(options.checkServerIdentity("8.8.8.8",{
+        subjectaltname:"DNS:wrong.example"
+      }) instanceof Error);
+    }
     assert.equal(options.agent,false);
     assert.equal(options.family,4);
     assert.equal(options.autoSelectFamily,false);
     assert.equal(options.headers["accept-encoding"],"identity");
-    options.lookup("public.example",{},(error,address,family)=>{assert.ifError(error);assert.equal(address,"8.8.8.8");assert.equal(family,4);});
-    options.lookup("public.example",{all:true},(error,records)=>{assert.ifError(error);assert.deepEqual(records,[{address:"8.8.8.8",family:4}]);});
     const req=new EventEmitter();
     req.end=()=>queueMicrotask(()=>{
       const res=new EventEmitter();
@@ -78,4 +91,21 @@ test("Public HTTP refuses private literal destinations before transport",async t
 
   assert.equal(h.mock.callCount(),0);
   assert.equal(hs.mock.callCount(),0);
+});
+
+test("Pinned HTTPS preserves original authority, port and path",async t=>{
+  const f=fixture(t,https,{
+    authority:"public.example:8443",
+    port:8443,
+    path:"/audit?view=summary",
+    chunks:["ok"]
+  });
+
+  const r=await publicFetch(
+    "https://public.example:8443/audit?view=summary"
+  );
+
+  assert.equal(await r.text(),"ok");
+  assert.equal(f.lookup.mock.callCount(),1);
+  assert.equal(f.request.mock.callCount(),1);
 });

@@ -155,3 +155,39 @@ test('Communications voice webhook remains exempt and rejects unsigned requests'
     assert.match(data.error, /invalid webhook signature/i);
   });
 });
+
+test("Public referral and static routes enforce visitor limits",async()=>{
+  await withServer(3,async s=>{
+    for(let i=0;i<300;i++){
+      const r=await fetch(s.base+"/r/invalid-fixture",{
+        redirect:"manual"
+      });
+      assert.equal(r.status,302);
+      await r.text();
+    }
+
+    const referral=await fetch(s.base+"/r/invalid-fixture",{
+      redirect:"manual"
+    });
+    assert.equal(referral.status,429);
+
+    const favicon=await fetch(s.base+"/favicon.ico");
+    assert.equal(favicon.status,429);
+
+    const media=await fetch(s.base+"/m/invalid-fixture");
+    assert.equal(media.status,404);
+  });
+});
+
+test("Signed public media has a separate request budget",async()=>{
+  await withServer(3,async s=>{
+    for(let i=0;i<600;i++){
+      const r=await fetch(s.base+"/m/invalid-fixture");
+      assert.equal(r.status,404);
+      await r.text();
+    }
+
+    const r=await fetch(s.base+"/m/invalid-fixture");
+    assert.equal(r.status,429);
+  });
+});

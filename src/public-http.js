@@ -1,5 +1,7 @@
 import http from "node:http";
 import https from "node:https";
+import net from "node:net";
+import tls from "node:tls";
 import { resolvePublicAddresses } from "./public-network.js";
 
 export async function publicFetch(value, { method = "GET", headers = {}, signal, maxBytes = 2000000 } = {}) {
@@ -19,11 +21,31 @@ export async function publicFetch(value, { method = "GET", headers = {}, signal,
   const pinned = records[0];
   return new Promise((resolve,reject) => {
     const transport = url.protocol === "https:" ? https : http;
-    const req = transport.request(url, {
-      method, signal, agent:false, family:pinned.family, autoSelectFamily:false,
-      headers:{"user-agent":headers["user-agent"] || "OprunAudit/1.0",accept:headers.accept || "*/*","accept-encoding":"identity"},
-      lookup:(_host,options,callback) => options.all ? callback(null,[pinned]) : callback(null,pinned.address,pinned.family)
-    },res => {
+    // Connect directly to the validated numeric address. Preserve the
+    // original HTTP authority and HTTPS certificate identity.
+    const originalHost=url.hostname.startsWith("[") && url.hostname.endsWith("]") ? url.hostname.slice(1,-1) : url.hostname;
+    const options={
+      hostname:pinned.address,
+      port:url.port ? Number(url.port) : undefined,
+      path:url.pathname+url.search,
+      method,signal,agent:false,family:pinned.family,
+      autoSelectFamily:false,
+      headers:{
+        host:url.host,
+        "user-agent":headers["user-agent"] || "OprunAudit/1.0",
+        accept:headers.accept || "*/*",
+        "accept-encoding":"identity"
+      }
+    };
+
+    if(url.protocol==="https:"){
+      options.servername=net.isIP(originalHost) ? "" : originalHost;
+      options.rejectUnauthorized=true;
+      options.checkServerIdentity=(_name,certificate)=>
+        tls.checkServerIdentity(originalHost,certificate);
+    }
+
+    const req = transport.request(options,res => {
       const chunks=[]; let bytes=0;
       const responseHeaders=new Headers();
       res.on("error",reject);
