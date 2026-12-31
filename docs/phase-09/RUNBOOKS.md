@@ -138,7 +138,13 @@ note what you did when you resolve it.
    domain changed) and Reliability.
 
 ## Release isolation qualification (CENTRAL-227/228)
-Render's build machine cannot provide the host boundary that `scripts/application-isolation.test.mjs` requires: loopback-only networking, no capabilities and a disk-backed `/tmp`. The build therefore accepts those tests only as signed evidence recorded inside the boundary for the exact release content.
+Render's build machine cannot provide the host boundary required by these contract files: loopback-only networking, no capabilities and a disk-backed `/tmp`. SECURITY-2375 extends the existing isolation qualification to exactly four files:
+- `scripts/application-isolation.test.mjs`
+- `scripts/appointment-delivery-integrity.test.mjs`
+- `scripts/seo-audit.test.mjs`
+- `scripts/seo-platform.test.mjs`
+
+All four execute in full in the isolation boundary. Only outside that boundary, Render accepts them through the trusted signature for the exact release manifest, with separate per-file TAP digests, counts and titles. A legacy single-file receipt cannot satisfy this gate. All remaining contract files still execute on Render. The production SSRF boundary and real-provider refusal are unchanged.
 1. On the qualification machine, generate the key once: `node scripts/qualification/isolation-attestation.mjs keygen`. The private key stays in `~/.oprun-qualification/` with mode 600; never copy or commit it. The command prints the public trust anchor.
 2. Commit the final candidate (`npm run manifest:update` first). Then run `node scripts/qualification/isolation-attestation.mjs record <disk-backed dir>`. The tests run under `bwrap --unshare-net`. The signed `scripts/qualification/isolation-attestation.json` is written only if every declared test passes. Commit that file; it is deliberately not listed in `SHA256SUMS.txt`.
 3. In Render, go to Oprun AI → Environment and set `OPRUN_ISOLATION_ATTESTATION_PUBKEY` to the public anchor. This is a production configuration change and needs Founder release approval.
@@ -149,7 +155,7 @@ Render's build machine cannot provide the host boundary that `scripts/applicatio
    Any later change to release content needs a new attestation.
 5. Signing happens only inside `record`, and only after both of these hold:
    - an independent `bwrap` probe proves the boundary;
-   - the TAP output shows every declared isolation test passing (no failures, skips, todos or cancellations).
+   - every isolated file has its own successful exit, complete declared test titles and TAP summary (no failures, skips, todos or cancellations).
    The release content must also be unchanged after the run. There is no option to sign without a run.
 6. The trust anchor must come only from the Render service environment. The build refuses if any release file names `OPRUN_ISOLATION_ATTESTATION_PUBKEY`, other than the gate, its test and this runbook. That covers `render.yaml` `envVars`, `package.json` scripts, `.npmrc` and `.env` files, so a repository change cannot supply its own key.
 
