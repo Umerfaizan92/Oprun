@@ -1,0 +1,94 @@
+name: SECURITY-2375 targeted AUD-08 diagnostic
+
+on:
+  push:
+    branches: [security/2375-scroll-diagnostic-20261231-aud08]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [control, trace]
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: /home/runner/.cache/ms-playwright
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d244c3990a076b09bd493e87a77b27a26460c8ed
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact failed source tree
+        run: |
+          test "$(git rev-parse HEAD)" = "d244c3990a076b09bd493e87a77b27a26460c8ed"
+          test "$(git rev-parse 'HEAD^{tree}')" = "56f344e104556f46642016924225a3dc1b37bfd9"
+          test "$(git hash-object scripts/workspace-section-scroll.test.mjs)" = "1ee194014a24ba4bd29687a20d02f0d19b5176e1"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+          cache: npm
+      - run: npm ci
+        env:
+          INSTALL_LITESTREAM: '1'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      - run: npm exec -- playwright install chromium
+      - name: Prepare isolated diagnostic
+        env:
+          PROBE_MODE: ${{ matrix.mode }}
+        run: |
+          if ! command -v bwrap >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y bubblewrap
+          fi
+          mkdir -p "$RUNNER_TEMP/oprun-scroll-tmp" "$RUNNER_TEMP/oprun-scroll-evidence"
+          if [ "$PROBE_MODE" = trace ]; then
+            python3 - <<'PY'
+          from pathlib import Path
+          import json
+          source=Path("scripts/workspace-section-scroll.test.mjs").read_text()
+          patches=json.loads(r'''[["        page.setDefaultTimeout(15000);","        page.setDefaultTimeout(15000);\n        await page.addInitScript(() => {\n          let enabled = false;\n          const records = [];\n          const describe = e => e ? [e.tagName || e.nodeName, e.id || '', e.dataset?.navPage || e.dataset?.dockKey || e.getAttribute?.('role') || ''].join(':') : '';\n          const record = (kind, detail = null) => {\n            if (!enabled || records.length >= 450) return;\n            records.push({t:Math.round(performance.now()),kind,detail,hash:location.hash,y:window.scrollY,\n              focus:describe(document.activeElement),view:document.querySelector('.view:not([hidden])')?.id,\n              drawer:document.getElementById('business-navigation')?.dataset.drawer});\n          };\n          window.__aud08Trace = {\n            start() { enabled = true; record('start'); },\n            mark(kind, detail) { record(kind, detail); },\n            read() { return {records,hash:location.hash,y:window.scrollY,\n              scrollRestoration:history.scrollRestoration,innerHeight,\n              scrollHeight:document.documentElement.scrollHeight,\n              visualViewport:{pageTop:visualViewport?.pageTop,offsetTop:visualViewport?.offsetTop,height:visualViewport?.height},\n              focus:describe(document.activeElement),view:document.querySelector('.view:not([hidden])')?.id}; }\n          };\n          for (const event of ['hashchange','popstate','gds:viewchange','superpro:sectionchange','scroll']) {\n            window.addEventListener(event, e => record(event, e.detail?.view || e.detail?.key || null), {passive:true});\n          }\n          document.addEventListener('focusin', e => record('focusin', describe(e.target)), true);\n          function observe(target, name) {\n            const native = target[name];\n            if (typeof native !== 'function') return;\n            target[name] = function(...args) {\n              if (enabled) {\n                const a = args[0];\n                const options = a && typeof a === 'object' ? {\n                  top:a.top,left:a.left,behavior:a.behavior,block:a.block,preventScroll:a.preventScroll\n                } : a;\n                record(name, {target:describe(this===window?null:this),options,\n                  stack:new Error().stack?.split('\\n').slice(2,5).map(x=>x.trim())});\n              }\n              return Reflect.apply(native,this,args);\n            };\n          }\n          observe(window,'scrollTo');\n          observe(Element.prototype,'scrollIntoView');\n          observe(HTMLElement.prototype,'focus');\n        });\n"],["        const selector = `[data-section-link=\"${selected.id}\"]`;","        await page.evaluate(data => { window.__aud08Trace.start(); window.__aud08Trace.mark('selected',data); }, {config,selected});\n        const selector = `[data-section-link=\"${selected.id}\"]`;"],["        const link = await prepareLink(","        await page.evaluate(data=>window.__aud08Trace.mark('prepare navigation',data), {view:destination.view,path:destination.path});\n        const link = await prepareLink("],["        await page.waitForFunction(() => window.scrollY <= 2);","        try {\n        await page.waitForFunction(() => window.scrollY <= 2);\n        } finally {\n          console.log('AUD08 DIAGNOSTIC', JSON.stringify({config,destination,trace:await page.evaluate(()=>window.__aud08Trace.read())}));\n        }"]]''')
+          for old,new in patches:
+              assert source.count(old)==1, old[:100]
+              source=source.replace(old,new)
+          Path("scripts/workspace-section-scroll-diagnostic.test.mjs").write_text(source)
+          PY
+            node --check scripts/workspace-section-scroll-diagnostic.test.mjs
+          fi
+      - name: Run exact scroll contract twice
+        env:
+          PROBE_MODE: ${{ matrix.mode }}
+        run: |
+          set -euo pipefail
+          isolated() {
+            bwrap --die-with-parent --unshare-net --unshare-pid --cap-drop ALL --ro-bind /usr /usr --ro-bind /bin /bin --ro-bind /lib /lib --ro-bind /lib64 /lib64 --ro-bind /etc /etc --ro-bind "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE" --ro-bind "$RUNNER_TOOL_CACHE" "$RUNNER_TOOL_CACHE" --ro-bind "$PLAYWRIGHT_BROWSERS_PATH" "$PLAYWRIGHT_BROWSERS_PATH" --dev /dev --proc /proc --bind "$RUNNER_TEMP/oprun-scroll-tmp" /tmp --bind "$RUNNER_TEMP/oprun-scroll-evidence" "$RUNNER_TEMP/oprun-scroll-evidence" --chdir "$GITHUB_WORKSPACE" --clearenv --setenv PATH "$PATH" --setenv HOME /tmp --setenv PLAYWRIGHT_BROWSERS_PATH "$PLAYWRIGHT_BROWSERS_PATH" --setenv OPRUN_QUALIFICATION_DIR "$RUNNER_TEMP/oprun-scroll-evidence" --setenv LITESTREAM_BIN "$GITHUB_WORKSPACE/bin/litestream" --setenv NODE_ENV test --setenv SUPERPRO_SKIP_DOTENV 1 -- "$@"
+          }
+          isolated node --input-type=module -e 'import assert from "node:assert/strict"; import {sandboxPresent} from "./scripts/qualification/isolation-attestation.mjs"; assert.equal(sandboxPresent(),true); console.log("ISOLATION_PASS")'
+          TEST=scripts/workspace-section-scroll.test.mjs
+          if [ "$PROBE_MODE" = trace ]; then TEST=scripts/workspace-section-scroll-diagnostic.test.mjs; fi
+          failed=0
+          for attempt in 1 2; do
+            echo "=== AUD08 $PROBE_MODE attempt $attempt ==="
+            if isolated /usr/bin/timeout 300s node --test --test-concurrency=1 "$TEST" 2>&1 | tee "$RUNNER_TEMP/oprun-scroll-evidence/$PROBE_MODE-$attempt.log"; then
+              echo "AUD08 $PROBE_MODE attempt $attempt PASS"
+            else
+              failed=1
+              echo "AUD08 $PROBE_MODE attempt $attempt FAIL"
+            fi
+          done
+          exit "$failed"
+      - name: Preserve targeted diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aud08-${{ matrix.mode }}
+          path: ${{ runner.temp }}/oprun-scroll-evidence
+          if-no-files-found: warn
+          retention-days: 7
