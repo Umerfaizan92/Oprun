@@ -20,7 +20,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { checkSelection, checkWebAuthnFixture, createEvidence, runQualification } from './qualification/runner.mjs';
-import { ISOLATION_TEST, sandboxPresent, verifyAttestation } from './qualification/isolation-attestation.mjs';
+import { ISOLATION_TESTS, sandboxPresent, verifyAttestation } from './qualification/isolation-attestation.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -271,14 +271,20 @@ await stage('suites', 'Contract tests, final validation, quality gate', async ()
     try {
       checkSelection(currentRequired, required, ROOT);
       checkSelection(tests, [...currentRequired,...supplementalRequired], ROOT);
+      checkSelection(tests, ISOLATION_TESTS, ROOT);
       checkWebAuthnFixture(ROOT);
       // The isolation contract tests need a host boundary Render's build machine lacks. Outside that boundary they
       // are accepted only through an attestation recorded inside it for this exact manifest; otherwise this fails.
       if (!sandboxPresent()) {
         const attestation = verifyAttestation(ROOT);
-        runTests = tests.filter((t) => t !== ISOLATION_TEST);
-        isolation = { mode: 'attested', manifest_sha256: attestation.manifest_sha256, recorded_commit: attestation.commit, tests: attestation.passed_tests.length };
-        console.log(`  ${ISOLATION_TEST}: no isolation boundary here; ${attestation.passed_tests.length} isolation tests verified by attestation for manifest ${attestation.manifest_sha256.slice(0, 16)} (recorded at ${attestation.commit.slice(0, 12)})`);
+        const attestedFiles = new Set(attestation.test_files);
+        runTests = tests.filter((t) => !attestedFiles.has(t));
+        isolation = { mode: 'attested', manifest_sha256: attestation.manifest_sha256,
+          recorded_commit: attestation.commit, tests: attestation.passed_tests.length,
+          files: attestation.file_results.map(({ file, tests, tap_sha256 }) => ({ file, tests, tap_sha256 })) };
+        for (const proof of isolation.files) {
+          console.log(`  ${proof.file}: no isolation boundary here; ${proof.tests} tests verified by attestation for manifest ${attestation.manifest_sha256.slice(0, 16)} (recorded at ${attestation.commit.slice(0, 12)})`);
+        }
       }
     } catch (error) {
       const outcome = error.message.startsWith('Mandatory contract files omitted') ? 'omitted-tests' : error.message.includes('isolation attestation') || error.message.includes('SHA256SUMS') ? 'isolation-unqualified' : 'missing-prerequisite';

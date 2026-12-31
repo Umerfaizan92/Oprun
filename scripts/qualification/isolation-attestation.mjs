@@ -23,6 +23,14 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const ISOLATION_TEST = 'scripts/application-isolation.test.mjs';
+// SECURITY-2375: all contracts requiring the same host boundary, not just the
+// original application isolation file. These exact files must run in full.
+export const ISOLATION_TESTS = Object.freeze([
+  ISOLATION_TEST,
+  'scripts/appointment-delivery-integrity.test.mjs',
+  'scripts/seo-audit.test.mjs',
+  'scripts/seo-platform.test.mjs',
+]);
 export const ATTESTATION = 'scripts/qualification/isolation-attestation.json';
 const DISK_TYPES = [0xef53, 0x58465342, 0x9123683e]; // ext2/3/4, XFS, Btrfs (as src/application-isolation.js)
 const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex');
@@ -72,7 +80,7 @@ export function manifestDigest(root) {
 // Files whose exact bytes the evidence names in addition to the manifest digest: the mandatory test sources, the code under
 // test, the gate itself and the build configuration. Each one is also covered by SHA256SUMS.txt.
 export const BOUND_FILES = [
-  ISOLATION_TEST, 'src/application-isolation.js', 'scripts/qualification/isolation-attestation.mjs', 'scripts/verify-all.mjs', 'scripts/test-server.mjs',
+  ...ISOLATION_TESTS, 'src/application-isolation.js', 'src/seo/test-transport.js', 'src/public-http.js', 'scripts/comms-loopback.mjs', 'scripts/qualification/isolation-attestation.mjs', 'scripts/verify-all.mjs', 'scripts/test-server.mjs',
   'scripts/qualification/runner.mjs', 'scripts/qualification/mandatory-contract-files.txt',
   'scripts/qualification/current-mandatory-contract-files.txt', 'scripts/qualification/exec08-mandatory-contract-files.txt',
   'package.json', 'package-lock.json', 'render.yaml',
@@ -114,11 +122,30 @@ export function checkAttestation(envelope, { trust, manifestSha256, files, now =
   for (const file of BOUND_FILES) {
     if (!files[file] || a.bound_files?.[file] !== sha256(files[file])) throw new Error(`isolation attestation does not match the current ${file}`);
   }
-  const declared = declaredTests(files[ISOLATION_TEST].toString('utf8'));
-  const passed = [...(a.passed_tests || [])].sort();
-  if (!declared.length || a.failed !== 0 || JSON.stringify(passed) !== JSON.stringify(declared)) {
-    throw new Error('isolation attestation does not show every declared isolation test passing');
+  // Authenticate the exact file inventory and each file's complete TAP result.
+  // A signed old single-file envelope, a partial result, a skip or a duplicate
+  // cannot substitute for the newly required isolated contracts.
+  const expectedFiles = [...ISOLATION_TESTS];
+  const results = a.file_results;
+  const badCoverage = () => { throw new Error('isolation attestation does not show every declared isolation test passing'); };
+  if (a.test_file !== ISOLATION_TEST ||
+      JSON.stringify(a.test_files) !== JSON.stringify(expectedFiles) ||
+      !Array.isArray(results) || results.length !== expectedFiles.length ||
+      a.failed !== 0 || !Array.isArray(a.passed_tests)) badCoverage();
+  const expectedTitles = [];
+  for (const [i, file] of expectedFiles.entries()) {
+    const declared = declaredTests(files[file].toString('utf8'));
+    const result = results[i];
+    if (!declared.length || new Set(declared).size !== declared.length ||
+        !result || result.file !== file || !Array.isArray(result.passed_tests) ||
+        JSON.stringify([...result.passed_tests].sort()) !== JSON.stringify(declared) ||
+        result.tests !== declared.length || result.failed !== 0 ||
+        result.cancelled !== 0 || result.skipped !== 0 || result.todo !== 0 ||
+        typeof result.tap_sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(result.tap_sha256)) badCoverage();
+    expectedTitles.push(...declared);
   }
+  if (JSON.stringify([...a.passed_tests].sort()) !== JSON.stringify(expectedTitles.sort()) ||
+      typeof a.tap_sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(a.tap_sha256)) badCoverage();
   if (!a.boundary || a.boundary.network !== 'loopback-only' || a.boundary.capabilities !== 'none' || a.boundary.tmp !== 'disk-backed') {
     throw new Error('isolation attestation does not record the required boundary');
   }
@@ -164,6 +191,25 @@ function keygen(keyFile = DEFAULT_KEY) {
   console.log(publicKey.export({ type: 'spki', format: 'der' }).toString('base64'));
 }
 
+// A per-file successful process and complete TAP summary are required. Exported
+// for negative regression tests; no production transport or boundary is changed.
+export function checkIsolatedTap(file, source, tap, status, signal = null) {
+  const passed = [...tap.matchAll(/^ok \d+ - (.+)$/gm)].map((m) => m[1].trim()).sort();
+  const failed = [...tap.matchAll(/^not ok \d+ - /gm)].length;
+  const declared = declaredTests(source);
+  const summary = (k) => Number(tap.match(new RegExp(`^# ${k} (\\d+)$`, 'm'))?.[1] ?? NaN);
+  if (status !== 0 || signal || failed || !declared.length ||
+      new Set(declared).size !== declared.length ||
+      JSON.stringify(passed) !== JSON.stringify(declared) ||
+      summary('tests') !== declared.length || summary('pass') !== declared.length ||
+      ['fail', 'cancelled', 'skipped', 'todo'].some((k) => summary(k) !== 0)) {
+    process.stdout.write(tap.split('\n').slice(-40).join('\n') + '\n');
+    throw new Error(`Isolation tests did not all pass in the boundary (${file}); no attestation written.`);
+  }
+  return { file, tests: declared.length, passed_tests: passed, failed: 0,
+    cancelled: 0, skipped: 0, todo: 0, tap_sha256: sha256(tap) };
+}
+
 function record(root, scratch, keyFile = process.env.OPRUN_QUALIFICATION_KEY || DEFAULT_KEY) {
   if (process.getuid() === 0) throw new Error('Record as an ordinary user, not root.');
   if (!scratch) throw new Error('Provide a disk-backed scratch directory for the sandbox /tmp.');
@@ -182,26 +228,25 @@ function record(root, scratch, keyFile = process.env.OPRUN_QUALIFICATION_KEY || 
   const tmp = fs.mkdtempSync(path.join(path.resolve(scratch), 'isolation-tmp-'));
   if (!DISK_TYPES.includes(fs.statfsSync(tmp).type)) throw new Error('The scratch directory is not on a disk-backed file system.');
   // bwrap as an ordinary user: new network namespace (loopback only), no capabilities, /tmp bound to the scratch disk.
-  const boundary = (...cmd) => spawnSync('bwrap', ['--unshare-net', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--bind', tmp, '/tmp',
-    '--chdir', root, '--clearenv', '--setenv', 'PATH', '/usr/bin:/bin', '--setenv', 'NODE_ENV', 'test', '--setenv', 'SUPERPRO_SKIP_DOTENV', '1',
+  const boundary = (...cmd) => spawnSync('bwrap', ['--unshare-net', '--cap-drop', 'ALL', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--bind', tmp, '/tmp',
+    '--chdir', root, '--clearenv', '--setenv', 'PATH', '/usr/bin:/bin', '--setenv', 'HOME', '/tmp', '--setenv', 'TMPDIR', '/tmp', '--setenv', 'NODE_ENV', 'test', '--setenv', 'SUPERPRO_SKIP_DOTENV', '1',
     '--', process.execPath, ...cmd], { encoding: 'utf8', maxBuffer: 64 << 20 });
-  let r, probe;
+  const fileResults = [], transcripts = [];
   try {
     // Independent proof that the boundary holds, before and in addition to the tests' own startup refusal.
-    probe = boundary('--input-type=module', '-e', `import('${pathToFileURL(fileURLToPath(import.meta.url)).href}').then((m) => process.exit(m.sandboxPresent() ? 0 : 3))`);
+    const probe = boundary('--input-type=module', '-e', `import('${pathToFileURL(fileURLToPath(import.meta.url)).href}').then((m) => process.exit(m.sandboxPresent() ? 0 : 3))`);
     if (probe.status !== 0) throw new Error('The isolation boundary could not be established (bwrap probe failed); no attestation written.');
-    r = boundary('--test', '--test-concurrency=1', '--test-reporter=tap', ISOLATION_TEST);
+    for (const file of ISOLATION_TESTS) {
+      console.log(`Qualifying isolated contract: ${file}`);
+      const r = boundary('--test', '--test-concurrency=1', '--test-reporter=tap', file);
+      const tap = (r.stdout || '') + (r.stderr || '');
+      fileResults.push(checkIsolatedTap(file, files[file].toString('utf8'), tap, r.status, r.signal));
+      transcripts.push(tap);
+      console.log(`  PASS ${fileResults.at(-1).tests} tests; no skips, cancellations or todos`);
+    }
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-  const tap = (r.stdout || '') + (r.stderr || '');
-  const passedTests = [...tap.matchAll(/^ok \d+ - (.+)$/gm)].map((m) => m[1].trim());
-  const failed = [...tap.matchAll(/^not ok \d+ - /gm)].length;
-  const declared = declaredTests(files[ISOLATION_TEST].toString('utf8'));
-  const summary = (k) => Number(tap.match(new RegExp(`^# ${k} (\\d+)$`, 'm'))?.[1] ?? NaN);
-  if (r.status !== 0 || failed || !declared.length || JSON.stringify([...passedTests].sort()) !== JSON.stringify(declared) ||
-      summary('pass') !== declared.length || ['fail', 'cancelled', 'skipped', 'todo'].some((k) => summary(k) !== 0)) {
-    process.stdout.write(tap.split('\n').slice(-40).join('\n') + '\n');
-    throw new Error('Isolation tests did not all pass in the boundary; no attestation written.');
-  }
+  const passedTests = fileResults.flatMap((r) => r.passed_tests).sort();
+  const tap = transcripts.join('\n');
   // Nothing may change between the checks and the run.
   const after = readBoundFiles(root);
   if (manifestDigest(root) !== digest || BOUND_FILES.some((f) => !after[f] || !after[f].equals(files[f]))) {
@@ -209,10 +254,10 @@ function record(root, scratch, keyFile = process.env.OPRUN_QUALIFICATION_KEY || 
   }
   const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim();
   const payload = JSON.stringify({
-    schema: 2, purpose: 'application-isolation contract tests passed inside the required boundary for this exact release content',
+    schema: 2, purpose: 'all mandatory host-isolated contract files passed inside the required boundary for this exact release content',
     commit: git('rev-parse', 'HEAD'), tree: git('rev-parse', 'HEAD^{tree}'), manifest_sha256: digest,
     bound_files: Object.fromEntries(BOUND_FILES.map((f) => [f, sha256(files[f])])),
-    test_file: ISOLATION_TEST, passed_tests: passedTests.sort(), failed: 0,
+    test_file: ISOLATION_TEST, test_files: [...ISOLATION_TESTS], file_results: fileResults, passed_tests: passedTests, failed: 0,
     boundary: { network: 'loopback-only', capabilities: 'none', tmp: 'disk-backed', runner: 'bwrap --unshare-net (ordinary user)' },
     node: process.version, tap_sha256: sha256(tap), recorded_at: new Date().toISOString(),
   });

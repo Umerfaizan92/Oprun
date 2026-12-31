@@ -5,12 +5,14 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { BOUND_FILES, GATE_ENV, GATE_FILES, ISOLATION_TEST, TRUST_ENV, anchorMentions, checkAttestation } from './qualification/isolation-attestation.mjs';
+import { BOUND_FILES, GATE_ENV, GATE_FILES, ISOLATION_TEST, ISOLATION_TESTS, TRUST_ENV, anchorMentions, checkAttestation, checkIsolatedTap } from './qualification/isolation-attestation.mjs';
 
 const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
-const titles = ['first isolation property', 'second isolation property'];
-const files = Object.fromEntries(BOUND_FILES.map((f) => [f, Buffer.from(f === ISOLATION_TEST
-  ? titles.map((t) => `  test('${t}', async () => {});`).join('\n') : `contents of ${f}`)]));
+const titleByFile = Object.fromEntries(ISOLATION_TESTS.map((f, i) =>
+  [f, [`first isolated property ${i}`, `second isolated property ${i}`]]));
+const titles = ISOLATION_TESTS.flatMap((f) => titleByFile[f]).sort();
+const files = Object.fromEntries(BOUND_FILES.map((f) => [f, Buffer.from(titleByFile[f]
+  ? titleByFile[f].map((t) => `  test('${t}', async () => {});`).join('\n') : `contents of ${f}`)]));
 const manifest = sha256('manifest');
 const pair = () => crypto.generateKeyPairSync('ed25519');
 const anchor = (publicKey) => publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
@@ -20,6 +22,12 @@ function payload(overrides = {}) {
   return {
     schema: 2, commit: 'a'.repeat(40), tree: 'b'.repeat(40), manifest_sha256: manifest,
     bound_files: Object.fromEntries(BOUND_FILES.map((f) => [f, sha256(files[f])])), test_file: ISOLATION_TEST,
+    test_files: [...ISOLATION_TESTS],
+    file_results: ISOLATION_TESTS.map((file) => ({
+      file, tests: titleByFile[file].length, passed_tests: [...titleByFile[file]],
+      failed: 0, cancelled: 0, skipped: 0, todo: 0, tap_sha256: sha256(file),
+    })),
+    tap_sha256: sha256('all transcripts'),
     passed_tests: [...titles], failed: 0, boundary: { network: 'loopback-only', capabilities: 'none', tmp: 'disk-backed' },
     recorded_at: new Date().toISOString(), ...overrides,
   };
@@ -62,7 +70,7 @@ test('rejects altered payloads, unsigned and legacy evidence', () => {
 test('rejects stale evidence for other release content or other test sources and configuration', () => {
   const keys = pair(), trust = anchor(keys.publicKey), good = envelope(payload(), keys);
   assert.throws(() => checkAttestation(good, { trust, manifestSha256: sha256('next release'), files }), /different release content/);
-  for (const file of ['render.yaml', 'package-lock.json', ISOLATION_TEST, 'src/application-isolation.js', 'scripts/qualification/current-mandatory-contract-files.txt']) {
+  for (const file of ['render.yaml', 'package-lock.json', ...ISOLATION_TESTS, 'src/application-isolation.js', 'src/seo/test-transport.js', 'scripts/comms-loopback.mjs', 'scripts/qualification/current-mandatory-contract-files.txt']) {
     const changed = { ...files, [file]: Buffer.concat([files[file], Buffer.from('\n// changed')]) };
     assert.throws(() => checkAttestation(good, { trust, manifestSha256: manifest, files: changed }), new RegExp(`current ${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
   }
@@ -100,4 +108,36 @@ test('the repository cannot supply its own trust anchor', (t) => {
 
 test('every gate file is also bound into the signed evidence', () => {
   for (const file of GATE_FILES) assert.ok(BOUND_FILES.includes(file), file);
+});
+
+test('rejects legacy, partial, duplicated, reordered and skipped signed isolated file results', () => {
+  const keys = pair(), opts = { trust: anchor(keys.publicKey), manifestSha256: manifest, files };
+  const reject = (patch) => assert.throws(() => checkAttestation(envelope(payload(patch), keys), opts), /every declared isolation test/);
+  const good = payload();
+  reject({ test_files: undefined, file_results: undefined });
+  reject({ test_files: [ISOLATION_TEST], file_results: [good.file_results[0]] });
+  reject({ test_files: [...ISOLATION_TESTS].reverse() });
+  reject({ file_results: good.file_results.slice(1) });
+  reject({ file_results: [good.file_results[0], good.file_results[0], ...good.file_results.slice(2)] });
+  for (const field of ['failed', 'cancelled', 'skipped', 'todo']) {
+    reject({ file_results: good.file_results.map((row, i) => i===1 ? { ...row, [field]: 1 } : row) });
+  }
+  reject({ file_results: good.file_results.map((row, i) => i===2 ? { ...row, tests: 1, passed_tests: row.passed_tests.slice(1) } : row) });
+  reject({ file_results: good.file_results.map((row, i) => i===3 ? { ...row, tap_sha256: '' } : row) });
+});
+
+test('isolated TAP parser refuses incomplete, missing, skipped, failed and signalled executions', () => {
+  const file = ISOLATION_TESTS[1], source = files[file].toString('utf8');
+  const titles = titleByFile[file];
+  const tap = ['TAP version 13', ...titles.map((t,i) => `ok ${i+1} - ${t}`),
+    '1..2', '# tests 2', '# pass 2', '# fail 0', '# cancelled 0', '# skipped 0', '# todo 0', ''].join('\n');
+  assert.equal(checkIsolatedTap(file, source, tap, 0).tests, 2);
+  for (const bad of [tap.replace('# tests 2','# tests 1'), tap.replace('# pass 2','# pass 1'),
+    tap.replace('# skipped 0','# skipped 1'), tap.replace('# cancelled 0','# cancelled 1'),
+    tap.replace('# todo 0','# todo 1'), tap.replace('ok 2','not ok 2'), tap.replace('# fail 0',''),
+    tap.replace(titles[1],titles[0])]) {
+    assert.throws(() => checkIsolatedTap(file, source, bad, 0), /no attestation written/);
+  }
+  assert.throws(() => checkIsolatedTap(file, source, tap, 1), /no attestation written/);
+  assert.throws(() => checkIsolatedTap(file, source, tap, null, 'SIGTERM'), /no attestation written/);
 });
