@@ -157,7 +157,7 @@ export function installReceptionistInternal(app, { db, env, pipeline, comms, boo
       const out = await TOOLS[tool](org, call, p.data);
       purge();
       return send(out.status || 200, out.code || 'OK', out.data || {}, out.speak || '');
-    } catch (e) { log.error?.('[receptionist] tool failed:', tool, e.message); return send(500, 'ERR_INTERNAL', {}, SPEAK_FALLBACK); }
+    } catch { log.error?.('[receptionist] tool execution failed'); return send(500, 'ERR_INTERNAL', {}, SPEAK_FALLBACK); }
   });
 
   const TOOLS = {
@@ -300,7 +300,7 @@ export function installReceptionistInternal(app, { db, env, pipeline, comms, boo
     // The overage price is set by the owner; until it is, spend (and so the cap) cannot be worked out and is not guessed.
     const spend = Number.isFinite(price) && price >= 0 ? Math.max(0, used - included) * price : null;
     const cap = cfg.spend_cap_cents ?? null;
-    const ratio = !exempt && cap && spend !== null ? spend / cap : 0;
+    const ratio = !exempt && cap !== null ? (cap === 0 || spend === null ? 1 : spend / cap) : 0;
     return { billable_calls_this_month: used, included_calls: included, spend_cents: spend, spend_cap_cents: cap, cap_reached: ratio >= 1, near_cap: ratio >= 0.8, cap_action: cfg.cap_action || 'take_message', price_set: spend !== null, exempt };
   }
   // Runs once when a call ends: final spam check, billable flag, one usage row per billable call, cap alerts.

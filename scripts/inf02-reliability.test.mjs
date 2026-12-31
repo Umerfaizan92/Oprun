@@ -7,6 +7,77 @@ import Database from 'better-sqlite3';
 import { startServer } from './test-server.mjs';
 import { seedOwner } from './visual/session.mjs';
 import { installObservabilityRoutes } from '../src/observability.js';
+import { createMonitor } from '../src/reliability/monitor.js';
+import os from 'node:os';
+
+test('storage monitor uses a private exclusive probe and preserves existing paths', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'inf02-storage-probe-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const uploads = path.join(root, 'uploads');
+  fs.mkdirSync(uploads);
+  const protectedFile = path.join(root, 'protected.txt');
+  fs.writeFileSync(protectedFile, 'unchanged');
+  const legacy = path.join(uploads, `.sp-probe-${process.pid}`);
+
+  const db = { exec() {}, prepare() { return { run() {} }; } };
+
+  const probe = createMonitor({
+    db,
+    env: {},
+    databasePath: path.join(root, 'db.sqlite'),
+    uploadRoot: uploads
+  }).probes.storage;
+
+  for (const kind of ['file', 'symlink', 'hardlink', 'directory']) {
+    if (kind === 'file') fs.writeFileSync(legacy, 'existing');
+    else if (kind === 'symlink') fs.symlinkSync(protectedFile, legacy);
+    else if (kind === 'hardlink') fs.linkSync(protectedFile, legacy);
+    else fs.mkdirSync(legacy);
+
+    const before = fs.lstatSync(legacy);
+
+    assert.equal(probe().metrics.writable, true, kind);
+    assert.deepEqual(fs.readdirSync(uploads), [path.basename(legacy)]);
+    assert.equal(fs.lstatSync(legacy).ino, before.ino);
+    assert.equal(fs.readFileSync(protectedFile, 'utf8'), 'unchanged');
+
+    if (kind === 'file') {
+      assert.equal(fs.readFileSync(legacy, 'utf8'), 'existing');
+    }
+
+    if (kind === 'directory') fs.rmdirSync(legacy);
+    else fs.unlinkSync(legacy);
+  }
+
+  const write = fs.writeFileSync;
+
+  const failure = t.mock.method(fs, 'writeFileSync', (target, ...args) => {
+    if (typeof target === 'number') {
+      throw new Error('synthetic write failure');
+    }
+    return write(target, ...args);
+  });
+
+  try {
+    assert.equal(probe().metrics.writable, false);
+    assert.deepEqual(fs.readdirSync(uploads), []);
+  } finally {
+    failure.mock.restore();
+  }
+
+  assert.equal(probe().metrics.writable, true);
+  assert.deepEqual(fs.readdirSync(uploads), []);
+
+  const missing = createMonitor({
+    db,
+    env: {},
+    databasePath: path.join(root, 'db.sqlite'),
+    uploadRoot: path.join(root, 'missing')
+  }).probes.storage;
+
+  assert.equal(missing().metrics.writable, false);
+  assert.equal(fs.existsSync(path.join(root, 'missing')), false);
+});
 
 test('unavailable probes are contained and do not report success', () => {
   const routes = new Map();

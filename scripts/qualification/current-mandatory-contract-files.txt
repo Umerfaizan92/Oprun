@@ -42,6 +42,11 @@ scripts/console-page-merge.test.mjs
 scripts/country-rules.test.mjs
 scripts/country-signup.test.mjs
 scripts/customer-links.test.mjs
+scripts/public-http-security.test.mjs
+scripts/workforce-upload-security.test.mjs
+scripts/hiring-upload-security.test.mjs
+scripts/studio-media-security.test.mjs
+scripts/public-link-routing.test.mjs
 scripts/db-schema.test.mjs
 scripts/design-catalogue.test.mjs
 scripts/document-attachments.test.mjs
@@ -173,3 +178,9 @@ scripts/workspace-configuration.test.mjs
 scripts/workspace-context.test.mjs
 scripts/workspace-lazy.test.mjs
 scripts/workspace-pack-identity.test.mjs
+scripts/appointment-provider-current.test.mjs
+scripts/appointment-concurrency-current.test.mjs
+scripts/media-publication-current.test.mjs
+scripts/appointment-http-current.test.mjs
+scripts/notification-context-current.test.mjs
+scripts/logout-availability-current.test.mjs

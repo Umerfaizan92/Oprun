@@ -8,7 +8,8 @@ import { seedOwner } from './visual/session.mjs';
 
 function fixture(provider, fetchImpl) {
   const db = new Database(':memory:');
-  db.exec(`CREATE TABLE platform_invoices(id TEXT PRIMARY KEY,organisation_id TEXT,number TEXT,total_cents INTEGER,status TEXT,payment_ref TEXT);
+  db.exec(`CREATE TABLE organisations(id TEXT PRIMARY KEY,name TEXT,display_name TEXT); INSERT INTO organisations VALUES ('org','Fixture Business','Fixture Business');
+    CREATE TABLE platform_invoices(id TEXT PRIMARY KEY,organisation_id TEXT,number TEXT,total_cents INTEGER,status TEXT,payment_ref TEXT);
     INSERT INTO platform_invoices VALUES ('invoice','org','INV',1000,'sent',NULL);
     CREATE TABLE users(id TEXT,email TEXT); CREATE TABLE memberships(organisation_id TEXT,user_id TEXT,role TEXT);`);
   const payments = () => createPlatformPay({db, env:{PUBLIC_BASE_URL:'https://fixture.example.test'},

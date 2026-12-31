@@ -189,15 +189,23 @@ export function installAutomationRoutes(app, { db, engine, requireSaasUser, requ
     let edited = null;
     if (p.data.edited_payload) { const v = engine.validateEdit(a, p.data.edited_payload); if (!v.ok) return res.status(400).json(v); edited = v.data; }
     const status = p.data.decision === 'approve' ? 'approved' : 'rejected';
+    let r;
+    try { db.transaction(()=>{
     const changed = db.prepare("UPDATE platform_approvals SET status=?,edited_payload_json=COALESCE(?,edited_payload_json),decided_by=?,decided_at=?,decision_note=?,updated_at=? WHERE id=? AND status IN ('pending','clarification_requested')").run(status, edited ? JSON.stringify(edited) : null, req.platform.id, iso(), p.data.note || null, iso(), a.id).changes;
-    if (!changed) return res.status(409).json({ ok: false, error: 'This approval was already decided.' });
+    if (!changed) throw Object.assign(new Error('Already decided.'),{status:409});
     paEvent(a.id, req, status, { note: p.data.note || '' });
     platform.log(req.platform.id, 'automation.approval_' + status, 'operations', a.id);
-    const r = engine.onDecision(a, { status, edited, actor: pActor(req), executeAfter: a.execute_after });
+    r = engine.onDecision(a, { status, edited, actor: pActor(req), executeAfter: a.execute_after });
+    if(!r.ok)throw Object.assign(new Error('Stale decision.'),{status:409});
+    }).immediate(); } catch(e) {
+      if(e.status===409)return res.status(409).json({ok:false,error:e.message});
+      throw e;
+    }
     res.json({ ok: true, status, ...r });
   });
   app.post('/api/operator/automation/approvals/:id/schedule', limiter, ...op('approve'), (req, res) => {
     const a = loadPa(req, res); if (!a) return;
+    if(a.action==='send_campaign')return res.status(409).json({ok:false,error:'Schedule campaigns from their draft.'});
     const p = z.object({ execute_after: z.iso.datetime() }).strict().safeParse(req.body);
     if (!p.success || Date.parse(p.data.execute_after) < Date.now()) return res.status(400).json({ ok: false, error: 'Choose a future date and time.' });
     db.prepare('UPDATE platform_approvals SET execute_after=?,updated_at=? WHERE id=?').run(p.data.execute_after, iso(), a.id);

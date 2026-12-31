@@ -212,7 +212,7 @@ export function createReceptionistTelnyx({ db, runtime, env = {}, fetchImpl = gl
     const r = org ? row(org) : null;
     if (!r?.token_bundle || !['connected', 'needs_attention'].includes(r.status)) return null;
     try { const b = runtime.decryptBundle(J(r.token_bundle, r.token_bundle)); return { api_key: b.api_key, public_key: b.public_key, assistant_id: r.assistant_id || null, number: r.number_e164, application_id: r.application_id || null }; }
-    catch (e) { log.warn?.('[RECEPTIONIST] could not decrypt Telnyx keys for', org, e.message); return null; }
+    catch { log.warn?.('[RECEPTIONIST] could not decrypt Telnyx credentials'); return null; }
   }
 
   // ---------- T-187: calling with the business's own SMS number ----------
@@ -225,26 +225,32 @@ export function createReceptionistTelnyx({ db, runtime, env = {}, fetchImpl = gl
     catch { return rc; }
   }
   /** Called when a business saves Telnyx SMS in Connections: the same number can make calls straight away. */
-  async function setupCalling(org, { api_key, public_key, number }) {
+  async function setupCalling(org, { api_key, public_key, number }, current=()=>true) {
+    const check=()=>{if(!current())throw fail(409,'Connection changed. Refresh and retry.');};
+    check();
     const rc = credentialsFor(org);
-    if (rc?.application_id) { await ensureOutbound(rc.api_key, rc.application_id, org); return { ok: true, via: 'receptionist', number: rc.number }; }
+    if (rc?.application_id) { await ensureOutbound(rc.api_key, rc.application_id, org); check(); return { ok: true, via: 'receptionist', number: rc.number }; }
     let pk; try { pk = Buffer.from(String(public_key || ''), 'base64'); } catch { pk = Buffer.alloc(0); }
     if (pk.length !== 32) return { ok: false, reason: 'public_key', message: 'Add your Telnyx public key to the SMS connection to make calls from this number.' };
     const e164 = normaliseNumber(number), prev = callingRow(org);
     let appId = prev?.application_id || null;
     try {
       if (appId) await telnyx(api_key, 'PATCH', `/call_control_applications/${encodeURIComponent(appId)}`, { webhook_event_url: webhookUrl(org), webhook_api_version: '2' }).catch((e) => { if (/404|not found/i.test(e.message)) appId = null; else throw e; });
+      check();
       if (!appId) { const a = await telnyx(api_key, 'POST', '/call_control_applications', { application_name: 'Oprun outgoing calls', webhook_event_url: webhookUrl(org), webhook_api_version: '2' }); appId = a?.data?.id ? String(a.data.id) : null; if (!appId) throw fail(502, 'Telnyx did not return an application ID.'); }
+      check();
       await ensureOutbound(api_key, appId, org);
+      check();
       db.prepare(`INSERT INTO calling_provider(organisation_id,number_e164,application_id,token_bundle,status,last_error,updated_at) VALUES (?,?,?,?,'connected',NULL,?)
         ON CONFLICT(organisation_id) DO UPDATE SET number_e164=excluded.number_e164,application_id=excluded.application_id,token_bundle=excluded.token_bundle,status='connected',last_error=NULL,updated_at=excluded.updated_at`)
         .run(org, e164, appId, JSON.stringify(runtime.encryptBundle({ api_key, public_key: pk.toString('base64') })), iso());
       return { ok: true, via: 'sms', number: e164 };
     } catch (e) {
+      check();
       db.prepare(`INSERT INTO calling_provider(organisation_id,number_e164,application_id,token_bundle,status,last_error,updated_at) VALUES (?,?,?,?,'needs_attention',?,?)
         ON CONFLICT(organisation_id) DO UPDATE SET status='needs_attention',last_error=excluded.last_error,updated_at=excluded.updated_at`)
-        .run(org, e164, appId, JSON.stringify(runtime.encryptBundle({ api_key, public_key: pk.toString('base64') })), String(e.message).slice(0, 300), iso());
-      return { ok: false, reason: 'telnyx', message: `Calls could not be set up automatically: ${e.message}` };
+        .run(org, e164, appId, JSON.stringify(runtime.encryptBundle({ api_key, public_key: pk.toString('base64') })), 'Check the Telnyx application and outbound profile.', iso());
+      return { ok: false, reason: 'telnyx', message: 'Check the Telnyx application and outbound profile.' };
     }
   }
   /** Fixes a missing outbound profile on the application in use, then the call can be tried again. */
@@ -298,7 +304,7 @@ export function createReceptionistTelnyx({ db, runtime, env = {}, fetchImpl = gl
     throw fail(502, 'The web phone could not be set up. Try again.');
   }
 
-  function disconnectCalling(org) { db.prepare("UPDATE calling_provider SET status='disconnected',updated_at=? WHERE organisation_id=?").run(iso(), org); }
+  function disconnectCalling(org) { db.prepare("DELETE FROM calling_provider WHERE organisation_id=?").run(org); }
 
   return { connect, setAssistant, disconnect, publicStatus, credentialsFor, callCredentials, setupCalling, repairOutbound, disconnectCalling, webphoneToken, webhookUrl };
 }

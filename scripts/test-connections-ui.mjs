@@ -55,9 +55,15 @@ try{
  const meta=grid.locator('[data-provider-card="meta"]');
  assert.match(await meta.locator('.connection-confirm').innerText(),/You signed in as Alex Morgan\. It will be used only for Harbour Plumbing Pty Ltd\./);
  assert.match(await meta.locator('.connection-health').innerText(),/Needs action: Confirm the account/);
- assert.match(await meta.locator('.connection-capabilities').textContent(),/Posts: Available with limits \(Facebook Page text posts only\)[\s\S]*Messages: Not available yet/);
+ assert.match(await meta.locator('.connection-capabilities').textContent(),/Posts: Available with limits \(Facebook Page text or media and Instagram media with publishing permission\)[\s\S]*Messages: Not available yet/);
  assert.match(await grid.locator('[data-provider-card="youtube"] .connection-checklist').textContent(),/owner, not manager[\s\S]*never sees or stores your password/);
- for(const width of [390,1440]){await page.setViewportSize({width,height:1000});const c=await meta.boundingBox(),h=await meta.locator('.connection-confirm').boundingBox();assert.ok(h.x>=c.x-1&&h.x+h.width<=c.x+c.width+1,'confirm step fits the card at '+width);for(const btn of await meta.locator('.connection-confirm button').all())assert.ok((await btn.boundingBox()).height>=44,'touch target')}
+ for(const width of [390,1440]){await page.setViewportSize({width,height:1000});
+  await page.waitForFunction(()=>document.documentElement.clientWidth<=window.innerWidth);
+  const [c,h]=await meta.evaluate(async card=>{
+    await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+    return [card,card.querySelector('.connection-confirm')].map(el=>el.getBoundingClientRect().toJSON());
+  });
+  assert.ok(h.x>=c.x-1&&h.x+h.width<=c.x+c.width+1,'confirm step fits the card at '+width);for(const btn of await meta.locator('.connection-confirm button').all())assert.ok((await btn.boundingBox()).height>=44,'touch target')}
  if(process.env.UI_SCREENSHOT_DIR)await meta.screenshot({path:path.join(process.env.UI_SCREENSHOT_DIR,'connections-confirm.png')});
  await meta.getByRole('button',{name:'Yes, use this account',exact:true}).click();await meta.locator('.connection-health.health-green').waitFor();
  assert.equal(await meta.locator('.connection-confirm').count(),0);assert.match(await meta.locator('.connection-health').innerText(),/^Working\n/);

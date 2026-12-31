@@ -73,6 +73,15 @@ test('pipeline: enquiry to payment with propagation, isolation and honest refusa
   const worker = addMember(s, owner.org, 'worker', 'Wes Worker');
   d = db(); const workerId = randomUUID(), offerId = randomUUID(), now = new Date().toISOString();
   d.prepare("INSERT INTO workers (id,organisation_id,user_id,full_name,status,declared_work_status,created_at,updated_at) VALUES (?,?,?,?,'active','australian_citizen',?,?)").run(workerId, owner.org, worker.uid, 'Wes Worker', now, now);
+  d.prepare("UPDATE workers SET approved_for_scheduling=1,work_rights_status='verified' WHERE id=? AND organisation_id=?").run(workerId,owner.org);
+  d.prepare(`INSERT INTO worker_compliance_requirements
+    (id,organisation_id,worker_id,requirement_code,category,label,
+     required,status,verification_method,evidence_reference,
+     verified_at,created_at,updated_at)
+    VALUES (?,?,?,'synthetic_work_rights','work_rights',
+    'Synthetic work rights evidence',1,'verified',
+    'authorised_review','TEST-FIXTURE-ONLY',?,?,?)`)
+    .run(randomUUID(),owner.org,workerId,now,now,now);
   d.prepare('INSERT INTO job_offers (id,organisation_id,work_order_id,worker_id,offered_at) VALUES (?,?,?,?,?)').run(offerId, owner.org, jobId, workerId, now);
   d.close();
   r = await as(worker)('POST', `/api/saas/job-offers/${offerId}/respond`, { status: 'accepted' });

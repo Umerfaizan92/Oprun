@@ -12,12 +12,25 @@ const require = createRequire(import.meta.url);
 const server = await startServer({ MEETING_STUN_URLS: '' }); let browser;
 const shot = async (page, name) => { if (process.env.UI_SCREENSHOT_DIR) { fs.mkdirSync(process.env.UI_SCREENSHOT_DIR, { recursive: true }); await page.screenshot({ path: path.join(process.env.UI_SCREENSHOT_DIR, name) }); } };
 // Every remote tile must be receiving moving picture and sound.
-const mediaFlowing = (page, tiles) => page.waitForFunction(async (n) => {
+const mediaFlowing = (page, tiles) => page.waitForFunction((n) => {
   const remote = [...document.querySelectorAll('.mc-tile video:not(.mc-self)')].filter((v) => !v.muted);
   if (remote.length !== n) return false;
-  return remote.every((v) => v.videoWidth > 0 && v.readyState >= 2 && v.srcObject?.getAudioTracks().some((t) => t.readyState === 'live' && !t.muted) && v.srcObject?.getVideoTracks().some((t) => t.readyState === 'live'));
+  return remote.every((v) => !v.paused && v.currentTime > 0 && v.getVideoPlaybackQuality().totalVideoFrames >= 3 && v.videoWidth > 0 && v.readyState >= 2 && v.srcObject?.getAudioTracks().some((t) => t.readyState === 'live' && !t.muted) && v.srcObject?.getVideoTracks().some((t) => t.readyState === 'live'));
 }, tiles, { timeout: 30000 });
-const framesAdvance = async (page) => { const read = () => page.evaluate(() => [...document.querySelectorAll('.mc-tile video:not(.mc-self)')].map((v) => v.currentTime)); const a = await read(); await page.waitForTimeout(700); const b = await read(); return a.length > 0 && b.every((t, i) => t > a[i]); };
+const framesAdvance = async (page) => {
+  const read = () => page.evaluate(() => [...document.querySelectorAll('.mc-tile video:not(.mc-self)')].map(v => ({
+    time: v.currentTime, frames: v.getVideoPlaybackQuality().totalVideoFrames,
+    paused: v.paused, ready: v.readyState, muted: v.srcObject.getVideoTracks()[0]?.muted,
+    stream: v.srcObject.id
+  })));
+  const a = await read();
+  await page.waitForTimeout(700);
+  const b = await read();
+  const moving = a.length > 0 && b.length === a.length && b.every((v,i) =>
+    v.stream === a[i].stream && v.time > a[i].time && v.frames > a[i].frames);
+  if (!moving) console.error('Remote video stalled', {a,b});
+  return moving;
+};
 try {
   const owner = await seedOwner(server);
   browser = await chromium.launch({ headless: true, ...(process.env.UI_CHROMIUM_PATH ? { executablePath: process.env.UI_CHROMIUM_PATH } : {}),
@@ -26,7 +39,7 @@ try {
   page.on('pageerror', (e) => errors.push('owner: ' + e.message)); page.setDefaultTimeout(15000);
   await ctx.grantPermissions(['camera', 'microphone', 'clipboard-read', 'clipboard-write'], { origin: server.base });
   // The owner's browser "hears" one sentence once transcription starts (real speech recognition needs a person).
-  await ctx.addInitScript(() => { window.SpeechRecognition = class { start() { if (!window.__said) { window.__said = 1; setTimeout(() => this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: 'Hello from the owner' }], { isFinal: true })] }), 300); } } stop() { setTimeout(() => this.onend?.(), 0); } abort() {} }; });
+  await ctx.addInitScript(() => { window.SpeechRecognition = class { set processLocally(v) { this.local = v; } get processLocally() { return this.local; } start() { if (!this.local) throw Error(); window.__recognizer = this; if (!window.__said) { window.__said = 1; setTimeout(() => this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: 'Hello from the owner' }], { isFinal: true })] }), 300); } } stop() { setTimeout(() => this.onend?.(), 0); } abort() {} }; });
   await page.goto(server.base + '/saas/workspace.html#b04/meetings');
   const view = page.locator('#meetings-view'); await view.getByRole('heading', { name: 'Start a meeting' }).waitFor();
   assert.equal(await view.getByText('Provider setup required').count(), 0, 'the old request form is gone');
@@ -94,12 +107,20 @@ try {
   assert.equal(await g1.getByRole('button', { name: 'Transcribe', exact: true }).count(), 0, 'guests cannot start transcription');
   page.once('dialog', (d) => d.accept());
   await call.getByRole('button', { name: 'Transcribe', exact: true }).click();
-  await g1.getByText('Transcribing: what people say is being saved as text.', { exact: false }).waitFor();
+  await g1.getByText('Only consenting speakers', { exact: false }).waitFor();
+  assert.equal(await page.evaluate(() => window.__said), undefined);
+  await call.getByRole('button', { name: 'I agree to share my speech' }).click();
   await g1.locator('.mc-captions', { hasText: 'Hello from the owner' }).waitFor();
   await call.getByRole('button', { name: 'Transcript', exact: true }).click();
   await call.locator('.mc-transcript', { hasText: 'Hello from the owner' }).waitFor();
   await shot(page, 'meetings-transcript.png');
 
+  await call.getByRole('button', { name: 'Withdraw consent' }).click();
+  await call.getByRole('button', { name: 'I agree to share my speech', disabled: false }).waitFor();
+  let lateRequests = 0;
+  page.on('request', request => { if (request.url().endsWith('/call/transcript')) lateRequests++; });
+  await page.evaluate(() => window.__recognizer.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: 'Late callback' }], { isFinal: true })] }));
+  assert.equal(await call.getByText('Late callback', {exact:false}).count(), 0);
   // Controls: muting and turning the camera off are shown to the others in words.
   await g1.getByRole('button', { name: 'Mute microphone', exact: true }).click();
   await call.locator('.mc-tile', { hasText: 'Sam Lee' }).getByText('Muted').waitFor();
@@ -114,6 +135,15 @@ try {
   await g2.getByRole('button', { name: 'Leave call', exact: true }).click();
   await g2.getByText('You left the call.', { exact: false }).waitFor();
   await call.getByText('2 people in this call').waitFor();
+  // Rejoin with the same private link. A new guest still needs admission and personal opt-in.
+  await g2.getByLabel('Your name').fill('Jo Citizen');
+  await g2.getByRole('button', { name: 'Ask to join', exact: true }).click();
+  await call.getByRole('button', { name: 'Let in Jo Citizen', exact: true }).click();
+  await g2.getByText('Only consenting speakers', {exact:false}).waitFor();
+  await mediaFlowing(page, 2); await mediaFlowing(g2, 2);
+  assert.ok(await framesAdvance(page), 'owner receives video after guest rejoin');
+  assert.ok(await framesAdvance(g2), 'returning guest receives both videos');
+  assert.equal(lateRequests,0,'no request from a withdrawn recognizer');
   page.once('dialog', (d) => d.accept());
   await call.getByRole('button', { name: 'End for everyone', exact: true }).click();
   await g1.getByText('The organiser ended this meeting.', { exact: false }).waitFor();

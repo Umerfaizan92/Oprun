@@ -49,6 +49,14 @@ try{
   // 3. VEVO result record and the offer gate
   const visa=randomUUID(),visaUser=ids.worker,wo=randomUUID(),offer=randomUUID();
   db.prepare("INSERT INTO workers (id,organisation_id,user_id,full_name,status,declared_work_status,created_at,updated_at) VALUES (?,?,?,?,'active','visa_holder',?,?)").run(visa,A,visaUser,'Visa Worker',now,now);
+  db.prepare(`INSERT INTO worker_compliance_requirements
+    (id,organisation_id,worker_id,requirement_code,category,label,
+     required,status,verification_method,evidence_reference,
+     verified_at,created_at,updated_at)
+    VALUES (?,?,?,'synthetic_work_rights','work_rights',
+    'Synthetic work rights evidence',1,'verified',
+    'authorised_review','TEST-FIXTURE-ONLY',?,?,?)`)
+    .run(randomUUID(),A,visa,now,now,now);
   db.prepare('INSERT INTO work_orders (id,organisation_id,title,start_at,created_at,updated_at) VALUES (?,?,?,?,?,?)').run(wo,A,'Gate job','2026-12-01T08:00:00+08:00',now,now);
   db.prepare('INSERT INTO job_offers (id,organisation_id,work_order_id,worker_id,offered_at) VALUES (?,?,?,?,?)').run(offer,A,wo,visa,now);
   assert.equal((await call('POST',`/api/saas/job-offers/${offer}/respond`,cookies.worker,{status:'accepted'})).status,409,'visa holder without VEVO must be blocked');
@@ -60,8 +68,13 @@ try{
   const w=db.prepare('SELECT vevo_status,vevo_consent_id FROM workers WHERE id=?').get(visa);
   assert.equal(w.vevo_status,'verified');
   assert.equal(db.prepare("SELECT record_type FROM privacy_governance WHERE id=?").get(w.vevo_consent_id).record_type,'consent');
-  // Recording VEVO re-evaluates eligibility; this fixture has no document requirements, so restore the active state a fully onboarded worker would have.
-  db.prepare("UPDATE workers SET status='active' WHERE id=?").run(visa);
+  // VEVO verification must activate the fully qualified synthetic worker.
+  const qualified=db.prepare(
+    'SELECT status,approved_for_scheduling,work_rights_status FROM workers WHERE id=? AND organisation_id=?'
+  ).get(visa,A);
+  assert.equal(qualified.status,'active');
+  assert.equal(qualified.approved_for_scheduling,1);
+  assert.equal(qualified.work_rights_status,'verified');
   assert.equal((await call('POST',`/api/saas/job-offers/${offer}/respond`,cookies.worker,{status:'accepted'})).status,200);
 
   // 4. channels, signed webhooks, tenant routing
@@ -86,6 +99,23 @@ try{
   const tid=threads.json.threads[0].id;
   assert.equal((await call('GET','/api/saas/comms/threads/'+tid,cookies.ownerB)).status,404,'cross-tenant thread read');
   assert.equal((await call('GET','/api/saas/comms/threads/'+tid,cookies.manager)).json.messages.length,1);
+  // Webhook verification security
+  for(const endpoint of ["whatsapp","meta-messaging"]){
+    const prefix="/api/webhooks/"+endpoint+"?hub.mode=subscribe&hub.verify_token=verify-me&hub.challenge=";
+    for(const challenge of ["abc123","123456789","fixture_123-ABC"]){
+      const verified=await call("GET",prefix+encodeURIComponent(challenge));
+      assert.equal(verified.status,200,endpoint);
+      assert.equal(verified.text,challenge);
+      assert.ok(verified.headers.get("content-type").startsWith("text/plain"));
+      assert.equal(verified.headers.get("x-content-type-options"),"nosniff");
+    }
+    for(const challenge of ["","<script>alert(1)</script>","a b","abc\n","x".repeat(129)]){
+      const refused=await call("GET",prefix+encodeURIComponent(challenge));
+      assert.equal(refused.status,403,endpoint+" invalid challenge");
+    }
+    assert.equal((await call("GET",prefix+"abc&hub.challenge=def")).status,403);
+    assert.equal((await call("GET",prefix+"abc&hub.verify_token=verify-me")).status,403);
+  }
   // WhatsApp
   assert.equal((await call('GET','/api/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=verify-me&hub.challenge=abc123')).text,'abc123');
   assert.equal((await call('GET','/api/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=abc123')).status,403);
@@ -125,10 +155,10 @@ try{
   assert.equal((await call('POST','/api/saas/ai/intents',cookies.worker,{intent:'totally_new_action',title:'Unknown'})).json.staged,true,'unknown intents fail closed');
   assert.equal((await call('POST','/api/saas/ai/intents',cookies.worker,{intent:'summarise',title:'Summary'})).json.staged,false);
   assert.equal((await call('POST',`/api/saas/approvals/${intent.json.approval_id}/decision`,cookies.worker,{decision:'approve'})).status,403,'worker must not approve');
-  // simulate an AI draft awaiting sign-off
-  const msg=randomUUID(),appr=randomUUID();
-  db.prepare("INSERT INTO comms_messages (id,organisation_id,thread_id,direction,body,provider,status,approval_id,ai_generated,occurred_at,created_at) VALUES (?,?,?,'outbound','Draft text','email','pending_approval',?,1,?,?)").run(msg,A,tid,appr,now,now);
-  db.prepare("INSERT INTO workspace_approvals (id,organisation_id,reference_code,approval_type,source_module,title,entity_type,entity_id,risk_level,status,draft_payload_json,required_role,requested_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(appr,A,'SP-APR-T-1','outbound_message','comms','Send reply','comms_message',msg,'high','pending','{}','senior',now,now);
+  // Use the real creation path so the proposal has a server-owned binding.
+  const reply=await call('POST',`/api/saas/comms/unified/threads/${tid}/reply`,cookies.manager,{body:'Draft text'});
+  assert.equal(reply.status,201,reply.text);
+  const {message_id:msg,approval_id:appr}=reply.json;
   assert.equal((await call('POST',`/api/saas/comms/messages/${msg}/send`,cookies.manager)).status,409,'cannot send before approval');
   assert.equal((await call('POST',`/api/saas/approvals/${appr}/decision`,cookies.ownerB,{decision:'approve'})).status,404,'cross-tenant approval');
   assert.equal((await call('POST',`/api/saas/approvals/${appr}/decision`,cookies.manager,{decision:'approve',edited_payload:{body:'Edited by human'}})).status,200);
@@ -140,6 +170,12 @@ try{
 
   // The inbox exercise is complete; restore the manager role policy for unrelated module contracts.
   assert.equal((await call('PUT',`/api/saas/team-accounts/members/${ids.manager}/permissions`,cookies.owner,{mode:'role',revision:1,grants:[]})).status,200);
+
+  const denied=await call('POST',`/api/saas/comms/messages/${msg}/send`,cookies.owner);
+  assert.equal(denied.status,409,'owner cannot use a revoked manager approval');
+  assert.match(denied.json.error,/current approval/);
+  assert.equal((await call('POST',`/api/saas/comms/unified/threads/${tid}/reply`,cookies.manager,{body:'Revoked'})).status,403);
+  assert.equal((await call('POST',`/api/saas/comms/messages/${msg}/send`,cookies.ownerB)).status,404);
 
   // 6. privacy requests and statutory erasure
   const held=randomUUID(),free=randomUUID(),past=new Date(Date.now()-86400000).toISOString(),future=new Date(Date.now()+86400000*400).toISOString();
@@ -164,6 +200,11 @@ try{
   assert.equal((await call('POST','/api/saas/migration/preview',cookies.manager,{entity:'finance_entries',mapping:{},rows:[{a:1}]})).status,403,'manager cannot import finance');
   const big=await call('POST','/api/saas/migration/preview',cookies.manager,{entity:'workers',mapping:wmap,rows:Array.from({length:1001},(_,i)=>({Name:'N'+i}))});
   assert.equal(big.status,400,'row cap');
+  db.prepare(`INSERT OR REPLACE INTO staff_access_policies(organisation_id,user_id,membership_created_at,updated_by,mode,grants_json,updated_at)
+    VALUES (?,?,?,?,'custom',?,?)`).run(A,ids.manager,now,ids.owner,'["migration.read","migration.export"]',now);
+  assert.equal((await call('GET','/api/saas/data-export',cookies.manager)).status,403);
+  for (const step of ['preview','commit']) assert.equal((await call('POST','/api/saas/migration/'+step,cookies.manager,{entity:'workers',mapping:wmap,rows:people,confirm:true})).status,403);
+  db.prepare('UPDATE staff_access_policies SET grants_json=? WHERE user_id=?').run('["migration.read","migration.import"]',ids.manager);
   const pv=await call('POST','/api/saas/migration/preview',cookies.manager,{entity:'workers',mapping:wmap,rows:people});
   assert.equal(pv.status,200);assert.equal(pv.json.dry_run,true);
   assert.deepEqual([pv.json.counts.will_create,pv.json.counts.duplicate_in_file,pv.json.counts.invalid,pv.json.counts.duplicate_existing],[2,1,1,1],'counts: 2 new (Alice, Bob), 1 repeat, 1 invalid, 1 existing (w@example.test)');
@@ -184,6 +225,7 @@ try{
   assert.equal(fin.json.preview[0].value.amount_cents,125050);assert.equal(fin.json.preview[0].value.occurred_on,'2026-10-24');
 
   // 7. everything above was audited with request context
+  db.prepare('DELETE FROM staff_access_policies WHERE user_id=?').run(ids.manager);
   const audit=db.prepare("SELECT action,ip_address,user_role FROM audit_logs WHERE organisation_id=? AND action IN ('privacy.data_exported','worker.vevo_recorded','privacy.worker_erased','ai.intent_staged','migration.committed')").all(A);
   assert.ok(audit.length>=4);
   assert.ok(audit.every(a=>a.ip_address&&a.user_role),'audit rows need ip and role');

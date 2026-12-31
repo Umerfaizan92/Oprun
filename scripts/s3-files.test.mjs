@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { syncUploads, restoreUploads } from '../src/s3-files.js';
 
 const bucketStore = new Map();
@@ -126,6 +127,126 @@ test('restore cannot follow symlink files or directories outside its root', asyn
       assert.equal(fs.readFileSync(path.join(outside, 'protected'), 'utf8'), 'unchanged');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(outside, { recursive: true, force: true }); }
   }
+});
+
+test('unsafe restore markers fail closed before any provider command', async (t) => {
+  const root = tmp();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, 'uploads');
+  fs.mkdirSync(dir);
+  const marker = path.join(dir, '.superpro-s3-restore.pending');
+  const protectedFile = path.join(root, 'protected.json');
+  const valid = JSON.stringify({ version: 1, bucket: 'b', prefix: 'p/' });
+  fs.writeFileSync(protectedFile, valid);
+  let calls = 0;
+  const client = { send: async () => { calls++; return { Contents: [], IsTruncated: false }; } };
+  const restore = () => restoreUploads({ client, bucket: 'b', prefix: 'p', dir, log: quiet });
+  const fixtures = [
+    ['symlink', () => fs.symlinkSync(protectedFile, marker)],
+    ['dangling symlink', () => fs.symlinkSync(path.join(root, 'missing'), marker)],
+    ['hardlink', () => fs.linkSync(protectedFile, marker)],
+    ['directory', () => fs.mkdirSync(marker)],
+    ['shared writable', () => { fs.writeFileSync(marker, valid); fs.chmodSync(marker, 0o666); }],
+    ['empty', () => fs.writeFileSync(marker, '')],
+    ['malformed', () => fs.writeFileSync(marker, 'not JSON')],
+    ['oversize', () => fs.writeFileSync(marker, Buffer.alloc(65537))]
+  ];
+  if (process.platform !== 'win32') fixtures.push(['FIFO', () => execFileSync('mkfifo', [marker])]);
+  for (const [label, make] of fixtures) {
+    make();
+    const before = fs.lstatSync(marker);
+    await assert.rejects(restore(), /Unsafe S3 restore marker/, label);
+    assert.equal(calls, 0, label);
+    assert.equal(fs.lstatSync(marker).ino, before.ino);
+    if (before.isDirectory()) fs.rmdirSync(marker); else fs.unlinkSync(marker);
+    assert.equal(fs.readFileSync(protectedFile, 'utf8'), valid);
+  }
+  fs.writeFileSync(marker, valid);
+  const read = fs.readSync;
+  const mutation = t.mock.method(fs, 'readSync', (...args) => {
+    const n = read(...args);
+    fs.truncateSync(marker, 1);
+    return n;
+  });
+  try { await assert.rejects(restore(), /Unsafe S3 restore marker/); }
+  finally { mutation.mock.restore(); }
+  assert.equal(calls, 0);
+  assert.equal(fs.statSync(marker).size, 1);
+});
+
+test('restore authority changes stop work and preserve the replacement marker', async (t) => {
+  const root = tmp();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const valid = JSON.stringify({ version: 1, bucket: 'b', prefix: 'p/' });
+  for (const phase of ['list', 'body']) {
+    const dir = path.join(root, phase);
+    fs.mkdirSync(dir);
+    const marker = path.join(dir, '.superpro-s3-restore.pending');
+    const replacement = path.join(dir, 'replacement');
+    fs.writeFileSync(replacement, valid, { mode: 0o600 });
+    const inode = fs.statSync(replacement).ino;
+    const replace = () => fs.renameSync(replacement, marker);
+    let calls = 0;
+    const client = { send: async (cmd) => {
+      calls++;
+      if (cmd.constructor.name === 'ListObjectsV2Command') {
+        if (phase === 'list') replace();
+        return { Contents: [{ Key: 'p/photo.jpg' }], IsTruncated: false };
+      }
+      assert.equal(cmd.constructor.name, 'GetObjectCommand');
+      return { Body: { transformToByteArray: async () => {
+        replace();
+        return new Uint8Array([1, 2, 3]);
+      } } };
+    } };
+    // Start with a legitimate pending marker so the replacement fixture does not suppress a fresh restore.
+    fs.writeFileSync(marker, valid, { mode: 0o600 });
+    await assert.rejects(restoreUploads({ client, bucket: 'b', prefix: 'p', dir, log: quiet }), /Unsafe S3 restore marker/);
+    assert.equal(calls, phase === 'list' ? 1 : 2);
+    assert.equal(fs.statSync(marker).ino, inode);
+    assert.equal(fs.readFileSync(marker, 'utf8'), valid);
+    assert.equal(fs.existsSync(path.join(dir, 'photo.jpg')), false);
+  }
+});
+
+test('restore refuses a changed root after a provider response', async (t) => {
+  const root = tmp();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, 'uploads'), moved = path.join(root, 'previous');
+  fs.mkdirSync(dir);
+  const marker = '.superpro-s3-restore.pending';
+  const client = { send: async () => {
+    const stat = fs.statSync(path.join(dir, marker));
+    assert.equal(stat.mode & 0o777, 0o600);
+    fs.renameSync(dir, moved);
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, marker), 'replacement');
+    return { Contents: [], IsTruncated: false };
+  } };
+  await assert.rejects(restoreUploads({ client, bucket: 'b', prefix: 'p', dir, log: quiet }), /S3 restore root changed/);
+  assert.equal(fs.readFileSync(path.join(dir, marker), 'utf8'), 'replacement');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(moved, marker), 'utf8')), { version: 1, bucket: 'b', prefix: 'p/' });
+});
+
+test('restore revalidates a target directory after receiving object bytes', async (t) => {
+  const root = tmp();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, 'uploads'), outside = path.join(root, 'outside');
+  fs.mkdirSync(dir);
+  fs.mkdirSync(outside);
+  const client = { send: async (cmd) => {
+    if (cmd.constructor.name === 'ListObjectsV2Command') {
+      return { Contents: [{ Key: 'p/nested/photo.jpg' }], IsTruncated: false };
+    }
+    assert.equal(cmd.constructor.name, 'GetObjectCommand');
+    return { Body: { transformToByteArray: async () => {
+      fs.symlinkSync(outside, path.join(dir, 'nested'));
+      return new Uint8Array([1, 2, 3]);
+    } } };
+  } };
+  await assert.rejects(restoreUploads({ client, bucket: 'b', prefix: 'p', dir, log: quiet }), /symbolic links/);
+  assert.deepEqual(fs.readdirSync(outside), []);
+  assert.ok(fs.existsSync(path.join(dir, '.superpro-s3-restore.pending')));
 });
 
 test('pending restore cannot silently switch backup sources and invalid pagination fails closed', async () => {

@@ -22,3 +22,29 @@ html[data-theme="light"] .gr-plan{background:#fffdf7}
 @media (prefers-reduced-motion:reduce){.plan-use-bar i{transition:none}}
 .gr-table{width:100%;border-collapse:collapse}.gr-table th,.gr-table td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}.gr-table th{color:var(--muted);font-size:.85rem}
 .gr-scroll{overflow-x:auto}
+
+/* Growth Hub accessible campaign shortcut */
+#growth-view .view-empty-guide > a[href$="#growth/campaigns"] {
+  color: #ffffff;
+  background: #24466b;
+  border: 1px solid #7398c1;
+  border-radius: 8px;
+  padding: 10px 14px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  box-sizing: border-box;
+  max-width: 100%;
+  white-space: normal;
+}
+#growth-view .view-empty-guide > a[href$="#growth/campaigns"]:hover {
+  color: #ffffff;
+  background: #183653;
+}
+#growth-view .view-empty-guide > a[href$="#growth/campaigns"]:focus-visible {
+  outline: 3px solid #7398c1;
+  outline-offset: 3px;
+}

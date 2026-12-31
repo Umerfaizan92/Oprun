@@ -54,7 +54,13 @@ test('a duplicate reservation is reported, counted once, and never settled twice
 
 test('the video adapter does not dispatch on a duplicate reservation, and the server requires the meter and approved rates from startup', () => {
   const video = fs.readFileSync(new URL('../src/ai-video.js', import.meta.url), 'utf8');
-  assert.ok(video.indexOf('vh?.duplicate') > 0 && video.indexOf('vh?.duplicate') < video.indexOf('withMeteredDispatch(() => start(job, key))'), 'the duplicate guard comes before dispatch');
+  const dispatches = [...video.matchAll(/withMeteredDispatch\(\s*\(\)\s*=>\s*start\(job,\s*key,/g)];
+  const guards = [...video.matchAll(/if\s*\(vh\?\.duplicate\)/g)];
+  assert.equal(dispatches.length, 2);
+  assert.equal(guards.length, 2);
+  for (let i = 0; i < 2; i++) {
+    assert.ok(guards[i].index < dispatches[i].index && (i === 0 || guards[i].index > dispatches[i-1].index), 'each duplicate guard precedes its dispatch');
+  }
   const server = fs.readFileSync(new URL('../src/server.js', import.meta.url), 'utf8');
   assert.ok(server.indexOf('\nrequireAiMeter();') > 0 && server.indexOf('\nrequireAiMeter();') < server.indexOf('createAiUsage({'));
   assert.match(server, /createAiUsage\(\{[^\n]*requireApprovedRates:true/);

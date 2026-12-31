@@ -1,3 +1,6 @@
+import { createCampaignDispatch } from './campaign-dispatch.js';
+import { claimReply, finishReply, installRecovery, recoverInterrupted } from './delivery-recovery.js';
+import { guardDraft, check } from './approval.js';
 // Phase 07: unified communications and campaigns. Every row belongs to one owner: a business (organisation id) or
 // 'platform' (Founder Console). Platform mail and campaigns never touch a business's customer communications, and
 // no business can read platform rows.
@@ -26,6 +29,19 @@ export function migrateComms(db) {
     CREATE TABLE IF NOT EXISTS comms_thread_meta (thread_id TEXT PRIMARY KEY, organisation_id TEXT NOT NULL, folder TEXT NOT NULL DEFAULT 'inbox' CHECK (folder IN ('inbox','archived','spam')), category TEXT, sentiment TEXT, sentiment_score INTEGER, summary TEXT, lead_score INTEGER, lead_band TEXT, lead_reasons_json TEXT, escalation_level TEXT, escalation_json TEXT, customer_id TEXT, enquiry_id TEXT, invoice_id TEXT, campaign_id TEXT, duplicates_json TEXT, method TEXT, analysed_at TEXT, updated_at TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS comms_meta_org ON comms_thread_meta(organisation_id, folder);
     CREATE TABLE IF NOT EXISTS comms_message_schedule (message_id TEXT PRIMARY KEY, organisation_id TEXT NOT NULL, send_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'waiting', error TEXT, created_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS comms_bindings (
+      message_id TEXT PRIMARY KEY REFERENCES comms_messages(id) ON DELETE CASCADE,
+      approval_id TEXT UNIQUE, original TEXT NOT NULL, decision TEXT, approver TEXT, body TEXT, edited TEXT, used INTEGER NOT NULL DEFAULT 0
+    );
+    -- Only already-authorised automatic jobs enter the schedule approved.
+    CREATE TRIGGER IF NOT EXISTS comms_auto_binding AFTER INSERT ON comms_message_schedule
+    BEGIN
+      INSERT INTO comms_bindings(message_id,original)
+      SELECT m.id,json_object('organisation_id',m.organisation_id,'message_id',m.id,'thread_id',m.thread_id,
+        'channel',t.channel,'to',t.contact_address,'subject',t.subject,'body',m.body,'send_at',NEW.send_at)
+      FROM comms_messages m JOIN comms_threads t ON t.id=m.thread_id AND t.organisation_id=m.organisation_id
+      WHERE m.id=NEW.message_id AND m.organisation_id=NEW.organisation_id AND m.status='approved' AND m.approval_id IS NULL;
+    END;
     CREATE TABLE IF NOT EXISTS marketing_consents (owner_key TEXT NOT NULL, channel TEXT NOT NULL CHECK (channel IN ('email','sms')), address TEXT NOT NULL, customer_id TEXT, status TEXT NOT NULL CHECK (status IN ('granted','withdrawn')), source TEXT NOT NULL, evidence TEXT, recorded_by TEXT, granted_at TEXT, withdrawn_at TEXT, updated_at TEXT NOT NULL, PRIMARY KEY (owner_key, channel, address));
     CREATE TABLE IF NOT EXISTS marketing_suppressions (owner_key TEXT NOT NULL, channel TEXT NOT NULL, address TEXT NOT NULL, reason TEXT NOT NULL, source TEXT, created_by TEXT, created_at TEXT NOT NULL, PRIMARY KEY (owner_key, channel, address));
     CREATE TABLE IF NOT EXISTS comms_campaigns (id TEXT PRIMARY KEY, owner_key TEXT NOT NULL, name TEXT NOT NULL, channel TEXT NOT NULL CHECK (channel IN ('email','sms','social')), status TEXT NOT NULL DEFAULT 'draft', subject TEXT, body TEXT NOT NULL DEFAULT '', cta_url TEXT, social_targets_json TEXT, segment_json TEXT NOT NULL DEFAULT '{}', send_at TEXT, run_id TEXT, revision INTEGER NOT NULL DEFAULT 1, approved_revision INTEGER, created_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, sent_at TEXT, error TEXT);
@@ -35,8 +51,17 @@ export function migrateComms(db) {
   `);
 }
 
-export function createCommsService({ db, env = {}, fetchImpl = (...a) => globalThis.fetch(...a), transportEnv = () => env, dispatch, pipeline, profileOf, notify = () => {}, emit = () => {}, aiReply = null, aiAvailable = () => false, engineRef = { current: null }, publicBase = () => '', log = console }) {
+export function createCommsService({ db, env = {}, fetchImpl = (...a) => globalThis.fetch(...a), transportEnv = () => env, dispatch, canApprove, communicationTracking, pipeline, profileOf, notify = () => {}, emit = () => {}, aiReply = null, aiAvailable = () => false, engineRef = { current: null }, publicBase = () => '', log = console }) {
   migrateComms(db);
+  installRecovery(db);
+  db.exec(`CREATE TABLE IF NOT EXISTS comms_read_markers(
+    organisation_id TEXT NOT NULL, actor_id TEXT NOT NULL, thread_id TEXT NOT NULL, message_id TEXT NOT NULL,
+    PRIMARY KEY(organisation_id,actor_id,thread_id))`);
+  // Project only receipts already correlated by the verified delivery pipeline.
+  const receiptJoin = `LEFT JOIN communication_deliveries receipt ON receipt.organisation_id=m.organisation_id
+    AND receipt.source_id='reply:'||m.id AND receipt.category='customer_reply'
+    AND receipt.channel=t.channel AND receipt.provider_id=m.external_message_id AND receipt.account_scope IS NOT NULL`;
+  const receiptStatus = `CASE WHEN m.status='sent' AND receipt.status IN ('delivered','opened','failed') THEN receipt.status END`;
   // T-178: a campaign sent to several channels at once is one draft per channel sharing a group id.
   try { if (!db.prepare('PRAGMA table_info(comms_campaigns)').all().some((c) => c.name === 'group_id')) db.exec('ALTER TABLE comms_campaigns ADD COLUMN group_id TEXT'); } catch { /* table created by migrateComms */ }
   // T-179: up to 10 photos and videos from the business's media library travel with a campaign.
@@ -60,6 +85,7 @@ export function createCommsService({ db, env = {}, fetchImpl = (...a) => globalT
     const t = db.prepare('SELECT * FROM comms_threads WHERE id=? AND organisation_id=?').get(threadId, org); if (!t) return null;
     const messages = db.prepare('SELECT id,direction,body,occurred_at,kind FROM comms_messages WHERE thread_id=? AND organisation_id=? ORDER BY occurred_at,created_at').all(t.id, org);
     const prev = db.prepare('SELECT * FROM comms_thread_meta WHERE thread_id=?').get(t.id);
+    if (prev && prev.organisation_id !== org) return null;
     const customers = customerFor(org, t.channel, t.contact_address);
     const customer = prev?.customer_id ? db.prepare('SELECT * FROM tenant_customers WHERE id=? AND organisation_id=?').get(prev.customer_id, org) : customers.length === 1 ? customers[0] : null;
     const p = profileOf(org) || {};
@@ -106,7 +132,7 @@ export function createCommsService({ db, env = {}, fetchImpl = (...a) => globalT
   const VIEWS = ['all', 'customers', 'enquiries', 'invoices', 'marketing'];
   // TR-60: one inbox with channel filters. Each filter is a fixed list of stored channel names (never user text in SQL).
   const CHANNEL_GROUPS = { email: ['email'], sms: ['sms'], whatsapp: ['whatsapp'], calls: ['voice'], website: ['website'], social: ['facebook', 'instagram', 'tiktok', 'x', 'snapchat', 'social'] };
-  function inbox(org, { folder = 'inbox', view = 'all', q = '', channel = 'all', limit = 100 } = {}) {
+  function inbox(org, { actor = null, mail = true, folder = 'inbox', view = 'all', q = '', channel = 'all', limit = 100 } = {}) {
     if (!FOLDERS.includes(folder)) folder = 'inbox'; if (!VIEWS.includes(view)) view = 'all';
     const chs = Object.hasOwn(CHANNEL_GROUPS, channel) ? CHANNEL_GROUPS[channel] : null; if (!chs) channel = 'all';
     const chSql = chs ? ` AND t.channel IN (${chs.map((c) => `'${c}'`).join(',')})` : '';
@@ -114,42 +140,56 @@ export function createCommsService({ db, env = {}, fetchImpl = (...a) => globalT
     const viewSql = { all: '', customers: ' AND m.customer_id IS NOT NULL', enquiries: " AND (m.enquiry_id IS NOT NULL OR m.category IN ('enquiry','quote'))", invoices: " AND (m.invoice_id IS NOT NULL OR m.category='invoice')", marketing: " AND (m.campaign_id IS NOT NULL OR m.category IN ('marketing_reply','unsubscribe'))" }[view];
     const items = [];
     if (['inbox', 'archived', 'spam'].includes(folder)) {
-      const rows = db.prepare(`SELECT t.*, m.folder, m.category, m.sentiment, m.summary, m.lead_score, m.lead_band, m.escalation_level, m.customer_id, m.enquiry_id, m.invoice_id, m.campaign_id, m.duplicates_json,
+      const rows = db.prepare(`SELECT t.*, seen.message_id seen_id,
+        (SELECT id FROM comms_messages x WHERE x.thread_id=t.id AND x.organisation_id=t.organisation_id AND x.direction='inbound' ORDER BY x.occurred_at DESC,x.rowid DESC LIMIT 1) inbound_id, m.folder, m.category, m.sentiment, m.summary, m.lead_score, m.lead_band, m.escalation_level, m.customer_id, m.enquiry_id, m.invoice_id, m.campaign_id, m.duplicates_json,
         (SELECT body FROM comms_messages x WHERE x.thread_id=t.id ORDER BY occurred_at DESC LIMIT 1) last_body, (SELECT direction FROM comms_messages x WHERE x.thread_id=t.id ORDER BY occurred_at DESC LIMIT 1) last_direction
-        FROM comms_threads t LEFT JOIN comms_thread_meta m ON m.thread_id=t.id WHERE t.organisation_id=? AND COALESCE(m.folder,'inbox')=?${viewSql}${chSql}${like ? " AND (lower(t.contact_address) LIKE @l ESCAPE '\\' OR lower(COALESCE(t.contact_name,'')) LIKE @l ESCAPE '\\' OR lower(COALESCE(t.subject,'')) LIKE @l ESCAPE '\\')" : ''} ORDER BY t.last_message_at DESC LIMIT ?`.replace('@l', '?').replace('@l', '?').replace('@l', '?'))
-        .all(...[org, folder, ...(like ? [like, like, like] : []), limit]);
-      for (const r of rows) items.push({ type: 'conversation', id: r.id, channel: r.channel, contact: r.contact_name || r.contact_address, address: r.contact_address, subject: r.subject, preview: r.summary || String(r.last_body || '').slice(0, 160), status: r.status, at: r.last_message_at, last_direction: r.last_direction, ai: r.category ? { category: r.category, category_label: CATEGORIES[r.category], sentiment: r.sentiment, lead_score: r.lead_score, lead_band: r.lead_band, escalation: r.escalation_level, duplicates: J(r.duplicates_json, []).length } : null, links: { customer_id: r.customer_id, enquiry_id: r.enquiry_id, invoice_id: r.invoice_id, campaign_id: r.campaign_id } });
+        FROM comms_threads t LEFT JOIN comms_read_markers seen ON seen.thread_id=t.id AND seen.organisation_id=t.organisation_id AND seen.actor_id=? LEFT JOIN comms_thread_meta m ON m.thread_id=t.id WHERE t.organisation_id=? AND COALESCE(m.folder,'inbox')=?${viewSql}${chSql}${like ? " AND (lower(t.contact_address) LIKE @l ESCAPE '\\' OR lower(COALESCE(t.contact_name,'')) LIKE @l ESCAPE '\\' OR lower(COALESCE(t.subject,'')) LIKE @l ESCAPE '\\')" : ''} ORDER BY t.last_message_at DESC LIMIT ?`.replace('@l', '?').replace('@l', '?').replace('@l', '?'))
+        .all(...[actor, org, folder, ...(like ? [like, like, like] : []), limit]);
+      for (const r of rows) items.push({ type: 'conversation', unread: Boolean(r.inbound_id && r.inbound_id !== r.seen_id), id: r.id, channel: r.channel, contact: r.contact_name || r.contact_address, address: r.contact_address, subject: r.subject, preview: r.summary || String(r.last_body || '').slice(0, 160), status: r.status, at: r.last_message_at, last_direction: r.last_direction, ai: r.category ? { category: r.category, category_label: CATEGORIES[r.category], sentiment: r.sentiment, lead_score: r.lead_score, lead_band: r.lead_band, escalation: r.escalation_level, duplicates: J(r.duplicates_json, []).length } : null, links: { customer_id: r.customer_id, enquiry_id: r.enquiry_id, invoice_id: r.invoice_id, campaign_id: r.campaign_id } });
     } else {
-      const status = { sent: "m.status='sent'", drafts: "m.status IN ('draft','pending_approval','approved') AND s.message_id IS NULL", scheduled: "s.message_id IS NOT NULL AND s.state='waiting'", failed: "(m.status='failed' OR s.state='failed')" }[folder];
-      for (const r of db.prepare(`SELECT m.*, t.channel, t.contact_address, t.contact_name, t.subject, s.send_at, s.state sched_state, s.error sched_error FROM comms_messages m JOIN comms_threads t ON t.id=m.thread_id LEFT JOIN comms_message_schedule s ON s.message_id=m.id LEFT JOIN comms_thread_meta x ON x.thread_id=t.id WHERE m.organisation_id=? AND m.direction='outbound' AND ${status}${viewSql.replace(/m\./g, 'x.')} ORDER BY COALESCE(s.send_at,m.occurred_at) DESC LIMIT ?`).all(org, limit))
-        items.push({ type: 'message', id: r.id, thread_id: r.thread_id, channel: r.channel, contact: r.contact_name || r.contact_address, subject: r.subject, preview: String(r.body).slice(0, 160), status: r.sched_state === 'failed' ? 'failed' : r.status, at: r.send_at || r.occurred_at, scheduled_for: r.send_at || null, error: r.sched_error || null, ai_generated: Boolean(r.ai_generated) });
-      if (view === 'all' || view === 'customers') {
-        const mailStatus = { sent: "status IN ('sent','delivered','opened')", drafts: "status IN ('draft','approved')", scheduled: "status='scheduled'", failed: "status='failed'" }[folder];
+      const status = { sent: "m.status='sent' AND COALESCE(receipt.status,'')!='failed'", drafts: "m.status IN ('draft','pending_approval','approved') AND s.message_id IS NULL", scheduled: "s.message_id IS NOT NULL AND s.state='waiting'", failed: "(m.status='failed' OR s.state='failed' OR (m.status='sent' AND receipt.status='failed'))" }[folder];
+      for (const r of db.prepare(`SELECT m.*, ${receiptStatus} receipt_status, d.state delivery_state, t.channel, t.contact_address, t.contact_name, t.subject, s.send_at, s.state sched_state, s.error sched_error FROM comms_messages m JOIN comms_threads t ON t.id=m.thread_id AND t.organisation_id=m.organisation_id ${receiptJoin} LEFT JOIN comms_reply_delivery d ON d.message_id=m.id AND d.organisation_id=m.organisation_id LEFT JOIN comms_message_schedule s ON s.message_id=m.id AND s.organisation_id=m.organisation_id LEFT JOIN comms_thread_meta x ON x.thread_id=t.id WHERE m.organisation_id=? AND m.direction='outbound' AND ${status}${viewSql.replace(/m\./g, 'x.')} ORDER BY COALESCE(s.send_at,m.occurred_at) DESC LIMIT ?`).all(org, limit))
+        items.push({ type: 'message', id: r.id, thread_id: r.thread_id, channel: r.channel, contact: r.contact_name || r.contact_address, subject: r.subject, preview: String(r.body).slice(0, 160), receipt_status:r.receipt_status, sched_state:r.sched_state, status: r.delivery_state==='reconciliation_required' ? r.delivery_state : r.status, at: r.send_at || r.occurred_at, scheduled_for: r.send_at || null, error: r.sched_error || null, ai_generated: Boolean(r.ai_generated) });
+      if (mail && (view === 'all' || view === 'customers')) {
+        const mailStatus = { sent: "status IN ('accepted','sent','delivered','opened')", drafts: "status IN ('draft','approved')", scheduled: "status='scheduled'", failed: "status IN ('failed','delivery_unknown')" }[folder];
         for (const r of db.prepare(`SELECT id,recipient,subject,body,status,scheduled_at,updated_at,category FROM portal_mail WHERE scope='business' AND owner_id=? AND ${mailStatus} ORDER BY updated_at DESC LIMIT ?`).all(org, limit))
           items.push({ type: 'email', id: r.id, channel: 'email', contact: r.recipient, subject: r.subject, preview: String(r.body).slice(0, 160), status: r.status, at: r.scheduled_at || r.updated_at, scheduled_for: r.scheduled_at || null, source: 'Email Centre' });
       }
       if (view === 'all' || view === 'marketing') {
-        const cs = { sent: "status='sent'", drafts: "status IN ('draft','pending_approval','approved')", scheduled: "status='scheduled'", failed: "status IN ('failed','partly_failed')" }[folder];
+        const cs = { sent: "status='sent'", drafts: "status IN ('draft','pending_approval','approved')", scheduled: "status='scheduled'", failed: "status IN ('failed','partly_failed','reconciliation_required')" }[folder];
         for (const r of db.prepare(`SELECT * FROM comms_campaigns WHERE owner_key=? AND ${cs} ORDER BY updated_at DESC LIMIT ?`).all(org, limit))
           items.push({ type: 'campaign', id: r.id, channel: r.channel, contact: `${counts(r.id).recipients} recipient(s)`, subject: r.subject || r.name, preview: String(r.body).slice(0, 160), status: r.status, at: r.sent_at || r.send_at || r.updated_at, scheduled_for: r.send_at || null, source: 'Campaigns' });
       }
     }
-    return { folder, view, channel, channels: Object.keys(CHANNEL_GROUPS), items: items.filter((i) => !chs || chs.includes(i.channel)).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, limit) };
+    return { folder, view, channel, channels: Object.keys(CHANNEL_GROUPS), items: items.filter(i => (!chs || chs.includes(i.channel)) && (!q || i.type==='conversation' || [i.contact,i.subject,i.preview].some(v=>v?.toLowerCase().includes(q.toLowerCase())))).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, limit) };
   }
-  function folderCounts(org) {
+  function folderCounts(org, mail=false) {
     const one = (sql, ...a) => db.prepare(sql).get(...a).n;
+    const mailTotals=mail ? db.prepare(`SELECT count(*) FILTER(WHERE status IN ('draft','approved')) drafts,
+      count(*) FILTER(WHERE status='scheduled') scheduled,count(*) FILTER(WHERE status IN ('failed','delivery_unknown')) failed
+      FROM portal_mail WHERE scope='business' AND owner_id=?`).get(org) : {drafts:0,scheduled:0,failed:0};
     return {
       inbox: one("SELECT COUNT(*) n FROM comms_threads t LEFT JOIN comms_thread_meta m ON m.thread_id=t.id WHERE t.organisation_id=? AND COALESCE(m.folder,'inbox')='inbox' AND t.status='needs_reply'", org),
-      drafts: one("SELECT COUNT(*) n FROM comms_messages m LEFT JOIN comms_message_schedule s ON s.message_id=m.id WHERE m.organisation_id=? AND m.direction='outbound' AND m.status IN ('draft','pending_approval','approved') AND s.message_id IS NULL", org) + one("SELECT COUNT(*) n FROM comms_campaigns WHERE owner_key=? AND status IN ('draft','pending_approval')", org),
-      scheduled: one("SELECT COUNT(*) n FROM comms_message_schedule WHERE organisation_id=? AND state='waiting'", org) + one("SELECT COUNT(*) n FROM comms_campaigns WHERE owner_key=? AND status='scheduled'", org),
-      failed: one("SELECT COUNT(*) n FROM comms_messages WHERE organisation_id=? AND direction='outbound' AND status='failed'", org) + one("SELECT COUNT(*) n FROM comms_message_schedule WHERE organisation_id=? AND state='failed'", org),
+      drafts: mailTotals.drafts + one("SELECT COUNT(*) n FROM comms_messages m LEFT JOIN comms_message_schedule s ON s.message_id=m.id WHERE m.organisation_id=? AND m.direction='outbound' AND m.status IN ('draft','pending_approval','approved') AND s.message_id IS NULL", org) + one("SELECT COUNT(*) n FROM comms_campaigns WHERE owner_key=? AND status IN ('draft','pending_approval')", org),
+      scheduled: mailTotals.scheduled + one("SELECT COUNT(*) n FROM comms_message_schedule WHERE organisation_id=? AND state='waiting'", org) + one("SELECT COUNT(*) n FROM comms_campaigns WHERE owner_key=? AND status='scheduled'", org),
+      failed: mailTotals.failed + one("SELECT COUNT(*) n FROM comms_campaigns WHERE owner_key=? AND status IN ('failed','partly_failed','reconciliation_required')",org) + one(`SELECT COUNT(*) n FROM comms_messages m JOIN comms_threads t ON t.id=m.thread_id AND t.organisation_id=m.organisation_id
+        ${receiptJoin} LEFT JOIN comms_message_schedule s ON s.message_id=m.id AND s.organisation_id=m.organisation_id
+        WHERE m.organisation_id=? AND m.direction='outbound' AND (m.status='failed' OR s.state='failed' OR (${receiptStatus})='failed')`,org),
       spam: one("SELECT COUNT(*) n FROM comms_thread_meta WHERE organisation_id=? AND folder='spam'", org)
     };
   }
   function thread(org, id) {
     const t = db.prepare('SELECT * FROM comms_threads WHERE id=? AND organisation_id=?').get(id, org); if (!t) return null;
-    const meta = db.prepare('SELECT * FROM comms_thread_meta WHERE thread_id=?').get(id) || analyse(org, id) && db.prepare('SELECT * FROM comms_thread_meta WHERE thread_id=?').get(id);
-    const messages = db.prepare('SELECT m.id,m.direction,m.kind,m.body,m.summary,m.status,m.ai_generated,m.occurred_at,m.approval_id,s.send_at,s.state sched_state,s.error sched_error FROM comms_messages m LEFT JOIN comms_message_schedule s ON s.message_id=m.id WHERE m.thread_id=? AND m.organisation_id=? ORDER BY m.occurred_at,m.created_at LIMIT 500').all(id, org);
+    const readMeta = db.prepare('SELECT * FROM comms_thread_meta WHERE thread_id=? AND organisation_id=?');
+    const meta = readMeta.get(id,org) || (analyse(org,id) && readMeta.get(id,org));
+    const messages = db.prepare(`SELECT m.id,m.direction,m.kind,m.body,m.summary,${receiptStatus} receipt_status,
+      CASE WHEN d.state='reconciliation_required' THEN d.state ELSE m.status END status,
+      m.ai_generated,m.occurred_at,m.approval_id,s.send_at,s.state sched_state,s.error sched_error
+      FROM comms_messages m JOIN comms_threads t ON t.id=m.thread_id AND t.organisation_id=m.organisation_id
+      ${receiptJoin}
+      LEFT JOIN comms_reply_delivery d ON d.message_id=m.id AND d.organisation_id=m.organisation_id
+      LEFT JOIN comms_message_schedule s ON s.message_id=m.id AND s.organisation_id=m.organisation_id
+      WHERE m.thread_id=? AND m.organisation_id=? ORDER BY m.occurred_at DESC,m.rowid DESC LIMIT 500`).all(id, org).reverse();
     const customer = meta?.customer_id ? db.prepare('SELECT id,name,email,phone,status FROM tenant_customers WHERE id=? AND organisation_id=?').get(meta.customer_id, org) : null;
     const consent = ['email', 'sms'].includes(t.channel) ? db.prepare('SELECT status,source,granted_at,withdrawn_at FROM marketing_consents WHERE owner_key=? AND channel=? AND address=?').get(org, t.channel, normAddr(t.channel, t.contact_address)) || null : null;
     const suppressed = Boolean(db.prepare('SELECT 1 FROM marketing_suppressions WHERE owner_key=? AND channel=? AND address=?').get(org, t.channel === 'email' ? 'email' : 'sms', normAddr(t.channel === 'email' ? 'email' : 'sms', t.contact_address)));
@@ -164,56 +204,160 @@ export function createCommsService({ db, env = {}, fetchImpl = (...a) => globalT
     return true;
   }
   // Conversation-to-CRM linking: an existing customer, a new customer from the conversation, an enquiry or an invoice.
-  function link(org, id, { customer_id, create_customer, enquiry_id, invoice_id, create_enquiry }, actor) {
-    const t = db.prepare('SELECT * FROM comms_threads WHERE id=? AND organisation_id=?').get(id, org); if (!t) return { ok: false, status: 404, error: 'Conversation not found.' };
-    if (!db.prepare('SELECT 1 FROM comms_thread_meta WHERE thread_id=?').get(id)) analyse(org, id);
-    const own = (kind, rid) => db.prepare(`SELECT id FROM tenant_documents WHERE id=? AND organisation_id=? AND kind=?`).get(rid, org, kind);
-    let cid = customer_id || null;
-    if (cid && !db.prepare('SELECT 1 FROM tenant_customers WHERE id=? AND organisation_id=?').get(cid, org)) return { ok: false, status: 400, error: 'That customer is not in this business.' };
-    if (create_customer) { cid = uid(); db.prepare("INSERT INTO tenant_customers(id,organisation_id,name,email,phone,status,source,created_by_user_id,created_at,updated_at) VALUES (?,?,?,?,?,'lead','inbox',?,?,?)").run(cid, org, String(create_customer.name || t.contact_name || t.contact_address).slice(0, 160), t.channel === 'email' ? t.contact_address : (create_customer.email || null), ['sms', 'voice', 'whatsapp'].includes(t.channel) ? t.contact_address : (create_customer.phone || null), actor, iso(), iso()); }
-    if (enquiry_id && !own('enquiry', enquiry_id)) return { ok: false, status: 400, error: 'That enquiry is not in this business.' };
-    if (invoice_id && !own('invoice', invoice_id)) return { ok: false, status: 400, error: 'That invoice is not in this business.' };
-    let eid = enquiry_id || null;
-    if (create_enquiry) { const m = db.prepare("SELECT body FROM comms_messages WHERE thread_id=? AND direction='inbound' ORDER BY occurred_at DESC LIMIT 1").get(id); const r = pipeline.createEnquiry(org, actor, { title: String(create_enquiry.title || t.subject || `Enquiry from ${t.contact_name || t.contact_address}`).slice(0, 240), details: m?.body || '', channel: { email: 'email', sms: 'sms', voice: 'phone', website: 'website', whatsapp: 'social', facebook: 'social', instagram: 'social' }[t.channel] || 'other', customer_id: cid || db.prepare('SELECT customer_id FROM comms_thread_meta WHERE thread_id=?').get(id)?.customer_id || undefined, customer: { name: t.contact_name || t.contact_address, email: t.channel === 'email' ? t.contact_address : null, phone: ['sms', 'voice', 'whatsapp'].includes(t.channel) ? t.contact_address : null } }); eid = r.id; cid = cid || r.customer_id; }
-    db.prepare('UPDATE comms_thread_meta SET customer_id=COALESCE(?,customer_id),enquiry_id=COALESCE(?,enquiry_id),invoice_id=COALESCE(?,invoice_id),updated_at=? WHERE thread_id=?').run(cid, eid, invoice_id || null, iso(), id);
-    return { ok: true, customer_id: cid, enquiry_id: eid };
+  // Internal callers use link. HTTP callers must supply a fresh authority check.
+  function linkFromInbox(org, id, input, actor, allowed) {
+    if (typeof allowed !== 'function') return { ok:false, status:403, error:'Inbox permission denied.' };
+    return link(org, id, input, actor, allowed);
+  }
+
+  function link(org, id, input, actor, allowed = null) {
+    const { customer_id, create_customer, enquiry_id, invoice_id, create_enquiry } = input;
+    const reject = (status, error) => { throw Object.assign(new Error(error), { status, linkFailure:true }); };
+    const afterCommit = [];
+    let result;
+    try {
+      result = db.transaction(() => {
+        if (![customer_id, create_customer, enquiry_id, invoice_id, create_enquiry].some(Boolean) ||
+            (customer_id && create_customer) || (enquiry_id && create_enquiry) ||
+            (create_customer && (enquiry_id || invoice_id))) reject(400, 'Choose an unambiguous link.');
+        // Enquiries use the pipeline's customers feature. Attaching existing records
+        // and creating new ones are distinct grants, including mixed requests.
+        if (allowed && (!allowed('inbox','edit') ||
+            ((customer_id || enquiry_id) && !allowed('customers','edit')) ||
+            ((create_customer || create_enquiry) && !allowed('customers','create')) ||
+            (invoice_id && !allowed('finance','edit')))) reject(403, 'Link permission denied.');
+
+        const t = db.prepare('SELECT * FROM comms_threads WHERE id=? AND organisation_id=?').get(id, org);
+        if (!t) reject(404, 'Conversation not found.');
+        const meta = db.prepare('SELECT * FROM comms_thread_meta WHERE thread_id=?').get(id);
+        if (meta && meta.organisation_id !== org) reject(409, 'Invalid conversation metadata.');
+        if ((create_customer && meta?.customer_id) || (create_enquiry && meta?.enquiry_id))
+          reject(409, 'This conversation is already linked.');
+        const own = db.prepare('SELECT customer_id,status FROM tenant_documents WHERE id=? AND organisation_id=? AND kind=?');
+        let cid = customer_id || meta?.customer_id || null;
+        let eid = enquiry_id || meta?.enquiry_id || null;
+        const iid = invoice_id || meta?.invoice_id || null;
+        for (const [kind, rid] of [['enquiry',eid],['invoice',iid]]) {
+          if (!rid) continue;
+          const doc = own.get(rid,org,kind);
+          if (!doc || ['deleted','void','voided','cancelled','archived'].includes(doc.status))
+            reject(409, 'Document unavailable.');
+          if (doc.customer_id && (create_customer || (cid && cid !== doc.customer_id)))
+            reject(409, 'The selected records refer to different customers.');
+          if (!cid && doc.customer_id) {
+            if (allowed && !allowed('customers','edit')) reject(403, 'Customer link permission denied.');
+            cid = doc.customer_id;
+          }
+        }
+        if (cid && !db.prepare('SELECT 1 FROM tenant_customers WHERE id=? AND organisation_id=?').get(cid, org))
+          reject(409, 'Customer unavailable.');
+        if (!cid && (create_customer || create_enquiry)) {
+          const matches = customerFor(org,t.channel,t.contact_address);
+          if (matches.length) reject(409, 'Select the matching customer before creating an enquiry.');
+          cid = uid();
+          const email = t.channel === 'email' ? t.contact_address : create_customer?.email || null;
+          const phone = ['sms','voice','whatsapp'].includes(t.channel) ? t.contact_address : create_customer?.phone || null;
+          if ((email && customerFor(org,'email',email).length) || (phone && customerFor(org,'sms',phone).length))
+            reject(409, 'Choose the existing customer.');
+          const inserted = db.prepare("INSERT INTO tenant_customers(id,organisation_id,name,email,phone,status,source,created_by_user_id,created_at,updated_at) VALUES (?,?,?,?,?,'lead','inbox',?,?,?)")
+            .run(cid,org,String(create_customer?.name || t.contact_name || t.contact_address).slice(0,160),email,phone,actor,iso(),iso());
+          if (inserted.changes !== 1) reject(409, 'Customer creation failed.');
+        }
+        if (create_enquiry) {
+          const m = db.prepare("SELECT body FROM comms_messages WHERE thread_id=? AND organisation_id=? AND direction='inbound' ORDER BY occurred_at DESC LIMIT 1").get(id,org);
+          const r = pipeline.createEnquiry(org,actor,{
+            title:String(create_enquiry.title || t.subject || `Enquiry from ${t.contact_name || t.contact_address}`).slice(0,240),
+            details:m?.body || '', customer_id:cid,
+            channel:({email:'email',sms:'sms',voice:'phone',website:'website',whatsapp:'social',facebook:'social',instagram:'social'})[t.channel] || 'other'
+          }, callback => afterCommit.push(callback));
+          eid = r?.id;
+          if (!eid || own.get(eid,org,'enquiry')?.customer_id !== cid) reject(409, 'Enquiry could not be linked.');
+        }
+        const changed = db.prepare(`INSERT INTO comms_thread_meta(thread_id,organisation_id,customer_id,enquiry_id,invoice_id,updated_at)
+          VALUES (?,?,?,?,?,?) ON CONFLICT(thread_id) DO UPDATE SET customer_id=excluded.customer_id,
+          enquiry_id=excluded.enquiry_id,invoice_id=excluded.invoice_id,updated_at=excluded.updated_at
+          WHERE organisation_id=excluded.organisation_id`).run(id,org,cid,eid,iid,iso());
+        if (changed.changes !== 1) reject(409, 'Conversation link changed.');
+        return { ok:true, customer_id:cid, enquiry_id:eid };
+      }).immediate();
+    } catch (e) {
+      if (!e.linkFailure) throw e;
+      return { ok:false, status:e.status, error:e.message };
+    }
+    for (const callback of afterCommit) {
+      try { callback(); } catch (e) { log.warn('[comms] enquiry event failed', e.message); }
+    }
+    return result;
   }
   // Reply: always a draft that needs approval; it can be scheduled. Recipients come from the conversation only.
-  async function reply(org, id, { body, send_at = null, use_ai = false }, req, createApproval) {
+  async function reply(org, id, { body, send_at = null, use_ai = false }, req, createApproval, allowed) {
     const t = db.prepare('SELECT * FROM comms_threads WHERE id=? AND organisation_id=?').get(id, org); if (!t) return { ok: false, status: 404, error: 'Conversation not found.' };
     if (t.channel === 'voice') return { ok: false, status: 409, error: 'Calls are answered by phone; log the outcome instead of sending a message.' };
     let text = String(body || '').trim(), method = 'person';
     if (!text) {
-      const meta = db.prepare('SELECT category FROM comms_thread_meta WHERE thread_id=?').get(id) || analyse(org, id);
-      const last = db.prepare("SELECT body FROM comms_messages WHERE thread_id=? AND direction='inbound' ORDER BY occurred_at DESC LIMIT 1").get(id)?.body || '';
-      const cust = db.prepare('SELECT c.name FROM comms_thread_meta m JOIN tenant_customers c ON c.id=m.customer_id WHERE m.thread_id=?').get(id);
+      const meta = db.prepare('SELECT category FROM comms_thread_meta WHERE thread_id=? AND organisation_id=?').get(id,org) || analyse(org, id);
+      const last = db.prepare("SELECT body FROM comms_messages WHERE thread_id=? AND organisation_id=? AND direction='inbound' ORDER BY occurred_at DESC LIMIT 1").get(id,org)?.body || '';
+      const cust = db.prepare('SELECT c.name FROM comms_thread_meta m JOIN tenant_customers c ON c.id=m.customer_id AND c.organisation_id=m.organisation_id WHERE m.thread_id=? AND m.organisation_id=?').get(id,org);
       const draft = draftReply({ thread: t, category: meta.category, business: business(org).name, details: {}, customerName: cust?.name || '' });
       text = draft.text; method = 'template';
       if (use_ai && aiReply && aiAvailable()) { try { const ai = await aiReply({ org, business: business(org).name, category: meta.category, last }); if (ai && ai.length > 10) { text = ai.slice(0, 4000); method = 'ai'; } } catch (e) { log.warn('[comms] AI reply failed, template used:', e.message); } }
     }
-    if (send_at && Date.parse(send_at) < Date.now() - 60000) return { ok: false, status: 400, error: 'Choose a future time to schedule.' };
+    if (send_at && (!Number.isFinite(Date.parse(send_at)) || Date.parse(send_at) < Date.now() - 60000)) return { ok: false, status: 400, error: 'Choose a future time to schedule.' };
     const mid = uid(), now = iso();
     const approval = db.transaction(() => {
+      guardDraft(db,t,allowed?.());
       db.prepare("INSERT INTO comms_messages(id,organisation_id,thread_id,direction,kind,body,provider,status,ai_generated,created_by_user_id,occurred_at,created_at) VALUES (?,?,?,'outbound','message',?,'super_pro','pending_approval',?,?,?,?)").run(mid, org, id, text.slice(0, 4000), method === 'ai' ? 1 : 0, req.saas.user_id, now, now);
+      if (send_at) check(db.prepare("INSERT INTO comms_message_schedule(message_id,organisation_id,send_at,state,created_by,created_at,updated_at) VALUES (?,?,?,'waiting',?,?,?)").run(mid, org, send_at, req.saas.user_id, now, now).changes === 1);
       const a = createApproval(req, { approval_type: 'external_message', source_module: 'comms', title: `Reply to ${t.contact_name || t.contact_address} (${t.channel})`, summary: text.slice(0, 600), entity_type: 'comms_message', entity_id: mid, risk_level: 'normal', draft_payload: { body: text.slice(0, 4000), channel: t.channel, to: t.contact_address, method, send_at } });
-      db.prepare('UPDATE comms_messages SET approval_id=? WHERE id=?').run(a.id, mid);
-      if (send_at) db.prepare("INSERT INTO comms_message_schedule(message_id,organisation_id,send_at,state,created_by,created_at,updated_at) VALUES (?,?,?,'waiting',?,?,?)").run(mid, org, send_at, req.saas.user_id, now, now);
+      check(db.prepare('SELECT 1 FROM comms_messages m JOIN comms_bindings b ON b.message_id=m.id AND b.approval_id=m.approval_id WHERE m.id=? AND m.organisation_id=? AND m.approval_id=?').get(mid,org,a.id));
       return a;
-    })();
+    }).immediate();
     return { ok: true, message_id: mid, approval_id: approval.id, reference_code: approval.reference_code, method, body: text, scheduled_for: send_at || null };
   }
+  function takeReply(org,id,scheduled,allowed) {
+    return claimReply(db,org,id,scheduled,allowed,canApprove,(tenant,ch,address)=>normAddr(ch,address,countryOfOwner(tenant)));
+  }
   // Scheduled replies go out only when approved and due. Unapproved ones wait until their approval expires.
-  async function sendDue() {
-    const due = db.prepare("SELECT s.*, m.status mstatus FROM comms_message_schedule s JOIN comms_messages m ON m.id=s.message_id WHERE s.state='waiting' AND s.send_at<=?").all(iso());
+  async function sendDue(org = null, allowed = () => org === null) {
+    if (org !== null && (typeof org !== 'string' || !org.trim())) {
+      throw new Error('Invalid communications dispatch scope.');
+    }
+    if(allowed())recoverInterrupted(db,org);
+    const due = db.prepare(
+      "SELECT s.*, m.status mstatus FROM comms_message_schedule s " +
+      "JOIN comms_messages m ON m.id=s.message_id AND m.organisation_id=s.organisation_id " +
+      "JOIN comms_threads t ON t.id=m.thread_id AND t.organisation_id=m.organisation_id " +
+      "WHERE s.state='waiting' AND s.send_at<=?" +
+      (org === null ? "" : " AND s.organisation_id=?")
+    ).all(...(org === null ? [iso()] : [iso(), org]));
     let sent = 0;
     for (const s of due) {
       if (s.mstatus === 'rejected') { db.prepare("UPDATE comms_message_schedule SET state='cancelled',error='Rejected',updated_at=? WHERE message_id=?").run(iso(), s.message_id); continue; }
       if (s.mstatus !== 'approved') continue;
-      const claimed = db.prepare("UPDATE comms_messages SET status='sending' WHERE id=? AND status='approved'").run(s.message_id).changes; if (!claimed) continue;
-      const msg = db.prepare('SELECT m.*,t.contact_address,t.channel,t.subject FROM comms_messages m JOIN comms_threads t ON t.id=m.thread_id WHERE m.id=?').get(s.message_id);
-      if (['email', 'sms'].includes(msg.channel) && db.prepare('SELECT 1 FROM marketing_suppressions WHERE owner_key=? AND channel=? AND address=? AND reason IN (\'bounce\',\'complaint\')').get(msg.organisation_id, msg.channel, normAddr(msg.channel, msg.contact_address))) { db.prepare("UPDATE comms_messages SET status='failed' WHERE id=?").run(msg.id); db.prepare("UPDATE comms_message_schedule SET state='failed',error=?,updated_at=? WHERE message_id=?").run('The address bounced or complained before; not sent.', iso(), msg.id); continue; }
-      try { const ext = await dispatch(msg); db.prepare("UPDATE comms_messages SET status='sent',external_message_id=COALESCE(?,external_message_id) WHERE id=?").run(ext, msg.id); db.prepare("UPDATE comms_message_schedule SET state='sent',updated_at=? WHERE message_id=?").run(iso(), msg.id); sent++; }
-      catch (e) { db.prepare("UPDATE comms_messages SET status='failed' WHERE id=?").run(msg.id); db.prepare("UPDATE comms_message_schedule SET state='failed',error=?,updated_at=? WHERE message_id=?").run(String(e.message).slice(0, 300), iso(), msg.id); console.warn('[COMMS] scheduled message not sent:', msg.channel, String(e.message).slice(0, 200)); notify(msg.organisation_id, { kind: 'comms_failed', title: 'A scheduled message could not be sent', body: String(e.message).replace(/^(sms|email) failed: /, '').slice(0, 200), link: '#communications/inbox' }); }
+      const msg = takeReply(s.organisation_id,s.message_id,true,allowed);
+      if (!msg) continue;
+      let ext=null;
+      try {
+        const accountScope = communicationTracking.accountScope(msg.organisation_id,msg.channel);
+        ext = await dispatch(msg);
+        if (typeof ext !== 'string' || !ext.trim()) throw new Error('Provider acknowledgement missing; delivery requires reconciliation.');
+        db.transaction(() => {
+          if (['email','sms'].includes(msg.channel)) {
+            const tracked = communicationTracking.record({ organisationId:msg.organisation_id, accountScope,
+              channel:msg.channel, recipient:msg.contact_address, category:'customer_reply', sourceId:'reply:'+msg.id,
+              subject:msg.subject }, { sent:true, [msg.channel==='email'?'email_id':'message_id']:ext });
+            if (!tracked) throw new Error('Tracking unavailable. Reconcile before sending again.');
+          }
+          finishReply(db,msg,'accepted',ext);
+        }).immediate();
+        sent++;
+      }
+      catch (e) {
+        const refused=!ext && ['NOT_CONFIGURED','PROVIDER_REJECTED'].includes(e.code);
+        finishReply(db,msg,refused?'failed':'reconciliation_required',ext);
+        notify(msg.organisation_id,{kind:'comms_failed',title:refused?'Scheduled reply refused':'Check delivery with the provider',
+          body:refused?'The provider did not accept this reply.':'Delivery is uncertain. Do not resend until checked.',link:'#communications/inbox'});
+      }
     }
     return { sent, due: due.length };
   }
@@ -257,13 +401,13 @@ export function createCommsService({ db, env = {}, fetchImpl = (...a) => globalT
   }
   const token = (campaignId, address) => crypto.createHmac('sha256', secret()).update(`${campaignId}|${address}`).digest('base64url').slice(0, 32);
   function unsubscribe(tok, how = 'link') {
-    const r = db.prepare('SELECT r.*, c.channel FROM comms_campaign_recipients r JOIN comms_campaigns c ON c.id=r.campaign_id WHERE r.token=?').get(String(tok || ''));
+    const r = db.prepare('SELECT r.*, c.channel FROM comms_campaign_recipients r JOIN comms_campaigns c ON c.id=r.campaign_id AND c.owner_key=r.owner_key WHERE r.token=?').get(String(tok || ''));
     if (!r) return null;
     suppress(r.owner_key, r.channel === 'sms' ? 'sms' : 'email', r.address, 'unsubscribe', `campaign ${r.campaign_id} (${how})`, null);
     db.prepare('UPDATE comms_campaign_recipients SET unsubscribed_at=COALESCE(unsubscribed_at,?) WHERE token=?').run(iso(), r.token);
     return { business: business(r.owner_key).name, address: r.address, channel: r.channel };
   }
-  function click(tok) { const r = db.prepare('SELECT r.*, c.cta_url FROM comms_campaign_recipients r JOIN comms_campaigns c ON c.id=r.campaign_id WHERE r.token=?').get(String(tok || '')); if (!r || !r.cta_url) return null; db.prepare('UPDATE comms_campaign_recipients SET clicked_at=COALESCE(clicked_at,?) WHERE token=?').run(iso(), r.token); return r.cta_url; }
+  function click(tok) { const r = db.prepare('SELECT r.*, c.cta_url FROM comms_campaign_recipients r JOIN comms_campaigns c ON c.id=r.campaign_id AND c.owner_key=r.owner_key WHERE r.token=?').get(String(tok || '')); if (!r || !r.cta_url) return null; db.prepare('UPDATE comms_campaign_recipients SET clicked_at=COALESCE(clicked_at,?) WHERE token=?').run(iso(), r.token); return r.cta_url; }
 
   // ---------------- audiences ----------------
   // Marketing goes only to people with recorded consent for that channel and never to suppressed addresses.
@@ -291,21 +435,33 @@ export function createCommsService({ db, env = {}, fetchImpl = (...a) => globalT
       if (seen.has(a)) continue; seen.add(a);
       if (db.prepare('SELECT 1 FROM marketing_suppressions WHERE owner_key=? AND channel=? AND address=?').get(owner, channel, a)) { excluded.suppressed++; continue; }
       if (!isPlatform(owner) && !db.prepare("SELECT 1 FROM marketing_consents WHERE owner_key=? AND channel=? AND address=? AND status='granted'").get(owner, channel, a)) { excluded.no_consent++; continue; }
-      eligible.push({ address: a, customer_id: r.customer_id || null, name: r.name || '' });
+      eligible.push({ subscriber_id:isPlatform(owner)?r.id:null, address: a, customer_id: r.customer_id || null, name: r.name || '' });
     }
     return { eligible, excluded, total: rows.length };
   }
 
   // ---------------- campaigns ----------------
-  function campaignOut(c) { if (!c) return null; const aud = audience(c.owner_key, c.channel, J(c.segment_json, {})); return { ...c, media: mediaOf(c).map((m) => ({ id: m.id, kind: m.kind, name: m.original_name })), segment: J(c.segment_json, {}), social_targets: J(c.social_targets_json, []), segment_json: undefined, social_targets_json: undefined, audience: { eligible: aud.eligible.length, excluded: aud.excluded, total: aud.total, sample: aud.eligible.slice(0, 5).map((r) => r.name || r.address) }, stats: counts(c.id), recommendations: recommend(c), compliance: compliance(c) }; }
+  function campaignOut(c) { if (!c) return null; const aud = audience(c.owner_key, c.channel, J(c.segment_json, {})); return { ...c, frozen_count:db.prepare('SELECT json_array_length(audience) n FROM comms_campaign_bindings WHERE run_id=? AND campaign_id=? AND owner_key=?').get(c.run_id,c.id,c.owner_key)?.n ?? null, media: mediaOf(c).map((m) => ({ id: m.id, kind: m.kind, name: m.original_name })), segment: J(c.segment_json, {}), social_targets: J(c.social_targets_json, []), segment_json: undefined, social_targets_json: undefined, audience: { eligible: aud.eligible.length, excluded: aud.excluded, total: aud.total, sample: aud.eligible.slice(0, 5).map((r) => r.name || r.address) }, stats: counts(c.id), recommendations: recommend(c), compliance: compliance(c) }; }
   function counts(id) {
-    const r = db.prepare("SELECT COUNT(*) recipients, SUM(status='sent') sent, SUM(status='failed') failed, SUM(clicked_at IS NOT NULL) clicked, SUM(unsubscribed_at IS NOT NULL) unsubscribed FROM comms_campaign_recipients WHERE campaign_id=?").get(id);
-    const delivered = db.prepare("SELECT COUNT(*) n FROM comms_campaign_recipients r JOIN communication_deliveries d ON d.provider_id=r.provider_id WHERE r.campaign_id=? AND d.status IN ('delivered','opened')").get(id).n;
-    const opened = db.prepare("SELECT COUNT(*) n FROM comms_campaign_recipients r JOIN communication_deliveries d ON d.provider_id=r.provider_id WHERE r.campaign_id=? AND d.status='opened'").get(id).n;
+    const r = db.prepare(`SELECT COUNT(DISTINCT r.token) recipients,
+      COUNT(DISTINCT CASE WHEN r.status='sent' THEN r.token END) sent,
+      COUNT(DISTINCT CASE WHEN r.status='reconciliation_required' THEN r.token END) unresolved,
+      COUNT(DISTINCT CASE WHEN r.status IN ('sending','registered','queued') THEN r.token END) pending,
+      COUNT(DISTINCT CASE WHEN r.status='failed' THEN r.token END) failed,
+      COUNT(DISTINCT CASE WHEN r.clicked_at IS NOT NULL THEN r.token END) clicked,
+      COUNT(DISTINCT CASE WHEN r.unsubscribed_at IS NOT NULL THEN r.token END) unsubscribed,
+      COUNT(DISTINCT CASE WHEN d.status IN ('delivered','opened') THEN r.token END) delivered,
+      COUNT(DISTINCT CASE WHEN d.status='opened' THEN r.token END) opened
+      FROM comms_campaign_recipients r JOIN comms_campaigns c ON c.id=r.campaign_id AND c.owner_key=r.owner_key
+      LEFT JOIN communication_deliveries d ON r.status='sent' AND d.organisation_id=r.owner_key AND d.channel=c.channel
+        AND d.provider=CASE c.channel WHEN 'email' THEN 'resend' WHEN 'sms' THEN 'telnyx' END
+        AND d.provider_id=r.provider_id AND d.recipient=r.address AND d.category='marketing' AND d.source_id='campaign:'||r.token
+      WHERE r.campaign_id=?`).get(id);
+    const {delivered,opened} = r;
     const c = db.prepare('SELECT owner_key,sent_at FROM comms_campaigns WHERE id=?').get(id);
-    const replies = c?.sent_at && !isPlatform(c.owner_key) ? db.prepare("SELECT COUNT(DISTINCT m.thread_id) n FROM comms_thread_meta m WHERE m.campaign_id=?").get(id).n : 0;
-    const enquiries = c?.sent_at && !isPlatform(c.owner_key) ? db.prepare("SELECT COUNT(*) n FROM tenant_documents d WHERE d.organisation_id=? AND d.kind='enquiry' AND d.created_at>=? AND d.created_at<=? AND d.customer_id IN (SELECT customer_id FROM comms_campaign_recipients WHERE campaign_id=? AND status='sent')").get(c.owner_key, c.sent_at, iso(Date.parse(c.sent_at) + 30 * 86400000), id).n : 0;
-    return { recipients: r.recipients || 0, sent: r.sent || 0, failed: r.failed || 0, delivered, opened, clicked: r.clicked || 0, unsubscribed: r.unsubscribed || 0, replies, enquiries_30d: enquiries, note: 'From provider receipts and Oprun records. Opens are a tracking signal and undercount (many apps block it).' };
+    const replies = c?.sent_at && !isPlatform(c.owner_key) ? db.prepare("SELECT COUNT(DISTINCT m.thread_id) n FROM comms_thread_meta m WHERE m.campaign_id=? AND m.organisation_id=?").get(id,c.owner_key).n : 0;
+    const enquiries = c?.sent_at && !isPlatform(c.owner_key) ? db.prepare("SELECT COUNT(*) n FROM tenant_documents d WHERE d.organisation_id=? AND d.kind='enquiry' AND d.created_at>=? AND d.created_at<=? AND d.customer_id IN (SELECT customer_id FROM comms_campaign_recipients WHERE campaign_id=? AND owner_key=d.organisation_id AND status='sent')").get(c.owner_key, c.sent_at, iso(Date.parse(c.sent_at) + 30 * 86400000), id).n : 0;
+    return { unresolved:r.unresolved, pending:r.pending, recipients: r.recipients || 0, sent: r.sent || 0, failed: r.failed || 0, delivered, opened, clicked: r.clicked || 0, unsubscribed: r.unsubscribed || 0, replies, enquiries_30d: enquiries, note: 'From provider receipts and Oprun records. Opens are a tracking signal and undercount (many apps block it).' };
   }
   function compliance(c) {
     const issues = [];
@@ -335,8 +491,9 @@ export function createCommsService({ db, env = {}, fetchImpl = (...a) => globalT
     if (media.length && mediaRows(owner, media).length !== media.length) return { ok: false, status: 400, error: 'One of the photos or videos is not in your media library. Upload it again.' };
     if (id) {
       const c = db.prepare('SELECT * FROM comms_campaigns WHERE id=? AND owner_key=?').get(id, owner); if (!c) return { ok: false, status: 404, error: 'Campaign not found.' };
-      if (!['draft', 'rejected', 'approved', 'pending_approval'].includes(c.status)) return { ok: false, status: 409, error: 'This campaign has already been sent or scheduled.' };
-      db.prepare("UPDATE comms_campaigns SET name=?,subject=?,body=?,cta_url=?,segment_json=?,social_targets_json=?,send_at=?,media_json=?,revision=revision+1,status='draft',approved_revision=NULL,updated_at=? WHERE id=?").run(d.name, d.subject || null, d.body, d.cta_url || null, JSON.stringify(d.segment || {}), JSON.stringify(d.social_targets || []), d.send_at || null, JSON.stringify(media), now, id);
+      if (!['draft','rejected'].includes(c.status) || d.revision!==c.revision || c.channel!==d.channel) return { ok: false, status: 409, error: 'This draft changed or is no longer editable. Reload it.' };
+      const changed = db.prepare("UPDATE comms_campaigns SET name=?,subject=?,body=?,cta_url=?,segment_json=?,social_targets_json=?,send_at=?,media_json=?,revision=revision+1,status='draft',approved_revision=NULL,updated_at=? WHERE id=? AND owner_key=? AND revision=? AND status IN ('draft','rejected')").run(d.name, d.subject || null, d.body, d.cta_url || null, JSON.stringify(d.segment || {}), JSON.stringify(d.social_targets || []), d.send_at || null, JSON.stringify(media), now, id, owner, c.revision);
+      if(!changed.changes)return {ok:false,status:409,error:'Reload the latest draft.'};
       return { ok: true, campaign: campaignOut(db.prepare('SELECT * FROM comms_campaigns WHERE id=?').get(id)) };
     }
     const nid = uid();
@@ -344,35 +501,38 @@ export function createCommsService({ db, env = {}, fetchImpl = (...a) => globalT
     return { ok: true, campaign: campaignOut(db.prepare('SELECT * FROM comms_campaigns WHERE id=?').get(nid)) };
   }
   // Request approval: every bulk send is Level 3 in the automation engine (send_campaign), with its numbers shown.
+  const campaigns=createCampaignDispatch({db,env,transportEnv,business,publicBase,token,tracking:communicationTracking,
+    currentAddress:(c,row)=>normAddr(c.channel,c.channel==='email'?row.email:row.phone,countryOfOwner(c.owner_key))});
   async function requestSend(owner, id, actor) {
-    const c = db.prepare('SELECT * FROM comms_campaigns WHERE id=? AND owner_key=?').get(id, owner); if (!c) return { ok: false, status: 404, error: 'Campaign not found.' };
-    if (!['draft', 'rejected'].includes(c.status)) return { ok: false, status: 409, error: c.status === 'pending_approval' ? 'This campaign is already waiting for approval.' : 'This campaign has already been approved or sent.' };
-    const comp = compliance(c); if (!comp.ok) return { ok: false, status: 409, error: comp.issues.join(' ') };
-    if (c.channel !== 'social' && !audience(owner, c.channel, J(c.segment_json, {})).eligible.length) return { ok: false, status: 409, error: 'Nobody in this audience has agreed to receive marketing on this channel.' };
-    const engine = engineRef.current;
-    const r = engine.startRun({ id: null, scope: isPlatform(owner) ? 'platform' : 'business', organisation_id: isPlatform(owner) ? null : owner, current_version: 0 }, { trigger: 'manual', key: `campaign:${c.id}:r${c.revision}`, payload: { campaign_id: c.id }, definition: { trigger: 'manual', action: 'send_campaign', conditions: [], params: { campaign_id: c.id, revision: c.revision }, analysis: 'rules', always_approve: true, approval_expires_hours: 168 }, actor: actor ? { id: actor } : null });
-    await r.promise;
-    db.prepare("UPDATE comms_campaigns SET status='pending_approval',run_id=?,updated_at=? WHERE id=?").run(r.id, iso(), c.id);
-    return { ok: true, run_id: r.id };
+    const staged=db.transaction(()=>{
+      const c = db.prepare('SELECT * FROM comms_campaigns WHERE id=? AND owner_key=?').get(id, owner); if (!c) return { ok: false, status: 404, error: 'Campaign not found.' };
+      if (!['draft', 'rejected'].includes(c.status)) return { ok: false, status: 409, error: c.status === 'pending_approval' ? 'This campaign is already waiting for approval.' : 'This campaign has already been approved or sent.' };
+      const comp = compliance(c); if (!comp.ok) return { ok: false, status: 409, error: comp.issues.join(' ') };
+      const aud=audience(owner,c.channel,J(c.segment_json,{}));
+      if(c.channel!=='social' && !aud.eligible.length)return {ok:false,status:409,error:'No eligible recipients.'};
+      const engine = engineRef.current;
+      const r = engine.startRun({ id: null, scope: isPlatform(owner) ? 'platform' : 'business', organisation_id: isPlatform(owner) ? null : owner, current_version: 0 }, { trigger: 'manual', key: `campaign:${c.id}:r${c.revision}`, payload: { campaign_id: c.id }, definition: { trigger: 'manual', action: 'send_campaign', conditions: [], params: { campaign_id: c.id, revision: c.revision }, analysis: 'rules', always_approve: true, approval_expires_hours: 168 }, actor: actor ? { id: actor } : null });
+      if(r.duplicate)return {ok:false,status:409,error:'This revision has already been submitted.'};
+      campaigns.freeze(c,r.id,buildProposal(c,c.revision,aud),aud.eligible);
+      check(db.prepare("UPDATE comms_campaigns SET status='pending_approval',run_id=?,updated_at=? WHERE id=? AND owner_key=? AND revision=? AND status IN ('draft','rejected')").run(r.id,iso(),id,owner,c.revision).changes===1);
+      return r;
+    }).immediate();
+    if(!staged.id)return staged;
+    await staged.promise;
+    if(engineRef.current.runRow(staged.id)?.status!=='awaiting_approval'){
+      db.prepare("UPDATE comms_campaigns SET status='rejected',revision=revision+1 WHERE id=? AND owner_key=? AND run_id=? AND status='pending_approval'").run(id,owner,staged.id);
+      return {ok:false,status:409,error:'Approval could not be requested.'};
+    }
+    return {ok:true,run_id:staged.id};
   }
-  function campaignProposal(owner, id, revision) {
-    const c = db.prepare('SELECT * FROM comms_campaigns WHERE id=? AND owner_key=?').get(id, owner); if (!c) return null;
-    const aud = audience(owner, c.channel, J(c.segment_json, {}));
+  function buildProposal(c,revision,aud) {
     const segments = c.channel === 'sms' ? Math.ceil((String(c.body).length + 30) / 153) : 0;
     const cost = c.channel === 'sms' && env.SMS_COST_CENTS ? aud.eligible.length * segments * Number(env.SMS_COST_CENTS) : null;
     return { campaign_id: c.id, revision, current_revision: c.revision, name: c.name, channel: c.channel, recipients: aud.eligible.length, excluded: aud.excluded, sample: aud.eligible.slice(0, 5).map((x) => x.name || x.address), send_at: c.send_at, subject: c.subject, body: c.body, estimated_cost_cents: cost, social_targets: J(c.social_targets_json, []) };
   }
   // Called by the approved run. Sends in batches through the job queue; can be paused; never sends a changed draft.
-  function approveCampaign(owner, p, approver) {
-    const c = db.prepare('SELECT * FROM comms_campaigns WHERE id=? AND owner_key=?').get(p.campaign_id, owner);
-    if (!c) throw Object.assign(new Error('Campaign not found.'), { permanent: true });
-    if (c.revision !== p.revision) throw Object.assign(new Error('The campaign was edited after it was submitted. Submit it again.'), { permanent: true });
-    db.prepare("UPDATE comms_campaigns SET status=?,approved_revision=revision,updated_at=? WHERE id=?").run(c.send_at && Date.parse(c.send_at) > Date.now() ? 'scheduled' : 'approved', iso(), c.id);
-    if (c.channel === 'social') return socialCampaign(owner, c, approver);
-    const aud = audience(owner, c.channel, J(c.segment_json, {}));
-    const ins = db.prepare("INSERT OR IGNORE INTO comms_campaign_recipients(campaign_id,owner_key,address,customer_id,name,status,token) VALUES (?,?,?,?,?,'queued',?)");
-    db.transaction(() => { for (const r of aud.eligible) ins.run(c.id, owner, r.address, r.customer_id, r.name, token(c.id, r.address)); })();
-    return { queued: aud.eligible.length, send_at: c.send_at && Date.parse(c.send_at) > Date.now() ? c.send_at : null };
+  function approveCampaign(owner,p,run) {
+    return campaigns.activate(owner,p,run,socialCampaign);
   }
   function socialCampaign(owner, c, approver) {
     const targets = J(c.social_targets_json, []); const ids = [];
@@ -384,37 +544,54 @@ export function createCommsService({ db, env = {}, fetchImpl = (...a) => globalT
     return { calendar_items: ids.length };
   }
   async function sendBatch(owner, campaignId, { batch = 50, isPaused = () => false } = {}) {
+    if(typeof owner!=='string' || !owner.trim())return {done:true,skipped:'Missing campaign owner'};
+    recoverInterrupted(db,owner);
     const c = db.prepare('SELECT * FROM comms_campaigns WHERE id=? AND owner_key=?').get(campaignId, owner);
+    if(c?.status==='reconciliation_required')return {done:false,reconciliation_required:true,sent_now:0};
     if (!c || !['approved', 'scheduled', 'sending'].includes(c.status) || c.approved_revision !== c.revision) return { done: true, skipped: 'not approved' };
+    if(!db.prepare('SELECT 1 FROM comms_campaign_bindings WHERE run_id=? AND owner_key=? AND campaign_id=? AND activated_at IS NOT NULL').get(c.run_id,owner,c.id))
+      return {done:true,skipped:'No active campaign approval',sent_now:0};
     if (c.send_at && Date.parse(c.send_at) > Date.now()) return { done: false, wait_until: c.send_at };
     if (isPaused()) return { done: false, paused: true };
     // T-170: marketing goes out only Mon–Fri 9am–8pm and Sat 9am–5pm in the business's time zone (the strictest common
     // rules, e.g. US federal and state quiet hours). Outside the window the batch waits for the next opening.
     if (['email', 'sms'].includes(c.channel) && env.MARKETING_SEND_WINDOW !== 'off') { const next = nextMarketingWindow(timeZoneOf(owner)); if (next) return { done: false, wait_until: next, reason: 'outside_send_window' }; }
-    db.prepare("UPDATE comms_campaigns SET status='sending',updated_at=? WHERE id=?").run(iso(), c.id);
-    const b = business(owner);
-    const rows = db.prepare("SELECT * FROM comms_campaign_recipients WHERE campaign_id=? AND status='queued' LIMIT ?").all(c.id, batch);
-    for (const r of rows) {
-      if (db.prepare('SELECT 1 FROM marketing_suppressions WHERE owner_key=? AND channel=? AND address=?').get(owner, c.channel, r.address)) { db.prepare("UPDATE comms_campaign_recipients SET status='skipped_suppressed' WHERE campaign_id=? AND address=?").run(c.id, r.address); continue; }
-      if (!isPlatform(owner) && !db.prepare("SELECT 1 FROM marketing_consents WHERE owner_key=? AND channel=? AND address=? AND status='granted'").get(owner, c.channel, r.address)) { db.prepare("UPDATE comms_campaign_recipients SET status='skipped_no_consent' WHERE campaign_id=? AND address=?").run(c.id, r.address); continue; }
-      const first = String(r.name || '').split(' ')[0] || 'there';
-      const text = String(c.body).replace(/\{first_name\}/g, first);
+    const rows=db.prepare("SELECT token FROM comms_campaign_recipients WHERE campaign_id=? AND owner_key=? AND status='queued' LIMIT ?").all(c.id,owner,batch);
+    let submitted=0;
+    for(const row of rows) {
+      if(isPaused())break;
+      let attempt;
+      try { attempt=campaigns.claim(owner,campaignId,row.token); }
+      catch { campaigns.hold(owner,campaignId); break; }
+      if(!attempt)continue;
+      const {c,r,via,accountScope,brand}=attempt;
+      const text=c.body.replace(/\{first_name\}/g,String(r.name || '').split(' ')[0] || 'there');
+      let pid=null;
       try {
-        // CENTRAL-273: the campaign's own workspace is bound before the provider is called.
-        const pid = await bindWorkspace(db, isPlatform(owner) ? null : owner, { actor: 'scheduled_job', source: 'campaign.' + c.channel }, () => (c.channel === 'email' ? sendEmail(owner, b, c, r, text) : sendSms(owner, b, c, r, text)));
-        db.prepare("UPDATE comms_campaign_recipients SET status='sent',provider_id=?,sent_at=? WHERE campaign_id=? AND address=?").run(pid, iso(), c.id, r.address);
-        if (pid) db.prepare("INSERT OR IGNORE INTO communication_deliveries(id,organisation_id,user_id,channel,recipient,provider,provider_id,status,category,subject,created_at) VALUES (?,?,?,?,?,?,?,'accepted','marketing',?,?)").run(uid(), isPlatform(owner) ? 'platform' : owner, null, c.channel, r.address, c.channel === 'email' ? 'resend' : 'telnyx', pid, c.subject || c.name, iso());
-      } catch (e) {
-        db.prepare("UPDATE comms_campaign_recipients SET status='failed',error=? WHERE campaign_id=? AND address=?").run(String(e.message).slice(0, 200), c.id, r.address);
-        if (e.stopAll) { db.prepare("UPDATE comms_campaign_recipients SET status='failed',error=? WHERE campaign_id=? AND status='queued'").run(String(e.message).slice(0, 200), c.id); break; }
+        pid=await bindWorkspace(db,isPlatform(owner)?null:owner,{actor:'scheduled_job',source:'campaign.'+c.channel},
+          ()=>c.channel==='email'?sendEmail(owner,brand,c,r,text,via):sendSms(owner,brand,c,r,text,via));
+        if(typeof pid!=='string' || !pid.trim())throw new Error('Missing acknowledgement');
+        db.transaction(()=>{
+          campaigns.settle(attempt,'sent',pid,null);
+          check(communicationTracking.record({organisationId:owner,accountScope,channel:c.channel,recipient:r.address,
+            sourceId:'campaign:'+r.token,category:'marketing',subject:c.subject||c.name},
+            {sent:true,[c.channel==='email'?'email_id':'message_id']:pid}));
+        }).immediate();
+        submitted++;
+      } catch(e) {
+        db.transaction(()=>{
+          if(e.refused && !pid)campaigns.settle(attempt,'failed',null,'Provider refused the request.');
+          else {
+            campaigns.settle(attempt,'reconciliation_required',typeof pid==='string'?pid:null,'Check the provider before any replacement.');
+            campaigns.hold(owner,campaignId);
+          }
+        }).immediate();
+        if(!e.refused || pid)break;
       }
     }
-    const left = db.prepare("SELECT COUNT(*) n FROM comms_campaign_recipients WHERE campaign_id=? AND status='queued'").get(c.id).n;
-    if (!left) { const s = counts(c.id); db.prepare('UPDATE comms_campaigns SET status=?,sent_at=?,error=?,updated_at=? WHERE id=?').run(s.sent ? (s.failed ? 'partly_failed' : 'sent') : 'failed', iso(), s.sent ? null : (db.prepare("SELECT error FROM comms_campaign_recipients WHERE campaign_id=? AND status='failed' LIMIT 1").get(c.id)?.error || 'Nothing could be sent.'), iso(), c.id); }
-    return { done: !left, sent_now: rows.length, left };
+    return {...campaigns.finish(owner,campaignId),sent_now:submitted};
   }
-  async function sendEmail(owner, b, c, r, text) {
-    const deliveryEnv=transportEnv(owner);
+  async function sendEmail(owner,b,c,r,text,deliveryEnv) {
     const key = resendOutboundKey(deliveryEnv), from = isPlatform(owner) ? (env.PLATFORM_MAIL_FROM || env.SAAS_VERIFY_FROM) : deliveryEnv.SAAS_VERIFY_FROM;
     if (!key || !from) throw Object.assign(new Error('Email sending is not set up (RESEND_API_KEY and a verified sender).'), { stopAll: true });
     const unsub = `${publicBase()}/u/${r.token}`, link = c.cta_url ? `${publicBase()}/c/${r.token}` : null;
@@ -431,23 +608,31 @@ export function createCommsService({ db, env = {}, fetchImpl = (...a) => globalT
       button: link ? { label: 'Find out more', url: link } : null,
       images: mediaOf(c).map((m) => (m.kind === 'photo' ? { src: mediaLink(owner, m.id), alt: '' } : { href: mediaLink(owner, m.id), alt: 'Watch the video' }))
     });
-    const res = await fetchImpl(`${String(deliveryEnv.RESEND_API_BASE_URL || 'https://api.resend.com').replace(/\/$/, '')}/emails`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ from, to: [r.address], subject: c.subject, ...rendered, headers: { 'List-Unsubscribe': `<${unsub}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }, tags: [{ name: 'category', value: 'marketing' }] }) });
+    const res = await fetchImpl(`${String(deliveryEnv.RESEND_API_BASE_URL || 'https://api.resend.com').replace(/\/$/, '')}/emails`, { method: 'POST', signal:AbortSignal.timeout(25000), headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ from, to: [r.address], subject: c.subject, ...rendered, headers: { 'List-Unsubscribe': `<${unsub}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }, tags: [{ name: 'category', value: 'marketing' }] }) });
     const j = await res.json().catch(() => ({}));
-    if (!res.ok) throw Object.assign(new Error(j?.message || `Email provider answered ${res.status}`), { stopAll: [401, 403].includes(res.status) });
+    if (!res.ok) throw Object.assign(new Error(j?.message || `Email provider answered ${res.status}`), { refused: [400,401,403,422].includes(res.status) });
     return j.id || null;
   }
-  async function sendSms(owner, b, c, r, text) {
-    const deliveryEnv=transportEnv(owner);
+  async function sendSms(owner,b,c,r,text,deliveryEnv) {
     const from = deliveryEnv.TELNYX_FROM_NUMBER || deliveryEnv.TELNYX_PHONE_NUMBER;
     if (!deliveryEnv.TELNYX_API_KEY || !from) throw Object.assign(new Error('SMS sending is not set up (Telnyx).'), { stopAll: true });
     const body = `${b.name}: ${text}${c.cta_url ? ` ${publicBase()}/c/${r.token}` : ''} Reply STOP to opt out`;
-    const res = await fetchImpl(`${String(deliveryEnv.TELNYX_API_BASE_URL || 'https://api.telnyx.com/v2').replace(/\/$/, '')}/messages`, { method: 'POST', headers: { authorization: `Bearer ${deliveryEnv.TELNYX_API_KEY}`, 'content-type': 'application/json' }, body: JSON.stringify({ from, to: r.address, text: body }) });
+    const res = await fetchImpl(`${String(deliveryEnv.TELNYX_API_BASE_URL || 'https://api.telnyx.com/v2').replace(/\/$/, '')}/messages`, { method: 'POST', signal:AbortSignal.timeout(25000), headers: { authorization: `Bearer ${deliveryEnv.TELNYX_API_KEY}`, 'content-type': 'application/json' }, body: JSON.stringify({ from, to: r.address, text: body }) });
     const j = await res.json().catch(() => ({}));
-    if (!res.ok) throw Object.assign(new Error(j?.errors?.[0]?.detail || `SMS provider answered ${res.status}`), { stopAll: [401, 403].includes(res.status) });
+    if (!res.ok) throw Object.assign(new Error(j?.errors?.[0]?.detail || `SMS provider answered ${res.status}`), { refused: [400,401,403,422].includes(res.status) });
     return j?.data?.id || null;
   }
   // Provider bounces and complaints suppress the address for its owner (Resend webhooks / Telnyx failures).
-  function providerEvent(providerId, kind) { const r = db.prepare('SELECT r.*, c.channel FROM comms_campaign_recipients r JOIN comms_campaigns c ON c.id=r.campaign_id WHERE r.provider_id=?').get(providerId); if (!r) return false; suppress(r.owner_key, r.channel, r.address, kind, `provider ${kind}`, null); return true; }
+  function providerEvent(delivery, kind) {
+    if (!['bounce','complaint'].includes(kind) || delivery?.provider!=='resend' || delivery.channel!=='email') return false;
+    const row = db.prepare(`SELECT r.owner_key,r.address FROM comms_campaign_recipients r
+      JOIN comms_campaigns c ON c.id=r.campaign_id AND c.owner_key=r.owner_key AND c.channel='email'
+      JOIN communication_deliveries d ON d.organisation_id=r.owner_key AND d.provider_id=r.provider_id
+        AND d.source_id='campaign:'||r.token AND d.recipient=r.address AND d.channel=c.channel
+      WHERE d.id=? AND d.organisation_id=? AND d.provider='resend' AND d.category='marketing' AND r.status='sent'`)
+      .get(delivery.id,delivery.organisation_id);
+    return row ? suppress(row.owner_key,'email',row.address,kind,`provider ${kind}`,null) : false;
+  }
 
   // ---------------- send to every ready channel at once (T-178) ----------------
   const SOCIAL = [['facebook', 'meta', 'Facebook'], ['instagram', 'meta', 'Instagram'], ['linkedin', 'linkedin', 'LinkedIn'], ['x', 'x', 'X'], ['tiktok', 'tiktok', 'TikTok'], ['youtube', 'youtube', 'YouTube'], ['snapchat', 'snapchat', 'Snapchat']];
@@ -483,5 +668,5 @@ export function createCommsService({ db, env = {}, fetchImpl = (...a) => globalT
     for (const r of rows) { const x = await requestSend(owner, r.id, actor); results.push({ campaign_id: r.id, channel: r.channel, ok: x.ok, error: x.ok ? null : x.error }); }
     return { ok: results.some((x) => x.ok), status: 409, results, error: results.some((x) => x.ok) ? null : results.map((x) => `${x.channel}: ${x.error}`).join(' ') };
   }
-  return { channelsReady, saveBundle, submitBundle, analyse, onInbound, inbox, folderCounts, thread, move, link, reply, sendDue, suggestions, contactForm, recordInboundRef, consent, suppress, unsubscribe, click, audience, campaignOut, saveCampaign, requestSend, campaignProposal, approveCampaign, sendBatch, providerEvent, counts, business, normAddr };
+  return { channelsReady, saveBundle, submitBundle, analyse, onInbound, inbox, folderCounts, thread, move, link, linkFromInbox, reply, takeReply, sendDue, suggestions, contactForm, recordInboundRef, consent, suppress, unsubscribe, click, audience, campaignOut, saveCampaign, requestSend, campaignProposal:campaigns.proposal, registerCampaign:campaigns.register, cancelCampaign:campaigns.cancel, approveCampaign, sendBatch, providerEvent, counts, business, normAddr };
 }

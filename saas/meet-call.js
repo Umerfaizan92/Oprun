@@ -163,30 +163,92 @@
     }
     const transcriptBtn = el('button', { type: 'button', class: 'mc-btn', 'aria-expanded': 'false', text: 'Transcript', onclick: () => { drawTranscript(); openOnly(transcriptPanel, transcriptBtn); } });
     const recBtn = host ? el('button', { type: 'button', class: 'mc-btn', 'aria-pressed': String(transcribing), text: transcribing ? 'Stop transcribing' : 'Transcribe', onclick: async () => {
-      if (!transcribing && !confirm('Turn on transcription? Everyone in the call will be told, and what people say will be saved as text in this meeting.')) return;
+      if (!transcribing && !confirm('Turn on transcription? Everyone in the call will be told, and each person can choose whether to share speech as saved text.')) return;
       recBtn.disabled = true;
-      try { const r = await call('transcription', { method: 'POST', body: JSON.stringify({ on: !transcribing }) }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Could not change transcription.'); setTranscribing(j.on, null); }
+      try { const r = await call('transcription', { method: 'POST', body: JSON.stringify({ on: !transcribing }) }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Could not change transcription.'); setTranscribing(j.on, null, j.round); }
       catch (e) { say(e.message, true); } finally { recBtn.disabled = false; }
     } }) : null;
-    function setTranscribing(on, by) {
+    function setTranscribing(on, by, round) {
+      if (round !== activeRound) {
+        choiceGeneration++;
+        consent = null;
+        activeRound = round;
+      }
       transcribing = on;
       if (recBtn) { recBtn.textContent = on ? 'Stop transcribing' : 'Transcribe'; recBtn.setAttribute('aria-pressed', String(on)); }
-      banner.hidden = !on; banner.textContent = on ? 'Transcribing: what people say is being saved as text.' + (SR ? '' : ' Your browser cannot write down your speech.') : '';
+      if (!on) { consent = null; choiceGeneration++; }
+      renderConsent();
       captions.hidden = !on;
       if (by) say(on ? `${by} turned on transcription.` : `${by} turned off transcription.`);
       syncRecognition(); if (!transcriptPanel.hidden) drawTranscript();
     }
+    let activeRound = join.round, consent = null, pendingChoice = false, choiceGeneration = 0;
+    function renderConsent() {
+      banner.hidden = !transcribing;
+      banner.textContent = 'Only consenting speakers share captions. Your browser processes speech on this device. Everyone in the call sees captions. Oprun stores text for authorised staff who attended and managers. Withdrawal stops future sharing and leaves saved text intact. ';
+      if (!activeRound || !SR?.prototype || !('processLocally' in SR.prototype)) {
+        banner.append('On-device speech recognition unavailable. Your speech is excluded.');
+        return;
+      }
+      const button = el('button', { type: 'button', class: 'mc-btn', text: consent ? 'Withdraw consent' : 'I agree to share my speech', onclick: chooseConsent });
+      button.disabled = pendingChoice;
+      banner.append(button);
+    }
+    async function chooseConsent() {
+      if (pendingChoice || closed || !transcribing) return;
+      const grant = !consent, generation = ++choiceGeneration;
+      pendingChoice = true;
+      consent = null;
+      syncRecognition();
+      renderConsent();
+      try {
+        const response = await call('consent', { method: 'POST', body: JSON.stringify({ consent: grant, round: activeRound, localOnly: true }) });
+        if (!response.ok) throw Error();
+        const result = await response.json();
+        if (grant && transcribing && !closed && generation === choiceGeneration && typeof result.consent === 'string') consent = result.consent;
+      } catch { say('Could not confirm your choice. Speech recognition stopped.', true); }
+      finally { pendingChoice = false; renderConsent(); syncRecognition(); }
+    }
     function syncRecognition() {
-      const want = transcribing && state.audio && !closed && Boolean(SR);
-      recogWanted = want;
-      if (want && !recog) {
-        recog = new SR(); recog.continuous = true; recog.interimResults = false; recog.lang = document.documentElement.lang && document.documentElement.lang !== 'en' ? document.documentElement.lang : (navigator.language || 'en-AU');
-        recog.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) { const text = e.results[i][0].transcript.trim(); if (text) call('transcript', { method: 'POST', body: JSON.stringify({ text: text.slice(0, 1000) }) }).catch(() => {}); } };
-        recog.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { recogWanted = false; say('Speech-to-text is blocked in this browser, so your words are not being written down.', true); } };
-        // Browsers stop listening after a pause; start again while transcription is still wanted.
-        recog.onend = () => { const r = recog; recog = null; if (recogWanted) setTimeout(() => { if (recogWanted && !recog) syncRecognition(); }, 400); else r?.abort?.(); };
-        try { recog.start(); } catch { recog = null; }
-      } else if (!want && recog) { const r = recog; recog = null; try { r.stop(); } catch { /* already stopped */ } }
+      recogWanted = Boolean(consent && transcribing && state.audio && !closed && SR);
+      if (!recogWanted && recog) {
+        const old = recog; recog = null;
+        try { old.abort(); } catch { /* already stopped */ }
+      }
+      if (!recogWanted || recog) return;
+      const key = consent;
+      try {
+        const active = new SR();
+        if (!('processLocally' in active)) throw Error();
+        active.processLocally = true;
+        if (active.processLocally !== true) throw Error();
+        recog = active;
+        active.continuous = true;
+        active.interimResults = false;
+        active.lang = document.documentElement.lang && document.documentElement.lang !== 'en' ? document.documentElement.lang : (navigator.language || 'en-AU');
+        active.onresult = e => {
+          if (active !== recog || closed || !state.audio || !transcribing || key !== consent) return;
+          for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) {
+            const text = e.results[i][0].transcript.trim().slice(0, 1000);
+            if (text) call('transcript', { method: 'POST', body: JSON.stringify({ text, consent: key }) })
+              .then(r => { if (!r.ok) throw Error(); }).catch(() => { if (key === consent) stopSharing(); });
+          }
+        };
+        active.onerror = e => { if (active === recog && e.error !== 'no-speech') stopSharing(); };
+        active.onend = () => {
+          if (active !== recog) return;
+          recog = null;
+          setTimeout(syncRecognition, 400);
+        };
+        active.start();
+      } catch { stopSharing(); }
+    }
+    function stopSharing() {
+      choiceGeneration++;
+      consent = null;
+      syncRecognition();
+      renderConsent();
+      say('Speech sharing stopped. Check your connection and on-device language support.', true);
     }
     function addLine(l) {
       lines.push(l); if (lines.length > 500) lines.shift();
@@ -361,7 +423,7 @@
       else if (m.type === 'signal') onSignal(m.from, m.data);
       else if (m.type === 'waiting') { waitingNow = m.waiting || []; drawWaiting(); }
       else if (m.type === 'ended') close('ended');
-      else if (m.type === 'transcription') setTranscribing(Boolean(m.on), m.by);
+      else if (m.type === 'transcription') setTranscribing(Boolean(m.on), m.by, m.round);
       else if (m.type === 'caption' && m.line) addLine(m.line);
     }
     async function poll() {
@@ -374,6 +436,7 @@
           for (const m of (await r.json()).messages || []) { if (closed) break; handle(m); }
         } catch {
           if (closed) return;
+          if (consent || pendingChoice) stopSharing();
           if (++pollFailures >= 6) return close('lost');
           say('Connection to the server was interrupted. Trying again.', true);
           await new Promise((res) => setTimeout(res, Math.min(8000, 1000 * pollFailures)));
@@ -397,7 +460,7 @@
     window.addEventListener('pagehide', onHide);
 
     (async () => {
-      refresh(); drawWaiting(); if (transcribing) setTranscribing(true, null);
+      refresh(); drawWaiting(); if (transcribing) setTranscribing(true, null, join.round);
       if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) { say('This browser cannot make calls. Use a current version of Chrome, Edge, Safari or Firefox.', true); return; }
       say('Asking for your microphone' + (voiceOnly ? '.' : ' and camera.'));
       await setMic(true);

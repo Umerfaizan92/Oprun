@@ -25,6 +25,7 @@
       form.append(on,save,test);
       form.onsubmit=async e=>{e.preventDefault();const values={};for(const[f,i]of Object.entries(inputs))values[f]=i.type==='checkbox'?i.checked:i.value;try{const r=await api('/api/admin/platform-pay/'+p.provider,{method:'PUT',body:JSON.stringify({enabled:chk.checked,values})});notice(r.message);load()}catch(er){notice(er.message,true)}};
       test.onclick=async()=>{test.disabled=true;try{const r=await api('/api/admin/platform-pay/'+p.provider+'/test',{method:'POST',body:'{}'});notice(r.message)}catch(er){notice(er.message,true)}test.disabled=false};
+      if(state.individualFounder){up.disabled=down.disabled=true;form.querySelectorAll("input,button,select,textarea").forEach(el=>el.disabled=true);box.append(h("p","Payment configuration and testing are temporarily unavailable pending safety qualification.","muted",{role:"status"}));}
       box.append(form);list.append(box);
     });
     host.append(list);

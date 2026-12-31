@@ -17,9 +17,27 @@ export function meaningfulConfigValue(value) {
   const v = String(value ?? '').trim();
   return Boolean(v) && !PLACEHOLDER_RE.test(v) && !/YOUR_REAL_|YOUR_[A-Z0-9_]+|INSERT[_ -]?HERE/i.test(v);
 }
-function validHttpBase(value) {
-  if (!meaningfulConfigValue(value)) return false;
-  try { const u = new URL(String(value)); return /^https?:$/.test(u.protocol); } catch { return false; }
+// SECURITY-2375: parse a provider base once, never classify a provider by a
+// substring of its hostname or path. Remote credentials require HTTPS; an
+// explicitly configured local HTTP adapter remains available on loopback.
+function parseProviderBase(value) {
+  if (!meaningfulConfigValue(value)) return null;
+  const raw = String(value).trim();
+  if (!/^https?:\/\//i.test(raw) || /[\s\\?#\u0000-\u001f\u007f]/u.test(raw)) return null;
+  try {
+    const u = new URL(raw);
+    const authority = raw.split('/')[2];
+    if (!authority || authority.includes('@') || u.username || u.password || !u.hostname) return null;
+    if (u.protocol !== 'https:' && !(u.protocol === 'http:' && ['127.0.0.1', '[::1]'].includes(u.hostname))) return null;
+    return u;
+  } catch { return null; }
+}
+function validHttpBase(value) { return Boolean(parseProviderBase(value)); }
+function parsedProviderKind(u) {
+  if (!u || u.protocol !== 'https:' || u.port) return 'compatible';
+  const h = u.hostname;
+  return h === 'api.openai.com' || h.endsWith('.openai.com') ? 'openai' :
+    h === 'generativelanguage.googleapis.com' ? 'gemini' : 'compatible';
 }
 function completeProvider(base,key,model) {
   return validHttpBase(base) && meaningfulConfigValue(key) && meaningfulConfigValue(model);
@@ -152,7 +170,7 @@ export const MAX_INPUT_CHARS = 24000;
 // UTF-8 bytes (byte fallback), so bytes plus the provider's message framing is a hard upper bound on billable input tokens.
 export const MAX_INPUT_TOKEN_BOUND = TEXT_BOUNDS.max_input_tokens;
 export const PROVIDER_FRAMING = Object.freeze({ openai: { perMessage: 4, perRequest: 16 }, gemini: { perMessage: 4, perRequest: 8 }, compatible: { perMessage: 8, perRequest: 32 } });
-export const providerKind = (base) => { const h = (() => { try { return new URL(base).hostname.toLowerCase(); } catch { return ''; } })(); return h === 'api.openai.com' || h.endsWith('.openai.com') ? 'openai' : h === 'generativelanguage.googleapis.com' ? 'gemini' : 'compatible'; };
+export const providerKind = (base) => parsedProviderKind(parseProviderBase(base));
 export function inputTokenBound(kind, instructions, turns) {
   const f = PROVIDER_FRAMING[kind] || PROVIDER_FRAMING.compatible, bytes = (t) => Buffer.byteLength(String(t ?? ''), 'utf8');
   return f.perRequest + f.perMessage * (1 + turns.length) + bytes(instructions) + turns.reduce((n, m) => n + bytes(m.content), 0);
@@ -193,16 +211,15 @@ function parseJsonBody(init={}) {
   return null;
 }
 function openAiBase(base) {
-  let value = String(base || '').trim().replace(/\/$/, '');
-  value = value.replace(/\/chat\/completions$/i, '').replace(/\/responses$/i, '');
-  if (!/\/v\d+(?:beta)?$/i.test(value) && /api\.openai\.com/i.test(value)) value += '/v1';
-  return value;
+  const u = parseProviderBase(base);
+  if (parsedProviderKind(u) !== 'openai') throw invalidProviderBase();
+  let pathname = u.pathname.replace(/\/$/, '').replace(/\/(?:chat\/completions|responses)$/i, '');
+  if (!/\/v\d+(?:beta)?$/i.test(pathname) && u.hostname === 'api.openai.com') pathname += '/v1';
+  return u.origin + pathname;
 }
-function geminiRoot(base) {
-  const value = String(base || '').trim().replace(/\/$/, '');
-  const match = value.match(/^(https:\/\/generativelanguage\.googleapis\.com\/v1beta)/i);
-  return match ? match[1] : 'https://generativelanguage.googleapis.com/v1beta';
-}
+// The native Gemini API uses a fixed trusted root, not a prefix match on a URL.
+const GEMINI_ROOT = 'https://generativelanguage.googleapis.com/v1beta';
+const invalidProviderBase = () => Object.assign(new Error('AI provider destination is invalid.'), { code: 'ai_provider_destination', status: 503 });
 function outputTextFromOpenAI(data) {
   if (typeof data?.output_text === 'string' && data.output_text.trim()) return data.output_text.trim();
   const parts=[];
@@ -228,6 +245,7 @@ async function callOpenAI(base,key,model,messages,id,options={}) {
   const input = [...fit.history, ...fit.current];
   const response = await nativeFetch(`${openAiBase(base)}/responses`, {
     method:'POST',
+    redirect:'error',
     headers:{ Authorization:`Bearer ${key}`, 'Content-Type':'application/json' },
     body:JSON.stringify({ model, instructions, input, max_output_tokens:clampOutputTokens(options.max_output_tokens), store:false }),
     signal:options.signal ?? providerSignal()
@@ -248,8 +266,9 @@ async function callGemini(base,key,model,messages,id,options={}) {
   const cleanModel = String(model || '').replace(/^models\//, '');
   const thinkingLevel=String(options.thinking_level||'medium');
   const send=async(withThinking)=>{
-    const response = await nativeFetch(`${geminiRoot(base)}/models/${encodeURIComponent(cleanModel)}:generateContent`, {
+    const response = await nativeFetch(`${GEMINI_ROOT}/models/${encodeURIComponent(cleanModel)}:generateContent`, {
       method:'POST',
+      redirect:'error',
       headers:{ 'x-goog-api-key':key, 'Content-Type':'application/json' },
       body:JSON.stringify({
         system_instruction:{ parts:[{ text:instructions }] },
@@ -290,8 +309,10 @@ async function callGeneric(base,key,model,messages,id,options={}) {
       ...fit.current
     ]
   };
-  const url = `${String(base).replace(/\/$/,'')}/chat/completions`;
-  const response = await nativeFetch(url, { method:'POST', headers:{ Authorization:`Bearer ${key}`, 'Content-Type':'application/json' }, body:JSON.stringify(body), signal:options.signal ?? providerSignal() });
+  const u = parseProviderBase(base);
+  if (!u) throw invalidProviderBase();
+  const url = `${u.origin}${u.pathname.replace(/\/$/,'')}/chat/completions`;
+  const response = await nativeFetch(url, { method:'POST', redirect:'error', headers:{ Authorization:`Bearer ${key}`, 'Content-Type':'application/json' }, body:JSON.stringify(body), signal:options.signal ?? providerSignal() });
   if (!response.ok) throw new Error(`Compatible provider failed: http_${response.status}`);
   const data = await response.json().catch(()=>({}));
   noteUsage(options.usageSink, response, data, { input: data?.usage?.prompt_tokens, output: data?.usage?.completion_tokens == null ? null : Math.max(Number(data.usage.completion_tokens) || 0, (Number(data.usage.total_tokens) || 0) - (Number(data.usage.prompt_tokens) || 0)) });
@@ -300,9 +321,11 @@ async function callGeneric(base,key,model,messages,id,options={}) {
   return text;
 }
 async function callProvider(base,key,model,messages,id,options={}) {
-  const host = (()=>{try{return new URL(base).hostname.toLowerCase()}catch{return ''}})();
-  if (host === 'api.openai.com' || host.endsWith('.openai.com')) return callOpenAI(base,key,model,messages,id,options);
-  if (host === 'generativelanguage.googleapis.com') return callGemini(base,key,model,messages,id,options);
+  const u = parseProviderBase(base);
+  if (!u) throw invalidProviderBase();
+  const kind = parsedProviderKind(u);
+  if (kind === 'openai') return callOpenAI(base,key,model,messages,id,options);
+  if (kind === 'gemini') return callGemini(base,key,model,messages,id,options);
   return callGeneric(base,key,model,messages,id,options);
 }
 function secondaryConfig(primary={}) {
@@ -320,9 +343,7 @@ function secondaryConfig(primary={}) {
 export function aiProviderStatus() {
   const primary = resolveAiProviderConfig();
   if (!primary) return { configured:false, provider:'none', model:null };
-  let provider='compatible';
-  try { const host=new URL(primary.base).hostname.toLowerCase(); if(host.includes('openai.com'))provider='openai'; else if(host.includes('googleapis.com'))provider='gemini'; } catch {}
-  return { configured:true, provider, model:primary.model, source:primary.source };
+  return { configured:true, provider:providerKind(primary.base), model:primary.model, source:primary.source };
 }
 
 function answerLooksComplete(text){
@@ -416,11 +437,27 @@ globalThis.fetch = async function superProFetch(input, init={}) {
   const keyFromRequest = auth.replace(/^Bearer\s+/i, '').trim();
   const strictFree=freeAiModeEnabled();
   const resolved=resolveAiProviderConfig();
+  // A legacy call without a key may inherit the platform key only for the
+  // configured provider origin. An explicit platform credential likewise
+  // cannot be dispatched to a different, unconfigured origin.
+  const requestedBase = String(url).replace(/\/chat\/completions(?:\?.*)?$/i,'');
+  const requested = parseProviderBase(requestedBase);
+  const sameOrigin = (base) => requested && parseProviderBase(base)?.origin === requested.origin;
+  const permittedPlatformKey = (key) => [
+    [resolved?.base, resolved?.key],
+    [env.AI_PROVIDER_BASE_URL, env.AI_PROVIDER_API_KEY],
+    [env.AI_CHECKER_PROVIDER_BASE_URL, env.AI_CHECKER_API_KEY],
+    ['https://api.openai.com/v1', env.OPENAI_API_KEY],
+    [GEMINI_ROOT, env.GEMINI_API_KEY], [GEMINI_ROOT, env.GOOGLE_AI_API_KEY]
+  ].some(([base, value]) => sameOrigin(base) && meaningfulConfigValue(value) && String(value).trim() === key);
+  const destinationRefused = () => new Response(JSON.stringify({error:{message:'AI provider destination is invalid or not configured for this credential.',code:'ai_provider_destination'}}),{status:503,headers:{'content-type':'application/json'}});
+  if (!strictFree && (!requested || (!keyFromRequest && !sameOrigin(resolved?.base)) ||
+      (keyFromRequest && PLATFORM_AI_KEY_NAMES.some(n => meaningfulConfigValue(env[n]) && String(env[n]).trim() === keyFromRequest) && !permittedPlatformKey(keyFromRequest)))) return destinationRefused();
   const primary = strictFree
     ? resolved
     : {
-        base:String(url).replace(/\/chat\/completions(?:\?.*)?$/i,''),
-        key:keyFromRequest || env.AI_PROVIDER_API_KEY || '',
+        base:requested.origin + requested.pathname.replace(/\/$/,''),
+        key:keyFromRequest || resolved?.key || '',
         model:String(body.model || env.AI_PROVIDER_MODEL || '')
       };
   if(!primary){
@@ -479,7 +516,7 @@ globalThis.fetch = async function superProFetch(input, init={}) {
       if (!('max_tokens' in capped) && !('max_completion_tokens' in capped)) capped.max_tokens = MAX_OUTPUT_TOKENS;
       directInit = { ...init, body: JSON.stringify(capped) };
     }
-    try { const r = await billedAttempt(billing, url, keyFromRequest, async () => { const x = await nativeFetch(input, directInit); if (!x.ok) throw Object.assign(new Error('HTTP ' + x.status), { response: x }); return x; }); settle(true, { provider: 'direct', model: primary.model }); return r; }
+    try { const r = await billedAttempt(billing, url, keyFromRequest, async () => { const x = await nativeFetch(input, { ...directInit, redirect: 'error' }); if (!x.ok) throw Object.assign(new Error('HTTP ' + x.status), { response: x }); return x; }); settle(true, { provider: 'direct', model: primary.model }); return r; }
     catch (e) { settle(false, e); if (stopped(e)) return refuse(e); if (e?.response) return e.response; throw e; }
   }
 };

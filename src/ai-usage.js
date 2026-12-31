@@ -427,26 +427,32 @@ export function createAiUsage({ db, entitlements = null, rules = {}, log = () =>
     const p = periodKeys();
     return {
       period: p,
-      by_organisation: db.prepare(`SELECT l.organisation_id,COALESCE(o.display_name,o.name) business,SUM(CASE WHEN l.period_week=? AND l.counted=1 THEN l.units ELSE 0 END) week_units,SUM(CASE WHEN l.counted=1 THEN l.units ELSE 0 END) month_units,COUNT(*) calls,SUM(COALESCE(l.cost_estimate_microcents,0)) cost_microcents FROM ai_usage_ledger l LEFT JOIN organisations o ON o.id=l.organisation_id WHERE l.period_month=? AND l.status!='released' AND l.funding='oprun' GROUP BY l.organisation_id ORDER BY month_units DESC LIMIT 200`).all(p.week, p.month),
+      by_organisation: db.prepare(`SELECT l.organisation_id,COALESCE(o.display_name,o.name) business,SUM(CASE WHEN l.period_week=? AND l.counted=1 THEN l.units ELSE 0 END) week_units,SUM(CASE WHEN l.counted=1 THEN l.units ELSE 0 END) month_units,COUNT(*) calls,SUM(l.cost_estimate_microcents) cost_microcents,
+       COUNT(l.cost_estimate_microcents) priced_calls,
+       SUM(CASE WHEN l.cost_estimate_microcents IS NULL THEN 1 ELSE 0 END) unknown_cost_calls FROM ai_usage_ledger l LEFT JOIN organisations o ON o.id=l.organisation_id WHERE l.period_month=? AND l.status!='released' AND l.funding='oprun' GROUP BY l.organisation_id ORDER BY month_units DESC LIMIT 200`).all(p.week, p.month),
       by_actor: db.prepare(`SELECT actor_kind,source,COUNT(*) calls,SUM(units) units FROM ai_usage_ledger WHERE period_month=? AND status!='released' GROUP BY actor_kind,source ORDER BY units DESC LIMIT 100`).all(p.month),
       released_failures: db.prepare(`SELECT COUNT(*) n FROM ai_usage_ledger WHERE period_month=? AND status='released'`).get(p.month).n,
       open_reservations: db.prepare(`SELECT COUNT(*) n FROM ai_usage_ledger WHERE status='reserved' AND needs_reconciliation=0`).get().n,
       commercial_approvals: db.prepare(`SELECT operation,approved_by,approved_at,note FROM ai_usage_commercial_approvals ORDER BY operation`).all(),
       pending_reconciliation: db.prepare(`SELECT id,source,operation,provider,hold_reason,provider_request_id,created_at FROM ai_usage_ledger WHERE status='reserved' AND needs_reconciliation=1 ORDER BY created_at LIMIT 50`).all(),
       budgets: db.prepare(`SELECT scope,scope_id,operation,weekly_units,monthly_units,monthly_cost_ceiling_cents,status,set_by,approved_by,approved_at,note FROM ai_usage_budgets ORDER BY scope,scope_id`).all(),
-      cost_basis: 'Costs are priced only by Founder-activated rates for the exact provider. Calls without one are counted as unrated, never as zero.',
+      cost_basis: 'OPRUN cost estimates use Founder-activated provider rates or explicit zero-cost policies. Unknown costs remain unknown. Released reservations are excluded from estimated expenditure. Subscriber-funded charges are separate. Estimates are not reconciled provider invoices.',
       unrated_calls: db.prepare(`SELECT COUNT(*) n FROM ai_usage_ledger WHERE period_month=? AND funding='oprun' AND rate_basis='unrated' AND status!='released'`).get(p.month).n,
       rate_proposals: db.prepare(`SELECT id,operation,provider,unit,microcents_per_unit,zero_cost_policy,source,proposed_by,created_at FROM ai_usage_rate_proposals WHERE status='proposed' ORDER BY created_at DESC LIMIT 100`).all(),
-      by_operation: db.prepare(`SELECT operation,funding,COUNT(*) calls,SUM(CASE WHEN status='released' THEN 1 ELSE 0 END) failed,SUM(CASE WHEN counted=1 THEN units ELSE 0 END) counted_units,SUM(COALESCE(cost_estimate_microcents,0)) cost_microcents FROM ai_usage_ledger WHERE period_month=? GROUP BY operation,funding ORDER BY operation`).all(p.month),
+      by_operation: db.prepare(`SELECT operation,funding,COUNT(*) calls,SUM(CASE WHEN status='released' THEN 1 ELSE 0 END) failed,SUM(CASE WHEN counted=1 THEN units ELSE 0 END) counted_units,SUM(CASE WHEN status!='released' AND funding='oprun' THEN cost_estimate_microcents END) cost_microcents,
+       COUNT(CASE WHEN status!='released' AND funding='oprun' THEN cost_estimate_microcents END) priced_calls,
+       SUM(CASE WHEN status!='released' AND funding='oprun' AND cost_estimate_microcents IS NULL THEN 1 ELSE 0 END) unknown_cost_calls FROM ai_usage_ledger WHERE period_month=? GROUP BY operation,funding ORDER BY operation`).all(p.month),
       recent_failures: db.prepare(`SELECT l.created_at,l.organisation_id,COALESCE(o.display_name,o.name) business,l.operation,l.source,l.error FROM ai_usage_ledger l LEFT JOIN organisations o ON o.id=l.organisation_id WHERE l.status='released' ORDER BY l.created_at DESC LIMIT 25`).all(),
       anomalies: anomalies(p),
       remaining: db.prepare(`SELECT DISTINCT organisation_id FROM ai_usage_ledger WHERE organisation_id IS NOT NULL AND period_month=?`).all(p.month).map(({ organisation_id }) => {
         const r = entitlements ? entitlements.check(organisation_id, 'ai', { add: 0 }) : null;
         return { organisation_id, month_limit: r?.limit ?? null, month_used: r?.used ?? null, month_remaining: r && r.limit >= 0 ? Math.max(0, r.limit - (r.used ?? 0)) : null };
       }),
-      by_member: db.prepare(`SELECT l.organisation_id,COALESCE(o.display_name,o.name) business,l.user_id,COALESCE(u.full_name,u.email) name,SUM(CASE WHEN l.period_week=? AND l.counted=1 THEN l.units ELSE 0 END) week_units,SUM(CASE WHEN l.counted=1 THEN l.units ELSE 0 END) month_units,SUM(COALESCE(l.cost_estimate_microcents,0)) cost_microcents FROM ai_usage_ledger l LEFT JOIN organisations o ON o.id=l.organisation_id LEFT JOIN users u ON u.id=l.user_id WHERE l.period_month=? AND l.user_id IS NOT NULL AND ${AI_ONLY} GROUP BY l.organisation_id,l.user_id ORDER BY month_units DESC LIMIT 50`).all(p.week, p.month),
+      by_member: db.prepare(`SELECT l.organisation_id,COALESCE(o.display_name,o.name) business,l.user_id,COALESCE(u.full_name,u.email) name,SUM(CASE WHEN l.period_week=? AND l.counted=1 THEN l.units ELSE 0 END) week_units,SUM(CASE WHEN l.counted=1 THEN l.units ELSE 0 END) month_units,SUM(l.cost_estimate_microcents) cost_microcents,
+       COUNT(l.cost_estimate_microcents) priced_calls,
+       SUM(CASE WHEN l.cost_estimate_microcents IS NULL THEN 1 ELSE 0 END) unknown_cost_calls FROM ai_usage_ledger l LEFT JOIN organisations o ON o.id=l.organisation_id LEFT JOIN users u ON u.id=l.user_id WHERE l.period_month=? AND l.user_id IS NOT NULL AND l.status!='released' AND l.funding='oprun' AND ${AI_ONLY} GROUP BY l.organisation_id,l.user_id ORDER BY month_units DESC LIMIT 50`).all(p.week, p.month),
       rates: db.prepare(`SELECT operation,provider,unit,microcents_per_unit,status,source,approved_by,approved_at FROM ai_usage_rates ORDER BY operation,provider`).all(),
-      margin: { status: 'unverified', minimum_operating_margin: MINIMUM_OPERATING_MARGIN, reason: 'No verified provider rates or attributable operating costs are recorded, so the margin cannot be calculated or claimed.' },
+      margin: { status: 'unverified', minimum_operating_margin: MINIMUM_OPERATING_MARGIN, reason: 'Recorded provider cost estimates alone do not establish total operating costs or verified operating margin.' },
     };
   }
 

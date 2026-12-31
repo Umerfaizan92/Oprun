@@ -72,6 +72,51 @@ test('edge config is off until every Cloudflare setting is present, and the Work
   assert.match(WORKER_SOURCE, /headers\.delete\('cookie'\)/); assert.match(WORKER_SOURCE, /delete\('set-cookie'\)/);
 });
 
+test('Worker pins forwarding and accepts only redirects to its configured origin', async () => {
+  const origin = 'https://origin.invalid', host = 'tenant.invalid', calls = [];
+  let location = '/services?form=sent';
+  const worker = new Function('fetch', WORKER_SOURCE.replace('export default', 'return'))(async (url, options) => {
+    calls.push({ url: String(url), headers: options.headers, redirect: options.redirect });
+    return new Response(null, { status: 302, headers: { location, 'set-cookie': 'dummy=1' } });
+  });
+  const env = { ORIGIN: origin, EDGE_KEY: 'synthetic-key' };
+  const request = new Request('https://' + host + '/services?x=1', { headers: { cookie: 'dummy=1' } });
+  let r = await worker.fetch(request, env);
+  assert.equal(calls[0].url, origin + '/services?x=1');
+  assert.equal(calls[0].headers.get('cookie'), null);
+  assert.equal(calls[0].redirect, 'manual');
+  assert.equal(r.headers.get('location'), 'https://' + host + '/services?form=sent');
+  assert.equal(r.headers.get('set-cookie'), null);
+  r = await worker.fetch(new Request('https://' + host + '//other.invalid/path'), env);
+  assert.equal(r.status, 400);
+  assert.equal(calls.length, 1);
+  for (const bad of ['https://other.invalid/path', '//other.invalid/path', origin + '.other.invalid/path']) {
+    location = bad;
+    r = await worker.fetch(request, env);
+    assert.equal(r.status, 502);
+    assert.equal(r.headers.get('location'), null);
+    assert.equal(calls.at(-1).url, origin + '/services?x=1');
+  }
+});
+
+test('custom-domain canonical and stored redirects cannot leave the site', async () => {
+  const s = setup();
+  try {
+    await liveDomain(s);
+    const headers = EDGE('www.fleetparlour.com.au');
+    for (const url of ['/sites/fleet-parlour//other.invalid', '/sites/fleet-parlour/%2fother.invalid', '/sites/fleet-parlour/%5cother.invalid']) {
+      const result = call(s.handle, { url, headers }).out;
+      assert.equal(result.status, 404);
+      assert.equal(result.redirect, null);
+    }
+    s.db.prepare("INSERT INTO website_redirects VALUES ('site-a','org-a','/unsafe','//other.invalid',301,'transfer','now')").run();
+    assert.equal(call(s.handle, { url: '/unsafe', headers }).out.status, 404);
+    const good = call(s.handle, { url: '/sites/fleet-parlour/services?form=sent', headers }).out;
+    assert.equal(good.status, 301);
+    assert.equal(good.redirect, '/services?form=sent');
+  } finally { s.db.close(); }
+});
+
 test('setup creates the record, Worker, route and fallback origin, and can run again', async () => {
   const s = setup();
   const r = await s.edge.setup(); assert.deepEqual(r.steps, ['dns', 'worker', 'route', 'fallback_origin']);

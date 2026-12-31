@@ -50,3 +50,144 @@
   padding: 1rem;
   margin-block: 0 1rem;
 }
+
+
+/* AUD-WORKFORCE-2371: attributed draft specialist experience */
+.workforce-profile {
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--surface, transparent);
+}
+
+.workforce-profile > summary {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 76px;
+}
+
+.workforce-profile .workforce-portrait {
+  width: 64px;
+  height: 64px;
+  margin: 0;
+}
+
+.workforce-identity {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.workforce-identity strong {
+  font-size: 1.05rem;
+}
+
+.workforce-profile > summary > .status-pill {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin: 0;
+  white-space: normal;
+}
+
+.workforce-profile > summary:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+
+.workforce-profile > button {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.workforce-selection:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border, #76706b);
+  border-radius: 12px;
+  margin-bottom: 12px;
+}
+
+.workforce-selection button {
+  min-height: 44px;
+}
+
+.workforce-thread-attribution {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.workforce-thread-source {
+  display: block;
+  margin-top: 8px;
+}
+
+@media (max-width: 480px) {
+  .workforce-roster { padding-inline: 10px; }
+  .workforce-profile { padding: 12px; }
+  .workforce-selection button { width: 100%; }
+}
+
+
+/* AUD-WORKFORCE-2371: recorded workspace task activity */
+.workforce-history-controls {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border, #76706b);
+  border-radius: 16px;
+  margin-bottom: 16px;
+  min-width: 0;
+}
+
+.workforce-history-controls h3 {
+  margin: 0;
+}
+
+.workforce-history-controls select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+}
+
+.workforce-activity-stats {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 10px;
+}
+
+.workforce-activity-metric {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--border, #76706b);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+
+.workforce-activity-metric strong {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.workforce-history-results {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+@media (max-width: 700px) {
+  .workforce-activity-stats {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+}
+
+@media (max-width: 360px) {
+  .workforce-history-controls { padding: 10px; }
+  .workforce-activity-metric { padding: 8px; }
+}

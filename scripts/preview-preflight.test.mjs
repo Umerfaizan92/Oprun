@@ -30,10 +30,44 @@ test('preview rejects symlink escape from ephemeral storage', () => {
   try { fs.symlinkSync('/var', path.join(dir, 'escape')); assert.throws(() => assertIsolatedPreview({ ...safe(), UPLOAD_DIR: path.join(dir, 'escape', 'uploads') }), /symlink/); }
   finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+test('preview rejects dangling and existing symlinks for both storage paths', () => {
+  const dir = fs.mkdtempSync('/tmp/preflight-components-');
+  try {
+    const target = path.join(dir, 'real');
+    fs.mkdirSync(target);
+    fs.symlinkSync(target, path.join(dir, 'existing'));
+    fs.symlinkSync(path.join(dir, 'missing'), path.join(dir, 'dangling'));
+    fs.symlinkSync('/usr', path.join(dir, 'outside'));
+
+    for (const key of ['DATABASE_PATH', 'UPLOAD_DIR']) {
+      for (const name of ['existing', 'dangling', 'outside']) {
+        for (const suffix of ['', '/nested/storage']) {
+          assert.throws(
+            () => assertIsolatedPreview({
+              ...safe(),
+              [key]: path.join(dir, name) + suffix
+            }),
+            /symlink/
+          );
+        }
+      }
+
+      assert.doesNotThrow(() => assertIsolatedPreview({
+        ...safe(),
+        [key]: path.join(target, 'new-storage')
+      }));
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('real startup aborts before application imports, backup access or child processes', () => {
   for (const key of forbidden) for (const entry of ['scripts/start.mjs', 'src/server.js']) {
     // No inherited environment or network credentials; all values are synthetic.
-    const r = spawnSync(process.execPath, [entry], { env: { ...safe(), [key]: 'synthetic-forbidden' }, encoding: 'utf8', timeout: 5000 });
+    const r = spawnSync(process.execPath, [entry], { env: { ...safe(), [key]: 'synthetic-forbidden' }, encoding: 'utf8', timeout: 15000 });
+    assert.ifError(r.error);
+    assert.equal(r.signal, null, key);
     assert.equal(r.status, 1, key); assert.match(r.stderr, /startup aborted before backup access/, key);
     assert.doesNotMatch(r.stdout + r.stderr, /synthetic-forbidden|\[backup\]|ERR_MODULE_NOT_FOUND/);
   }

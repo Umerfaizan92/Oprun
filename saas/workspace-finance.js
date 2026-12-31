@@ -21,7 +21,7 @@
       kpi('Still owed to you',money(o.owing_cents),'Confirmed but unpaid',o.owing_cents?'warn':'plain'),
       kpi('GST estimate',money(c.gst_collected_cents-c.gst_paid_cents),`Collected ${money(c.gst_collected_cents)}, paid ${money(c.gst_paid_cents)}`));
     const max=Math.max(1,...o.history.map(h=>Math.abs(h.profit_cents)));
-    $('#fin-trend').replaceChildren(...o.history.map(h=>el('div',{class:'fin-bar'},el('i',{class:h.profit_cents<0?'neg':'',style:`height:${Math.max(4,Math.round(Math.abs(h.profit_cents)/max*100))}%`,title:displayProfit(h.profit_cents)}),el('b',{text:monthName(h.month)}),el('small',{text:displayProfit(h.profit_cents)}))));
+    $('#fin-trend').replaceChildren(...o.history.map(h=>el('div',{class:'fin-bar'},el('i',{class:h.profit_cents<0?'neg':'',style:`height:${(h.profit_cents === null || h.profit_cents === 0 ? 0 : Math.max(4,Math.round(Math.abs(h.profit_cents)/max*100)))}%`,title:displayProfit(h.profit_cents)}),el('b',{text:monthName(h.month)}),el('small',{text:displayProfit(h.profit_cents)}))));
     const rows=[['Income',c.revenue_cents,'in'],['Materials',c.materials_cents,'out'],['Labour',c.labour_cents,'out'],['Other costs',c.other_cents,'out'],['Overheads',c.overhead_cents,'out']];
     $('#fin-breakdown').replaceChildren(...rows.map(([l,v,k])=>el('article',{class:'row-card'},el('header',{},el('b',{text:l}),el('strong',{class:k==='in'?'finance-in':'finance-out',text:(v?(k==='in'?'+':'-'):'')+money(v)})))));
     $('#fin-note').textContent=o.note;

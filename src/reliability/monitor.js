@@ -22,6 +22,32 @@ const GROUPS = [
 ];
 const groupOf = (p) => (GROUPS.find(([, re]) => re.test(p)) || [null])[0];
 
+// The probe owns its temporary directory and file; never overwrite or remove a pre-existing path.
+function storageProbeWritable(root) {
+  let directory, file, fd, created = false, writable = false;
+  try {
+    directory = fs.mkdtempSync(path.join(root, '.sp-probe-'));
+    file = path.join(directory, 'check');
+    fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT |
+      fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
+    created = true;
+    fs.writeFileSync(fd, 'ok');
+    writable = true;
+  } catch { writable = false; }
+  finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch { writable = false; }
+    }
+    if (created) {
+      try { fs.unlinkSync(file); } catch { writable = false; }
+    }
+    if (directory) {
+      try { fs.rmdirSync(directory); } catch { writable = false; }
+    }
+  }
+  return writable;
+}
+
 export function createMonitor({ db, env = process.env, queue = null, backups = null, storage = null, databasePath = '', uploadRoot = '', mail = null, startedAt = Date.now(), clock = () => Date.now(), fetchImpl = globalThis.fetch, log = console }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS reliability_metrics (minute TEXT NOT NULL, grp TEXT NOT NULL, status_class TEXT NOT NULL, count INTEGER NOT NULL, ms_total INTEGER NOT NULL, ms_max INTEGER NOT NULL, PRIMARY KEY (minute, grp, status_class));
@@ -92,7 +118,7 @@ export function createMonitor({ db, env = process.env, queue = null, backups = n
     },
     storage() {
       const dir = path.dirname(databasePath || '.'); const s = safe(() => fs.statfsSync(dir)); const free = s ? (s.bavail * s.bsize) / (s.blocks * s.bsize) : null;
-      let writable = false; try { const f = path.join(uploadRoot || dir, `.sp-probe-${process.pid}`); fs.writeFileSync(f, 'ok'); fs.unlinkSync(f); writable = true; } catch { writable = false; }
+      const writable = storageProbeWritable(uploadRoot || dir);
       const primary = storage?.config; const sync = globalThis.__superProUploadSync || null;
       const problems = [];
       if (!writable) problems.push('The upload folder cannot be written.');

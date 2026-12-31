@@ -7,7 +7,7 @@ import { PUBLIC_ROUTES } from '../src/public-site.js';
 import { startServer } from './test-server.mjs';
 import { ownerContext, seedOwner } from './visual/session.mjs';
 
-test('Signature homepage videos and live workspace overview controls', {timeout:120000}, async t => {
+test('Signature publication hold and live workspace overview controls', {timeout:120000}, async t => {
   const server = await startServer({JOBS_DISABLED:'1', PLATFORM_RECEIPT_DISPATCH:'0'});
   t.after(()=>server.stop());
   const browser = await chromium.launch();
@@ -49,30 +49,47 @@ test('Signature homepage videos and live workspace overview controls', {timeout:
       await page.goto(server.base+'/',{waitUntil:'load'});
       await page.locator('.lx-hero-devices img').first().waitFor();
       assert.ok(await page.locator('.lx-hero-devices img').first().evaluate(img=>img.complete&&img.naturalWidth>0));
+      // NEW-01: Signature Dark is the default regardless of device preference.
+      assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+      assert.equal(await page.locator('html').getAttribute('data-appearance'),'dark');
+
+      // Preserve explicit light-mode qualification through the real control.
+      if (colorScheme === 'light') {
+        const appearance = page.locator('[data-appearance-toggle]:visible').first();
+
+        await appearance.click();
+        await page.waitForFunction(() =>
+          document.documentElement.dataset.appearance === 'system' &&
+          document.documentElement.dataset.theme === 'light'
+        );
+
+        await appearance.click();
+        await page.waitForFunction(() =>
+          document.documentElement.dataset.appearance === 'light' &&
+          document.documentElement.dataset.theme === 'light'
+        );
+      }
+
       assert.equal(await page.locator('html').getAttribute('data-theme'),colorScheme);
       // be55e033 retired the homepage film element; no video may download on homepage load.
-      assert.equal(await page.locator('video:not([preload="none"])').count(),0,'every homepage video waits for the visitor');
+      assert.equal(await page.locator('video').count(),0,'unapproved homepage videos remain withheld');
       assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').some(e=>/\.(mp4|webm)(\?|$)/.test(e.name))),false);
       await snap(page,'homepage',width,colorScheme);
-      await page.getByRole('link',{name:'Watch a walkthrough'}).click();
+      await page.getByRole('link',{name:'Explore the product'}).click();
       assert.match(page.url(),/#product$/);
       if (width===390) {
         for (const subject of ['Command Centre','Finance']) {
-          const tour=page.locator('.lx-recorded-tour').filter({hasText:subject+' walkthrough'});
+          const tour=page.locator('.lx-recorded-tour')
+            .filter({hasText:subject});
           await tour.locator('summary').click();
-          const player=tour.locator('video');
-          assert.equal(await player.evaluate(v=>v.paused&&!v.autoplay),true);
-          await player.evaluate(v=>v.play());
-          await player.evaluate(v=>new Promise((resolve,reject)=>{
-            const timer=setTimeout(()=>reject(new Error('No playback progress')),10000);
-            if(v.currentTime>0.15){clearTimeout(timer);resolve();return}
-            v.addEventListener('timeupdate',()=>{clearTimeout(timer);resolve()},{once:true});
-          }));
-          await player.evaluate(v=>v.pause());
-          const url=await player.locator('track').getAttribute('src');
-          const caption=await page.request.get(server.base+url);
-          assert.match(await caption.text(),/^WEBVTT/);
+          assert.equal(await tour.locator('video').count(),0);
+          assert.ok(await tour.getByText(
+            'Professional video walkthrough pending approval.'
+          ).isVisible());
         }
+        assert.equal(await page.evaluate(() =>
+          performance.getEntriesByType('resource').some(e =>
+            /\\.(mp4|webm|vtt)(\\?|$)/i.test(e.name))),false);
       }
       if (width===390) {
         for (const auth of ['sign-in','create-account','verify-account','recover-account','operator-sign-in']) {

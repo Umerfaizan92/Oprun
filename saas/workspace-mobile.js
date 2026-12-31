@@ -75,6 +75,31 @@
     if (current) b.setAttribute('aria-current', current);
     b.addEventListener('click', action); return b;
   }
+  function ensureActiveSectionVisible() {
+    requestAnimationFrame(() => {
+      if (!dock || dock.hidden || !sections?.isConnected || sections.hidden) return;
+      const active =
+        sections.querySelector('[aria-current]:focus') ||
+        sections.querySelector('[aria-current]');
+      if (!active || !active.getClientRects().length) return;
+      const bounds = sections.getBoundingClientRect();
+      const item = active.getBoundingClientRect();
+      const left = bounds.left + sections.clientLeft;
+      const right = left + sections.clientWidth;
+      const delta = item.left < left
+        ? item.left - left
+        : item.right > right
+          ? item.right - right
+          : 0;
+      if (Math.abs(delta) > 0.5) {
+        if (typeof sections.scrollBy === 'function') {
+          sections.scrollBy({left:delta,top:0,behavior:"instant"});
+        } else {
+          sections.scrollLeft += delta;
+        }
+      }
+    });
+  }
   function refresh() {
     frame = null;
     const workspace = document.getElementById('workspace'), nav = window.SuperProNav, session = window.GDS_SESSION;
@@ -110,9 +135,32 @@
     // Retain live references even if a module replaces its tabs with identical text.
     const sameSources = dock._sources?.length === sources.length && sources.every((s, i) => s.buttons.length === dock._sources[i].buttons.length && s.buttons.every((b, j) => b === dock._sources[i].buttons[j]));
     if (next === signature && sameSources) return;
+    // Preserve live controls when only the selected or disabled state changes.
+    if (sameSources && sources.length && signature) {
+      const previous = JSON.parse(signature), current = JSON.parse(next);
+      const structure = value => JSON.stringify([...value.slice(0, 6), value[6].map(([label, buttons]) => [label, buttons.map(button => button[0])])]);
+      if (structure(previous) === structure(current) && sources.every(({buttons}, i) => buttons.every((b, j) => sections.querySelector(`[data-dock-key="section-${i}-${j}"]`)))) {
+        signature = next;
+        dock._sources = sources;
+        sources.forEach(({buttons}, i) => buttons.forEach((b, j) => {
+          const proxy = sections.querySelector(`[data-dock-key="section-${i}-${j}"]`);
+          const selected = b.getAttribute("aria-selected") === "true" || !!b.getAttribute("aria-current");
+          proxy.disabled = b.disabled;
+          if (selected) proxy.setAttribute("aria-current", "location");
+          else proxy.removeAttribute("aria-current");
+          if (b.hasAttribute("aria-controls")) proxy.setAttribute("aria-controls", b.getAttribute("aria-controls"));
+          else proxy.removeAttribute("aria-controls");
+        }));
+        if (JSON.stringify(previous[6]) !== JSON.stringify(current[6])) {
+          ensureActiveSectionVisible();
+        }
+        return;
+      }
+    }
+    const previousView = signature ? JSON.parse(signature)[1] : null;
     signature = next; dock._sources = sources;
     const focused = dock.contains(document.activeElement) || actions?.contains(document.activeElement) ? document.activeElement.dataset.dockKey : null;
-    const sectionScroll = sections.childElementCount ? sections.scrollLeft : 0; // TR-72: an empty bar has nothing to keep (reading it forces a layout)
+    const sectionScroll = previousView === view && sections.childElementCount ? sections.scrollLeft : 0; // TR-72: an empty bar has nothing to keep (reading it forces a layout)
     // AI/chat remain available inside Menu; the bottom bar contains only Menu and sub-sections.
     if (rail && !actions) {
       actions = make('div','mobile-workspace-actions'); actions.setAttribute('role','group'); actions.setAttribute('aria-label','Workspace help and chat');
@@ -157,10 +205,14 @@
       }
     }
     sections.hidden = !sections.children.length;
-    if (sectionScroll) sections.scrollLeft = sectionScroll;
+    if (typeof sections.scrollTo === 'function') {
+      sections.scrollTo({left:sectionScroll,top:0,behavior:"instant"});
+    } else {
+      sections.scrollLeft = sectionScroll;
+    }
     if (focused) { const selector = `[data-dock-key="${CSS.escape(focused)}"]`; (dock.querySelector(selector) || actions?.querySelector(selector) || (rail?.dataset.drawer === 'true' ? rail.querySelector('.business-navigation-close') : menu))?.focus({preventScroll:true}); }
     // TR-72: on the next frame, when the browser has already laid the bar out (doing it here forced an extra full layout).
-    else if (!dock.hidden) requestAnimationFrame(() => sections.querySelector('[aria-current]')?.scrollIntoView({block:'nearest',inline:'nearest'}));
+    if (!dock.hidden) ensureActiveSectionVisible();
   }
   // T-175: a tap on a bottom-bar tab shows its result. The page scrolls to the content that tab controls (or the
   // first visible block after the hidden tab list) and the tab's name is announced briefly above the bar.
@@ -179,8 +231,20 @@
       if (list.dataset.managedSections === 'phone') return;
       let chip = document.getElementById('mobile-dock-announce');
       if (!chip) { chip = make('div', 'mobile-dock-announce'); chip.id = 'mobile-dock-announce'; chip.setAttribute('role', 'status'); document.body.append(chip); }
-      chip.textContent = label; chip.classList.remove('is-shown'); void chip.offsetWidth; chip.classList.add('is-shown');
-      clearTimeout(reveal.t); reveal.t = setTimeout(() => chip.classList.remove('is-shown'), 1600);
+      chip.textContent = label;
+      chip.classList.remove('is-shown');
+      clearTimeout(reveal.t);
+      // The selected dock label already provides visible confirmation.
+      // Keep the live status announcement without covering page content.
+      const selected = [...sections.querySelectorAll('[aria-current]')]
+        .find(item => item.title === label);
+      const selectedLabel = selected?.querySelector('.mobile-workspace-label');
+      const labelBox = selectedLabel?.getBoundingClientRect();
+      if (!labelBox || labelBox.width <= 1 || labelBox.height <= 1) {
+        void chip.offsetWidth;
+        chip.classList.add('is-shown');
+        reveal.t = setTimeout(() => chip.classList.remove('is-shown'), 1600);
+      }
     });
   }
   document.addEventListener('click', (event) => {

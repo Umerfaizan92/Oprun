@@ -54,12 +54,12 @@
     let channel=null;const bindChannel=()=>{channel?.close();const org=window.GDS_SESSION?.organisation?.id;if(!org||!('BroadcastChannel' in window))return;channel=new BroadcastChannel('gds-workspace-live:'+org);channel.addEventListener('message',e=>e.data?.message&&push(e.data.message,e.data.type||'success'))};window.addEventListener('superpro:workspace-ready',bindChannel);bindChannel();
     window.GDSLive={push,broadcast:(message,type='success')=>{push(message,type);channel?.postMessage({message,type})}};
     let releaseTries=0;
-    async function checkProductRelease(pendingRelease){
+    async function checkProductRelease(){
       try{
-        const release=pendingRelease||(await api('/api/saas/releases/latest')).release;if(!release)return;
+        const release=(await api('/api/saas/releases/latest')).release;if(!release||release.popup_eligible!==true)return;
         const key='superpro_release_seen:'+release.version;if(localStorage.getItem(key)==='1')return;
         // Never stack a second modal on top of one the person must answer first (terms, tour, sign-out prompts): try again shortly.
-        if(document.querySelector('dialog[open]:not(#superpro-release-dialog), .gds-tour-active, [data-first-run-tour], [data-tour-open="true"]')){releaseTries+=1;if(releaseTries<40)setTimeout(()=>checkProductRelease(release),4000);return}
+        if(document.querySelector('dialog[open]:not(#superpro-release-dialog), .gds-tour-active, [data-first-run-tour], [data-tour-open="true"]')){releaseTries+=1;if(releaseTries<40)setTimeout(()=>checkProductRelease(),4000);return}
         push(`Oprun ${release.version}: ${release.title}`);
         let dialog=$('#superpro-release-dialog');
         if(!dialog){dialog=document.createElement('dialog');dialog.id='superpro-release-dialog';dialog.className='modal release-dialog';document.body.append(dialog)}

@@ -6,7 +6,8 @@ import { createDb } from "../src/db.js";
 import { createSubscriptionPolicy } from "../src/subscription-policy.js";
 import { createEntitlements } from "../src/entitlements.js";
 import { createStaffAccess } from "../src/staff-access.js";
-import { installMailCentre, portalMailReceipt } from "../src/mail-centre.js";
+import { installCommunicationTracking } from "../src/message-delivery.js";
+import { installMailCentre } from "../src/mail-centre.js";
 import { createPlatformIdentity } from "../src/platform-identity.js";
 import { installOperatorConsole } from "../src/operator-console.js";
 import { installBusinessHub } from "../src/business-hub.js";
@@ -71,7 +72,10 @@ function setup() {
         ? next()
         : res.status(403).json({ ok: false });
   const sent = [];
+  const tracking = installCommunicationTracking(app,{db,env,requireSaasUser,requireSaasRole,
+    notify:{notifyRoles:async()=>{}},timers:false});
   const mail = installMailCentre(app, {
+    communicationTracking:tracking,
     db,
     env,
     uploadRoot: "/tmp",
@@ -105,7 +109,7 @@ function setup() {
     saasAudit: audit,
     staffAccess,
   });
-  return { db, ids, app, mail, sent, policy, entitlements };
+  return { db, ids, app, mail, sent, policy, entitlements, tracking };
 }
 async function run(t, fn) {
   const f = setup(),
@@ -138,7 +142,7 @@ const draft = {
   category: "enquiry",
 };
 test("mail isolation, hash-bound approval, concurrent edits and verified receipt ordering", (t) =>
-  run(t, async ({ call, db, mail, sent }) => {
+  run(t, async ({ call, db, mail, sent, tracking }) => {
     const c = await call("POST", "/api/saas/mail", draft);
     assert.equal(c.status, 201);
     const m = c.data.message;
@@ -202,8 +206,8 @@ test("mail isolation, hash-bound approval, concurrent edits and verified receipt
       409,
     );
     assert.equal(sent.length, 1);
-    portalMailReceipt("provider-" + m.id, "opened");
-    portalMailReceipt("provider-" + m.id, "delivered");
+    tracking.receipt("resend","opened","provider-" + m.id, "opened");
+    tracking.receipt("resend","delivered","provider-" + m.id, "delivered");
     assert.equal(
       db.prepare("SELECT status FROM portal_mail WHERE id=?").get(m.id).status,
       "opened",

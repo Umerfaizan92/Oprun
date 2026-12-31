@@ -1,12 +1,12 @@
 import { applicationIsolation } from './application-isolation.js';
-import {trackCommunication} from './message-delivery.js';
+import {finishTracked} from './message-delivery.js';
 import {smsTooLong, MAX_SMS_PARTS} from './sms-parts.js';
 // Text messages for payment receipts and reminders (Telnyx). Never throws; reports why a message was not sent.
 const usable = (v) => { const t = String(v || '').trim(); return Boolean(t) && !/^(YOUR_|REPLACE_|CHANGE_ME|CHANGEME)/i.test(t); };
 
 export async function sendTextMessage(env, { to, text, delivery = null }, fetchImpl = globalThis.fetch) {
   if (applicationIsolation()) return { sent: false, reason: 'application_isolation' };
-  const finish=result=>{trackCommunication(delivery?{...delivery,channel:'sms',recipient:to}:null,result);return result};
+  const finish=result=>finishTracked(delivery?{...delivery,channel:'sms',recipient:to}:null,result,env);
   const from = env.TELNYX_FROM_NUMBER || env.TELNYX_PHONE_NUMBER;
   if (!usable(env.TELNYX_API_KEY) || !usable(from)) return finish({ sent: false, reason: 'sms_not_configured' });
   const number = String(to || '').replace(/[^\d+]/g, '').replace(/^04/,'+614').replace(/^614/,'+614');

@@ -325,7 +325,12 @@ export function installGrowth(app, { db, env = {}, requireSaasUser, requireSaasR
     const tokenJson = await tokenRes.json().catch(() => ({}));
     if (!tokenRes.ok || !tokenJson.access_token) throw new Error(tokenJson?.error?.message || 'Facebook did not give page access. Reconnect and allow posting.');
     const message = `${item.hook}\n\n${item.body}`.trim();
-    const files = json(item.media_json || '[]', []).map((mid) => mediaFile(o, mid)).filter(Boolean);
+    const mediaIds = json(item.media_json || '[]', null);
+    if (!Array.isArray(mediaIds)) throw new Error('Invalid media attachments. Review this post.');
+    const files = mediaIds.map((mid) => mediaFile(o, mid));
+    if (files.some(f => !f || !['photo', 'video'].includes(f.kind) || !f.path || !fs.existsSync(f.path))) {
+      throw new Error('An approved media attachment is unavailable. Review the post before sending.');
+    }
     if (files.length) return sendFacebookMedia(o, page, version, tokenJson.access_token, message, files, authorize);
     const body = new URLSearchParams({ message, access_token: tokenJson.access_token });
     authorize();
@@ -340,27 +345,46 @@ export function installGrowth(app, { db, env = {}, requireSaasUser, requireSaasR
   async function sendFacebookMedia(o, page, version, pageToken, message, files, authorize) {
     authorize();
     if (!connections.load(o,'meta')?.settings.selected_resources?.some(r => r.id === page.id && r.type === 'facebook_page')) throw accessChanged();
+    const confirmed = [];
+    const verifyAuthority = () => {
+      authorize();
+      if (!connections.load(o,'meta')?.settings.selected_resources?.some(r => r.id === page.id && r.type === 'facebook_page')) throw accessChanged();
+    };
     const upload = async (edge, f, extra) => {
       const form = new FormData();
       for (const [k, v] of Object.entries({ access_token: pageToken, ...extra })) form.append(k, v);
       form.append('source', new Blob([fs.readFileSync(f.path)], { type: f.mime }), f.name || 'upload');
+      verifyAuthority();
       const r = await sendRequest(`https://graph.facebook.com/${version}/${encodeURIComponent(page.id)}/${edge}`, { method: 'POST', body: form });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.id) throw Object.assign(new Error(j?.error?.message || 'Facebook did not accept a photo or video. Check the provider before retrying.'), { deliveryUncertain: r.ok || r.status >= 500 });
+      confirmed.push({ edge, id: String(j.id) });
       return String(j.id);
     };
     const photos = files.filter((f) => f.kind === 'photo'), videos = files.filter((f) => f.kind === 'video'), ids = [];
+    try {
     if (photos.length) {
       const fbids = []; for (const f of photos) fbids.push(await upload('photos', f, { published: 'false' }));
       const body = new URLSearchParams({ message, access_token: pageToken });
       fbids.forEach((id, i) => body.append(`attached_media[${i}]`, JSON.stringify({ media_fbid: id })));
+      verifyAuthority();
       const r = await sendRequest(`https://graph.facebook.com/${version}/${encodeURIComponent(page.id)}/feed`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.id) throw Object.assign(new Error(j?.error?.message || 'Facebook did not confirm delivery. Check the provider before retrying.'), { deliveryUncertain: r.ok || r.status >= 500 });
       ids.push(String(j.id));
+      confirmed.push({ edge: 'feed', id: String(j.id) });
     }
     for (const [i, f] of videos.entries()) ids.push(await upload('videos', f, { description: !photos.length && i === 0 ? message : '' }));
     return ids.join(',');
+    } catch (err) {
+      if (confirmed.length) {
+        throw Object.assign(
+          new Error('Media delivery is incomplete. Check the provider before any further publication.'),
+          { deliveryUncertain: true, partialDelivery: confirmed }
+        );
+      }
+      throw err;
+    }
   }
   async function sendX(o, item, authorize) {
     const c = connections.load(o, 'x');
@@ -409,8 +433,13 @@ export function installGrowth(app, { db, env = {}, requireSaasUser, requireSaasR
     } catch (err) {
       const msg = clip(err?.message || err, 300);
       const status = err?.accessChanged ? 'draft' : err?.deliveryUncertain ? 'uncertain' : 'failed';
-      set(status, { error: msg });
-      audit(status === 'draft' ? 'growth.post_held_for_access' : status === 'uncertain' ? 'growth.post_delivery_uncertain' : 'growth.post_failed', { platform: item.platform, error: msg });
+      set(status, {
+        error: msg,
+        external_id: err?.partialDelivery?.length
+          ? err.partialDelivery.map(r => r.id).join(',')
+          : null
+      });
+      audit(status === 'draft' ? 'growth.post_held_for_access' : status === 'uncertain' ? 'growth.post_delivery_uncertain' : 'growth.post_failed', { platform: item.platform, error: msg, partial_delivery: err?.partialDelivery || [] });
       ownerAlert(status === 'uncertain' ? 'Check scheduled post delivery' : 'A scheduled post did not go out', `${clip(item.hook, 60)}: ${msg}`);
       return { ok: false, status, error: msg };
     }

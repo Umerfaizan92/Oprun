@@ -30,8 +30,9 @@ async function mock() {
   const server = http.createServer((req, res) => {
     const chunks = []; req.on('data', (c) => chunks.push(c)); req.on('end', () => {
       const raw = Buffer.concat(chunks); let body = null; try { body = JSON.parse(raw.toString()); } catch { body = raw.length ? { raw: raw.length } : null; }
-      calls.push({ method: req.method, path: req.url, body, headers: req.headers });
-      const send = (s, o) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
+      const call = { method: req.method, path: req.url, body, headers: req.headers };
+      calls.push(call);
+      const send = (s, o) => { call.httpStatus = s; res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
       if (req.url.startsWith('/g/v1beta/models')) return send(200, { models: [] });
       if (req.url === '/g/v1beta/interactions') { n += 1; if(failNext){failNext=false;return send(429,{error:{message:'Quota exceeded'}})}tasks.set(`int-${n}`,clipFor(parseInt(body.response_format.duration,10)));return send(200,{id:`int-${n}`,status:'in_progress'}); }
       if (/^\/g\/v1beta\/interactions\/int-\d+$/.test(req.url)) return send(200, { status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'video', mime_type: 'video/mp4', data: tasks.get(req.url.split('/').at(-1)).toString('base64') }] }] });
@@ -154,16 +155,68 @@ test('long AI video: clips planned, continued from the last frame, joined; own p
   assert.ok(ended.total_seconds>=14.9&&ended.total_seconds<30.2,'only available or already-submitted current footage finishes into one full video');
   assert.equal(m.calls.filter(c=>c.path==='/g/v1beta/interactions').length,acknowledged,'Finish acknowledgement prevents any later billable request');
   const roleDb=new Database(s.dbPath);
-  { // CENTRAL-277/290: every clip has one durable reservation. Finish allows the one pre-acknowledgement dispatch to complete
-    // after the project has already joined, so give an IN-FLIGHT reservation (reserved, not held) a bounded time to settle.
-    // Held rows (needs_reconciliation=1), released rows, wrong funding or duplicate keys are never waited for and still fail.
-    const rows=()=>roleDb.prepare("SELECT idempotency_key,status,funding,needs_reconciliation held FROM ai_usage_ledger WHERE idempotency_key LIKE 'ai-video-clip:%'").all();
-    const inFlight=r=>r.status==='reserved'&&!r.held;
-    for(let i=0;i<150&&rows().some(inFlight);i++)await wait(200);
-    const ledger=rows();
-    assert.ok(ledger.length>=2,'project clips are reserved');
-    assert.ok(ledger.every(r=>r.status==='committed'&&r.funding==='subscriber'&&!r.held),'each is committed and subscriber-funded: '+JSON.stringify(ledger));
-    assert.equal(new Set(ledger.map(r=>r.idempotency_key)).size,ledger.length,'one reservation per clip'); }
+  { // Every accepted dispatch must be committed; an undispatched cancellation must be released.
+    const rows = () => roleDb.prepare(
+      "SELECT idempotency_key,status,funding,counted,needs_reconciliation held FROM ai_usage_ledger WHERE organisation_id=? AND idempotency_key LIKE 'ai-video-clip:%'"
+    ).all(owner.org);
+
+    const inFlight = r => r.status === 'reserved' && !r.held;
+    for (let i=0; i<150 && rows().some(inFlight); i++) await wait(200);
+
+    const ledger = rows();
+    assert.ok(ledger.length >= 2, 'project clips are reserved');
+
+    assert.ok(ledger.every(r =>
+      r.funding === 'subscriber' &&
+      !r.held &&
+      r.counted === 0 &&
+      ['committed','released'].includes(r.status)
+    ), 'All reservations are settled without platform allowance charges: ' + JSON.stringify(ledger));
+
+    const releasedProjects = new Set();
+
+    for (const row of ledger.filter(r => r.status === 'released')) {
+      const parts = row.idempotency_key.split(':');
+      assert.equal(parts.length, 3);
+      const project = parts[1];
+      const seq = Number(parts[2]);
+      assert.ok(Number.isInteger(seq) && seq > 0);
+
+      const state = roleDb.prepare(
+        'SELECT status,stop_requested FROM ai_video_projects WHERE id=? AND organisation_id=?'
+      ).get(project, owner.org);
+
+      assert.ok(state);
+      assert.equal(state.status, 'succeeded');
+      assert.equal(state.stop_requested, 1);
+
+      const jobs = roleDb.prepare(
+        'SELECT status,error_code,provider_task_id FROM ai_video_jobs WHERE project_id=? AND organisation_id=? AND seq=?'
+      ).all(project, owner.org, seq);
+
+      assert.equal(jobs.length, 1);
+      assert.equal(jobs[0].status, 'failed');
+      assert.equal(jobs[0].error_code, 'CANCELLED_BEFORE_SUBMISSION');
+      assert.equal(jobs[0].provider_task_id, null);
+
+      assert.ok(!releasedProjects.has(project), 'Only one pre-dispatch cancellation per stopped project');
+      releasedProjects.add(project);
+    }
+
+    const submissions = m.calls.filter(c =>
+      c.method === 'POST' && c.path === '/g/v1beta/interactions'
+    );
+
+    assert.equal(submissions.filter(c => c.httpStatus === 429).length, 1);
+    assert.ok(submissions.every(c => [200,429].includes(c.httpStatus)));
+    assert.equal(
+      ledger.filter(r => r.status === 'committed').length,
+      submissions.filter(c => c.httpStatus === 200).length,
+      'Every accepted provider submission has one committed reservation'
+    );
+
+    assert.equal(new Set(ledger.map(r => r.idempotency_key)).size, ledger.length);
+  }
   roleDb.prepare("UPDATE memberships SET role='manager' WHERE organisation_id=? AND user_id=?").run(owner.org,owner.uid);
   assert.equal((await O('POST','/api/saas/ai-video/projects',{...unlimited,continuous_consent:true})).status,403,'unlimited spending is owner/admin only');
   roleDb.prepare("UPDATE memberships SET role='owner' WHERE organisation_id=? AND user_id=?").run(owner.org,owner.uid);
@@ -213,4 +266,13 @@ test('Finish during continuation frame preparation prevents the reserved job rea
  fs.writeFileSync(hold,'wait');fs.rmSync(ready,{force:true});const upload=new FormData();upload.append('files',new Blob([CAM],{type:'video/webm'}),'guide.webm');const uploaded=await fetch(s.base+'/api/saas/media',{method:'POST',headers:{cookie:owner.cookie,origin:s.base},body:upload});const guide=(await uploaded.json()).ids[0];const creating=O('POST','/api/saas/ai-video/projects',{engine:'google:gemini-omni-1.2-flash',idea:'Cancel before the first frame',aspect_ratio:'9:16',total_seconds:3,reference_media_ids:[guide]});for(let i=0;i<800&&!fs.existsSync(ready);i++)await wait(10);assert.ok(fs.existsSync(ready));const ids=new Database(s.dbPath);let waiting;try{waiting=ids.prepare("SELECT id FROM ai_video_projects WHERE organisation_id=? AND status='rendering' ORDER BY created_at DESC LIMIT 1").get(owner.org).id}finally{ids.close()}
  assert.equal((await O('POST',`/api/saas/ai-video/projects/${waiting}/finish`)).status,200);fs.rmSync(hold,{force:true});const stopped=(await creating).json.project;assert.equal(stopped.status,'failed');assert.equal(stopped.error_code,'CANCELLED_BEFORE_SUBMISSION');assert.equal(stopped.clips_done,0);assert.equal(m.calls.filter(c=>c.path==='/g/v1beta/interactions').length,paid);assert.equal((await O('POST',`/api/saas/ai-video/projects/${waiting}/continue`,{})).status,409);
 
+});
+
+for(const mode of ["revocation","revision-replacement"])test(`Continuation refuses changed authority: ${mode}`,async t=>{
+ fs.mkdirSync(tmp,{recursive:true});const dir=fs.mkdtempSync(path.join(os.tmpdir(),'aiv-finish-gate-')),hold=path.join(dir,'hold'),ready=path.join(dir,'ready'),shim=path.join(dir,'ffmpeg.mjs');fs.writeFileSync(hold,'wait');
+ fs.writeFileSync(shim,`#!/usr/bin/env node\nimport fs from 'node:fs';import {spawn} from 'node:child_process';const args=process.argv.slice(2);if(args.includes('-frames:v')&&fs.existsSync(${JSON.stringify(hold)})){fs.writeFileSync(${JSON.stringify(ready)},'ready');const until=Date.now()+20000;while(fs.existsSync(${JSON.stringify(hold)})&&Date.now()<until)await new Promise(r=>setTimeout(r,10));}const child=spawn(${JSON.stringify(bin)},args,{stdio:'inherit'});child.on('exit',code=>process.exit(code||0));child.on('error',()=>process.exit(1));\n`,{mode:0o700});
+ const m=await mock(),s=await startServer({GEMINI_API_BASE_URL:m.base+'/g',FFMPEG_PATH:shim,AI_VIDEO_POLL_MS:'2000',AI_VIDEO_RATE_LIMIT:'200'});t.after(async()=>{fs.rmSync(hold,{force:true});await s.stop();await m.close();fs.rmSync(dir,{recursive:true,force:true});fs.rmSync(tmp,{recursive:true,force:true})});const owner=await seedOwner(s),O=(meth,u,b)=>s.call(meth,u,{cookie:owner.cookie,body:b});assert.equal((await O('POST','/api/saas/ai-video/providers/google',{api_key:'synthetic-stop-fixture'})).status,200);
+ const made=await O('POST','/api/saas/ai-video/projects',{engine:'google:gemini-omni-1.2-flash',idea:'A safe continuous workshop tour',aspect_ratio:'9:16',duration_mode:'continuous',continuous_consent:true,clip_seconds:3});assert.equal(made.status,201);const id=made.json.project.id;
+ const refreshing=O('POST',`/api/saas/ai-video/projects/${id}/refresh`);for(let i=0;i<800&&!fs.existsSync(ready);i++)await wait(10);assert.ok(fs.existsSync(ready),'the continuation is held before any paid submission');const paid=m.calls.filter(c=>c.path==='/g/v1beta/interactions').length;assert.equal(paid,1);
+ const db=new Database(s.dbPath);try{const clip=db.prepare("SELECT id FROM ai_video_jobs WHERE project_id=? AND organisation_id=? AND seq=0 AND status='succeeded'").get(id,owner.org);assert.ok(clip);assert.equal((await O("DELETE",`/api/saas/ai-video/jobs/${clip.id}`)).status,409);assert.equal((await O("DELETE",`/api/saas/ai-video/projects/${id}`)).status,404);assert.ok(db.prepare("SELECT id FROM ai_video_jobs WHERE id=?").get(clip.id));assert.ok(db.prepare("SELECT project_id FROM ai_video_project_authority WHERE project_id=?").get(id));if(mode==="revocation"){assert.equal(db.prepare("UPDATE memberships SET status=? WHERE organisation_id=? AND status=?").run("revoked",owner.org,"active").changes,1);}else{assert.equal(db.prepare("UPDATE ai_video_project_authority SET authority_revision=? WHERE project_id=? AND organisation_id=?").run("replacement-revision",id,owner.org).changes,1);}fs.rmSync(hold,{force:true});await refreshing;let failed;for(let i=0;i<100;i++){failed=db.prepare("SELECT status,error_code FROM ai_video_projects WHERE id=?").get(id);if(failed.status==="failed")break;await wait(100);}assert.equal(failed.status,"failed");assert.equal(failed.error_code,"AUTHORITY_CHANGED");assert.equal(m.calls.filter(c=>c.path==="/g/v1beta/interactions").length,paid);assert.equal(db.prepare("SELECT error_code FROM ai_video_jobs WHERE project_id=? AND seq=1").get(id).error_code,"AUTHORITY_CHANGED");const ledger=db.prepare("SELECT idempotency_key,status,funding,needs_reconciliation FROM ai_usage_ledger WHERE idempotency_key IN (?,?) ORDER BY idempotency_key").all(`ai-video-clip:${id}:0`,`ai-video-clip:${id}:1`);assert.equal(ledger.length,2);assert.equal(ledger[0].status,"committed");assert.equal(ledger[1].status,"released");assert.ok(ledger.every(r=>r.funding==="subscriber"&&!r.needs_reconciliation),"No unauthorized charge or unresolved reservation: "+JSON.stringify(ledger));}finally{db.close();}
 });

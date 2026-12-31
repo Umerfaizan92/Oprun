@@ -53,10 +53,43 @@ const centralAdditions = [
   'post /api/operator/staff/invitations/accept',
   'post /api/operator/staff/invitations/confirm',
 ];
-function declarations(text) {
-  return [...text.matchAll(/\b(?:app|router)\.(get|post|put|patch|delete|all|use)\(\s*(['"`])([^'"`]+)\2/g)]
-    .map(([source,method,,route]) => [source.includes('\n'), method + ' ' + route]);
+
+const localRouteFiles = new Set([
+  'src/addons.js',
+  'src/billing-ops.js',
+  'src/followups.js',
+  'src/platform-pay.js',
+  'src/subscribers.js',
+]);
+
+function wrappedDeclarations(text, file) {
+  const routes = [
+    ...text.matchAll(
+      /\bregisterLegacyRoute\(\s*[^,]+,\s*[^,]+,\s*(['"])(get|post|put|patch|delete|all|use)\1\s*,\s*(['"])([^'"]+)\3/g
+    )
+  ];
+
+  if (localRouteFiles.has(file)) {
+    routes.push(...text.matchAll(
+      /\bregister\(\s*(['"])(get|post|put|patch|delete|all|use)\1\s*,\s*(['"])(\/api\/admin\/[^'"]+)\3/g
+    ));
+  }
+
+  return routes.map(m => [
+    m[0].includes('\n'), m[2] + ' ' + m[4]
+  ]);
 }
+
+function declarations(text, file) {
+  return [
+    ...[...text.matchAll(/\b(?:app|router)\.(get|post|put|patch|delete|all|use)\(\s*(['"`])([^'"`]+)\2/g)]
+      .map(([source,method,,route]) => [
+        source.includes('\n'), method + ' ' + route
+      ]),
+    ...wrappedDeclarations(text, file),
+  ];
+}
+
 function inventory(entries, multiline) {
   return entries.filter(([across]) => across === multiline).map(([,route]) => route).sort();
 }
@@ -64,8 +97,8 @@ function inventory(entries, multiline) {
 test('exact successor inventory distinguishes the strict-only readiness from approved receipt recipient endpoints', () => {
   const before = git('ls-tree','-r','--name-only',base,'src').trim().split('\n').filter(file => /\.m?js$/.test(file));
   const after = git('ls-files','src').trim().split('\n').filter(file => /\.m?js$/.test(file));
-  const original = before.flatMap(file => declarations(git('show',base+':'+file)));
-  const current = after.flatMap(file => declarations(readFileSync(new URL('../'+file,import.meta.url),'utf8')));
+  const original = before.flatMap(file => declarations(git('show',base+':'+file),file));
+  const current = after.flatMap(file => declarations(readFileSync(new URL('../'+file,import.meta.url),'utf8'),file));
   const originalSingle = inventory(original,false);
   assert.equal(originalSingle.length,816);
   assert.equal(inventory(original,true).length,28);
@@ -79,7 +112,16 @@ test('exact successor inventory distinguishes the strict-only readiness from app
     'post /api/saas/billing/receipt-recipient',
     'get /api/operator/billing/receipt-recipient-verification/:id',
     'post /api/operator/billing/receipt-recipient-verification/:id/approve',
+    // Later locally qualified successor routes.
+    'get /api/operator/billing/receipt-availability',
+    'get /api/saas/comms/phonebook/:id/transcript',
+    'post /api/meetings/call/consent',
+    'post /api/saas/appointments/:id/reminder-approve',
+    'post /api/saas/appointments/:id/reminder-preview',
+    'post /api/saas/comms/unified/threads/:id/read',
     ...centralAdditions,
+    // Founder media publication hold: additional protective middleware.
+    'use /saas',
   ].sort());
   assert.doesNotMatch(readFileSync(new URL('../src/server.js',import.meta.url),'utf8'),/c03-requirement-registry|worker-identity/);
 });

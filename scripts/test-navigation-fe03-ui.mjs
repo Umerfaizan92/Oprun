@@ -18,9 +18,24 @@ for (const line of fs.readFileSync(new URL('../docs/navigation/SECTIONS.md', imp
     return m[1] === 'money/reports' && title === 'Section: GST (BAS draft)' ? 'Section: GST summary' : title;
   });
 }
-const s = await startServer();
+// Existing synthetic browser-test budget; production limits unchanged.
+const s = await startServer({API_RATE_LIMIT_TEST:'50000'});
 let browser;
 const coverage = [], errors = [];
+let apiRequests = 0;
+
+function observeApi(response) {
+  const pathname = new URL(response.url()).pathname;
+  if(!pathname.startsWith('/api/'))return;
+
+  apiRequests++;
+
+  if(response.status()>=500 || response.status()===429){
+    const problem=`${response.status()} ${pathname}`;
+    errors.push(problem);
+    console.log('NAVIGATION API ERROR:',problem);
+  }
+}
 const axeSource = fs.readFileSync(new URL('../node_modules/axe-core/axe.min.js', import.meta.url), 'utf8');
 fs.mkdirSync('qa/visual/navigation', { recursive: true });
 const checked = (portal, route, section, width, detail = 'Screen navigation and rendered panel passed; business writes untested') => coverage.push({ portal, route, section, width, result: 'PASS', detail });
@@ -48,6 +63,20 @@ async function indexLinks(p, root, portal, route, width, parent = '') {
   }
 }
 async function sections(p, root, portal, route, width) {
+  if (portal === "Business" && route === "communications/inbox") {
+    const folders = root.locator("[aria-label=Folders]");
+    await folders.waitFor({state:"visible"});
+    const names = ["Inbox","Sent","Drafts","Scheduled","Archived","Failed","Spam"];
+    assert.equal(await folders.locator("button").count(), names.length);
+    for (const [i,name] of names.entries()) {
+      const button = folders.locator("button").nth(i);
+      assert.equal(await button.evaluate(e=>[...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join("").trim()),name);
+      await button.click();
+      await settle(p);
+      await p.waitForFunction(({i})=>{const g=document.querySelector("#unifiedinbox-view [aria-label=Folders]");const b=g?.querySelectorAll("button")[i];return b?.getAttribute("aria-pressed")==="true"&&g.querySelectorAll("button[aria-pressed=true]").length===1&&document.activeElement===b;},{i});
+      checked(portal,route,name,width,"Folder selection and keyboard focus verified");
+    }
+  }
   if (portal === 'Business' && width <= 760) {
     // Like the desktop path below: wait until the phone section bar lists every reviewed section (data loads async).
     if (expected[route]) await p.waitForFunction(names => { const d = document.getElementById('mobile-workspace-dock'); const seen = new Set((d?._sources || []).flatMap(s => s.buttons.map(b => (b.dataset.sectionLink ? 'Section: ' : '') + b.textContent.trim()))); return names.filter(n => !n.includes(' / ')).every(n => seen.has(n)); }, expected[route], { timeout: 15000 }).catch(() => {});
@@ -88,7 +117,7 @@ try {
   for (const width of [1440, 390]) {
     const ctx = await ownerContext(browser, s, owner, { viewport: { width, height: 900 }, reducedMotion: 'reduce', ...(width === 390 ? { hasTouch: true, isMobile: true } : {}) });
     const p = await ctx.newPage(); p.setDefaultTimeout(10000); p.on('pageerror', e => errors.push(e.message));
-    p.on('response', r => { if (r.url().includes('/api/') && r.status() >= 500) errors.push(`${r.status()} ${new URL(r.url()).pathname}`); });
+    p.on('response', observeApi);
     await p.goto(s.base + '/saas/workspace.html'); await p.locator('#business-navigation .navigation-page').first().waitFor({ state: 'attached' });
     assert.equal(await p.locator('#business-navigation .navigation-page').count(), 58); // TR-60: 62 pages, 4 merged into AI Receptionist and the Unified Inbox
     assert.equal(await p.locator('#business-navigation [data-nav-group]').count(), 8);
@@ -108,7 +137,7 @@ try {
       for (const item of g.items) {
         // TR-60: a merged page has left the menu; its address opens the page it became.
         if (item.merged) { await p.evaluate(h => { location.hash = h; }, item.path); await p.locator('#' + item.merged + '-view').waitFor({ state: 'visible' }); assert.equal(await p.locator(`#business-navigation [data-nav-page="${item.view}"]`).count(), 0, item.path); checked('Business', item.path, 'merged into ' + item.merged, width); continue; }
-        await p.locator(width<=760?'#mobile-workspace-dock [data-dock-key=menu]':'.navigation-business-trigger').click();
+        if(width<=760){if(await p.locator('#business-navigation').getAttribute('data-drawer')!=='true')await p.locator('#mobile-workspace-dock [data-dock-key=menu]').click();}else await p.locator('#business-navigation').waitFor({state:'visible'});
         const link = p.locator(`#business-navigation [data-nav-page="${item.view}"]`);
         // TR-21: a merged page is listed under its main page (possibly in another group) once that page is open.
         const home = await link.evaluate(e => e.closest('.navigation-group').querySelector('[data-nav-group]').dataset.navGroup);
@@ -117,14 +146,20 @@ try {
         const parent = await link.evaluate(e => e.closest('.navigation-subpages')?.dataset.navParent || '');
         if (parent && !await link.isVisible()) {
           await p.locator(`#business-navigation [data-nav-page="${parent}"]`).click(); await p.locator('#' + parent + '-view').waitFor({ state: 'visible' }); await settle(p);
-          await p.locator(width<=760?'#mobile-workspace-dock [data-dock-key=menu]':'.navigation-business-trigger').click();
+          if(width<=760){if(await p.locator('#business-navigation').getAttribute('data-drawer')!=='true')await p.locator('#mobile-workspace-dock [data-dock-key=menu]').click();}else await p.locator('#business-navigation').waitFor({state:'visible'});
           if (await group.getAttribute('aria-expanded') !== 'true') await group.click();
         }
         await link.click();
         await p.locator('#' + item.view + '-view').waitFor({ state: 'visible' }); await settle(p);
         assert.equal(await link.getAttribute('aria-current'), 'page', item.path);
         assert.equal(await group.getAttribute('aria-expanded'), 'true');
-        assert.equal(await p.locator('#business-navigation').getAttribute('data-drawer'), 'false');
+        if(await p.locator("body").getAttribute("data-lux-rail")==="pinned"){
+          assert.notEqual(await p.locator("#business-navigation").getAttribute("data-drawer"),"true");
+          assert.equal(await p.locator("#business-navigation").evaluate(e=>e.inert),false);
+          assert.ok(await p.locator("#business-navigation").isVisible());
+        }else{
+          assert.equal(await p.locator("#business-navigation").getAttribute("data-drawer"),"false");
+        }
         assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${item.path} overflows at ${width}`);
         checked('Business', item.path, '', width);
         await sections(p, p.locator('#' + item.view + '-view'), 'Business', item.path, width);
@@ -150,6 +185,16 @@ try {
     await p.goBack(); await p.locator('[data-fin-tab=overview][aria-selected=true]').waitFor({state:'attached'}); await p.goForward(); await p.locator('[data-fin-tab=costs][aria-selected=true]').waitFor({state:'attached'});
     await p.locator('#fin-overhead-form').evaluate(f => f.reset());
     await p.reload(); await p.locator('[data-fin-tab=costs][aria-selected=true]').waitFor({state:'attached'});
+    if (await p.locator("body").getAttribute("data-lux-rail") === "pinned") {
+      const rail = p.locator("#business-navigation");
+      await rail.waitFor({state:"visible"});
+      assert.equal(await rail.evaluate(e=>e.inert),false);
+      assert.equal(await p.locator(".app-main").evaluate(e=>e.inert),false);
+      assert.notEqual(await rail.getAttribute("data-drawer"),"true");
+      const link = rail.locator("a[href]:visible").first();
+      await link.focus();
+      assert.equal(await link.evaluate(e=>e===document.activeElement),true);
+    } else {
     await p.locator(width<=760?'#mobile-workspace-dock [data-dock-key=menu]':'.navigation-business-trigger').click();
     await navigationAccessibility(p, 'Business', width);
     assert.equal(await p.locator('.app-main').evaluate(e=>e.inert), true);
@@ -162,6 +207,7 @@ try {
     await p.locator(width<=760?'#mobile-workspace-dock [data-dock-key=menu]':'.navigation-business-trigger').click();
     await p.locator('.navigation-scrim').click({position:{x:width-8,y:100}});
     assert.equal(await p.locator('#business-navigation').getAttribute('data-drawer'), 'false');
+    }
     const costs = p.locator(width<=760?'.mobile-workspace-sections [aria-label="Costs & overheads"]':'[data-fin-tab=costs]'); if(width>760){ await costs.focus(); await p.keyboard.press('Home');
     await p.locator('[data-fin-tab=overview][aria-selected=true]').waitFor({state:'attached'});
     await p.keyboard.press('End'); await p.locator('[data-fin-tab=reports][aria-selected=true]').waitFor({state:'attached'}); }
@@ -174,6 +220,7 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' }); const p = await ctx.newPage();
   await p.goto(s.base + '/saas/operator-sign-in.html'); await p.locator('input[name=key]').fill(s.adminKey); await p.locator('#operator-form button[type=submit]').click(); await p.waitForURL(s.base + '/office/');
   p.on('pageerror', e => errors.push(e.message));
+  p.on('response', observeApi);
   for (const width of [1440, 390]) {
     await p.setViewportSize({ width, height: 900 });
     for (const g of mapping.founder) for (const item of g[4]) {
@@ -185,7 +232,13 @@ try {
       await link.locator(':scope[aria-current=page]').waitFor({state:'attached'});
       await p.waitForFunction(hash => location.hash.split('?')[0] === '#' + hash, id); await settle(p);
       await p.locator('#console-content > p.portal-note').filter({hasText:/^Loading/}).waitFor({ state: 'hidden' });
-      assert.equal(await p.locator('#console-content').getByText('Action unavailable', { exact: true }).count(), 0, id);
+      const unavailable = await p.locator('#console-content').getByText('Action unavailable', { exact: true }).count();
+
+      assert.equal(unavailable,0,unavailable
+        ? id + ': ' + (await p.locator('#console-content').innerText()).slice(0,1000)
+        : id);
+
+      console.log('PASS Founder route:',width,id);
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${id} overflows at ${width}`);
       checked('Founder', id, '', width);
       await sections(p, p.locator('#console-content'), 'Founder', id, width);
@@ -218,4 +271,8 @@ try {
   assert.deepEqual(missing, [], 'every reviewed section is checked at both widths');
   assert.deepEqual(errors, []);
   console.log(`PASS navigation: ${coverage.length} route/section checks; 60 business and ${mapping.founder.reduce((n,g)=>n+g[4].length,0)} founder pages at mobile and desktop; restricted-role and state tests`);
-} finally { await browser?.close(); await s.stop(); }
+} finally {
+  console.log('NAVIGATION API REQUESTS OBSERVED:',apiRequests);
+  await browser?.close();
+  await s.stop();
+}

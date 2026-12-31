@@ -62,8 +62,8 @@ export function securityPosture(env = process.env) {
   const add = (id, ok, detail) => checks.push({ id, status: ok ? 'pass' : production ? 'warn' : 'pass', detail });
   const totp = operatorTotpConfigured(env);
   add('security.operator_mfa', totp, totp
-    ? (operatorMfaEnforced(env) ? 'Founder sign-in requires an authenticator code (enforced).' : 'Founder sign-in uses an authenticator code; set REQUIRE_OPERATOR_MFA=1 to refuse the key on its own.')
-    : 'OPERATOR_TOTP_SECRET is not set, so the founder key alone opens the console.');
+    ? (operatorMfaEnforced(env) ? 'Legacy shared-key human sign-in requires an authenticator code.' : 'Legacy shared-key human sign-in requires an authenticator code when the secret is configured.')
+    : (operatorMfaEnforced(env) ? 'Legacy shared-key human sign-in is blocked: required MFA secret is missing.' : 'Legacy shared-key MFA is not configured. Shared-key retirement and emergency access restrictions apply separately.'));
   const ttl = days(env.SESSION_TTL_DAYS) || 7;
   add('security.session_ttl', ttl <= 30, `Business sessions renew for ${ttl} day(s) after each use${ttl > 30 ? '; 30 or fewer is recommended' : ''}.`);
   const cap = days(env.SESSION_MAX_AGE_DAYS);

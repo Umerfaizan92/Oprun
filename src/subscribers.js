@@ -6,7 +6,11 @@ import { industryByCode } from './industry-registry.js';
 
 const DAY = 86400000;
 
-export function installSubscribers(app, { db, requireAdmin, lifecycle }) {
+export function installSubscribers(app, { db, requireAdmin, lifecycle, legacyRegistry }) {
+  const register = (method, path, ...handlers) => {
+    if (legacyRegistry) legacyRegistry.capture(method, path, handlers);
+    return app[method](path, ...handlers);
+  };
   const operatorAudit = (org, action, detail) => appendAuditLog(db, { organisation_id: org, user_id: null, user_name: 'Platform operator', user_role: 'operator', action, module: 'subscription', entity_type: 'subscription', entity_id: org, metadata: detail });
   const rows = () => db.prepare(`SELECT o.id,COALESCE(o.display_name,o.name) business,o.state,o.created_at,o.status org_status,s.plan_id,p.name plan_name,p.monthly_fee_cents,s.status,s.payment_status,s.trial_ends_at,s.payment_provider,
       COALESCE(ob.industry_code,'custom') industry_code,
@@ -17,15 +21,15 @@ export function installSubscribers(app, { db, requireAdmin, lifecycle }) {
     .map((r) => { const ind = industryByCode(r.industry_code), days = r.trial_ends_at ? Math.ceil((new Date(r.trial_ends_at) - Date.now()) / DAY) : null;
       return { ...r, category: ind?.label || 'Other', category_group: ind?.group || 'Other', trial_days_left: r.status === 'trialing' ? days : null }; });
 
-  app.get('/api/admin/subscribers', requireAdmin, (req, res) => {
+  register('get', '/api/admin/subscribers', requireAdmin, (req, res) => {
     const list = rows(), count = (key) => Object.entries(list.reduce((a, r) => ((a[r[key]] = (a[r[key]] || 0) + 1), a), {})).map(([name, n]) => ({ name, count: n })).sort((a, b) => b.count - a.count);
     const paying = list.filter((r) => r.status === 'active');
     res.json({ ok: true, subscribers: list, totals: { all: list.length, trialing: list.filter((r) => r.status === 'trialing').length, paying: paying.length, monthly_recurring_cents: paying.reduce((t, r) => t + r.monthly_fee_cents, 0), payment_problems: list.filter((r) => r.payment_status === 'failed').length }, by_plan: count('plan_name'), by_status: count('status'), by_category: count('category') });
   });
 
-  app.get('/api/admin/subscription-plans', requireAdmin, (req, res) => res.json({ ok: true, plans: db.prepare(`SELECT id,name,monthly_fee_cents FROM subscription_plans WHERE active=1 ORDER BY monthly_fee_cents`).all() }));
+  register('get', '/api/admin/subscription-plans', requireAdmin, (req, res) => res.json({ ok: true, plans: db.prepare(`SELECT id,name,monthly_fee_cents FROM subscription_plans WHERE active=1 ORDER BY monthly_fee_cents`).all() }));
 
-  app.post('/api/admin/subscribers/:id/plan', requireAdmin, async (req, res) => {
+  register('post', '/api/admin/subscribers/:id/plan', requireAdmin, async (req, res) => {
     const parsed = z.object({ plan_id: z.string().min(1).max(60), status: z.enum(['trialing', 'active']).optional() }).safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'Choose a plan.' });
     const cur = db.prepare(`SELECT s.plan_id,p.name FROM organisation_subscriptions s JOIN subscription_plans p ON p.id=s.plan_id WHERE s.organisation_id=?`).get(req.params.id);
@@ -38,7 +42,7 @@ export function installSubscribers(app, { db, requireAdmin, lifecycle }) {
     res.json({ ok: true, plan: plan.name, status, email: mail ? (mail.sent ? 'sent' : mail.reason) : 'not_needed' });
   });
 
-  app.post('/api/admin/subscribers/:id/payment', requireAdmin, async (req, res) => {
+  register('post', '/api/admin/subscribers/:id/payment', requireAdmin, async (req, res) => {
     const parsed = z.object({ result: z.enum(['succeeded', 'failed']), amount_cents: z.number().int().positive().max(100000000).optional(), reason: z.string().trim().max(160).optional(), reference: z.string().trim().min(3).max(60) }).safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'Enter the result and a payment reference.' });
     const sub = db.prepare(`SELECT s.status,p.monthly_fee_cents FROM organisation_subscriptions s JOIN subscription_plans p ON p.id=s.plan_id WHERE s.organisation_id=?`).get(req.params.id);

@@ -16,12 +16,14 @@ export function createTenantTransports({db,runtime,lookupTxt=resolveTxt}) {
   }
   function environment(org,base={}) {
     if (applicationIsolation()) return {};
-    if(!org || org==='platform' || org==='superpro') return base;
+    if(org==='platform' || org==='superpro') return base;
     const record=row(org);
     let settings;
     try { settings=record?JSON.parse(record.settings_json||'{}'):{}; } catch { throw reconnect(); }
     if(!settings||typeof settings!=='object'||Array.isArray(settings))throw reconnect();
-    if(!settings.tenant_transport) return base; // Explicit compatibility for existing platform transport.
+    // A workspace without its own transport cannot borrow deployment senders.
+    if(!settings.tenant_transport) return Object.fromEntries(Object.entries(base).filter(([key]) =>
+      !/^(RESEND_|SMTP_|TELNYX_|ENQUIRY_SMS_|WHATSAPP_|PLATFORM_NOTICE_FROM$|NOTIFY_FROM$|SUPPORT_FROM$|SAAS_VERIFY_FROM$)/.test(key)));
     // An explicitly owned transport never silently falls back to the platform's account.
     if(record.status!=='connected')throw reconnect();
     const own=credentials(org);
@@ -29,7 +31,7 @@ export function createTenantTransports({db,runtime,lookupTxt=resolveTxt}) {
     // Subscriber transport currently supports SMS messaging and its receipt signature.
     // Credentials and product identifiers for other Telnyx services stay platform-only.
     const shared = Object.fromEntries(Object.entries(base).filter(([name]) =>
-      !name.startsWith('TELNYX_') && !name.startsWith('ENQUIRY_SMS_')));
+      !/^(TELNYX_|ENQUIRY_SMS_|WHATSAPP_|RESEND_|SMTP_)/.test(name)));
     const sms = own.sms;
     const number = sms?.number || '';
     // A numeric sender can use its provider-assigned profile. A sender name requires an explicit owned profile.
@@ -84,24 +86,27 @@ export function createTenantTransports({db,runtime,lookupTxt=resolveTxt}) {
     }
     throw invalid('Choose email or SMS.');
   }
-  async function save(org,kind,value) {
+  async function save(org,kind,value,authorised=()=>true,onReplace=()=>{}) {
     if (applicationIsolation()) throw isolationBlocked();
     const current=row(org); if(!current)throw invalid('Open Connections before saving a provider.');
     if(typeof value.api_key!=='string' || value.api_key.length<10 || value.api_key.length>1000 || /[\r\n]/.test(value.api_key))throw invalid('Enter a valid provider API key.');
     if(value.public_key && Buffer.from(value.public_key,'base64').length!==32)throw invalid('Telnyx public key must be a Base64 Ed25519 public key.');
     if(value.webhook_secret && !/^whsec_[A-Za-z0-9+/=]+$/.test(value.webhook_secret))throw invalid('Use the Resend webhook signing secret starting with whsec_.');
     const checked=await verify(kind,value), old=credentials(org)||{},settings=parse(current.settings_json);
-    const bundle={...old,[kind]:{api_key:value.api_key,...(kind==='email'?{sender:value.sender,webhook_secret:value.webhook_secret||''}:{number:value.number,public_key:value.public_key||'',messaging_profile_id:value.messaging_profile_id||''})}};
+    const bundle={...old,[kind]:{revision:crypto.randomUUID(),api_key:value.api_key,...(kind==='email'?{sender:value.sender,webhook_secret:value.webhook_secret||''}:{number:value.number,public_key:value.public_key||'',messaging_profile_id:value.messaging_profile_id||''})}};
     const transport={...settings.transport,[kind]:checked};
     const next={...settings,tenant_transport:true,transport,token_bundle:runtime.encryptBundle(bundle),last_test_status:'pass',last_tested_at:checked.tested_at,last_test_error:null};
     db.transaction(()=>{
+      if (!authorised() || row(org)?.settings_json !== current.settings_json || row(org)?.status !== current.status)
+        throw Object.assign(new Error('Workspace access or credentials changed. Refresh and retry.'),{status:409});
+      onReplace();
       const channel=kind==='email'?'email':'sms',address=kind==='email'?value.sender.toLowerCase():value.number;
       const used=db.prepare('SELECT organisation_id FROM comms_channels WHERE channel=? AND address=?').get(channel,address);
       if(used && used.organisation_id!==org)throw Object.assign(new Error('This sender is already routed to another workspace. Use a different sender or ask its owner to disconnect it.'),{status:409});
       db.prepare("INSERT INTO comms_channels(organisation_id,channel,address,status,activated_at,created_at) VALUES (?,?,?,'active',?,?) ON CONFLICT(organisation_id,channel) DO UPDATE SET address=excluded.address,status='active',activated_at=excluded.activated_at").run(org,channel,address,checked.tested_at,checked.tested_at);
       db.prepare("UPDATE organisation_integrations SET settings_json=?,status='connected',account_label=?,connected_at=COALESCE(connected_at,?),updated_at=? WHERE organisation_id=? AND provider='email_sms'")
         .run(JSON.stringify(next),'Workspace-owned email/SMS provider',checked.tested_at,checked.tested_at,org);
-    })();
+    }).immediate();
     return transport;
   }
   async function test(org) {
@@ -123,7 +128,7 @@ export function createTenantTransports({db,runtime,lookupTxt=resolveTxt}) {
       .run(JSON.stringify({...old,...(!same?{last_test_status:null,last_tested_at:null,diagnostic:null}:{}),website}),website.verified?'connected':'setup_ready',u.hostname,at,org);
     return website;
   }
-  async function verifyWebsite(org) {
+  async function verifyWebsite(org,authorised=()=>true) {
     if (applicationIsolation()) throw isolationBlocked();
     const record=db.prepare("SELECT * FROM organisation_integrations WHERE organisation_id=? AND provider='website'").get(org),settings=parse(record?.settings_json),site=settings.website;
     if(!site)throw invalid('Save your website address first.');
@@ -134,9 +139,14 @@ export function createTenantTransports({db,runtime,lookupTxt=resolveTxt}) {
     entries=(await Promise.all(names.map(look))).flat();
     if(!entries.length)throw Object.assign(new Error(`The verification TXT record is not visible yet. In most domain dashboards the Name/Host is just ${site.verification_name.slice(0,-(site.hostname.length+1))} (the dashboard adds .${site.hostname} itself). Changes can take a few minutes to a few hours to appear; then choose Verify website again.`),{status:409});
     if(!entries.some(entry=>entry.join('')===site.verification_value))throw Object.assign(new Error('The website verification TXT record does not match this workspace.'),{status:409});
+    return db.transaction(()=>{
+    const latest=db.prepare("SELECT * FROM organisation_integrations WHERE organisation_id=? AND provider='website'").get(org);
+    if (!authorised() || latest?.settings_json !== record.settings_json || latest.status !== record.status)
+      throw Object.assign(new Error('Website or access changed. Refresh and retry.'),{status:409});
     const at=new Date().toISOString(),website={...site,verified:true,verified_at:at};
     db.prepare("UPDATE organisation_integrations SET settings_json=?,status='connected',connected_at=COALESCE(connected_at,?),updated_at=? WHERE organisation_id=? AND provider='website'").run(JSON.stringify({...settings,website,last_test_status:'pass',last_tested_at:at}),at,at,org);
     return website;
+    }).immediate();
   }
   return {environment,credentials,save,test,saveWebsite,verifyWebsite};
 }

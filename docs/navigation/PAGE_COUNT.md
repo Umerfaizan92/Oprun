@@ -12,6 +12,8 @@ Crowded console groups were merged into tabbed pages. Every old address still op
 
 Later additions: TR-42 added an "AI agents" menu page in Operations (Command center tab, Agents tab), so there were 42 pages, 31 in the menus, and Operations has 5. EXEC-08 (commit 4122c5af) added a "Receipt verification" menu page in the "My work" group (`f10/receipt-verification`): 43 pages, 32 in the menus.
 
+OPRUN-LOCAL-001 (commit cad5406, AUD-01 and AUD-06) added AI quality checks (`f01/legacy:aiquality`) as a tab of Platform AI usage, and Help & governance (`f09/legacy:help`) as a main menu page. The current total is 45 routes and 33 menu pages. Earlier addresses and operator permission boundaries remain preserved.
+
 Checked by `scripts/console-page-merge.test.mjs` and `npm run test:navigation-ui`.
 
 ## Business workspace: communications pages (TR-60)

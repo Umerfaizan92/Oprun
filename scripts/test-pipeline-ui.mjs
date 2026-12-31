@@ -87,13 +87,45 @@ try {
     await b.waitFor();
     assert.match(await b.textContent(), /Needs workers/);
     await b.getByRole('button', { name: 'Offer to workers' }).click();
-    // T-165 opens a chooser before sending any offers. With no eligible
-    // workers it explains why and disables both sending actions.
-    await b.locator('.pl-inline').getByText(/No worker is eligible/).waitFor();
-    assert.equal(await b.getByRole('button', { name: 'Offer to the workers I chose' }).isDisabled(), true);
-    assert.equal(await b.getByRole('button', { name: 'Offer to everyone eligible' }).isDisabled(), true);
-    assert.ok(!/Offered to \d+ worker/.test(await status('bookings').textContent()));
-    await b.getByRole('button', { name: 'Cancel', exact: true }).click();
+    const dialog=page.locator(
+      'dialog.pl-dispatch-dialog[open]'
+    );
+
+    await dialog.waitFor({state:'visible'});
+
+    await dialog.getByText(
+      'No new eligible candidates are available.'
+    ).waitFor();
+
+    const send=dialog.getByRole('button',{
+      name:/Send .* selected offer/
+    });
+
+    assert.equal(await send.isDisabled(),true);
+
+    assert.equal(
+      await dialog.locator(
+        'input[type=checkbox]'
+      ).count(),0
+    );
+
+    assert.equal(
+      await dialog.getByRole('button',{
+        name:/everyone eligible/i
+      }).count(),0
+    );
+
+    assert.ok(
+      !/Offered to [0-9]+ worker/.test(
+        await status('bookings').textContent()
+      )
+    );
+
+    await dialog.getByRole('button',{
+      name:'Cancel',exact:true
+    }).click();
+
+    await dialog.waitFor({state:'hidden'});
     const res = await s.call('GET', '/api/saas/work-orders', { cookie: owner.cookie });
     assert.ok(JSON.stringify(res.json).includes('Blocked kitchen drain'), 'the job exists in Jobs');
   });

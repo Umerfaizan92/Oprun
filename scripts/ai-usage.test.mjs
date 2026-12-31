@@ -228,3 +228,79 @@ test('CENTRAL-318: only the Founder can switch off an active ceiling, and a rate
   meter.commit(h, { inputTokens: 4000, outputTokens: 800 });
   assert.equal(db.prepare('SELECT cost_estimate_microcents c FROM ai_usage_ledger WHERE id=?').get(h.id).c, 2997000);
 });
+
+test('AUD-10: platform cost reporting separates unknown, zero, partial and released costs', () => {
+  const { db, meter } = fixture({ limit: 1000 });
+
+  try {
+    const add = (org, user, cost, funding = 'oprun', released = false) => {
+      const h = meter.reserve(
+        { organisation_id: org, user_id: user },
+        { operation: 'text', funding }
+      );
+
+      if (released) meter.release(h, 'Synthetic failure');
+      else meter.commit(h, {});
+
+      db.prepare(`
+        UPDATE ai_usage_ledger
+        SET cost_estimate_microcents=?, rate_basis=?
+        WHERE id=?
+      `).run(
+        cost,
+        funding === 'subscriber' ? 'subscriber' :
+        cost === null ? 'unrated' :
+        cost === 0 ? 'zero_policy' : 'approved',
+        h.id
+      );
+    };
+
+    add('org-a', 'u1', 250000000);
+    add('org-a', 'u1', null);
+    add('org-a', 'u1', 900000000, 'oprun', true);
+    add('org-a', 'u1', 800000000, 'subscriber');
+    add('org-a', 'u2', 0);
+    add('org-b', null, null);
+
+    const r = meter.platformSummary();
+
+    const a = r.by_organisation.find(x => x.organisation_id === 'org-a');
+    const b = r.by_organisation.find(x => x.organisation_id === 'org-b');
+
+    assert.equal(a.cost_microcents, 250000000);
+    assert.equal(a.priced_calls, 2);
+    assert.equal(a.unknown_cost_calls, 1);
+
+    assert.equal(b.cost_microcents, null);
+    assert.equal(b.priced_calls, 0);
+    assert.equal(b.unknown_cost_calls, 1);
+
+    const u1 = r.by_member.find(x => x.user_id === 'u1');
+    const u2 = r.by_member.find(x => x.user_id === 'u2');
+
+    assert.equal(u1.cost_microcents, 250000000);
+    assert.equal(u1.unknown_cost_calls, 1);
+    assert.equal(u2.cost_microcents, 0);
+    assert.equal(u2.unknown_cost_calls, 0);
+
+    const op = r.by_operation.find(
+      x => x.operation === 'text' && x.funding === 'oprun'
+    );
+    const sub = r.by_operation.find(
+      x => x.operation === 'text' && x.funding === 'subscriber'
+    );
+
+    assert.equal(op.cost_microcents, 250000000);
+    assert.equal(op.priced_calls, 2);
+    assert.equal(op.unknown_cost_calls, 2);
+    assert.equal(op.failed, 1);
+
+    assert.equal(sub.cost_microcents, null);
+    assert.equal(sub.priced_calls, 0);
+    assert.equal(r.unrated_calls, 2);
+    assert.equal(r.margin.status, 'unverified');
+
+  } finally {
+    db.close();
+  }
+});

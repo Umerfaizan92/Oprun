@@ -383,7 +383,24 @@ test('the existing stock adapter revalidates tenant, entitlement and session bef
       (organisation_id,user_id,membership_created_at,mode,grants_json,updated_by,updated_at)
       SELECT organisation_id,user_id,created_at,'custom','["stock.read","stock.create","stock.edit"]',user_id,'now'
       FROM memberships WHERE organisation_id=? AND user_id=?`).run(owner.org,owner.uid);
-    assert.equal((await call(owner.cookie)).status, 201);
+    // Enrolled stock remains owner-only under IND-06 authority.
+    const demotedReplay = await call(owner.cookie);
+    assert.equal(demotedReplay.status, 404, demotedReplay.text);
+    assert.equal(demotedReplay.json.code, 'C02_TARGET_UNAVAILABLE');
+
+    const demotedNew = await server.call('POST', path, {
+      cookie: owner.cookie,
+      body,
+      headers: { 'Idempotency-Key': randomUUID() }
+    });
+
+    assert.equal(demotedNew.status, 404, demotedNew.text);
+    assert.equal(demotedNew.json.code, 'C02_TARGET_UNAVAILABLE');
+
+    assert.equal(db.prepare(
+      'SELECT count(*) FROM stock_moves WHERE organisation_id=? AND item_id=?'
+    ).pluck().get(owner.org,item), 1);
+
     db.prepare(`UPDATE staff_access_policies SET grants_json='["stock.read","stock.create"]' WHERE organisation_id=? AND user_id=?`).run(owner.org,owner.uid);
     assert.ok((await call(owner.cookie)).status >= 400);
     db.prepare("UPDATE memberships SET status='revoked' WHERE organisation_id=? AND user_id=?").run(owner.org,owner.uid);

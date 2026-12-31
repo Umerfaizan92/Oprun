@@ -38,6 +38,14 @@ test('workers cannot accept overlapping known-duration jobs and adjacent slots r
   db.prepare("UPDATE memberships SET role='employee' WHERE user_id=? AND organisation_id=?").run(actor.uid,actor.org);
   db.prepare(`INSERT INTO workers(id,organisation_id,user_id,full_name,status,approved_for_scheduling,declared_work_status,created_at,updated_at)
     VALUES (?,?,?,'Synthetic worker','active',1,'australian_citizen',?,?)`).run(worker,actor.org,actor.uid,now,now);
+  db.prepare(`INSERT INTO worker_compliance_requirements
+    (id,organisation_id,worker_id,requirement_code,category,label,
+     required,status,verification_method,evidence_reference,
+     verified_at,created_at,updated_at)
+    VALUES (?,?,?,'synthetic_work_rights','work_rights',
+    'Synthetic work rights evidence',1,'verified',
+    'authorised_review','TEST-FIXTURE-ONLY',?,?,?)`)
+    .run(randomUUID(),actor.org,worker,now,now,now);
   const offer=(start,hours,status='awaiting_allocation')=>{
     const job=randomUUID(),id=randomUUID();
     db.prepare(`INSERT INTO work_orders(id,organisation_id,title,start_at,estimated_hours,status,created_at,updated_at)
@@ -56,7 +64,16 @@ test('workers cannot accept overlapping known-duration jobs and adjacent slots r
   const accepted=results[0].status===200?a:b;
   const manager=await seedOwner(s,{email:'manager-ind02@example.test'});
   db.prepare('UPDATE memberships SET organisation_id=?,role=? WHERE user_id=?').run(actor.org,'manager',manager.uid);
-  assert.equal((await s.call('POST','/api/saas/work-orders/'+accepted.job+'/offer',{cookie:manager.cookie,body:{}})).status,409);
+  // F01/F02: unauthorised dispatch must be refused
+  // before disclosing the allocation state.
+  assert.equal((await s.call('POST','/api/saas/work-orders/'+accepted.job+'/offer',{cookie:manager.cookie,body:{}})).status,403);
+
+  // An authorised owner still receives the scheduling conflict.
+  const dispatchOwner=await seedOwner(s,{email:'dispatch-owner-ind02@example.test'});
+  db.prepare('UPDATE memberships SET organisation_id=?,role=? WHERE user_id=?')
+    .run(actor.org,'owner',dispatchOwner.uid);
+
+  assert.equal((await s.call('POST','/api/saas/work-orders/'+accepted.job+'/offer',{cookie:dispatchOwner.cookie,body:{}})).status,409);
   assert.equal(db.prepare('SELECT status FROM work_orders WHERE id=?').get(accepted.job).status,'allocated');
   assert.equal((await send(offer('2030-04-02T04:00:00Z',1,'cancelled'))).status,409);
   db.prepare("INSERT INTO staff_availability(organisation_id,user_id,status,returns_at,updated_at) VALUES (?,?,'on_leave',?,?)")

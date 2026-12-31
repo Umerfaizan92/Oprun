@@ -46,7 +46,7 @@ export function checkOauthRedirect({provider,uri,allowedHosts=[],production=fals
   if(production&&!hosts.length)return {ok:false,reason:'No trusted callback host is configured.'};
   if(!(local&&!production)&&hosts.length&&!hosts.includes(url.host.toLowerCase()))return {ok:false,reason:'The callback address points to a different website than this application.'};
   const match=/^\/api\/saas\/integrations\/oauth\/([a-z_]+)\/callback$/.exec(url.pathname),segment=match?.[1];
-  const pathOk=(segment&&(segment===provider||OAUTH_CALLBACK_ALIASES[segment]?.includes(provider)))||(provider==='tiktok'&&url.pathname==='/api/tiktok/callback');
+  const pathOk=(segment&&(segment===provider||Array.isArray(OAUTH_CALLBACK_ALIASES[segment]) && OAUTH_CALLBACK_ALIASES[segment].includes(provider)))||(provider==='tiktok'&&url.pathname==='/api/tiktok/callback');
   if(!pathOk)return {ok:false,reason:'The callback address does not end in a callback route this connection supports.'};
   return {ok:true,reason:''};
 }
@@ -77,11 +77,11 @@ export function createIntegrationOAuthStore({db, secret, production=false, clock
     return {state,payload:state,cookie:cookie(provider,browser,900,new URL(redirect_uri).pathname),verifier:verifier(state)};
   }
   function hasAuthority(row) {
-    if(!row||clock()-row.created_at>900000||row.created_at>clock())return false;
+    if(!row||clock()-row.created_at>=900000||row.created_at>clock())return false;
     const member=db.prepare(`SELECT m.role FROM memberships m JOIN users u ON u.id=m.user_id JOIN user_sessions s ON s.user_id=u.id
       WHERE m.organisation_id=? AND m.user_id=? AND m.status='active' AND u.status='active' AND s.id=? AND s.expires_at>?`).get(row.organisation_id,row.user_id,row.session_id,new Date(clock()).toISOString());
     if (!member || !['owner','admin','super_admin'].includes(member.role)) return false;
-    if (!authorised(row.organisation_id,row.user_id,member.role)) return false;
+    if (!authorised(row.organisation_id,row.user_id,member.role,row.session_id)) return false;
     return true;
   }
   function stillAuthorised(raw) {
@@ -96,7 +96,7 @@ export function createIntegrationOAuthStore({db, secret, production=false, clock
     return db.transaction(()=>{
       const row=db.prepare('SELECT * FROM integration_oauth_sessions WHERE state_hash=?').get(hash(raw));
       const aliases=OAUTH_CALLBACK_ALIASES;
-      if (!row || row.consumed_at!==null || clock()-row.created_at>900000 || row.created_at>clock() || !(pathProvider===row.provider || aliases[pathProvider]?.includes(row.provider))) return null;
+      if (!row || row.consumed_at!==null || clock()-row.created_at>=900000 || row.created_at>clock() || !(pathProvider===row.provider || Array.isArray(aliases[pathProvider]) && aliases[pathProvider].includes(row.provider))) return null;
       const browser=String(cookieHeader).split(';').map(s=>s.trim()).find(s=>s.startsWith(cookieName(row.provider)+'='))?.split('=').slice(1).join('=') || '';
       if (!browser || hash(browser)!==row.browser_hash) return null;
       if(!hasAuthority(row))return null;
@@ -108,9 +108,13 @@ export function createIntegrationOAuthStore({db, secret, production=false, clock
   function originFor(raw,pathProvider,currentHost) {
     if (typeof raw!=='string' || !/^[\w-]{43}$/.test(raw)) return null;
     const row=db.prepare('SELECT * FROM integration_oauth_sessions WHERE state_hash=?').get(hash(raw));
-    if (!row || row.consumed_at!==null || clock()-row.created_at>900000 || !(pathProvider===row.provider || OAUTH_CALLBACK_ALIASES[pathProvider]?.includes(row.provider))) return null;
+    if (!row || row.consumed_at!==null || clock()-row.created_at>=900000 || !(pathProvider===row.provider || Array.isArray(OAUTH_CALLBACK_ALIASES[pathProvider]) && OAUTH_CALLBACK_ALIASES[pathProvider].includes(row.provider))) return null;
     return row.origin_host && row.origin_host!==String(currentHost||'').toLowerCase() ? row.origin_host : null;
   }
   const owns=(raw,provider)=>typeof raw==='string' && /^[\w-]{43}$/.test(raw) && Boolean(db.prepare('SELECT 1 FROM integration_oauth_sessions WHERE state_hash=? AND provider=?').get(hash(raw),provider));
-  return {begin,consume,verifier,owns,originFor,stillAuthorised};
+  // Remove both pending states and consumed grants still exchanging tokens.
+  function invalidate(org,provider) {
+    db.prepare('DELETE FROM integration_oauth_sessions WHERE organisation_id=? AND provider=?').run(org,provider);
+  }
+  return {begin,consume,verifier,owns,originFor,stillAuthorised,invalidate};
 }

@@ -24,7 +24,11 @@ test('OAuth is browser/session/member bound, single use and provider checked',()
   db.prepare("UPDATE memberships SET status='inactive'").run();
   assert.equal(store.consume(newer.state,'x',cookie(newer)),null);
   db.prepare("UPDATE memberships SET status='active'").run();
-  const expiring=begin('meta');stamp+=900001;
+  const pending=begin('meta');store.invalidate('org-a','meta');
+  assert.equal(store.consume(pending.state,'meta',cookie(pending)),null);
+  assert.equal(store.stillAuthorised(f.state),true);store.invalidate('org-a','google_seo');
+  assert.equal(store.stillAuthorised(f.state),false);
+  const expiring=begin('meta');stamp+=900000;
   assert.equal(store.consume(expiring.state,'meta',cookie(expiring)),null);
   stamp=Date.now();const revoked=begin('youtube');db.prepare("DELETE FROM user_sessions").run();
   assert.equal(store.consume(revoked.state,'youtube',cookie(revoked)),null,'signed-out session cannot complete a connection');

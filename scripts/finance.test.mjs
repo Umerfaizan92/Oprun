@@ -384,3 +384,198 @@ test('quotes and invoices can be emailed to the customer from the record, only o
   r = await s.call('POST', `/api/saas/finance/documents/${inv.id}/send`, { cookie: other.cookie, body: {} }); assert.equal(r.status, 404);
   assert.ok(cust);
 });
+
+test('AUD-17: payment overview totals exceed display limit and preserve tenant isolation', async (t) => {
+  const { s, owner, O, sql, job, stop } = await setup();
+  t.after(stop);
+
+  const before = await O('GET', '/api/saas/payments/overview');
+  assert.equal(before.status, 200, before.text);
+  const base = before.json.totals;
+
+  const past = new Date(Date.now() - 86400000).toISOString();
+  const future = new Date(Date.now() + 86400000).toISOString();
+
+  for (let i = 0; i < 205; i++) {
+    const id = job(`AUD17 synthetic job ${i}`, 10000);
+    sql(
+      'UPDATE work_orders SET paid_cents=?,late_fee_cents=?,due_at=? WHERE id=? AND organisation_id=?',
+      2000, 500, i < 100 ? past : future, id, owner.org
+    );
+  }
+
+  // Fully paid records must not increase outstanding totals.
+  const settled = job('AUD17 settled job', 10000);
+  sql(
+    'UPDATE work_orders SET paid_cents=10000 WHERE id=? AND organisation_id=?',
+    settled, owner.org
+  );
+
+  const r = await O('GET', '/api/saas/payments/overview');
+  assert.equal(r.status, 200, r.text);
+
+  assert.equal(r.json.unpaid.length, 200);
+  assert.equal(r.json.totals.unpaid_count, base.unpaid_count + 205);
+  assert.equal(r.json.totals.unpaid_cents, base.unpaid_cents + 1742500);
+  assert.equal(r.json.totals.overdue_count, base.overdue_count + 100);
+  assert.equal(r.json.totals.overdue_cents, base.overdue_cents + 850000);
+  assert.equal(r.json.totals.late_fees_cents, base.late_fees_cents + 102500);
+  assert.equal(r.json.totals.paid_30d_cents, base.paid_30d_cents);
+
+  const other = await seedOwner(s, {
+    business: 'AUD17 Isolated Business',
+    email: 'aud17-isolation@example.test'
+  });
+
+  const isolated = await s.call(
+    'GET', '/api/saas/payments/overview',
+    { cookie: other.cookie }
+  );
+
+  assert.equal(isolated.status, 200, isolated.text);
+  assert.equal(isolated.json.totals.unpaid_cents, 0);
+  assert.equal(isolated.json.totals.unpaid_count, 0);
+  assert.equal(isolated.json.unpaid.length, 0);
+});
+
+test('AUD-17: authoritative revenue series reconciles high-volume payments and currency conflicts', async (t) => {
+  const { s, owner, O, sql, job, stop } = await setup();
+  t.after(stop);
+
+  const before = await O('GET', '/api/saas/payments/overview');
+  assert.equal(before.status, 200, before.text);
+  const base = before.json.revenue;
+  assert.equal(base.available, true);
+
+  const j = job('AUD17 synthetic revenue', 1000000);
+  const now = new Date().toISOString();
+
+  const payment = (amount, age, currency = base.currency, status = 'paid') => {
+    const at = new Date(Date.now() - age * 86400000).toISOString();
+    sql(
+      `INSERT INTO job_payments
+       (id,organisation_id,work_order_id,provider,method,status,
+        amount_cents,currency,created_at,updated_at,paid_at)
+       VALUES (?,?,?,'manual','cash',?,?,?,?,?,?)`,
+      crypto.randomUUID(), owner.org, j, status,
+      amount, currency.toLowerCase(), now, now, at
+    );
+  };
+
+  for (let i = 0; i < 205; i++) payment(100, 1 + i % 28);
+
+  payment(5000, 45);
+  payment(9000, -2);
+  payment(7000, 75);
+  payment(8000, 5, base.currency, 'pending');
+
+  const r = await O('GET', '/api/saas/payments/overview');
+  assert.equal(r.status, 200, r.text);
+
+  const rev = r.json.revenue;
+  assert.equal(rev.available, true);
+  assert.equal(rev.series.length, 30);
+  assert.equal(rev.current_cents, base.current_cents + 20500);
+  assert.equal(rev.previous_cents, base.previous_cents + 5000);
+  assert.equal(rev.current_count, base.current_count + 205);
+  assert.equal(rev.series.reduce((n,v)=>n+v.amount_cents,0), rev.current_cents);
+  assert.equal(rev.series.reduce((n,v)=>n+v.payment_count,0), rev.current_count);
+  assert.equal(r.json.totals.paid_30d_cents, rev.current_cents);
+
+  const other = await seedOwner(s, {
+    business: 'AUD17 Revenue Isolation',
+    email: 'aud17-revenue-isolation@example.test'
+  });
+
+  const isolated = await s.call(
+    'GET', '/api/saas/payments/overview',
+    { cookie: other.cookie }
+  );
+
+  assert.equal(isolated.status, 200, isolated.text);
+  assert.equal(isolated.json.revenue.current_cents, 0);
+  assert.equal(isolated.json.revenue.current_count, 0);
+
+  payment(10000, 2, base.currency === 'USD' ? 'GBP' : 'USD');
+
+  const conflict = await O('GET', '/api/saas/payments/overview');
+  assert.equal(conflict.status, 200, conflict.text);
+  assert.equal(conflict.json.revenue.available, false);
+  assert.equal(conflict.json.revenue.reason, 'currency_conflict');
+  assert.equal(conflict.json.revenue.series, null);
+  assert.equal(conflict.json.totals.paid_30d_cents, null);
+});
+
+
+test('AUD-17: job reporting exceeds display limit and preserves tenant isolation', async (t) => {
+  const { s, owner, O, sql, job, stop } = await setup();
+  t.after(stop);
+
+  const before = await O('GET', '/api/saas/finance/jobs');
+  assert.equal(before.status, 200, before.text);
+  const base = before.json.summary;
+  assert.ok(base);
+
+  const now = new Date().toISOString();
+
+  for (let i = 0; i < 325; i++) {
+    const id = job(`AUD17 reporting job ${i}`, 10000);
+
+    if (i < 150) {
+      sql(
+        `UPDATE work_orders
+         SET invoice_issued_at=?,paid_cents=?
+         WHERE id=? AND organisation_id=?`,
+        now, 4000, id, owner.org
+      );
+    } else if (i < 175) {
+      sql(
+        `UPDATE work_orders
+         SET status='cancelled',invoice_issued_at=NULL
+         WHERE id=? AND organisation_id=?`,
+        id, owner.org
+      );
+    } else {
+      sql(
+        `UPDATE work_orders
+         SET invoice_issued_at=NULL,status='scheduled'
+         WHERE id=? AND organisation_id=?`,
+        id, owner.org
+      );
+    }
+  }
+
+  const r = await O('GET', '/api/saas/finance/jobs');
+  assert.equal(r.status, 200, r.text);
+
+  assert.equal(r.json.jobs.length, 300);
+  assert.equal(r.json.display_limit, 300);
+  assert.equal(r.json.truncated, true);
+
+  const totals = r.json.summary;
+
+  assert.equal(totals.total_jobs, base.total_jobs + 325);
+  assert.equal(totals.booked_count, base.booked_count + 150);
+  assert.equal(totals.booked_cents, base.booked_cents + 1500000);
+  assert.equal(totals.invoiced_job_count, base.invoiced_job_count + 150);
+  assert.equal(totals.invoiced_cents, base.invoiced_cents + 1500000);
+  assert.equal(totals.paid_on_invoiced_cents, base.paid_on_invoiced_cents + 600000);
+
+  const other = await seedOwner(s, {
+    business: 'AUD17 Job Reporting Isolation',
+    email: 'aud17-job-reporting@example.test'
+  });
+
+  const isolated = await s.call(
+    'GET', '/api/saas/finance/jobs',
+    { cookie: other.cookie }
+  );
+
+  assert.equal(isolated.status, 200, isolated.text);
+  assert.equal(isolated.json.jobs.length, 0);
+  assert.equal(isolated.json.summary.total_jobs, 0);
+  assert.equal(isolated.json.summary.booked_cents, 0);
+  assert.equal(isolated.json.summary.invoiced_cents, 0);
+  assert.equal(isolated.json.summary.paid_on_invoiced_cents, 0);
+  assert.equal(isolated.json.truncated, false);
+});

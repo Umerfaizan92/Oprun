@@ -75,7 +75,8 @@ test('F02 owned transport cannot silently reuse platform SMTP or decrypt a corru
   assert.equal(own.RESEND_API_KEY,'');
   assert.equal(own.TELNYX_API_KEY,'synthetic-sms');
   assert.throws(()=>svc.environment('tenant-b',platform),{status:409});
-  assert.equal(svc.environment('legacy-tenant',platform),platform);
+  assert.deepEqual(svc.environment('legacy-tenant',platform),{});
+  assert.equal(svc.environment('platform',platform),platform);
 });
 
 test('F03 active backup configuration rejects cross-family and ambiguous credentials before normalizing',()=>{
@@ -170,7 +171,7 @@ test('F05/F06 signed platform settlement needs the attempt, is retryable after a
 
 test('F07 failed owned receipt rolls back effects, keeps pending admission and applies once on retry',async t=>{
   const db=dbFor(t);
-  db.exec("CREATE TABLE communication_deliveries(organisation_id,provider,provider_id); INSERT INTO communication_deliveries VALUES ('a','telnyx','message'); CREATE TABLE effect (value)");
+  db.exec("CREATE TABLE communication_deliveries(organisation_id,provider,provider_id,channel,account_scope); INSERT INTO communication_deliveries VALUES ('a','telnyx','message','sms','tenant:a'); CREATE TABLE effect (value)");
   const {app,post}=routes();
   let fault=true, notices=0;
   installTenantIntegrationWebhooks(app,{db,credentials:()=>({sms:{public_key:'synthetic'}}),verifyTelnyx:()=>true,

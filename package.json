@@ -1,7 +1,7 @@
 {
   "name": "oprun",
   "version": "19.0.0",
-  "description": "Oprun: Run your world. Multi-tenant AI office manager for Australian service businesses: workforce compliance (Fair Work, VEVO), omnichannel inbox with human-approved AI drafts, job ledger and a tamper-evident audit trail.",
+  "description": "Oprun: RUN THE WORLD. Multi-tenant AI office manager for Australian service businesses: workforce compliance (Fair Work, VEVO), omnichannel inbox with human-approved AI drafts, job ledger and a tamper-evident audit trail.",
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
@@ -107,6 +107,7 @@
     "nodemailer": "10.5.0",
     "qrcode": "^1.5.4",
     "resend": "6.38.0",
+    "saxes": "^6.0.0",
     "sharp": "^0.35.5",
     "web-push": "^3.6.7",
     "zod": "^4.6.7"
@@ -119,7 +120,7 @@
     "@mediapipe/selfie_segmentation": "^0.1.1675465747",
     "axe-core": "4.14.0",
     "esbuild": "0.25.12",
-    "jsdom": "26.1.0",
+    "jsdom": "29.1.1",
     "pixelmatch": "7.2.0",
     "playwright": "1.62.1",
     "pngjs": "7.0.0",

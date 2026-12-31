@@ -1,0 +1,320 @@
+/* AUD-17C.4: bounded inventory presentation. */
+#stock-view {
+  --stock-gold:#d6b674;
+  --stock-line:rgba(214,182,116,.24);
+  --stock-surface:#111b2b;
+  --stock-copy:#f1eee7;
+  --stock-muted:#aeb9c9;
+}
+#stock-view .stock-intelligence {
+  display:grid;
+  gap:16px;
+  min-width:0;
+}
+#stock-view .stock-hero {
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  min-height:170px;
+  display:flex;
+  align-items:center;
+  padding:clamp(20px,4vw,42px);
+  border:1px solid var(--stock-line);
+  border-radius:20px;
+  background:linear-gradient(115deg,#101a2b,#172b42 75%,#302a20);
+  color:#f5efe3;
+}
+#stock-view .stock-hero-copy {
+  position:relative;
+  z-index:1;
+  max-width:580px;
+}
+#stock-view .stock-kicker {
+  color:#e2c58b;
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:.16em;
+}
+#stock-view .stock-hero h2 {
+  font-size:clamp(25px,3vw,42px);
+  margin:10px 0;
+  line-height:1.15;
+}
+#stock-view .stock-hero p {
+  color:#d2dce8;
+  max-width:420px;
+  margin:0;
+}
+#stock-view .stock-orbit {
+  position:absolute;
+  z-index:-1;
+  width:320px;
+  aspect-ratio:1;
+  right:-45px;
+  top:-75px;
+  border-radius:50%;
+  border:1px solid #b49b6555;
+  background:radial-gradient(circle at 40% 35%,#af92592e,transparent 65%);
+  box-shadow:0 0 0 28px #b49b650c,0 0 0 56px #b49b6509;
+}
+#stock-view #stock-kpis {
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:12px;
+}
+#stock-view #stock-kpis article {
+  border:1px solid var(--stock-line);
+  border-radius:15px;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+#stock-view .stock-toolbar {
+  display:grid;
+  grid-template-columns:minmax(0,2fr) minmax(0,1fr);
+  gap:12px;
+  margin:12px 0;
+}
+#stock-view .stock-toolbar label {
+  display:grid;
+  gap:6px;
+  min-width:0;
+  font-size:13px;
+}
+#stock-view .stock-toolbar :is(input,select) {
+  width:100%;
+  min-width:0;
+  min-height:44px;
+}
+#stock-view .stock-result-count,
+#stock-view .stock-load-status {
+  font-size:13px;
+  color:var(--stock-muted);
+}
+#stock-view #stock-list {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px;
+}
+#stock-view .stock-location-action,
+#stock-view #stock-list > .empty-state {
+  grid-column:1/-1;
+}
+#stock-view .stock-product-card {
+  display:grid;
+  gap:14px;
+  padding:16px;
+  min-width:0;
+  border:1px solid var(--stock-line);
+  border-radius:16px;
+  background:var(--stock-surface);
+  color:var(--stock-copy);
+}
+#stock-view .stock-product-card header {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:flex-start;
+  gap:10px;
+}
+#stock-view .stock-product-identity {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-width:0;
+  flex:1 1 180px;
+  overflow-wrap:anywhere;
+}
+#stock-view .stock-product-symbol {
+  display:grid;
+  place-items:center;
+  flex:0 0 42px;
+  height:42px;
+  border:1px solid var(--stock-line);
+  border-radius:12px;
+  color:var(--stock-gold);
+  font-size:25px;
+}
+#stock-view .stock-product-meta {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px 14px;
+  font-size:12px;
+  color:var(--stock-muted);
+  overflow-wrap:anywhere;
+}
+#stock-view .stock-card-metrics {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));
+  gap:8px;
+}
+#stock-view .stock-card-metric {
+  display:grid;
+  gap:6px;
+  min-width:0;
+  padding:10px;
+  border:1px solid var(--stock-line);
+  border-radius:10px;
+  overflow-wrap:anywhere;
+}
+#stock-view .stock-card-metric span {
+  font-size:11px;
+  color:var(--stock-muted);
+}
+#stock-view .stock-card-metric strong {
+  font-size:15px;
+}
+#stock-view .stock-card-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+}
+#stock-view button,
+.stock-operation-dialog button {
+  min-height:44px;
+}
+#stock-view :is(button,input,select):focus-visible,
+.stock-operation-dialog :is(button,input,select):focus-visible {
+  outline:2px solid #c5a15b;
+  outline-offset:3px;
+}
+.stock-operation-dialog {
+  width:min(620px,calc(100% - 24px));
+  max-height:calc(100dvh - 32px);
+  overflow:auto;
+  padding:20px;
+  border:1px solid #a78c5555;
+  border-radius:18px;
+  background:#111b2b;
+  color:#f1eee7;
+}
+.stock-operation-dialog::backdrop {
+  background:rgba(0,0,0,.65);
+}
+.stock-operation-dialog form {
+  display:grid;
+  gap:12px;
+  margin-top:16px;
+  padding:16px;
+  border:1px solid #a78c5555;
+  border-radius:12px;
+}
+.stock-operation-dialog label {
+  display:grid;
+  gap:6px;
+  min-width:0;
+}
+.stock-operation-dialog :is(input,select) {
+  width:100%;
+  min-width:0;
+  min-height:44px;
+}
+html[data-theme="light"] #stock-view {
+  --stock-gold:#79591d;
+  --stock-line:#d9c9a8;
+  --stock-surface:#fffdf7;
+  --stock-copy:#263044;
+  --stock-muted:#536174;
+}
+html[data-theme="light"] .stock-operation-dialog {
+  background:#fffdf7;
+  color:#263044;
+}
+@media(max-width:900px) {
+  #stock-view #stock-kpis {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  #stock-view #stock-list {
+    grid-template-columns:minmax(0,1fr);
+  }
+}
+@media(max-width:480px) {
+  #stock-view .stock-toolbar {
+    grid-template-columns:minmax(0,1fr);
+  }
+  #stock-view .stock-product-card {
+    padding:12px;
+  }
+  #stock-view .stock-card-actions button {
+    flex:1 1 120px;
+  }
+  #stock-view .stock-orbit {
+    opacity:.4;
+  }
+  .stock-operation-dialog {
+    padding:14px;
+  }
+}
+@media(forced-colors:active) {
+  #stock-view .stock-product-card,
+  #stock-view .stock-card-metric,
+  .stock-operation-dialog {
+    border:1px solid CanvasText;
+  }
+}
+
+/* AUD-17C.4 — inventory movement history */
+.stock-history-dialog {
+  width: min(680px, calc(100vw - 24px));
+  max-height: 85dvh;
+  overflow: auto;
+  box-sizing: border-box;
+}
+.stock-history-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.stock-history-header h2 {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.stock-history-header small {
+  font-size: 11px;
+  letter-spacing: .12em;
+}
+.stock-history-list {
+  display: grid;
+  gap: 12px;
+}
+.stock-history-entry {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: start;
+  gap: 8px 16px;
+  border: 1px solid currentColor;
+  border-color: color-mix(in srgb,currentColor 15%,transparent);
+  border-radius: 12px;
+  padding: 16px;
+}
+.stock-history-entry small {
+  display: block;
+  margin-top: 6px;
+  opacity: .8;
+}
+.stock-history-entry p {
+  grid-column: 1/-1;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.stock-history-entry strong {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.stock-history-button,
+.stock-history-header button {
+  min-height: 44px;
+}
+.stock-history-button {
+  width: 100%;
+  margin-top: 12px;
+}
+@media(max-width:480px) {
+  .stock-history-entry {
+    grid-template-columns: minmax(0,1fr);
+    padding: 12px;
+  }
+  .stock-history-dialog {
+    max-height: 80dvh;
+  }
+}

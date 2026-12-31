@@ -11,7 +11,39 @@ const root = new URL('../saas/', import.meta.url).pathname;
 const files = [];
 (function walk(d) { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else if (/\.css$/.test(f.name)) files.push(p); } })(root);
 const used = new Map();
-for (const f of files) for (const m of fs.readFileSync(f, 'utf8').matchAll(/(?:max|min)-width\s*:\s*(\d+(?:\.\d+)?)px/g)) { const v = Number(m[1]); if (!used.has(v)) used.set(v, new Set()); used.get(v).add(path.relative(root, f)); }
+
+function mediaWidths(source) {
+  const clean = source.replace(/\/\*[\s\S]*?\*\//g, '');
+  const widths = [];
+  for (const query of clean.matchAll(/@media\b[^{]*/gi)) {
+    for (const m of query[0].matchAll(
+      /(?:max|min)-width\s*:\s*(\d+(?:\.\d+)?)px/gi
+    )) widths.push(Number(m[1]));
+  }
+  return widths;
+}
+
+for (const f of files) {
+  for (const v of mediaWidths(fs.readFileSync(f, 'utf8'))) {
+    if (!used.has(v)) used.set(v, new Set());
+    used.get(v).add(path.relative(root, f));
+  }
+}
+
+test('breakpoint scanner distinguishes media queries from component dimensions', () => {
+  assert.deepEqual(
+    mediaWidths(`
+      .button { min-width:76px; max-width:132px; }
+      .hidden { max-width:1px; }
+      /* @media(max-width:333px) {} */
+      @media (max-width:700px) { .button { width:100%; } }
+      @media (min-width:1024px) { .button { width:auto; } }
+      @media (max-width:777px) { .button { display:block; } }
+    `),
+    [700, 1024, 777]
+  );
+});
+
 
 test('CSS uses only the agreed breakpoints or already-listed legacy ones', () => {
   const legacy = JSON.parse(fs.readFileSync(new URL('../qa/breakpoints-legacy.json', import.meta.url), 'utf8')).widths;
@@ -29,6 +61,17 @@ test('the platform script and adaptive layout are on every app page, before the 
     } else {
       assert.match(s, /<head><script src="ds\/platform\.js\?v=[\d.]+"><\/script>/, f + ' loads ds/platform.js first');
     }
-    assert.match(s, /<link rel="stylesheet" href="ds\/layout\.css\?v=[\d.]+"><\/head>/, f + ' loads ds/layout.css last');
+
+    const head = s.split(/<\/head>/i)[0];
+    const styles = [...head.matchAll(/<link\b[^>]*>/gi)]
+      .map(m => m[0])
+      .filter(tag => /\brel=["']stylesheet["']/i.test(tag));
+    assert.ok(styles.length, f + ' has stylesheets');
+    assert.match(
+      styles.at(-1),
+      /\bhref=["']ds\/layout\.css\?v=[\d.]+["']/,
+      f + ' loads ds/layout.css last'
+    );
+
   }
 });

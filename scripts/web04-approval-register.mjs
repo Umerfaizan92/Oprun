@@ -58,7 +58,7 @@ for (const f of SHOWROOM_FEATURES) {
   row('Video', f.video ? 'Provided' : 'None. Labelled synthetic interactive demonstration used.');
   L.push('', box, '');
 }
-L.push(`### ${id('S')} · Dedicated showroom page proposal · PENDING`, '', '- Proposed address: `/showroom`. Not registered; the sitemap is unchanged until approval.', '- Layout (shown in the private owner review): slogan "Run the world.", heading "See every part of Oprun at work", the introduction, the full showroom, and a closing line "Ready to try it with your own business? Start your free trial, and nothing leaves your business until you approve it."', '- Implementing it needs a route in `src/public-site.js`, a sitemap entry and the normal release process after approval.', '', box, '');
+L.push(`### ${id('S')} · Dedicated showroom page proposal · PENDING`, '', '- Proposed address: `/showroom`. Not registered; the sitemap is unchanged until approval.', '- Layout (shown in the private owner review): slogan "Run the world.", heading "See every part of Oprun at work", the introduction, the full showroom, and a closing line "Ready to try it with your own business? Explore Oprun with approval controls for supported workflows."', '- Implementing it needs a route in `src/public-site.js`, a sitemap entry and the normal release process after approval.', '', box, '');
 L.push(`### ${id('S')} · Showroom public visibility · PENDING`, '', 'Publishes the showroom on the home page (and on `/showroom` if that page is approved). Gates: `contentApproved` and `publicVisibilityApproved`.', '', box, '');
 
 // ---------- Media and disclosure

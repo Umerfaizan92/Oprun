@@ -86,7 +86,15 @@
     register.append(status);
     host.append(register);
     let organisations;
-    try { ({ organisations } = await api('/api/operator/billing/receipt-scopes')); }
+    try {
+      const availability = await api('/api/operator/billing/receipt-availability');
+      if (availability.enabled === false) {
+        status.textContent = 'Receipt recovery is not enabled.';
+        return;
+      }
+      if (availability.enabled !== true) throw new Error('Receipt availability unknown.');
+      ({ organisations } = await api('/api/operator/billing/receipt-scopes'));
+    }
     catch (error) {
       status.textContent = error.message === 'Receipt action unavailable.'
         ? 'Receipt recovery is unavailable for this account.' : 'Could not load receipt recovery.';
@@ -258,7 +266,7 @@
         section('Payment credential custody',
           table([['provider','Provider',label],['status','Deployment readiness',label]],custody.credential_readiness || []),
           table([['invoice_id','Invoice identifier'],['provider','Provider',label],['created_at','Held since']],custody.holds,'No uncertain checkout holds.'),
-          table([['number','Invoice'],['provider','Provider',label],['state','Custody state',label]],custody.attempts,'No recorded platform attempts.')));
+          table([['number','Invoice'],['provider','Provider',label],['state','Custody state',label],['credential_state','Credential state',label]],custody.attempts,'No recorded platform attempts.')));
 
     },
     async system(host, api) {
@@ -314,7 +322,7 @@
     async 'platform/compliance'(host, api) {
       const d = await api('/api/operator/platform/compliance');
       host.append(
-        grid(stat('Terms version in force', d.legal.current_version), stat('Owners on the current terms', d.legal.accepted_current_version === null ? 'Not recorded' : `${d.legal.accepted_current_version} of ${d.legal.business_owners}`), stat('Operator MFA required', d.operator_mfa_required ? 'Yes' : 'No')),
+        grid(stat('Terms version in force', d.legal.current_version), stat('Owners on the current terms', d.legal.accepted_current_version === null ? 'Not recorded' : `${d.legal.accepted_current_version} of ${d.legal.business_owners}`), stat('Legacy shared-key MFA required', d.operator_mfa_required ? 'Yes' : 'No')),
         section('Privacy requests', table([['type', 'Request', label], ['status', 'Status', label], ['count', 'Count']], d.privacy_requests, 'No privacy requests.')),
         section('Support cases and complaints', table([['category', 'Category', label], ['status', 'Status', label], ['count', 'Count']], d.support_cases, 'No support cases.')),
         section('Account deletion requests', table([['status', 'Status', label], ['count', 'Count']], d.account_deletions, 'No deletion requests.'))
@@ -323,7 +331,7 @@
     async 'platform/configuration'(host, api) {
       const d = await api('/api/operator/platform/configuration');
       host.append(
-        section('Environment', table([['k', 'Setting'], ['v', 'Value', (v) => (typeof v === 'boolean' ? yes(v) : String(v ?? 'Not set'))]], [{ k: 'Environment', v: d.environment }, { k: 'Public address', v: d.public_base_url }, { k: 'Operator MFA required', v: d.security.operator_mfa_required }, { k: 'Founder key set', v: d.security.admin_key_set }])),
+        section('Environment', table([['k', 'Setting'], ['v', 'Value', (v) => (typeof v === 'boolean' ? yes(v) : String(v ?? 'Not set'))]], [{ k: 'Environment', v: d.environment }, { k: 'Public address', v: d.public_base_url }, { k: 'Legacy shared-key MFA required', v: d.security.operator_mfa_required }, { k: 'Founder key set', v: d.security.admin_key_set }])),
         section('Providers connected', table([['k', 'Provider'], ['v', 'Connected', yes]], Object.entries(d.providers).map(([k, v]) => ({ k: label(k), v })))),
         section('Feature access', note(d.feature_access.model),
           table([['name', 'Plan'], ['monthly_fee_cents', 'Price a month', money], ['limits', 'Limits', (v) => Object.entries(v || {}).map(([k, x]) => `${label(k)}: ${typeof x === 'object' ? JSON.stringify(x) : x}`).join(' · ') || 'No limits recorded']], d.feature_access.plans),

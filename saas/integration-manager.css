@@ -77,3 +77,78 @@ html[data-theme="light"] .cl-result.connection-error{color:#b42318}
 html body #workspace .cl-row>.integration-logo{width:auto;max-inline-size:64px;justify-self:start;--tile:40px}
 html body #workspace .cl-row>.brand-logo-pair .brand-tile{--tile:28px}
 @media (min-width:1024px){.cl-row{grid-template-columns:64px minmax(0,1fr) 250px 290px}.cl-status{justify-self:start}}
+
+/* Workspace-owned account directory */
+#integration-self-service {container-type:inline-size;min-width:0}
+#integration-self-service > div {min-width:0}
+#connection-status-list {
+  --cl-edge:color-mix(in srgb,var(--sig-gold) 26%,transparent);
+  --cl-surface:linear-gradient(135deg,#111e32,#090f19 85%);
+  --cl-header:radial-gradient(ellipse at top right,#243853,#0b1320 70%);
+  gap:16px;margin-top:16px;color:var(--sig-ink);
+}
+html[data-theme=light] #connection-status-list {
+  --cl-surface:linear-gradient(130deg,#fff,#fcf7ed);
+  --cl-header:radial-gradient(ellipse at top right,#f3dfbb,#fffcf6 70%);
+}
+#connection-status-list .cl-banner {
+  display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;
+  border:1px solid var(--cl-edge);border-radius:18px;padding:clamp(14px,2vw,26px);
+  background:var(--cl-header)
+}
+#connection-status-list h3 {margin:0;font-size:clamp(1.1rem,2vw,1.5rem)}
+#connection-status-list .cl-banner p {margin:.35em 0 0}
+#connection-status-list [data-cl-summary] {display:flex;gap:clamp(10px,2vw,26px);font-size:.82rem;line-height:1.3}
+#connection-status-list [data-cl-summary] strong {display:block;font-size:1.55rem;color:var(--sig-gold);font-variant-numeric:tabular-nums}
+#connection-status-list .cl-tools {display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr)) auto;gap:12px;align-items:end}
+#connection-status-list .cl-tools label {display:grid;gap:7px;min-width:0;font-size:.85rem;font-weight:600}
+#integration-self-service :is(input:not([type=checkbox]),select,button,summary,.cl-actions a) {min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#integration-self-service :is(input,select) {min-width:0}
+#integration-self-service :is(button,a,input,select,summary):focus-visible {outline:3px solid var(--sp-focus);outline-offset:3px}
+#connection-status-list .cl-rows {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;overflow:visible;
+  background:none;border:0;padding:0;margin:0
+}
+#connection-status-list .cl-row {
+  display:grid;grid-template-columns:64px minmax(0,1fr);
+  grid-template-areas:"logo name" "status status" "account account" "actions actions" "result result";
+  grid-template-rows:auto auto 1fr auto auto;align-items:center;gap:12px;padding:16px;
+  min-width:0;border-radius:18px;border:1px solid var(--cl-edge);background:var(--cl-surface);
+  box-shadow:0 6px 18px #0308110a;overflow-wrap:anywhere
+}
+#connection-status-list .cl-row[hidden] {display:none!important}
+#connection-status-list .cl-row:focus-within {border-color:var(--sig-gold)}
+#connection-status-list .cl-name b {font-size:1rem;line-height:1.3}
+#connection-status-list .cl-account {grid-area:account;align-self:start;display:grid;gap:4px;font-size:.85rem}
+#connection-status-list .cl-account small,#connection-status-list .cl-name small {color:var(--sig-ink-2);font-size:.8rem;line-height:1.45}
+#connection-status-list .cl-actions {display:flex;flex-wrap:wrap;justify-content:flex-start;gap:7px}
+#connection-status-list .cl-actions :is(button,a) {flex:1 1 auto;padding:8px 12px}
+#connection-status-list .cl-actions [data-cl-connect] {background:var(--sig-metal)!important;color:#211607!important}
+#connection-status-list .cl-result:empty {display:none}
+#connection-status-list .cl-other {padding:14px;border:1px solid var(--cl-edge);border-radius:14px}
+#connection-status-list .cl-other summary {display:list-item;cursor:pointer;padding:10px 0}
+#connection-status-list .cl-other a {color:var(--sig-gold);text-decoration:underline}
+#self-service-integration-grid .connection-card {scroll-margin-top:120px;overflow-wrap:anywhere;min-width:0}
+@container (max-width:760px) {
+  #connection-status-list .cl-tools {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #connection-status-list .cl-tools > :is(label:first-child,button) {grid-column:1/-1}
+}
+@container (max-width:380px) {
+  #connection-status-list .cl-tools {grid-template-columns:minmax(0,1fr)}
+  #connection-status-list .cl-row {padding:12px;gap:9px}
+  #connection-status-list [data-cl-summary] {font-size:.75rem}
+  #connection-status-list .cl-tools input {font-size:16px}
+}
+html[data-theme=dark] body #integrations-view :is(button,select,input):enabled {
+  background:#15253b!important;color:#faf5e9!important;transition:none!important;
+}
+html[data-theme=light] body #integrations-view :is(button,select,input):enabled {
+  background:#fffdf8!important;color:#192536!important;transition:none!important;
+}
+html body #integrations-view button:is(:hover,[aria-selected=true],:focus-visible) {
+  box-shadow:inset 0 0 0 2px #b28b46!important;
+}
+html[data-theme] body #integrations-view #integration-self-service button[data-connect-provider]:enabled {
+  background:#193453!important;color:#fff!important;-webkit-text-fill-color:#fff!important;
+  border:1px solid #b28b46!important;
+}

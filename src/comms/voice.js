@@ -24,7 +24,7 @@ export function openNow(hoursText, timezone = 'Australia/Perth', at = Date.now()
   return { open: false, parsed: true };
 }
 
-export function createVoice({ db, env, fetchImpl = globalThis.fetch, recordInbound, notify = () => {}, orgForNumber, profileFor, onCallEnded = () => {}, repairOutbound = async () => false, credentialsFor = () => null, log = console }) {
+export function createVoice({ db, env, fetchImpl = globalThis.fetch, recordInbound, notify = () => {}, orgForNumber, profileFor, onCallEnded = () => {}, repairOutbound = async () => false, credentialsFor = () => null, subscriberOwned = org => Boolean(credentialsFor(org)), log = console }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS voice_calls (call_control_id TEXT PRIMARY KEY, call_session_id TEXT, organisation_id TEXT, scope TEXT NOT NULL, from_number TEXT, to_number TEXT, stage TEXT NOT NULL, route TEXT, transcript TEXT NOT NULL DEFAULT '', recording_url TEXT, voicemail INTEGER NOT NULL DEFAULT 0, transferred_to_human INTEGER NOT NULL DEFAULT 0, failures_json TEXT NOT NULL DEFAULT '[]', started_at TEXT NOT NULL, answered_at TEXT, ended_at TEXT, hangup_cause TEXT, duration_seconds INTEGER, inbox_message_id TEXT, updated_at TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS voice_calls_org ON voice_calls(organisation_id, started_at);
@@ -43,7 +43,11 @@ export function createVoice({ db, env, fetchImpl = globalThis.fetch, recordInbou
   function apiKeyFor(path) {
     const m = String(path).match(/^\/calls\/([^/]+)\//);
     const c = m ? db.prepare('SELECT organisation_id,account FROM voice_calls WHERE call_control_id=?').get(decodeURIComponent(m[1])) : null;
-    if (c?.account !== 'tenant') return env.TELNYX_API_KEY;
+    if (m && !c) throw new Error('Unknown call account.');
+    if (c?.account !== 'tenant') {
+      if (c?.organisation_id && subscriberOwned(c.organisation_id)) throw new Error('Subscriber credentials required.');
+      return env.TELNYX_API_KEY;
+    }
     const k = credentialsFor(c.organisation_id)?.api_key;
     if (!k) throw Object.assign(new Error('This business\'s Telnyx account is not connected.'), { permanent: true });
     return k;
@@ -159,7 +163,7 @@ export function createVoice({ db, env, fetchImpl = globalThis.fetch, recordInbou
     const fresh = call(id);
     const missed = !fresh.answered_at || (!fresh.transcript.trim() && !fresh.voicemail && (duration ?? 0) < 8);
     const kind = fresh.voicemail ? 'Voicemail' : missed ? 'Missed call' : fresh.transferred_to_human ? 'Call (transferred to a person)' : 'Call';
-    const body = [kind + (duration ? ` · ${duration} s` : ''), fresh.recording_url ? `Recording: ${fresh.recording_url}` : '', fresh.transcript.trim() ? `Transcript:\n${fresh.transcript.trim()}` : ''].filter(Boolean).join('\n');
+    const body = [kind + (duration ? ` · ${duration} s` : ''), fresh.transcript.trim() ? `Transcript:\n${fresh.transcript.trim()}` : ''].filter(Boolean).join('\n');
     if (fresh.organisation_id && fresh.from_number) {
       try {
         const r = recordInbound(db, { organisation_id: fresh.organisation_id, channel: 'voice', contact_address: fresh.from_number, kind: 'call_log', body, summary: fresh.transcript.trim() ? summarise(fresh.transcript.replace(/^\w+:\s*/gm, '')).summary : kind, provider: 'telnyx', external_message_id: fresh.call_session_id || id, duration_seconds: duration });
@@ -176,14 +180,23 @@ export function createVoice({ db, env, fetchImpl = globalThis.fetch, recordInbou
     if (applicationIsolation()) throw isolationBlocked();
     const type = event?.event_type, p = event?.payload || {}, id = p.call_control_id;
     if (!type || !id) return { ignored: 'not a call event' };
-    if (tenantOrg && type !== 'call.initiated') { const own = call(id); if (own && (own.account !== 'tenant' || own.organisation_id !== tenantOrg)) return { ignored: 'call belongs to another account' }; }
-    if (event.id) { const ins = db.prepare('INSERT OR IGNORE INTO voice_events(event_id,received_at) VALUES (?,?)').run(String(event.id), iso()); if (!ins.changes) return { ignored: 'duplicate event' }; }
+    const existing = call(id);
+    if (existing && (tenantOrg ? existing.account !== 'tenant' || existing.organisation_id !== tenantOrg : existing.account !== 'platform'))
+      return { ignored: 'call belongs to another account' };
+    if (existing && type === 'call.initiated') return { ignored: 'duplicate call' };
+    if (!existing && type !== 'call.initiated') return { ignored: 'unknown call' };
+    if (event.id) {
+      const key = tenantOrg ? JSON.stringify([tenantOrg, event.id]) : String(event.id);
+      if (!db.prepare('INSERT OR IGNORE INTO voice_events(event_id,received_at) VALUES (?,?)').run(key, iso()).changes)
+        return { ignored: 'duplicate event' };
+    }
     if (type === 'call.initiated') {
       if (p.direction && p.direction !== 'incoming') return { ignored: 'outbound call' };
       const to = typeof p.to === 'string' ? p.to : p.to?.phone_number, from = typeof p.from === 'string' ? p.from : p.from?.phone_number;
       const matched = orgForNumber(to);
       // On a business's own account the number must route to that same business; anything else is rejected.
       const org = tenantOrg ? (matched === tenantOrg ? matched : null) : matched;
+      if (!tenantOrg && org && subscriberOwned(org)) return { ignored: 'subscriber webhook required' };
       const platform = !tenantOrg && !org && to && env.TELNYX_PHONE_NUMBER && to.replace(/\D/g, '') === String(env.TELNYX_PHONE_NUMBER).replace(/\D/g, '');
       db.prepare('INSERT OR IGNORE INTO voice_calls(call_control_id,call_session_id,organisation_id,scope,from_number,to_number,stage,account,started_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)').run(id, p.call_session_id || null, org || (tenantOrg || null), org ? 'business' : platform ? 'platform' : 'unknown', from || null, to || null, 'ringing', tenantOrg ? 'tenant' : 'platform', iso(), iso());
       if (!org && !platform) { try { await telnyx(`/calls/${encodeURIComponent(id)}/actions/reject`, { cause: 'CALL_REJECTED', command_id: cmdId(id, 'reject') }); } catch (e) { fail(id, 'reject', e); } update(id, { stage: 'ended', route: 'rejected' }); return { rejected: true }; }
@@ -194,10 +207,13 @@ export function createVoice({ db, env, fetchImpl = globalThis.fetch, recordInbou
     const cs = readState(p.client_state);
     // T-180 click to call: the member answered on their own mobile; connect them to the number they dialled.
     if (type === 'call.answered' && cs?.stage === 'c2c') {
-      const c = call(id); update(id, { stage: 'c2c_connecting', answered_at: iso() });
+      const c = call(id);
+      if (c.stage !== 'c2c' || c.route !== 'outgoing' || c.from_number !== cs.to) return { ignored: 'invalid call destination' };
+      update(id, { stage: 'c2c_connecting', answered_at: iso() });
       try { await telnyx(`/calls/${encodeURIComponent(id)}/actions/transfer`, { to: cs.to, from: c.to_number, timeout_secs: 30, command_id: cmdId(id, 'c2c') }); } catch (e) { fail(id, 'c2c', e); }
       return { stage: 'c2c_connecting' };
     }
+    if (cs?.stage === 'rx_whisper' && call(id).route !== 'transfer_leg') return { ignored: 'invalid transfer leg' };
     // R-12: the team member's phone leg of a warm transfer.
     if (cs?.stage === 'rx_whisper' && type === 'call.answered') {
       const leg = call(id), meta = legMeta(leg); update(id, { stage: 'rx_whisper', answered_at: iso() });
@@ -256,6 +272,52 @@ export function createVoice({ db, env, fetchImpl = globalThis.fetch, recordInbou
     db.prepare('INSERT OR IGNORE INTO voice_calls(call_control_id,call_session_id,organisation_id,scope,from_number,to_number,stage,route,account,started_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(id, j.data.call_session_id || null, org, 'business', customer, cr.number, 'c2c', 'outgoing', 'tenant', iso(), iso());
     return { call_id: id };
   }
+
+  // AUD-07: expose recognised review metadata without leaking internal summaries.
+  function calls(org, limit = 50) {
+    const hasSummary = db.prepare('PRAGMA table_info(voice_calls)')
+      .all().some(c => c.name === 'summary_json');
+
+    const summaryColumn = hasSummary
+      ? 'summary_json'
+      : 'NULL AS summary_json';
+
+    return db.prepare(`
+      SELECT call_control_id, from_number, to_number,
+        stage, route, voicemail, transferred_to_human,
+        failures_json,
+        started_at, answered_at, ended_at,
+        duration_seconds, hangup_cause, ${summaryColumn}
+      FROM voice_calls
+      WHERE organisation_id IS ? AND scope = ? AND COALESCE(route,'') <> 'transfer_leg'
+      ORDER BY started_at DESC
+      LIMIT ?
+    `).all(org, org === null ? 'platform' : 'business', limit).map(row => {
+      const { summary_json, failures_json, ...call } = row;
+
+      let summary = null;
+      try {
+        summary = JSON.parse(summary_json || 'null');
+      } catch {
+        // Historical malformed summaries must not break call history.
+      }
+
+      const reviewRequired =
+        summary?.method === 'owner_review' &&
+        summary?.review_required === true &&
+        summary?.review_reason === 'ambiguous_speaker_attribution';
+
+      return {
+        ...call,
+        failures: JSON.parse(failures_json),
+        review_required: reviewRequired,
+        review_reason: reviewRequired
+          ? 'ambiguous_speaker_attribution'
+          : null
+      };
+    });
+  }
+
   return { handle, transfer, warmTransfer, transferStatus, settings, businessNumber, clickToCall, setSettings: (k, s, by) => db.prepare('INSERT INTO voice_settings(owner_key,mode,transfer_number,recording_notice,voicemail_greeting,transfer_when,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(owner_key) DO UPDATE SET mode=excluded.mode,transfer_number=COALESCE(excluded.transfer_number,voice_settings.transfer_number),recording_notice=excluded.recording_notice,voicemail_greeting=excluded.voicemail_greeting,transfer_when=excluded.transfer_when,updated_by=excluded.updated_by,updated_at=excluded.updated_at').run(k, s.mode, s.transfer_number || null, s.recording_notice ? 1 : 0, s.voicemail_greeting || null, s.transfer_when || 'on_request', by, iso()),
-    publicSettings: (k) => { const s = settings(k); return { mode: s.mode, recording_notice: Boolean(s.recording_notice), voicemail_greeting: s.voicemail_greeting || '', transfer_when: s.transfer_when, transfer_number: s.transfer_number ? '••• ' + String(s.transfer_number).slice(-3) : null }; }, calls: (org, limit = 50) => db.prepare('SELECT call_control_id,from_number,to_number,stage,route,voicemail,transferred_to_human,recording_url,transcript,failures_json,started_at,answered_at,ended_at,duration_seconds,hangup_cause FROM voice_calls WHERE organisation_id IS ? ORDER BY started_at DESC LIMIT ?').all(org, limit).map((c) => ({ ...c, failures: JSON.parse(c.failures_json), failures_json: undefined })), call };
+    publicSettings: (k) => { const s = settings(k); return { mode: s.mode, recording_notice: Boolean(s.recording_notice), voicemail_greeting: s.voicemail_greeting || '', transfer_when: s.transfer_when, transfer_number: s.transfer_number ? '••• ' + String(s.transfer_number).slice(-3) : null }; }, calls, call };
 }

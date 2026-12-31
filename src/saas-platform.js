@@ -1,3 +1,5 @@
+import { finishReply } from './comms/delivery-recovery.js';
+import { guardDraft, decideMessage } from './comms/approval.js';
 import { hasC02ProductObligation } from './c02-service-link.js';
 import { hasStockSites, stockSiteFor } from './stock-sites.js';
 import { createLegacyCommandRunner, validLegacyCommandKey } from './legacy-command-receipts.js';
@@ -145,7 +147,7 @@ export function recordTelnyxComms(db, eventType, payload) {
 
 // ---------------------------------------------------------------------------------------------
 export function installSaasPlatform(app, deps) {
-  const { db, env, requireSaasUser, requireSaasRole, requireAdmin, saasAudit, createWorkspaceApproval, generateAiText, aiProviderStatus, recomputeWorkerEligibility, createWorkerWithCompliance, workforceSeniorRoles, financeRoles, uploadRoot, canAccess, operationalAuthority, c02WriteEntitled, transportEnv = () => env, whatsappConnection } = deps;
+  const { db, env, requireSaasUser, requireSaasRole, requireAdmin, saasAudit, createWorkspaceApproval, generateAiText, aiProviderStatus, recomputeWorkerEligibility, createWorkerWithCompliance, workforceSeniorRoles, financeRoles, uploadRoot, canAccess, operationalAuthority, c02WriteEntitled, authorizeStockRequest, authorizeMaterialUse, authorizeStockFinance, transportEnv = () => env, whatsappConnection } = deps;
   const ok = (res, data = {}, status = 200) => res.status(status).json({ ok: true, ...data });
   const fail = (res, status, error) => res.status(status).json({ ok: false, error });
   const exportLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 10, keyGenerator: (req) => `export:${req.saas?.user_id || 'anon'}`, standardHeaders: true, legacyHeaders: false, message: { ok: false, error: 'Export limit reached. Try again later.' } });
@@ -323,7 +325,7 @@ export function installSaasPlatform(app, deps) {
     if (!channel.success || !body.success) return fail(res, 400, 'Choose a channel and an address.');
     const address = normaliseAddress(channel.data, body.data.address);
     const social = SOCIAL_CHANNELS.includes(channel.data);
-    const valid = channel.data === 'email' ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) : social ? /^[\w.\-:]{2,120}$/.test(address) : /^\+\d{8,15}$/.test(address);
+    const valid = channel.data === 'email' ? address.length<=200 && /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(address) : social ? /^[\w.\-:]{2,120}$/.test(address) : /^\+\d{8,15}$/.test(address);
     if (!valid) return fail(res, 400, channel.data === 'email' ? 'Enter a valid email address.' : social ? 'Enter the account handle or page ID (letters, numbers, dots, dashes).' : 'Enter the number in international format, for example +61400000000.');
     const taken = db.prepare(`SELECT organisation_id FROM comms_channels WHERE channel=? AND address=?`).get(channel.data, address);
     if (taken && taken.organisation_id !== req.saas.organisation_id) return fail(res, 409, 'That address is already registered to another workspace.');
@@ -352,7 +354,11 @@ export function installSaasPlatform(app, deps) {
     const org = req.saas.organisation_id;
     const thread = db.prepare(`SELECT * FROM comms_threads WHERE id=? AND organisation_id=?`).get(req.params.id, org);
     if (!thread) return fail(res, 404, 'Thread not found.');
-    ok(res, { thread, messages: db.prepare(`SELECT id,direction,kind,body,summary,provider,duration_seconds,status,approval_id,ai_generated,occurred_at FROM comms_messages WHERE thread_id=? AND organisation_id=? ORDER BY occurred_at,created_at LIMIT 500`).all(thread.id, org) });
+    ok(res, { thread, messages: db.prepare(`SELECT m.id,m.direction,m.kind,m.body,m.summary,m.provider,m.duration_seconds,
+      CASE WHEN d.state='reconciliation_required' THEN d.state ELSE m.status END status,m.approval_id,m.ai_generated,m.occurred_at,s.send_at
+      FROM comms_messages m LEFT JOIN comms_reply_delivery d ON d.message_id=m.id AND d.organisation_id=m.organisation_id
+      LEFT JOIN comms_message_schedule s ON s.message_id=m.id AND s.organisation_id=m.organisation_id
+      WHERE m.thread_id=? AND m.organisation_id=? ORDER BY m.occurred_at,m.created_at LIMIT 500`).all(thread.id, org) });
   });
   app.patch('/api/saas/comms/threads/:id', requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
     const body = z.object({ status: z.enum(['open', 'needs_reply', 'closed']) }).safeParse(req.body);
@@ -383,14 +389,103 @@ export function installSaasPlatform(app, deps) {
     status: z.enum(['lead', 'current', 'past']).default('current')
   });
   const blank = (v) => (v === '' || v === undefined ? null : v);
+  // Preserve Unicode-aware case-insensitive customer search.
+  db.function('oprun_customer_search_fold',
+    { deterministic: true },
+    value => String(value ?? '').normalize('NFC').toLowerCase());
+
+  // AUD-17C.2: authoritative tenant customer intelligence.
   app.get('/api/saas/customers', requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
-    const org = req.saas.organisation_id, q = String(req.query.q || '').trim().toLowerCase().slice(0, 100), status = String(req.query.status || '');
-    const rows = db.prepare(`SELECT c.*,(SELECT COUNT(*) FROM work_orders w WHERE w.customer_id=c.id AND w.organisation_id=c.organisation_id) job_count,(SELECT MAX(w.start_at) FROM work_orders w WHERE w.customer_id=c.id AND w.organisation_id=c.organisation_id) last_job_at FROM tenant_customers c WHERE c.organisation_id=? ORDER BY c.name COLLATE NOCASE LIMIT 1000`).all(org)
-      // A customer still marked as a future customer becomes current once they have a job; a status set by hand
-      // (current or past) is kept.
-      .map((c) => (c.status === 'lead' && Number(c.job_count) > 0 ? { ...c, status: 'current' } : c))
-      .filter((c) => (!status || c.status === status) && (!q || [c.name, c.email, c.phone, c.address].some((v) => String(v || '').toLowerCase().includes(q))));
-    ok(res, { customers: rows });
+    const read = ownerReview => {
+    const org = req.saas.organisation_id;
+    const q = String(req.query.q || '').trim().normalize('NFC').toLowerCase().slice(0, 100);
+    const status = String(req.query.status || '');
+
+
+
+    const effectiveStatus = ownerReview ? `
+      CASE WHEN c.status='lead' AND EXISTS (
+        SELECT 1 FROM work_orders w
+        WHERE w.customer_id=c.id
+          AND w.organisation_id=c.organisation_id
+      ) THEN 'current' ELSE c.status END
+    ` : 'c.status';
+
+    const summary = db.prepare(`
+      SELECT COUNT(*) total,
+        COALESCE(SUM(CASE WHEN effective_status='current' THEN 1 ELSE 0 END),0) current,
+        COALESCE(SUM(CASE WHEN effective_status='lead' THEN 1 ELSE 0 END),0) future,
+        COALESCE(SUM(CASE WHEN effective_status='past' THEN 1 ELSE 0 END),0) past
+      FROM (
+        SELECT ${effectiveStatus} effective_status
+        FROM tenant_customers c
+        WHERE c.organisation_id=?
+      )
+    `).get(org);
+
+    const filters = ['c.organisation_id=?'];
+    const params = [org];
+
+    if (status) {
+      filters.push(`(${effectiveStatus})=?`);
+      params.push(status);
+    }
+
+    if (q) {
+      filters.push(`(
+        instr(oprun_customer_search_fold(c.name),?)>0 OR
+        instr(oprun_customer_search_fold(c.email),?)>0 OR
+        instr(oprun_customer_search_fold(c.phone),?)>0 OR
+        instr(oprun_customer_search_fold(c.address),?)>0
+      )`);
+      params.push(q,q,q,q);
+    }
+
+    const where = filters.join(' AND ');
+
+    const matched = db.prepare(`
+      SELECT COUNT(*) n FROM tenant_customers c
+      WHERE ${where}
+    `).get(...params).n;
+
+    const rows = db.prepare(`
+      SELECT c.*,
+        (${effectiveStatus}) effective_status,
+        ${ownerReview ? `(SELECT COUNT(*) FROM work_orders w
+          WHERE w.customer_id=c.id
+          AND w.organisation_id=c.organisation_id)` : 'NULL'} job_count,
+        ${ownerReview ? `(SELECT MAX(w.start_at) FROM work_orders w
+          WHERE w.customer_id=c.id
+          AND w.organisation_id=c.organisation_id)` : 'NULL'} last_job_at
+      FROM tenant_customers c
+      WHERE ${where}
+      ORDER BY c.name COLLATE NOCASE,c.id
+      LIMIT 1000
+    `).all(...params).map(({effective_status,...c}) => ({
+      ...c,status:effective_status
+    }));
+
+    ok(res, {
+      customers: rows,
+      availability: {
+        job_metadata: ownerReview,
+        derived_lifecycle: ownerReview
+      },
+      summary: {
+        ...summary,
+        other: summary.total-summary.current-summary.future-summary.past
+      },
+      directory: {
+        matched,
+        returned: rows.length,
+        limit: 1000,
+        truncated: matched>rows.length
+      }
+    });
+    };
+    return operationalAuthority
+      ? operationalAuthority.withCurrentOwner(req,read)
+      : read(false);
   });
   app.post('/api/saas/customers', commsLimiter, requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
     const p = customerBody.safeParse(req.body);
@@ -402,20 +497,62 @@ export function installSaasPlatform(app, deps) {
     ok(res, { id }, 201);
   });
   app.get('/api/saas/customers/:id', requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
+    const read = ownerReview => {
     const org = req.saas.organisation_id;
     const c = db.prepare(`SELECT * FROM tenant_customers WHERE id=? AND organisation_id=?`).get(req.params.id, org);
     if (!c) return fail(res, 404, 'Customer not found.');
-    const jobs = db.prepare(`SELECT w.id,w.title,w.address,w.start_at,w.status,
-        (SELECT COUNT(*) FROM job_photos p WHERE p.work_order_id=w.id AND p.stage='before') before_count,(SELECT COUNT(*) FROM job_photos p WHERE p.work_order_id=w.id AND p.stage='after') after_count,
-        (SELECT reason_code FROM job_media_reasons r WHERE r.work_order_id=w.id AND r.stage='before') before_reason,(SELECT reason_code FROM job_media_reasons r WHERE r.work_order_id=w.id AND r.stage='after') after_reason
+
+
+    const jobsAvailable = ownerReview ||
+      (typeof canAccess === 'function' &&
+        !!canAccess(req,'jobs','read'));
+
+    const jobs = ownerReview ? db.prepare(`SELECT w.id,w.title,w.address,w.start_at,w.status,
+        (SELECT COUNT(*) FROM job_photos p WHERE p.work_order_id=w.id AND p.organisation_id=w.organisation_id AND p.stage='before') before_count,(SELECT COUNT(*) FROM job_photos p WHERE p.work_order_id=w.id AND p.organisation_id=w.organisation_id AND p.stage='after') after_count,
+        (SELECT reason_code FROM job_media_reasons r WHERE r.work_order_id=w.id AND r.organisation_id=w.organisation_id AND r.stage='before') before_reason,(SELECT reason_code FROM job_media_reasons r WHERE r.work_order_id=w.id AND r.organisation_id=w.organisation_id AND r.stage='after') after_reason
       FROM work_orders w WHERE w.customer_id=? AND w.organisation_id=? ORDER BY w.start_at DESC LIMIT 200`).all(c.id, org).map(job => {
       const anchor = resolveC02BillingAnchor(db, org, job.id);
       return anchor?.kind === 'product_fulfilment'
         ? { id:job.id, title:job.title, status:job.status, kind:'product_order' }
         : { ...job, kind:'service_job' };
-    });
-    const threads = db.prepare(`SELECT id,channel,status,last_message_at FROM comms_threads WHERE organisation_id=? AND ((?<>'' AND lower(contact_address)=lower(?)) OR (?<>'' AND contact_address=?)) ORDER BY last_message_at DESC LIMIT 20`).all(org, c.email || '', c.email || '', c.phone || '', c.phone || '');
-    ok(res, { customer: c.status === 'lead' && jobs.length ? { ...c, status: 'current' } : c, jobs, conversations: threads });
+    }) : jobsAvailable && operationalAuthority
+      ? operationalAuthority.bookings(req)?.filter(booking =>
+          db.prepare(`SELECT 1 FROM work_orders
+            WHERE id=? AND organisation_id=? AND customer_id=?`)
+            .get(booking.work_order_id,org,c.id)
+        ).map(booking => ({
+          id:booking.work_order_id,
+          title:booking.title,
+          status:booking.status,
+          start_at:booking.start_at,
+          kind:'service_job',
+          scoped_read:true
+        })) ?? []
+      : [];
+
+    const conversationsAvailable =
+      ownerReview ||
+      (typeof canAccess === 'function' &&
+        !!canAccess(req,'inbox','read'));
+
+    const threads = conversationsAvailable
+      ? db.prepare(`SELECT id,channel,status,last_message_at FROM comms_threads WHERE organisation_id=? AND ((?<>'' AND lower(contact_address)=lower(?)) OR (?<>'' AND contact_address=?)) ORDER BY last_message_at DESC LIMIT 20`).all(org, c.email || '', c.email || '', c.phone || '', c.phone || '') : [];
+    ok(res, { customer: {
+        ...c,
+        stored_status:c.status,
+        status:ownerReview && c.status === 'lead' && jobs.length
+          ? 'current' : c.status
+      }, jobs, conversations: threads,
+      availability: {
+        conversations: conversationsAvailable,
+        jobs: jobsAvailable,
+        full_job_history: ownerReview,
+        job_media: ownerReview
+      } });
+    };
+    return operationalAuthority
+      ? operationalAuthority.withCurrentOwner(req,read)
+      : read(false);
   });
   app.patch('/api/saas/customers/:id', commsLimiter, requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
     const org = req.saas.organisation_id, c = db.prepare(`SELECT * FROM tenant_customers WHERE id=? AND organisation_id=?`).get(req.params.id, org);
@@ -431,6 +568,13 @@ export function installSaasPlatform(app, deps) {
   });
   // Link a job to a customer (or clear the link).
   app.put('/api/saas/work-orders/:id/customer', requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
+    if (!operationalAuthority)
+      return fail(res,403,'Owner authority required to change job customer links.');
+
+    return operationalAuthority.withCurrentOwner(req,ownerReview=>{
+      if(!ownerReview)
+        return fail(res,403,'Owner authority required to change job customer links.');
+
     const org = req.saas.organisation_id, p = z.object({ customer_id: z.string().uuid().nullable() }).safeParse(req.body);
     if (!p.success) return fail(res, 400, 'Choose a customer.');
     if (!db.prepare(`SELECT 1 FROM work_orders WHERE id=? AND organisation_id=?`).get(req.params.id, org)) return fail(res, 404, 'Job not found.');
@@ -439,9 +583,18 @@ export function installSaasPlatform(app, deps) {
     db.prepare(`UPDATE work_orders SET customer_id=?,updated_at=? WHERE id=? AND organisation_id=?`).run(p.data.customer_id, isoNow(), req.params.id, org);
     saasAudit(req, 'work_order.customer_linked', 'work_order', req.params.id, { customer_id: p.data.customer_id });
     ok(res, { linked: true });
+    });
   });
   // Turn an inbox conversation into a customer record (no retyping).
   app.post('/api/saas/comms/threads/:id/customer', commsLimiter, requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
+    if (!(operationalAuthority &&
+          operationalAuthority.withCurrentOwner(req, owner => owner)) &&
+        !(typeof canAccess === 'function' &&
+          canAccess(req,'inbox','read') &&
+          canAccess(req,'customers','read') &&
+          canAccess(req,'customers','create')))
+      return fail(res, 403, 'Inbox and customer permissions required.');
+
     const org = req.saas.organisation_id, t = db.prepare(`SELECT * FROM comms_threads WHERE id=? AND organisation_id=?`).get(req.params.id, org);
     if (!t) return fail(res, 404, 'Conversation not found.');
     const isEmail = t.channel === 'email', isPhone = ['sms', 'whatsapp', 'voice'].includes(t.channel);
@@ -489,8 +642,40 @@ export function installSaasPlatform(app, deps) {
       profit_cents: incomplete ? null : j.paid_cents - (counted ? materials + labour : 0), ...(incomplete && { costing_status:'purchase_tax_unresolved' }), owing_cents: Math.max(0, j.price_cents + j.late_fee_cents - j.paid_cents), late_fee_cents: j.late_fee_cents, due_at: j.due_at, invoice_issued_at: j.invoice_issued_at };
   };
   app.get('/api/saas/finance/jobs', requireSaasUser, requireSaasRole(...ADMINS), (req, res) => {
-    const rows = db.prepare(`SELECT * FROM work_orders WHERE organisation_id=? ORDER BY start_at DESC LIMIT 300`).all(req.saas.organisation_id);
-    ok(res, { jobs: rows.map(jobMoney) });
+    const org = req.saas.organisation_id;
+    const rows = db.prepare(`SELECT * FROM work_orders WHERE organisation_id=? ORDER BY start_at DESC LIMIT 300`).all(org);
+
+    // AUD-17: reporting totals are independent of the display limit.
+    const summary = db.prepare(`
+      SELECT
+        COUNT(*) AS total_jobs,
+        COALESCE(SUM(CASE
+          WHEN invoice_issued_at IS NULL
+            AND status != 'cancelled'
+          THEN price_cents ELSE 0 END),0) AS booked_cents,
+        COALESCE(SUM(CASE
+          WHEN invoice_issued_at IS NULL
+            AND status != 'cancelled'
+          THEN 1 ELSE 0 END),0) AS booked_count,
+        COALESCE(SUM(CASE
+          WHEN invoice_issued_at IS NOT NULL
+          THEN price_cents ELSE 0 END),0) AS invoiced_cents,
+        COALESCE(SUM(CASE
+          WHEN invoice_issued_at IS NOT NULL
+          THEN paid_cents ELSE 0 END),0) AS paid_on_invoiced_cents,
+        COALESCE(SUM(CASE
+          WHEN invoice_issued_at IS NOT NULL
+          THEN 1 ELSE 0 END),0) AS invoiced_job_count
+      FROM work_orders
+      WHERE organisation_id=?
+    `).get(org);
+
+    ok(res, {
+      jobs: rows.map(jobMoney),
+      summary,
+      display_limit: 300,
+      truncated: summary.total_jobs > rows.length
+    });
   });
   app.put('/api/saas/finance/jobs/:id', requireSaasUser, requireSaasRole(...ADMINS), (req, res) => {
     const org = req.saas.organisation_id;
@@ -551,13 +736,31 @@ export function installSaasPlatform(app, deps) {
   // ===== Stock and supplies =====
   const stockNum = z.coerce.number().min(0).max(10000000);
   const itemBody = z.object({ name: z.string().trim().min(1).max(160), sku: z.string().trim().max(60).optional(), unit: z.string().trim().min(1).max(20).default('each'), cost: stockNum.default(0), reorder_level: stockNum.default(0), reorder_qty: stockNum.default(0), supplier: z.string().trim().max(160).optional() });
-  function c02StockWriteAllowed(req, role) {
-    const { organisation_id: org, user_id: actorId, session_id: sessionId } = req.saas;
-    const session = db.prepare(`SELECT 1 FROM user_sessions s JOIN users u ON u.id=s.user_id
-      WHERE s.id=? AND s.user_id=? AND s.expires_at>? AND u.status='active'`).get(sessionId, actorId, isoNow());
-    const access = { saas: { ...req.saas, role } };
-    return Boolean(session && c02WriteEntitled?.(org) && canAccess?.(access, 'stock', 'read') && canAccess?.(access, 'stock', 'edit'));
+  function stockAuthority(req,role,action) {
+    const {organisation_id:organisationId,user_id:actorId}=req.saas;
+    return Boolean(authorizeStockRequest?.(
+      req,{organisationId,actorId,role},action
+    ));
   }
+  function currentStockRole(req,action) {
+    const membership=db.prepare(
+      "SELECT role FROM memberships WHERE organisation_id=? AND user_id=? AND status='active'"
+    ).get(req.saas.organisation_id,req.saas.user_id);
+    return membership && stockAuthority(req,membership.role,action)
+      ? membership.role : null;
+  }
+  function c02StockWriteAllowed(req,role) {
+    return stockAuthority(req,role,'edit');
+  }
+
+  function stockFinanceEditAllowed(req,role) {
+    return role==='owner' || Boolean(authorizeStockFinance?.(req,{
+      organisationId:req.saas.organisation_id,
+      actorId:req.saas.user_id,
+      role
+    },'edit'));
+  }
+
   const c02ReviewFence = () => operationalAuthority &&
     db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_stock_profiles'").get()
     ? 'AND NOT EXISTS(SELECT 1 FROM c02_stock_profiles p WHERE p.organisation_id=i.organisation_id AND p.item_id=i.id)' : '';
@@ -584,7 +787,8 @@ export function installSaasPlatform(app, deps) {
         return { id: i.id, location: pools ? stockSiteFor(db,org,i.id) : null, name: i.name, sku: i.sku, unit: i.unit, cost_cents: i.cost_cents, reorder_level: i.reorder_level,
           reorder_qty: i.reorder_qty, supplier: i.supplier, used_30d: i.used_30d, ...stock,
           on_hand: onHand, available, status, days_left: null, suggested_order: 0,
-          value_cents: Math.round(Math.max(0, onHand) * i.cost_cents) };
+          value_cents: onHand===null || stock.reconciliation_required
+            ? null : Math.round(Math.max(0,onHand)*i.cost_cents) };
       }
       const perDay = i.used_30d / 30, daysLeft = perDay > 0 ? Math.floor(i.on_hand / perDay) : null;
       const idleDays = i.last_used_at ? Math.floor((Date.now() - Date.parse(i.last_used_at)) / DAY) : null;
@@ -594,12 +798,38 @@ export function installSaasPlatform(app, deps) {
     });
   }
   app.get('/api/saas/stock', requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
-    const read = owner => ({
-      items: stockOverview(req.saas.organisation_id,owner),
-      ownerOperations: owner && Boolean(db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_schema'").get()),
+    const read = owner => {
+      const role=currentStockRole(req,'read');
+      if(!role || !SENIOR.includes(role))return null;
+      return {
+        items:stockOverview(req.saas.organisation_id,owner),
+        financialAccess:owner || Boolean(authorizeStockFinance?.(req,{
+          organisationId:req.saas.organisation_id,
+          actorId:req.saas.user_id,
+          role
+        })),
+        ownerOperations:owner && Boolean(db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='c02_schema'").get())
+      };
+    };
+    const view=operationalAuthority
+      ? operationalAuthority.withCurrentOwner(req,read)
+      : read(req.saas.role==='owner');
+    if(!view)return fail(res,403,'Inventory access is unavailable.');
+    const {ownerOperations,financialAccess}=view;
+    const items=view.items.map(item=>{
+      if(financialAccess)return item;
+      const {cost_cents,value_cents,...visible}=item;
+      return visible;
     });
-    const { items, ownerOperations } = operationalAuthority ? operationalAuthority.withCurrentOwner(req,read) : read(req.saas.role==='owner');
-    ok(res, { ...(ownerOperations && { owner_operations:true }), items, summary: { count: items.length, value_cents: items.reduce((a, i) => a + i.value_cents, 0), low: items.filter((i) => i.status === 'low').length, out: items.filter((i) => i.status === 'out').length, excess: items.filter((i) => i.status === 'excess').length },
+    const valuationComplete=financialAccess &&
+      items.every(i=>Number.isSafeInteger(i.value_cents));
+    const totalValue=valuationComplete
+      ? items.reduce((a,i)=>a+i.value_cents,0) : null;
+    res.set('Cache-Control','no-store');
+    ok(res, { ...(ownerOperations && { owner_operations:true }), items, summary: { count: items.length, value_cents: Number.isSafeInteger(totalValue)?totalValue:null,
+      valuation_status:!financialAccess?'restricted':
+        Number.isSafeInteger(totalValue)?'recorded_cost':'review_required',
+      reconciliation_required:items.filter(i=>i.status==='reconciliation_required').length, low: items.filter((i) => i.status === 'low').length, out: items.filter((i) => i.status === 'out').length, excess: items.filter((i) => i.status === 'excess').length },
       most_used: [...items].sort((a, b) => b.used_30d - a.used_30d).filter((i) => i.used_30d > 0).slice(0, 5), reorder: items.filter((i) => i.suggested_order > 0) });
   });
   // Field staff only need names to record what they used; no costs or quantities.
@@ -615,8 +845,20 @@ export function installSaasPlatform(app, deps) {
     const p = itemBody.safeParse(req.body);
     if (!p.success) return fail(res, 400, 'Add a name. Quantities and costs must be numbers of zero or more.');
     const org = req.saas.organisation_id, d = p.data, id = crypto.randomUUID(), now = isoNow();
-    if (db.prepare(`SELECT 1 FROM stock_items WHERE organisation_id=? AND active=1 AND lower(name)=lower(?)`).get(org, d.name)) return fail(res, 409, 'You already have an item with that name.');
-    db.prepare(`INSERT INTO stock_items (id,organisation_id,name,sku,unit,cost_cents,reorder_level,reorder_qty,supplier,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(id, org, d.name, blank(d.sku), d.unit, toCents(d.cost), d.reorder_level, d.reorder_qty, blank(d.supplier), now, now);
+    const result=db.transaction(()=>{
+      const role=currentStockRole(req,'create');
+      if(!role || !SENIOR.includes(role))
+        return {status:403,error:'Stock creation is unavailable.'};
+
+      if(d.cost!==0 && !stockFinanceEditAllowed(req,role))
+        return {status:403,error:'Financial editing authority is required.'};
+
+      if(db.prepare(`SELECT 1 FROM stock_items WHERE organisation_id=? AND active=1 AND lower(name)=lower(?)`).get(org,d.name))
+        return {status:409,error:'You already have an item with that name.'};
+      db.prepare(`INSERT INTO stock_items (id,organisation_id,name,sku,unit,cost_cents,reorder_level,reorder_qty,supplier,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(id,org,d.name,blank(d.sku),d.unit,toCents(d.cost),d.reorder_level,d.reorder_qty,blank(d.supplier),now,now);
+      return {id};
+    }).immediate();
+    if(result.error)return fail(res,result.status,result.error);
     saasAudit(req, 'stock.item_created', 'stock_item', id, {});
     ok(res, { id }, 201);
   });
@@ -625,20 +867,29 @@ export function installSaasPlatform(app, deps) {
     if (!p.success) return fail(res, 400, 'Check the item details.');
     const org = req.saas.organisation_id, d = p.data;
     const result = db.transaction(() => {
+      const role=currentStockRole(req,'edit');
+      if(!role || !SENIOR.includes(role))
+        return {status:403,error:'Stock settings are unavailable.'};
       const it = db.prepare('SELECT * FROM stock_items WHERE id=? AND organisation_id=? AND active=1').get(req.params.id, org);
       if (!it) return { status: 404, error: 'Item not found.' };
+
       if (isC02StockEnrolled(db, org, it.id)) {
         const membership = db.prepare("SELECT role FROM memberships WHERE organisation_id=? AND user_id=? AND status='active'").get(org, req.saas.user_id);
         if (!membership || !SENIOR.includes(membership.role) || !c02StockWriteAllowed(req, membership.role)) {
           return { status: 403, error: 'Stock settings are unavailable.' };
         }
         const location=stockSiteFor(db,org,it.id);
+        if (operationalAuthority && membership.role!=='owner')
+          return {status:404,error:'Item not found.'};
         if (location && membership.role!=='owner') return {status:404,error:'Item not found.'};
         if (location && d.sku!==undefined && blank(d.sku)!==it.sku) {
           return {status:409,error:'A stock pool SKU cannot be changed.'};
         }
         if (d.unit !== undefined && d.unit !== it.unit) return { status: 409, error: 'An enrolled stock unit cannot be changed.' };
       }
+      if(d.cost!==undefined && !stockFinanceEditAllowed(req,role))
+        return {status:403,error:'Financial editing authority is required.'};
+
       db.prepare(`UPDATE stock_items SET name=?,sku=?,unit=?,cost_cents=?,reorder_level=?,reorder_qty=?,supplier=?,updated_at=? WHERE id=? AND organisation_id=?`).run(d.name ?? it.name, d.sku === undefined ? it.sku : blank(d.sku), d.unit ?? it.unit, d.cost === undefined ? it.cost_cents : toCents(d.cost), d.reorder_level ?? it.reorder_level, d.reorder_qty ?? it.reorder_qty, d.supplier === undefined ? it.supplier : blank(d.supplier), isoNow(), it.id, org);
       return { id: it.id };
     }).immediate();
@@ -648,6 +899,9 @@ export function installSaasPlatform(app, deps) {
   });
   app.delete('/api/saas/stock/items/:id', requireSaasUser, requireSaasRole(...ADMINS), (req, res) => {
     const result = db.transaction(() => {
+      const role=currentStockRole(req,'delete');
+      if(!role || !ADMINS.includes(role))
+        return {status:403,error:'Stock archiving is unavailable.'};
       if (isC02StockEnrolled(db, req.saas.organisation_id, req.params.id)) {
         return { status: 409, error: 'Enrolled stock cannot be archived while its enrolment is active.' };
       }
@@ -665,6 +919,13 @@ export function installSaasPlatform(app, deps) {
     const p = z.object({ kind: z.enum(['in', 'use', 'adjust', 'waste']), qty: z.coerce.number().min(0).max(10000000), unit_cost: stockNum.optional(), work_order_id: z.string().uuid().optional(), note: z.string().trim().max(300).optional() }).safeParse(req.body);
     if (!p.success) return fail(res, 400, 'Enter a quantity of zero or more.');
     const d = p.data;
+
+    if(d.unit_cost!==undefined && d.kind!=='in')
+      return fail(res,400,'Unit cost is only accepted when receiving stock.');
+
+    if(d.work_order_id && d.kind!=='use')
+      return fail(res,400,'A job can only be linked to materials used.');
+
     if (!senior && d.kind !== 'use') return fail(res, 403, 'You can record what you used on your own jobs.');
     const it = db.prepare(`SELECT * FROM stock_items WHERE id=? AND organisation_id=? AND active=1`).get(req.params.id, org);
     if (!it) return fail(res, 404, 'Item not found.');
@@ -684,6 +945,14 @@ export function installSaasPlatform(app, deps) {
       const result = executeC02Command(db, { organisationId: org, actorId, kind: 'stock_move', key: req.get('Idempotency-Key'), payload }, {
         authorize({ role: currentRole }) {
           if (!c02StockWriteAllowed(req, currentRole)) return false;
+
+          if(operationalAuthority && currentRole!=='owner')
+            return false;
+
+          if(d.unit_cost!==undefined &&
+             !stockFinanceEditAllowed(req,currentRole))
+            return false;
+
           if (!db.prepare('SELECT 1 FROM stock_items WHERE organisation_id=? AND id=? AND active=1').get(org, it.id)) return false;
           if (stockSiteFor(db,org,it.id) && (currentRole!=='owner' || !['in','adjust'].includes(d.kind) || payload.jobId)) return false;
           const privileged = SENIOR.includes(currentRole);
@@ -694,7 +963,8 @@ export function installSaasPlatform(app, deps) {
               resolveC02BillingAnchor(db, org, payload.jobId)?.kind === 'product_fulfilment') return false;
           return privileged || Boolean(db.prepare(`SELECT 1 FROM job_offers o JOIN workers w
             ON w.id=o.worker_id AND w.organisation_id=o.organisation_id
-            WHERE o.organisation_id=? AND o.work_order_id=? AND o.status='accepted' AND w.user_id=?`).get(org, payload.jobId, actorId));
+            WHERE o.organisation_id=? AND o.work_order_id=? AND o.status='accepted'
+              AND w.user_id=? AND w.status='active'`).get(org, payload.jobId, actorId));
         },
         apply(context) {
           const effect = moveC02Stock(db, context, payload);
@@ -707,7 +977,82 @@ export function installSaasPlatform(app, deps) {
     }
     const key = req.get('Idempotency-Key');
     if (!validLegacyCommandKey(key)) return fail(res, 400, 'The command key must be a version 4 UUID.');
-    const result = legacyStockCommand({ org, actor: req.saas.user_id, operation: 'stock_move', key, inputs: [it.id, d] }, () => {
+    const authorizeLegacyMovement = () => {
+      const actorId=req.saas.user_id;
+      const membership=db.prepare(`
+        SELECT m.role FROM memberships m
+        JOIN users u ON u.id=m.user_id
+        WHERE m.organisation_id=? AND m.user_id=?
+          AND m.status='active' AND u.status='active'
+      `).get(org,actorId);
+
+      if(!membership)return false;
+
+      const currentRole=membership.role;
+      const privileged=SENIOR.includes(currentRole);
+
+      if(privileged){
+        if(!stockAuthority(req,currentRole,'edit'))return false;
+
+        if(d.unit_cost!==undefined &&
+           !stockFinanceEditAllowed(req,currentRole))
+          return false;
+      }else{
+        if(d.kind!=='use' || !d.work_order_id)return false;
+        if(!['worker','contractor'].includes(currentRole))return false;
+        if(!authorizeMaterialUse?.(req,{
+          organisationId:org,actorId,role:currentRole
+        }))return false;
+      }
+
+      if(!db.prepare(`
+        SELECT 1 FROM stock_items
+        WHERE organisation_id=? AND id=? AND active=1
+      `).get(org,it.id))return false;
+
+      if(isC02StockEnrolled(db,org,it.id))return false;
+
+      if(d.work_order_id){
+        const job=db.prepare(`
+          SELECT id,status FROM work_orders
+          WHERE organisation_id=? AND id=?
+        `).get(org,d.work_order_id);
+
+        if(!job || job.status==='cancelled')return false;
+
+        if(resolveC02BillingAnchor(db,org,job.id)?.kind==='product_fulfilment')
+          return false;
+
+        if(hasC02ProductObligation(db,org,job.id))return false;
+
+        if(!privileged){
+          if(job.status==='completed')return false;
+
+          if(!db.prepare(`
+            SELECT 1 FROM job_offers o
+            JOIN workers w
+              ON w.id=o.worker_id
+              AND w.organisation_id=o.organisation_id
+            WHERE o.organisation_id=?
+              AND o.work_order_id=?
+              AND o.status='accepted'
+              AND w.user_id=?
+              AND w.status='active'
+          `).get(org,job.id,actorId))return false;
+        }
+      }
+
+      return true;
+    };
+
+    const result = legacyStockCommand({
+      org,
+      actor:req.saas.user_id,
+      operation:'stock_move',
+      key,
+      inputs:[it.id,d],
+      authorize:authorizeLegacyMovement
+    }, () => {
       if (isC02StockEnrolled(db, org, it.id)) return { error: 'Stock enrolment changed. Refresh and retry.' };
       if (d.kind==='use' && hasC02ProductObligation(db,org,d.work_order_id)) {
         return {status:409,error:'Record delivery through the commercial order for this job.'};
@@ -716,7 +1061,8 @@ export function installSaasPlatform(app, deps) {
       if (!current) return { missing: true };
       const onHand = Number(db.prepare(`SELECT COALESCE(SUM(qty),0) q FROM stock_moves WHERE item_id=? AND organisation_id=?`).get(it.id, org).q);
       const delta = d.kind === 'in' ? d.qty : d.kind === 'adjust' ? d.qty - onHand : -d.qty;
-      if (onHand + delta < -1e-9) return { error: `Only ${Math.round(onHand * 1000) / 1000} ${current.unit} in stock.` };
+      if (onHand + delta < -1e-9)
+        return {error:'The requested stock movement cannot be completed.'};
       const now = isoNow(), unitCost = d.kind === 'in' && d.unit_cost !== undefined ? toCents(d.unit_cost) : current.cost_cents;
       db.prepare(`INSERT INTO stock_moves (id,organisation_id,item_id,kind,qty,unit_cost_cents,work_order_id,note,created_by_user_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)`).run(crypto.randomUUID(), org, it.id, d.kind, delta, unitCost, d.work_order_id || null, blank(d.note), req.saas.user_id, now);
       if (d.kind === 'in' && d.unit_cost !== undefined) db.prepare(`UPDATE stock_items SET cost_cents=?,updated_at=? WHERE id=? AND organisation_id=?`).run(unitCost, now, it.id, org);
@@ -726,18 +1072,25 @@ export function installSaasPlatform(app, deps) {
     });
     if (result.missing) return fail(res, 404, 'Item not found.');
     if (result.error) return fail(res, result.status || 409, result.error);
-    return ok(res, { on_hand: result.on_hand }, 201);
+    return ok(res, senior ? {on_hand:result.on_hand} : {recorded:true},201);
   });
   app.get('/api/saas/stock/items/:id/moves', requireSaasUser, requireSaasRole(...SENIOR), (req, res) => {
     const { organisation_id: org } = req.saas;
     const { id } = req.params;
     const read = owner => {
+      const role=currentStockRole(req,'read');
+      if (!role || !SENIOR.includes(role)) return null;
+      if (!db.prepare('SELECT 1 FROM stock_items WHERE organisation_id=? AND id=? AND active=1').get(org,id)) return null;
       if (!owner && (stockSiteFor(db,org,id) || (operationalAuthority && isC02StockEnrolled(db,org,id)))) return null;
-      return db.prepare(`SELECT m.id,m.kind,m.qty,m.unit_cost_cents,m.note,m.created_at,w.title job_title
+      const finance=owner || Boolean(authorizeStockFinance?.(req,{
+        organisationId:org,actorId:req.saas.user_id,role
+      }));
+      return db.prepare(`SELECT m.id,m.kind,m.qty,${finance?'m.unit_cost_cents':'NULL AS unit_cost_cents'},${owner?'m.note':'NULL AS note'},m.created_at,${owner?'w.title':'NULL'} AS job_title
         FROM stock_moves m LEFT JOIN work_orders w ON w.id=m.work_order_id AND w.organisation_id=m.organisation_id
-        WHERE m.item_id=? AND m.organisation_id=? ORDER BY m.created_at DESC LIMIT 100`).all(id,org);
+        WHERE m.item_id=? AND m.organisation_id=? ORDER BY m.created_at DESC,m.id DESC LIMIT 100`).all(id,org);
     };
     const moves = operationalAuthority ? operationalAuthority.withCurrentOwner(req,read) : read(req.saas.role==='owner');
+    res.set('Cache-Control','no-store');
     return moves ? ok(res,{ moves }) : fail(res,404,'Item not found.');
   });
 
@@ -782,7 +1135,24 @@ export function installSaasPlatform(app, deps) {
       const incomplete=hasUnresolvedC02ProductCost(db,org);
       data.finance = { month, revenue_cents: rev, expense_cents: exp, profit_cents: incomplete ? null : rev - exp, ...(incomplete && { costing_status:'purchase_tax_unresolved' }), daily_revenue_cents: series(`SELECT substr(occurred_on,1,10) d,COALESCE(SUM(amount_cents),0) c FROM organisation_finance_entries WHERE organisation_id=? AND entry_type='revenue' AND substr(occurred_on,1,10)>=? GROUP BY d`, -6, 7) };
     }
-    if(canAccess){if(!canAccess(req,'inbox','read'))data.inbox={needs_reply:0,week:0,daily:[],channels:[],drafts_waiting:0};if(!canAccess(req,'approvals','read'))data.approvals={pending:0};if(!canAccess(req,'jobs','read'))data.jobs={today:0,awaiting:0,allocated:0,next7:[]};if(!canAccess(req,'workforce','read'))data.team={total:0,ready:0,attention:0,expiring:0}}
+    data.availability = {
+      inbox: !canAccess || !!canAccess(req,'inbox','read'),
+      approvals: !canAccess || !!canAccess(req,'approvals','read'),
+      jobs: !canAccess || !!canAccess(req,'jobs','read'),
+      team: !canAccess || !!canAccess(req,'workforce','read'),
+      finance: data.finance !== null
+    };
+
+    // Retain legacy response shapes for existing consumers.
+    // Availability distinguishes restricted data from genuine zero values.
+    if (!data.availability.inbox)
+      data.inbox={needs_reply:0,week:0,daily:[],channels:[],drafts_waiting:0};
+    if (!data.availability.approvals)
+      data.approvals={pending:0};
+    if (!data.availability.jobs)
+      data.jobs={today:0,awaiting:0,allocated:0,next7:[]};
+    if (!data.availability.team)
+      data.team={total:0,ready:0,attention:0,expiring:0};
     res.json(data);
   });
 
@@ -822,7 +1192,8 @@ export function installSaasPlatform(app, deps) {
   // Meta Messenger / Instagram DMs: same verify token and app secret as WhatsApp. The page or account id is the channel address.
   app.get('/api/webhooks/meta-messaging', (req, res) => {
     const token = String(env.WHATSAPP_VERIFY_TOKEN || '');
-    if (token && req.query['hub.mode'] === 'subscribe' && safeEqual(String(req.query['hub.verify_token'] || ''), token)) return res.status(200).type('text/plain').send(String(req.query['hub.challenge'] || ''));
+    const challenge=req.query["hub.challenge"], supplied=req.query["hub.verify_token"];
+    if (token && req.query["hub.mode"]==="subscribe" && typeof supplied==="string" && supplied.length<=1024 && safeEqual(supplied,token) && typeof challenge==="string" && /^[A-Za-z0-9_-]{1,128}$/.test(challenge)) return res.status(200).set("X-Content-Type-Options","nosniff").type("text/plain").send(challenge);
     res.status(403).json({ ok: false, error: 'Verification failed.' });
   });
   app.post('/api/webhooks/meta-messaging', hookLimiter, (req, res) => {
@@ -848,7 +1219,8 @@ export function installSaasPlatform(app, deps) {
   // WhatsApp Cloud API: GET verification handshake and signed POST deliveries (X-Hub-Signature-256).
   app.get('/api/webhooks/whatsapp', (req, res) => {
     const token = String(env.WHATSAPP_VERIFY_TOKEN || '');
-    if (token && req.query['hub.mode'] === 'subscribe' && safeEqual(String(req.query['hub.verify_token'] || ''), token)) return res.status(200).type('text/plain').send(String(req.query['hub.challenge'] || ''));
+    const challenge=req.query["hub.challenge"], supplied=req.query["hub.verify_token"];
+    if (token && req.query["hub.mode"]==="subscribe" && typeof supplied==="string" && supplied.length<=1024 && safeEqual(supplied,token) && typeof challenge==="string" && /^[A-Za-z0-9_-]{1,128}$/.test(challenge)) return res.status(200).set("X-Content-Type-Options","nosniff").type("text/plain").send(challenge);
     res.status(403).json({ ok: false, error: 'Verification failed.' });
   });
   app.post('/api/webhooks/whatsapp', hookLimiter, (req, res) => {
@@ -1012,9 +1384,10 @@ export function installSaasPlatform(app, deps) {
     const d = migrationGuard(req, res); if (!d) return;
     if (d.confirm !== true) return fail(res, 400, 'Confirm the import after reviewing the preview.');
     const org = req.saas.organisation_id, def = ENTITIES[d.entity];
-    const result = analyse(d.entity, org, d.rows, d.mapping);
-    const done = { created: 0, updated: 0, skipped: 0, invalid: result.counts.invalid };
+    const done = { created: 0, updated: 0, skipped: 0, invalid: 0 };
     db.transaction(() => {
+      const result = analyse(d.entity, org, d.rows, d.mapping);
+      done.invalid = result.counts.invalid;
       for (const r of result.rows) {
         if (r.status === 'invalid') continue;
         if (r.status === 'new') { def.create(org, r.value, req.saas.user_id); done.created++; }
@@ -1022,13 +1395,15 @@ export function installSaasPlatform(app, deps) {
         else done.skipped++;
       }
       saasAudit(req, 'migration.committed', d.entity, null, { ...done, rows: d.rows.length, duplicate_policy: d.duplicate_policy });
-    })();
+    }).immediate();
     ok(res, { entity: d.entity, ...done, note: d.entity === 'workers' ? 'Imported workers start as "requires review": record a VEVO result and complete their documents before scheduling.' : undefined }, 201);
   });
 
   // ===== AI drafting behind the approvals gate =====
   // One place builds an AI draft and parks it behind the approvals gate. Used by staff ("Draft reply") and by auto-drafting.
   async function stageDraft({ org, thread, instruction, req, auto = false }) {
+    const allowed = () => auto ? deps.canApproveMessage(org,req.saas.user_id) : deps.authorizeInbox(req,'create');
+    guardDraft(db,thread,allowed());
     const history = db.prepare(`SELECT direction,body,summary,kind FROM comms_messages WHERE thread_id=? AND organisation_id=? AND status NOT IN ('rejected','draft') ORDER BY occurred_at DESC LIMIT 10`).all(thread.id, org).reverse();
     const profile = db.prepare(`SELECT o.name,p.brand_voice,p.business_type FROM organisations o LEFT JOIN onboarding_profiles p ON p.organisation_id=o.id WHERE o.id=?`).get(org) || {};
     const result = await generateAiText({
@@ -1040,10 +1415,11 @@ export function installSaasPlatform(app, deps) {
     if (!text) { const e = new Error('empty'); e.empty = true; throw e; }
     const now = isoNow(), id = crypto.randomUUID();
     const approval = db.transaction(() => {
+      guardDraft(db,thread,allowed());
       db.prepare(`INSERT INTO comms_messages (id,organisation_id,thread_id,direction,kind,body,provider,status,ai_generated,created_by_user_id,occurred_at,created_at) VALUES (?,?,?,'outbound','message',?,?,'pending_approval',1,?,?,?)`)
         .run(id, org, thread.id, text, thread.channel, req.saas.user_id, now, now);
       const a = createWorkspaceApproval(req, { approval_type: 'outbound_message', source_module: 'comms', title: `Send ${thread.channel} reply to ${thread.contact_name || thread.contact_address}`, summary: text.slice(0, 280), entity_type: 'comms_message', entity_id: id, risk_level: 'high', draft_payload: { message_id: id, thread_id: thread.id, channel: thread.channel, auto_drafted: auto } });
-      db.prepare(`UPDATE comms_messages SET approval_id=? WHERE id=? AND organisation_id=?`).run(a.id, id, org);
+
       saasAudit(req, auto ? 'comms.ai_auto_draft_staged' : 'comms.ai_draft_staged', 'comms_message', id, { channel: thread.channel, approval_id: a.id });
       return a;
     })();
@@ -1079,7 +1455,7 @@ export function installSaasPlatform(app, deps) {
     const instruction = z.string().trim().max(500).optional().safeParse(req.body?.instruction);
     let staged;
     try { staged = await stageDraft({ org, thread, instruction: instruction.success ? instruction.data : '', req }); }
-    catch (error) { return fail(res, 502, error.empty ? 'The AI provider returned an empty draft.' : 'The AI provider could not produce a draft. Try again shortly.'); }
+    catch (error) { if ([403,409].includes(error.status)) return fail(res,error.status,error.message); return fail(res, 502, error.empty ? 'The AI provider returned an empty draft.' : 'The AI provider could not produce a draft. Try again shortly.'); }
     ok(res, { message_id: staged.id, approval_id: staged.approval.id, reference_code: staged.approval.reference_code, status: 'pending_approval', executed: false, draft: staged.text }, 201);
   });
 
@@ -1101,33 +1477,42 @@ export function installSaasPlatform(app, deps) {
   // Dispatch happens only after a human approved, and only once.
   app.post('/api/saas/comms/messages/:id/send', commsLimiter, requireSaasUser, requireSaasRole(...SENIOR), async (req, res) => {
     const org = req.saas.organisation_id;
-    const msg = db.prepare(`SELECT m.*,t.contact_address,t.channel,t.subject FROM comms_messages m JOIN comms_threads t ON t.id=m.thread_id WHERE m.id=? AND m.organisation_id=? AND m.direction='outbound'`).get(req.params.id, org);
-    if (!msg) return fail(res, 404, 'Message not found.');
-    const approval = msg.approval_id ? db.prepare(`SELECT status FROM workspace_approvals WHERE id=? AND organisation_id=?`).get(msg.approval_id, org) : null;
-    if (!approval || approval.status !== 'approved' || !['approved', 'failed'].includes(msg.status)) return fail(res, 409, 'This message has not been approved by an authorised person.');
-    const claimed = db.prepare(`UPDATE comms_messages SET status='sending' WHERE id=? AND organisation_id=? AND status IN ('approved','failed')`).run(msg.id, org).changes;
-    if (!claimed) return fail(res, 409, 'This message is already being sent.');
-    let externalId = null;
+    if (!deps.authorizeInbox(req,'approve')) return fail(res,403,'Inbox permission denied.');
+    if (!db.prepare("SELECT 1 FROM comms_messages WHERE id=? AND organisation_id=? AND direction='outbound'").get(req.params.id,org)) return fail(res,404,'Message not found.');
+    const msg = deps.takeReply(org,req.params.id,false,() => deps.authorizeInbox(req,'approve'));
+    if (!msg) return fail(res,409,'No current approval for immediate delivery.');
+    let externalId = null, accountScope;
     try {
+      accountScope=deps.communicationTracking.accountScope(org,msg.channel);
       externalId = await dispatch(msg);
+      if (typeof externalId !== 'string' || !externalId.trim()) {
+        throw new Error('Provider acknowledgement missing.');
+      }
     } catch (error) {
       if(['email','sms'].includes(msg.channel))trackCommunication({organisationId:org,userId:req.saas.user_id,channel:msg.channel,recipient:msg.contact_address,category:'customer_reply',subject:msg.subject||'Customer message'},{sent:false,reason:error.code==='NOT_CONFIGURED'?'provider_not_configured':'provider_rejected'});
-      db.prepare(`UPDATE comms_messages SET status='approved' WHERE id=? AND organisation_id=?`).run(msg.id, org);
+      const retrySafe = ['NOT_CONFIGURED', 'PROVIDER_REJECTED'].includes(error.code);
+      finishReply(db,msg,retrySafe?'refused':'reconciliation_required',externalId);
+      if (!retrySafe) return fail(res, 502, 'Delivery could not be confirmed. Reconcile with your provider before sending a replacement.');
       const reason = String(error.message || '').replace(/^(sms|email) failed: /, '').slice(0, 200);
       console.warn('[COMMS] approved message not sent:', msg.channel, reason);
       db.prepare(`UPDATE comms_message_schedule SET error=?,updated_at=? WHERE message_id=?`).run(reason, new Date().toISOString(), msg.id);
       return fail(res, error.code === 'NOT_CONFIGURED' ? 409 : 502, error.code === 'NOT_CONFIGURED' ? error.message : `${msg.channel === 'sms' ? 'Telnyx' : msg.channel === 'email' ? 'The email provider' : 'The provider'} refused the message: ${reason || 'no reason given'}. It stays approved so you can fix this and try again.`);
     }
-    if(['email','sms'].includes(msg.channel)){
-      const brand=tenantBrandFor(db,uploadRoot,org),replyTo=db.prepare("SELECT address FROM comms_channels WHERE organisation_id=? AND channel='email' AND status='active' LIMIT 1").get(org)?.address;
-      trackCommunication({organisationId:org,userId:req.saas.user_id,channel:msg.channel,recipient:msg.contact_address,category:'customer_reply',subject:msg.subject||'Customer message',followUp:msg.channel==='email'?{subject:msg.subject?`Following up: ${msg.subject}`:`Following up from ${brand.name}`,brand:{name:brand.name,color:brand.color,footer:brand.footer,links:brand.links,logoSrc:''},replyTo,frame:{heading:'A quick follow-up',paragraphs:[`${brand.name} is following up on our message from yesterday. Please reply if you need help or would like to continue.`]}}:null},{sent:true,...(msg.channel==='email'?{email_id:externalId}:{message_id:externalId})});
+    try {
+      db.transaction(() => {
+        if(['email','sms'].includes(msg.channel)){
+          const brand=tenantBrandFor(db,uploadRoot,org),replyTo=db.prepare("SELECT address FROM comms_channels WHERE organisation_id=? AND channel='email' AND status='active' LIMIT 1").get(org)?.address;
+          const tracked=deps.communicationTracking.record({organisationId:org,accountScope,sourceId:'reply:'+msg.id,userId:req.saas.user_id,channel:msg.channel,recipient:msg.contact_address,category:'customer_reply',subject:msg.subject||'Customer message',followUp:msg.channel==='email'?{subject:msg.subject?`Following up: ${msg.subject}`:`Following up from ${brand.name}`,brand:{name:brand.name,color:brand.color,footer:brand.footer,links:brand.links,logoSrc:''},replyTo,frame:{heading:'A quick follow-up',paragraphs:[`${brand.name} is following up on our message from yesterday. Please reply if you need help or would like to continue.`]}}:null},{sent:true,...(msg.channel==='email'?{email_id:externalId}:{message_id:externalId})});
+          if(!tracked) throw new Error('Tracking unavailable.');
+        }
+        finishReply(db,msg,'accepted',externalId);
+        saasAudit(req, 'comms.message_sent', 'comms_message', msg.id, { channel: msg.channel });
+      }).immediate();
+    } catch {
+      finishReply(db,msg,'reconciliation_required',externalId);
+      return fail(res,502,'Provider acceptance could not be reconciled. Check delivery before sending a replacement.');
     }
-    db.transaction(() => {
-      db.prepare(`UPDATE comms_messages SET status='sent',external_message_id=COALESCE(?,external_message_id) WHERE id=? AND organisation_id=?`).run(externalId, msg.id, org);
-      db.prepare(`UPDATE comms_message_schedule SET state='sent',error=NULL,updated_at=? WHERE message_id=? AND state IN ('failed','waiting')`).run(new Date().toISOString(), msg.id);
-      saasAudit(req, 'comms.message_sent', 'comms_message', msg.id, { channel: msg.channel });
-    })();
-    ok(res, { status: 'sent' });
+    ok(res, { status: 'sent', delivery_state:'accepted' });
   });
 
   // Australian numbers written locally (0404 946 656, 61404946656) become +61404946656 for the SMS provider.
@@ -1138,6 +1523,21 @@ export function installSaasPlatform(app, deps) {
     return bindWorkspace(db, msg?.organisation_id, { actor: 'scheduled_job', source: 'dispatch.' + String(msg?.channel || 'unknown') }, () => dispatchBound(msg));
   }
   async function dispatchBound(msg) {
+    const appointmentReminder=
+      msg.purpose==='appointment_reminder';
+
+    if(appointmentReminder&&(
+      !['email','sms'].includes(msg.channel)||
+      typeof msg.subject!=='string'||
+      !msg.subject.startsWith('Reminder: ')||
+      typeof msg.body!=='string'||
+      !msg.body.trim()
+    )){
+      throw new Error(
+        'Invalid approved appointment reminder.'
+      );
+    }
+
     const deliveryEnv=['email','sms'].includes(msg.channel)?transportEnv(msg.organisation_id):env;
     const notConfigured = (what) => Object.assign(new Error(`${what} is not configured, so the approved message could not be sent.`), { code: 'NOT_CONFIGURED' });
     const set = (v) => Boolean(String(v || '').trim());
@@ -1158,7 +1558,11 @@ export function installSaasPlatform(app, deps) {
       if (!/^\+[1-9]\d{7,14}$/.test(to)) throw new Error(`sms failed: ${msg.contact_address || 'the customer'} is not a mobile number SMS can be sent to`);
       const r = await fetch(`${String(deliveryEnv.TELNYX_API_BASE_URL || 'https://api.telnyx.com/v2').replace(/\/$/, '')}/messages`, { method: 'POST', headers: { authorization: `Bearer ${deliveryEnv.TELNYX_API_KEY}`, 'content-type': 'application/json' }, body: JSON.stringify({ from: auE164(from), to, text: msg.body, ...(set(deliveryEnv.TELNYX_MESSAGING_PROFILE_ID) ? { messaging_profile_id: deliveryEnv.TELNYX_MESSAGING_PROFILE_ID } : {}) }) });
       const data = await r.json().catch(() => ({}));
-      if (!r.ok) { const e0 = data?.errors?.[0] || {}; const why = String(e0.detail || e0.title || 'http ' + r.status); throw new Error(`sms failed: ${(e0.code ? `${why} (Telnyx code ${e0.code})` : why).slice(0, 200)}${/not.*(sms|messag).*(enabled|capable)|messaging profile|unable to send from|40305|40013|40310/i.test(why + e0.code) ? '. Check in Telnyx that this number can send SMS and is attached to a messaging profile (Australian landline numbers usually cannot send SMS).' : ''}`); }
+      if (!r.ok) { const e0 = data?.errors?.[0] || {}; const why = String(e0.detail || e0.title || 'http ' + r.status); throw Object.assign(new Error(`sms failed: ${(e0.code ? `${why} (Telnyx code ${e0.code})` : why).slice(0, 200)}${/not.*(sms|messag).*(enabled|capable)|messaging profile|unable to send from|40305|40013|40310/i.test(why + e0.code) ? '. Check in Telnyx that this number can send SMS and is attached to a messaging profile (Australian landline numbers usually cannot send SMS).' : ''}`), { code: r.status === 422 ? 'PROVIDER_REJECTED' : 'DELIVERY_UNCERTAIN' }); }
+      if(appointmentReminder &&
+         r.headers.get('x-oprun-simulated')==='1' &&
+         data?.simulated===true)
+        return { simulated:true, reference:data?.data?.id||data?.id||null };
       return data?.data?.id || null;
     }
     if (msg.channel === 'whatsapp') {
@@ -1173,9 +1577,15 @@ export function installSaasPlatform(app, deps) {
       if (!set(resendOutboundKey(deliveryEnv)) || !set(deliveryEnv.SAAS_VERIFY_FROM)) throw notConfigured('Email');
       const brand=tenantBrandFor(db,uploadRoot,msg.organisation_id),rendered=renderEmail(brand,{heading:msg.subject||'Message from '+brand.name,paragraphs:[msg.body]});
       const replyTo=db.prepare("SELECT address FROM comms_channels WHERE organisation_id=? AND channel='email' AND status='active' LIMIT 1").get(msg.organisation_id)?.address;
-      const r = await fetch(`${String(deliveryEnv.RESEND_API_BASE_URL || 'https://api.resend.com').replace(/\/$/, '')}/emails`, { method: 'POST', headers: { authorization: `Bearer ${resendOutboundKey(deliveryEnv)}`, 'content-type': 'application/json' }, body: JSON.stringify({ from: deliveryEnv.SAAS_VERIFY_FROM, to: [msg.contact_address], subject: msg.subject ? `Re: ${msg.subject}` : 'Reply from us', text: rendered.text,html:rendered.html,...(replyTo?{reply_to:replyTo}:{}) }) });
+      const r = await fetch(`${String(deliveryEnv.RESEND_API_BASE_URL || 'https://api.resend.com').replace(/\/$/, '')}/emails`, { method: 'POST', headers: { authorization: `Bearer ${resendOutboundKey(deliveryEnv)}`, 'content-type': 'application/json' }, body: JSON.stringify({ from: deliveryEnv.SAAS_VERIFY_FROM, to: [msg.contact_address], subject: appointmentReminder
+        ?msg.subject
+        :(msg.subject ? `Re: ${msg.subject}` : 'Reply from us'), text: rendered.text,html:rendered.html,...(replyTo?{reply_to:replyTo}:{}) }) });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(`email failed: ${String(data?.message || data?.name || 'http ' + r.status).slice(0, 160)}`);
+      if(appointmentReminder &&
+         r.headers.get('x-oprun-simulated')==='1' &&
+         data?.simulated===true)
+        return { simulated:true, reference:data?.data?.id||data?.id||null };
       return data?.id || null;
     }
     if (SOCIAL_CHANNELS.includes(msg.channel)) throw notConfigured(`Sending replies directly on ${msg.channel} (the reply is approved and saved; copy it into the ${msg.channel} app for now)`);
@@ -1185,10 +1595,4 @@ export function installSaasPlatform(app, deps) {
 }
 
 // Called inside the approval decision transaction so message state can never drift from the approval.
-export function applyApprovalToComms(db, approvalRow, status, editedPayloadJson) {
-  if (approvalRow.entity_type !== 'comms_message') return;
-  let body = null;
-  if (status === 'approved' && editedPayloadJson) { try { body = String(JSON.parse(editedPayloadJson).body || '').slice(0, 4000) || null; } catch { body = null; } }
-  db.prepare(`UPDATE comms_messages SET status=?,body=COALESCE(?,body) WHERE id=? AND organisation_id=? AND status='pending_approval'`)
-    .run(status === 'approved' ? 'approved' : 'rejected', body, approvalRow.entity_id, approvalRow.organisation_id);
-}
+export { decideMessage as applyApprovalToComms };

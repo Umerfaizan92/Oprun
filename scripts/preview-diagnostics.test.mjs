@@ -23,6 +23,6 @@ test('only a validated synthetic preview reports intentional ephemeral storage a
   assert.throws(()=>runDiagnostics({db,env:{...env,AWS_ACCESS_KEY_ID:'synthetic-forbidden'},storage}),/unsafe/);
   assert.throws(()=>prepareStorage({env:{...env,DATABASE_PATH:'/var/data/production.sqlite'},backendRoot:temp}),/under \/tmp/);
   fs.writeFileSync(path.join(temp,'blocked'),'fixture');
-  assert.throws(()=>prepareStorage({env:{...env,UPLOAD_DIR:path.join(temp,'blocked','uploads')},backendRoot:temp,persistentRoot:path.join(temp,'unmounted')}),/refusing fallback/);
+  assert.throws(()=>prepareStorage({env:{...env,UPLOAD_DIR:path.join(temp,'blocked','uploads')},backendRoot:temp,persistentRoot:path.join(temp,'unmounted')}),/refusing fallback|storage path cannot be safely verified/);
  }finally{db.close();fs.rmSync(temp,{recursive:true,force:true});}
 });

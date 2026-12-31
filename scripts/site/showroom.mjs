@@ -171,7 +171,7 @@ export const SHOWROOM_FEATURES = [
     capability: 'The workspace assistant answers from your records and places drafts in your approvals.',
     workflow: [S('You', 'Ask: who owes us money?'), S('Oprun', 'Lists the overdue invoices from your records'), S('Oprun', 'Drafts polite reminders'), S('You', 'Approve the reminders you want sent', true)],
     setup: [], provider: 'Uses Oprun\'s AI service; you do not need your own account.', engineering: 'built',
-    limitations: ['AI answers can be wrong; check anything important.', 'Anything that sends, pays, publishes or deletes needs a person to approve it.'],
+    limitations: ['AI answers can be wrong; check anything important.', 'Approval requirements depend on the workflow, permissions and configuration.'],
     link: ['/features#ai', 'AI and approvals'], source: 'saas/workspace-chat.js, saas/workspace-ai-runtime.js'
   },
   {

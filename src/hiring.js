@@ -4,6 +4,7 @@ import {deliverInvitation} from './invitation-delivery.js';
 // workspace. Separate tables, a separate file folder, owner/admin access only, nothing joined to customers, jobs, workers,
 // search, exports or AI context. AI only drafts (ads, a neutral summary); a person approves and a person decides.
 import { z } from 'zod';
+import { isDocx } from './hiring-docx.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,7 +12,7 @@ import multer from 'multer';
 import rateLimit from 'express-rate-limit';
 import { appendAuditLog } from './db.js';
 
-export const NOTICE_VERSION = '2026-10';
+export const NOTICE_VERSION = '2026-12';
 const OWNERS = ['owner', 'admin'];
 const iso = (d = new Date()) => d.toISOString();
 const clip = (s, n) => String(s || '').trim().slice(0, n);
@@ -39,7 +40,7 @@ function sniff(buf) {
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return { mime: 'image/jpeg', ext: 'jpg' };
   if (buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { mime: 'image/png', ext: 'png' };
   if (buf.slice(0, 4).toString() === 'RIFF' && buf.slice(8, 12).toString() === 'WEBP') return { mime: 'image/webp', ext: 'webp' };
-  if (buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04) return { mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', ext: 'docx' };
+  if (buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04 && isDocx(buf)) return { mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', ext: 'docx' };
   return null;
 }
 const parseJson = (t) => { try { const m = String(t || '').match(/\{[\s\S]*\}/); return m ? JSON.parse(m[0]) : null; } catch { return null; } };
@@ -70,17 +71,83 @@ export function installHiring(app, { db, env = {}, uploadRoot, requireSaasUser, 
     CREATE INDEX IF NOT EXISTS idx_hiring_docs ON hiring_documents(applicant_id);`);
 
   db.exec("CREATE TABLE IF NOT EXISTS hiring_invitation_sends(id TEXT NOT NULL,organisation_id TEXT NOT NULL,body_hash TEXT NOT NULL,result_json TEXT,PRIMARY KEY(organisation_id,id))");
+  if (!db.prepare('PRAGMA table_info(hiring_applicants)').all().some(c => c.name === 'ai_consent_at'))
+    db.exec('ALTER TABLE hiring_applicants ADD COLUMN ai_consent_at TEXT');
   const guard = [requireSaasUser, requireSaasRole(...OWNERS)];
   const org = (req) => req.saas.organisation_id;
   const base = () => String(env.PUBLIC_BASE_URL || '').replace(/\/$/, '');
   const hiringRoot = path.join(uploadRoot, 'hiring');
+  const MAX_HIRING_FILE_BYTES = 8 * 1024 * 1024;
+  function checkedHiringDirectory(tenant,id,create=false){
+    if(![tenant,id].every(v=>typeof v==="string"&&/^[A-Za-z0-9-]{1,128}$/.test(v)))throw new Error("Invalid hiring directory");
+    let directory=fs.realpathSync(uploadRoot);
+    for(const segment of ["hiring",tenant,id]){
+      directory=path.join(directory,segment);
+      if(create){try{fs.mkdirSync(directory,{mode:0o700})}catch(error){if(error.code!=="EEXIST")throw error}}
+      const stat=fs.lstatSync(directory);
+      if(!stat.isDirectory()||stat.isSymbolicLink()||fs.realpathSync(directory)!==directory)throw new Error("Unsafe hiring directory");
+    }
+    return directory;
+  }
+  function checkedHiringDocument(d){
+    const extensions={"application/pdf":"pdf","image/jpeg":"jpg","image/png":"png","image/webp":"webp","application/vnd.openxmlformats-officedocument.wordprocessingml.document":"docx"};
+    const ext=extensions[d.mime];
+    if(!ext||typeof d.id!=="string"||!/^[A-Za-z0-9-]{1,128}$/.test(d.id))throw new Error("Invalid hiring document");
+    const target=path.join(checkedHiringDirectory(d.organisation_id,d.applicant_id),`${d.id}.${ext}`);
+    if(path.resolve(d.stored_path)!==target)throw new Error("Unexpected document location");
+    return target;
+  }
+  function readHiringDocument(d){
+    const fd=fs.openSync(checkedHiringDocument(d),fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);
+    try{
+      const stat=fs.fstatSync(fd);
+      if(!stat.isFile()||stat.nlink!==1||stat.size<12||stat.size>MAX_HIRING_FILE_BYTES||stat.size!==d.size_bytes)throw new Error("Invalid hiring document");
+      const bytes=Buffer.alloc(stat.size+1);
+      let total=0;
+      while(total<bytes.length){
+        const n=fs.readSync(fd,bytes,total,bytes.length-total,null);
+        if(!n)break;
+        total+=n;
+      }
+      const content=bytes.subarray(0,total);
+      if(total!==stat.size||sniff(content)?.mime!==d.mime)throw new Error("Invalid hiring document content");
+      return content;
+    }finally{fs.closeSync(fd)}
+  }
+
   const bizName = (o) => { const r = db.prepare(`SELECT COALESCE(display_name,name) n FROM organisations WHERE id=?`).get(o); return r?.n || 'Our business'; };
   const roleOf = (o, id) => db.prepare(`SELECT * FROM hiring_roles WHERE id=? AND organisation_id=?`).get(id, o);
   const applyLink = (role, src) => `${base()}/saas/apply.html?t=${role.public_token}${src ? `&src=${src}` : ''}`;
   const hlog = (req, action, entity, id, detail = {}) => { try { saasAudit(req, `hiring.${action}`, entity, id, detail); } catch { /* audit is best effort here */ } };
   const publicRole = (r) => ({ id: r.id, title: r.title, employment_type: r.employment_type, employment_label: EMPLOYMENT_LABEL[r.employment_type], location: r.location || '', pay_text: r.pay_text || '', description: r.description || '', requirements: r.requirements || '', status: r.status, apply_link: applyLink(r), created_at: r.created_at, updated_at: r.updated_at });
-  const removeFiles = (applicantId) => {
-    for (const d of db.prepare(`SELECT stored_path FROM hiring_documents WHERE applicant_id=?`).all(applicantId)) { try { fs.rmSync(d.stored_path, { force: true }); } catch { /* already gone */ } }
+  const removeApplication = (tenant,id) => {
+    db.transaction(()=>{
+      const applicant=db.prepare(`SELECT id FROM hiring_applicants WHERE organisation_id=? AND id=?`).get(tenant,id);
+      if(!applicant)throw new Error("Applicant not found");
+      const docs=db.prepare(`SELECT * FROM hiring_documents WHERE applicant_id=?`).all(id);
+      if(docs.some(d=>d.organisation_id!==tenant))throw new Error("Document authority conflict");
+      let directory;
+      try{directory=checkedHiringDirectory(tenant,id)}catch(error){if(error.code!=="ENOENT")throw error}
+      if(directory){
+        const expected=new Set();
+        for(const d of docs){
+          const target=checkedHiringDocument(d);
+          expected.add(path.basename(target));
+          let stat;
+          try{stat=fs.lstatSync(target)}catch(error){if(error.code==="ENOENT")continue;throw error}
+          if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1)throw new Error("Unsafe hiring document");
+        }
+        const entries=fs.readdirSync(directory);
+        if(entries.some(name=>!expected.has(name)))throw new Error("Unexpected hiring directory contents");
+        for(const name of entries){
+          if(checkedHiringDirectory(tenant,id)!==directory)throw new Error("Hiring directory changed");
+          fs.unlinkSync(path.join(directory,name));
+        }
+        fs.rmdirSync(directory);
+      }
+      const result=db.prepare(`DELETE FROM hiring_applicants WHERE organisation_id=? AND id=?`).run(tenant,id);
+      if(result.changes!==1)throw new Error("Applicant authority changed");
+    }).immediate();
   };
 
   /* ------------------------------ owner/admin: roles ------------------------------ */
@@ -91,7 +158,7 @@ export function installHiring(app, { db, env = {}, uploadRoot, requireSaasUser, 
   });
   app.get('/api/saas/hiring/roles', ...guard, (req, res) => {
     const o = org(req);
-    const rows = db.prepare(`SELECT r.*, (SELECT COUNT(*) FROM hiring_applicants a WHERE a.role_id=r.id) applicants FROM hiring_roles r WHERE r.organisation_id=? ORDER BY r.created_at DESC`).all(o);
+    const rows = db.prepare(`SELECT r.*, (SELECT COUNT(*) FROM hiring_applicants a WHERE a.role_id=r.id AND a.organisation_id=r.organisation_id) applicants FROM hiring_roles r WHERE r.organisation_id=? ORDER BY r.created_at DESC`).all(o);
     res.json({ ok: true, roles: rows.map((r) => ({ ...publicRole(r), applicants: r.applicants })) });
   });
   const roleSchema = z.object({
@@ -189,10 +256,10 @@ export function installHiring(app, { db, env = {}, uploadRoot, requireSaasUser, 
     const role=roleOf(o,ad.role_id);if(!role||role.status!=='open')return res.status(409).json({ok:false,error:'This hiring role is closed.'});
     const p=z.object({request_id:z.string().uuid(),email:z.string().trim().email().optional().or(z.literal('')),phone:z.string().trim().max(30).optional(),message:z.string().trim().max(300).default(''),follow_up:z.boolean().default(true)}).refine(v=>v.email||v.phone).safeParse(req.body);
     if(!p.success)return res.status(400).json({ok:false,error:'Enter a recipient email or mobile and a short message of up to 300 characters.'});
-    const input=p.data,hash=crypto.createHash('sha256').update(JSON.stringify(input)).digest('hex');
-    const prior=db.prepare('SELECT * FROM hiring_invitation_sends WHERE organisation_id=? AND id=?').get(o,input.request_id);
+    const input=p.data,hash=crypto.createHash('sha256').update(JSON.stringify([ad.id,input])).digest('hex');
+    const claimed=db.prepare('INSERT INTO hiring_invitation_sends(id,organisation_id,body_hash) VALUES (?,?,?) ON CONFLICT(organisation_id,id) DO NOTHING').run(input.request_id,o,hash);
+    const prior=!claimed.changes && db.prepare('SELECT * FROM hiring_invitation_sends WHERE organisation_id=? AND id=?').get(o,input.request_id);
     if(prior){if(prior.body_hash!==hash||!prior.result_json)return res.status(409).json({ok:false,error:'This send request is already processing or its details changed.'});return res.json(JSON.parse(prior.result_json))}
-    db.prepare('INSERT INTO hiring_invitation_sends(id,organisation_id,body_hash) VALUES (?,?,?)').run(input.request_id,o,hash);
     const delivery=await deliverInvitation(env,{organisationId:o,userId:req.saas.user_id,email:input.email,phone:input.phone,businessName:req.saas.organisation_name||'Your business',heading:`Invitation to apply: ${role.title}`,url:applyLink(role,'email'),message:input.message,followUp:input.follow_up,category:'hiring_invitation'});
     const result={ok:true,delivery,note:'Provider acceptance is not delivery confirmation. Open Notifications → Delivery activity for updates.'};
     db.prepare('UPDATE hiring_invitation_sends SET result_json=? WHERE organisation_id=? AND id=?').run(JSON.stringify(result),o,input.request_id);
@@ -201,18 +268,18 @@ export function installHiring(app, { db, env = {}, uploadRoot, requireSaasUser, 
 
   /* ------------------------------ owner/admin: applicants ------------------------------ */
   const appView = (r, docs) => ({ id: r.id, role_id: r.role_id, role_title: r.role_title, full_name: r.full_name, email: r.email, phone: r.phone, suburb: r.suburb, availability: r.availability, message: r.message, source: r.source,
-    status: r.status, notes: r.notes || '', ai_summary: r.ai_summary || '', ai_summary_at: r.ai_summary_at, consent_at: r.consent_at, retention_until: r.retention_until, created_at: r.created_at, documents: docs });
-  const docsOf = (id) => db.prepare(`SELECT id,kind,original_name,mime,size_bytes,created_at FROM hiring_documents WHERE applicant_id=? ORDER BY created_at`).all(id);
+    status: r.status, notes: r.notes || '', ai_summary: r.ai_summary || '', ai_summary_at: r.ai_summary_at, ai_consent_at: r.ai_consent_at, consent_at: r.consent_at, retention_until: r.retention_until, created_at: r.created_at, documents: docs });
+  const docsOf = (tenant, id) => db.prepare(`SELECT id,kind,original_name,mime,size_bytes,created_at FROM hiring_documents WHERE organisation_id=? AND applicant_id=? ORDER BY created_at`).all(tenant,id);
   app.get('/api/saas/hiring/applicants', ...guard, (req, res) => {
     const o = org(req), status = String(req.query.status || ''), roleId = String(req.query.role_id || '');
-    const rows = db.prepare(`SELECT a.*, r.title role_title, (SELECT COUNT(*) FROM hiring_documents d WHERE d.applicant_id=a.id) docs FROM hiring_applicants a JOIN hiring_roles r ON r.id=a.role_id WHERE a.organisation_id=? ${status ? 'AND a.status=?' : ''} ${roleId ? 'AND a.role_id=?' : ''} ORDER BY a.created_at DESC LIMIT 500`).all(...[o, status || null, roleId || null].filter((v) => v !== null));
+    const rows = db.prepare(`SELECT a.*, r.title role_title, (SELECT COUNT(*) FROM hiring_documents d WHERE d.applicant_id=a.id AND d.organisation_id=a.organisation_id) docs FROM hiring_applicants a JOIN hiring_roles r ON r.id=a.role_id AND r.organisation_id=a.organisation_id WHERE a.organisation_id=? ${status ? 'AND a.status=?' : ''} ${roleId ? 'AND a.role_id=?' : ''} ORDER BY a.created_at DESC LIMIT 500`).all(...[o, status || null, roleId || null].filter((v) => v !== null));
     res.json({ ok: true, applicants: rows.map((r) => ({ id: r.id, role_title: r.role_title, full_name: r.full_name, status: r.status, source: r.source, created_at: r.created_at, documents: r.docs })) });
   });
-  const findApplicant = (o, id) => db.prepare(`SELECT a.*, r.title role_title FROM hiring_applicants a JOIN hiring_roles r ON r.id=a.role_id WHERE a.id=? AND a.organisation_id=?`).get(id, o);
+  const findApplicant = (o, id) => db.prepare(`SELECT a.*, r.title role_title FROM hiring_applicants a JOIN hiring_roles r ON r.id=a.role_id AND r.organisation_id=a.organisation_id WHERE a.id=? AND a.organisation_id=?`).get(id, o);
   app.get('/api/saas/hiring/applicants/:id', ...guard, (req, res) => {
     const a = findApplicant(org(req), req.params.id); if (!a) return res.status(404).json({ ok: false, error: 'Applicant not found.' });
     hlog(req, 'applicant_viewed', 'hiring_applicant', a.id);
-    res.json({ ok: true, applicant: appView(a, docsOf(a.id)) });
+    res.json({ ok: true, applicant: appView(a, docsOf(a.organisation_id,a.id)) });
   });
   const patchSchema = z.object({ status: z.enum(['new', 'shortlisted', 'interview', 'hired', 'declined']).optional(), notes: z.string().trim().max(3000).optional() });
   app.patch('/api/saas/hiring/applicants/:id', ...guard, (req, res) => {
@@ -224,6 +291,7 @@ export function installHiring(app, { db, env = {}, uploadRoot, requireSaasUser, 
   });
   app.post('/api/saas/hiring/applicants/:id/summarise', ...guard, async (req, res) => {
     const a = findApplicant(org(req), req.params.id); if (!a) return res.status(404).json({ ok: false, error: 'Applicant not found.' });
+    if (!a.ai_consent_at) return res.status(403).json({ok:false,error:'The applicant has not agreed to AI summarisation.'});
     let text = '';
     try {
       const r = await generateAiText({ remember_conversation: false, thinking_level: 'minimal', max_output_tokens: 700, system: 'You help a small-business owner read a job application fairly. Reply in plain text only.',
@@ -237,25 +305,44 @@ export function installHiring(app, { db, env = {}, uploadRoot, requireSaasUser, 
   });
   app.delete('/api/saas/hiring/applicants/:id', ...guard, (req, res) => {
     const a = findApplicant(org(req), req.params.id); if (!a) return res.status(404).json({ ok: false, error: 'Applicant not found.' });
-    removeFiles(a.id); db.prepare(`DELETE FROM hiring_applicants WHERE id=?`).run(a.id);
-    try { fs.rmSync(path.join(hiringRoot, org(req), a.id), { recursive: true, force: true }); } catch { /* folder already gone */ }
+    try { removeApplication(org(req), a.id); }
+    catch {
+      hlog(req, 'applicant_deletion_failed', 'hiring_applicant', a.id);
+      return res.status(500).json({ok:false,error:'Deletion incomplete. Please retry.'});
+    }
     hlog(req, 'applicant_deleted', 'hiring_applicant', a.id);
     res.json({ ok: true, note: 'The application and every uploaded document were permanently deleted.' });
   });
   app.get('/api/saas/hiring/documents/:id/download', ...guard, (req, res) => {
-    const d = db.prepare(`SELECT * FROM hiring_documents WHERE id=? AND organisation_id=?`).get(req.params.id, org(req));
-    if (!d || !fs.existsSync(d.stored_path)) return res.status(404).json({ ok: false, error: 'Document not found.' });
+    const d = db.prepare(`SELECT d.* FROM hiring_documents d JOIN hiring_applicants a ON a.id=d.applicant_id AND a.organisation_id=d.organisation_id JOIN hiring_roles r ON r.id=a.role_id AND r.organisation_id=a.organisation_id WHERE d.id=? AND d.organisation_id=?`).get(req.params.id, org(req));
+    let content;
+    try{if(!d)throw new Error("Missing document");content=readHiringDocument(d)}catch{return res.status(404).json({ok:false,error:"Document not found."})}
     hlog(req, 'document_downloaded', 'hiring_document', d.id);
     res.setHeader('Content-Type', d.mime); res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(d.original_name)}`);
-    fs.createReadStream(d.stored_path).pipe(res);
+    res.send(content);
   });
 
   /* ------------------------------ public: apply form ------------------------------ */
   const applyLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 8, standardHeaders: true, legacyHeaders: false, message: { ok: false, error: 'Too many applications from this connection. Please try again later.' } });
   const viewLimiter = rateLimit({ windowMs: 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false, message: { ok: false, error: 'Too many requests.' } });
-  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024, files: 5, fields: 20, fieldSize: 6000 } });
-  const byToken = (t) => db.prepare(`SELECT * FROM hiring_roles WHERE public_token=?`).get(String(t).replace(/[^a-f0-9]/gi, '').slice(0, 40));
+  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_HIRING_FILE_BYTES, files: 5, fields: 20, fieldSize: 6000, parts: 25 } });
+  const byToken = (t) => typeof t==="string"&&/^[a-f0-9]{24}$/.test(t)?db.prepare(`SELECT * FROM hiring_roles WHERE public_token=?`).get(t):null;
+  let activeHiringUploads=0;
+  const parseHiringUpload=upload.array("files",5);
+  function boundedHiringUpload(req,res,next){
+    res.setHeader("Cache-Control","no-store");
+    const role=byToken(req.params.token);
+    if(!role)return res.status(404).json({ok:false,error:"This job link is not valid."});
+    if(role.status!=="open")return res.status(410).json({ok:false,error:"Applications for this role are closed."});
+    if(activeHiringUploads>=2)return res.status(429).json({ok:false,error:"Application uploads are busy. Please try again shortly."});
+    activeHiringUploads++;
+    let released=false;
+    const release=()=>{if(!released){released=true;activeHiringUploads--}};
+    res.once("finish",release);
+    res.once("close",release);
+    try{parseHiringUpload(req,res,error=>{if(error){release();return next(error)}next()})}catch(error){release();next(error)}
+  }
   app.get('/api/public/hiring/:token', viewLimiter, (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const r = byToken(req.params.token); if (!r) return res.status(404).json({ ok: false, error: 'This job link is not valid.' });
@@ -265,16 +352,16 @@ export function installHiring(app, { db, env = {}, uploadRoot, requireSaasUser, 
   const applySchema = z.object({
     full_name: z.string().trim().min(2).max(100), email: z.string().trim().email().max(160), phone: z.string().trim().max(40).optional().default(''),
     suburb: z.string().trim().max(80).optional().default(''), availability: z.string().trim().max(400).optional().default(''), message: z.string().trim().max(3000).optional().default(''),
-    consent: z.literal('true'), src: z.string().trim().max(20).optional().default(''), website: z.string().optional().default('')
+    ai_consent: z.literal('true').optional(), consent: z.literal('true'), src: z.string().trim().max(20).optional().default(''), website: z.string().optional().default('')
   });
-  app.post('/api/public/hiring/:token/apply', applyLimiter, upload.array('files', 5), (req, res) => {
+  app.post('/api/public/hiring/:token/apply', applyLimiter, boundedHiringUpload, (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const r = byToken(req.params.token); if (!r) return res.status(404).json({ ok: false, error: 'This job link is not valid.' });
     if (r.status !== 'open') return res.status(410).json({ ok: false, error: 'Applications for this role are closed.' });
     const p = applySchema.safeParse(req.body || {});
     if (!p.success) return res.status(400).json({ ok: false, error: p.error.issues.some((i) => i.path[0] === 'consent') ? 'Please tick the box to confirm you have read the privacy notice.' : (p.error.issues[0]?.message || 'Check your details.') });
     if (p.data.website) return res.json({ ok: true, message: 'Thank you. Your application was sent.' }); // honeypot: pretend success
-    const files = req.files || [], kinds = [].concat(req.body.kinds || []);
+    const files = Array.isArray(req.files) ? req.files : [], kinds = [].concat(req.body.kinds || []);
     const checked = [];
     for (const [i, f] of files.entries()) {
       const t = sniff(f.buffer); if (!t) return res.status(400).json({ ok: false, error: `${f.originalname}: please upload a PDF, Word (.docx), JPG, PNG or WebP file.` });
@@ -283,16 +370,28 @@ export function installHiring(app, { db, env = {}, uploadRoot, requireSaasUser, 
     const o = r.organisation_id, id = crypto.randomUUID(), now = iso();
     const retain = iso(new Date(Date.now() + 365 * 86400000));
     const src = Object.keys(PLATFORMS).includes(p.data.src) ? p.data.src : 'direct';
-    const dir = path.join(hiringRoot, o, id); fs.mkdirSync(dir, { recursive: true });
+    let dir;
+    const created = [];
     try {
-      db.prepare(`INSERT INTO hiring_applicants (id,organisation_id,role_id,full_name,email,phone,suburb,availability,message,source,consent_at,notice_version,retention_until,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-        .run(id, o, r.id, p.data.full_name, p.data.email.toLowerCase(), p.data.phone, p.data.suburb, p.data.availability, p.data.message, src, now, NOTICE_VERSION, retain, now, now);
+      dir = checkedHiringDirectory(o,id,true);
+      db.transaction(()=>{
+      const current = roleOf(o,r.id);
+      if(!current||current.status!=="open"||current.public_token!==r.public_token)throw new Error("Application authority changed");
+      db.prepare(`INSERT INTO hiring_applicants (id,organisation_id,role_id,full_name,email,phone,suburb,availability,message,source,consent_at,ai_consent_at,notice_version,retention_until,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .run(id, o, r.id, p.data.full_name, p.data.email.toLowerCase(), p.data.phone, p.data.suburb, p.data.availability, p.data.message, src, now, p.data.ai_consent ? now : null, NOTICE_VERSION, retain, now, now);
       for (const c of checked) {
         const docId = crypto.randomUUID(), file = path.join(dir, `${docId}.${c.t.ext}`);
-        fs.writeFileSync(file, c.f.buffer, { mode: 0o600 });
-        db.prepare(`INSERT INTO hiring_documents (id,organisation_id,applicant_id,kind,original_name,stored_path,mime,size_bytes,created_at) VALUES (?,?,?,?,?,?,?,?,?)`).run(docId, o, id, c.kind, clip(c.f.originalname.replace(/[\r\n"\\/]/g, '_'), 120), file, c.t.mime, c.f.size, now);
+        const fd=fs.openSync(file,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_NOFOLLOW,0o600);
+        created.push(file);
+        try{fs.writeFileSync(fd,c.f.buffer)}finally{fs.closeSync(fd)}
+        db.prepare(`INSERT INTO hiring_documents (id,organisation_id,applicant_id,kind,original_name,stored_path,mime,size_bytes,created_at) VALUES (?,?,?,?,?,?,?,?,?)`).run(docId, o, id, c.kind, clip(c.f.originalname.replace(/[\r\n"\\/]/g, '_'), 120), file, c.t.mime, c.f.buffer.length, now);
       }
-    } catch (e) { try { fs.rmSync(dir, { recursive: true, force: true }); db.prepare(`DELETE FROM hiring_applicants WHERE id=?`).run(id); } catch { /* best effort */ } return res.status(500).json({ ok: false, error: 'We could not save your application. Please try again.' }); }
+      }).immediate();
+    } catch {
+      for(const file of created){try{if(path.dirname(file)===checkedHiringDirectory(o,id))fs.unlinkSync(file)}catch{}}
+      if(dir){try{if(dir===checkedHiringDirectory(o,id))fs.rmdirSync(dir)}catch{}}
+      return res.status(500).json({ok:false,error:"We could not save your application. Please try again."});
+    }
     communicationInbound({organisation_id:o,channel:'email',contact_address:p.data.email,contact_name:p.data.full_name,id,audience:'hiring'});
     appendAuditLog(db, { organisation_id: o, action: 'hiring.application_received', module: 'hiring', entity_type: 'hiring_applicant', entity_id: id, metadata: { source: src, files: checked.length } });
     notify?.notifyRoles?.(o, OWNERS, { kind: 'hiring', title: 'New job application', body: `A new application arrived for ${r.title}.`, link: '#hiring', dedupe: `hiring:${id}` })?.catch?.(() => {});
@@ -303,8 +402,8 @@ export function installHiring(app, { db, env = {}, uploadRoot, requireSaasUser, 
   const purge = () => {
     try {
       for (const a of db.prepare(`SELECT id,organisation_id FROM hiring_applicants WHERE retention_until<?`).all(iso())) {
-        removeFiles(a.id); db.prepare(`DELETE FROM hiring_applicants WHERE id=?`).run(a.id);
-        try { fs.rmSync(path.join(hiringRoot, a.organisation_id, a.id), { recursive: true, force: true }); } catch { /* gone */ }
+        try { removeApplication(a.organisation_id, a.id); }
+        catch { console.error('[hiring] retention deletion incomplete', a.id); continue; }
         appendAuditLog(db, { organisation_id: a.organisation_id, action: 'hiring.applicant_expired', module: 'hiring', entity_type: 'hiring_applicant', entity_id: a.id, metadata: {} });
       }
     } catch (e) { console.error('[hiring] retention purge failed:', e.message); }

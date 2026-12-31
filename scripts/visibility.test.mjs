@@ -57,3 +57,14 @@ test('a big score drop or a fix-level finding reaches the operator attention lis
   await v.run('manual'); const items = v.attentionItems(); assert.equal(items[0].kind, 'search_visibility');
   void db;
 });
+
+test('visibility excludes script and style contents with spaced closing tags', () => {
+  const page = analysePage(
+    '<html><body><script>hidden script</script >' +
+    '<style>hidden style</style >' +
+    '<h1>Visible heading</h1></body></html>'
+  );
+
+  assert.equal(page.facts.words, 2);
+  assert.deepEqual(page.facts.h1, ['Visible heading']);
+});

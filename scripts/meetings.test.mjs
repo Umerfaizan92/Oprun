@@ -112,12 +112,12 @@ test('meetings: isolation, guest waiting room, signalling and ending', async (t)
 
 test('meetings: room size limit, rejoin replaces the earlier place, silent participants are removed', async () => {
   const db = new Database(':memory:');
-  db.exec("CREATE TABLE users (id TEXT PRIMARY KEY, full_name TEXT); CREATE TABLE organisations (id TEXT PRIMARY KEY, name TEXT);");
+  db.exec("CREATE TABLE users (id TEXT PRIMARY KEY, full_name TEXT,status TEXT DEFAULT 'active'); CREATE TABLE memberships(user_id,organisation_id,role,created_at,status DEFAULT 'active'); CREATE TABLE user_sessions(id,user_id,created_at,expires_at); CREATE TABLE organisations (id TEXT PRIMARY KEY, name TEXT);");
   db.prepare("INSERT INTO organisations VALUES ('org','Harbour Plumbing')").run();
   const routes = new Map(); let clock = Date.parse('2026-11-10T00:00:00Z'), current = null;
   const reg = (method) => (path, ...handlers) => routes.set(method + ' ' + path, handlers);
   const app = { get: reg('GET'), post: reg('POST'), delete: reg('DELETE') };
-  const meetings = installMeetings(app, { db, env: { SAAS_SESSION_SECRET: 'unit-test-secret', MEETING_STUN_URLS: '', MEETING_TURN_URLS: 'turn:relay.example.test:3478', MEETING_TURN_USERNAME: 'u', MEETING_TURN_CREDENTIAL: 'c' }, requireSaasUser: (req, res, next) => { req.saas = current; next(); }, saasAudit() {}, now: () => clock });
+  const meetings = installMeetings(app, { db, sessionTooOld:()=>false, staffAccess:{can:()=>true,policy:()=>({mode:'role'})}, env: { SAAS_SESSION_SECRET: 'unit-test-secret', MEETING_STUN_URLS: '', MEETING_TURN_URLS: 'turn:relay.example.test:3478', MEETING_TURN_USERNAME: 'u', MEETING_TURN_CREDENTIAL: 'c' }, requireSaasUser: (req, res, next) => { req.saas = current; next(); }, saasAudit() {}, now: () => clock });
   const run = async (key, { params = {}, body = {}, headers = {} } = {}) => {
     const handlers = routes.get(key).filter((h) => !/Limit/i.test(h.name || '') && h.length !== 0 && !h.resetKey);
     const req = { params, body, headers, query: {}, protocol: 'https', ip: '127.0.0.1', get: (n) => (n === 'host' ? 'app.example.test' : headers[n.toLowerCase()]), on() {} };
@@ -126,7 +126,11 @@ test('meetings: room size limit, rejoin replaces the earlier place, silent parti
       let i = 0; const next = () => { const h = handlers[i++]; if (h) h(req, res, next); }; next();
     });
   };
-  const as = (n) => { db.prepare('INSERT OR IGNORE INTO users VALUES (?,?)').run('user-' + n, 'Person ' + n); current = { organisation_id: 'org', user_id: 'user-' + n, role: n === 0 ? 'owner' : 'employee' }; };
+  const as = (n) => { db.prepare('INSERT OR IGNORE INTO users(id,full_name) VALUES (?,?)').run('user-' + n, 'Person ' + n); if (!db.prepare('SELECT 1 FROM user_sessions WHERE id=?').get(n)) {
+    db.prepare("INSERT INTO user_sessions VALUES (?,?,0,'2099')").run(n,'user-'+n);
+    db.prepare("INSERT INTO memberships VALUES (?,'org',?,0,'active')").run('user-'+n,n===0?'owner':'employee');
+  }
+  current = { session_id:n, organisation_id: 'org', user_id: 'user-' + n, role: n === 0 ? 'owner' : 'employee' }; };
   as(0);
   const m = (await run('POST /api/saas/meetings', { body: { title: 'Team call' } })).json.meeting;
   const joins = [];
@@ -148,5 +152,32 @@ test('meetings: room size limit, rejoin replaces the earlier place, silent parti
   clock += 30000; meetings.sweep();
   assert.equal(meetings.liveCount(), 1);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM meeting_attendance WHERE left_at IS NULL').get().n, 1);
+  // Rejoining as the sole participant must retain the live room.
+  as(2);
+  const solo = await run('POST /api/saas/meetings/:id/join', {
+    params: { id: m.id }
+  });
+  assert.equal(solo.status, 200);
+  assert.equal(meetings.liveCount(), 1,
+    'sole participant rejoin retains the room');
+  assert.equal((await run('GET /api/meetings/call/poll', {
+    headers: { 'x-meeting-peer': again.json.peer_secret }
+  })).status, 410, 'previous session is revoked');
+  assert.equal((await run('GET /api/meetings/call/poll', {
+    headers: { 'x-meeting-peer': solo.json.peer_secret }
+  })).status, 200, 'replacement session remains usable');
+  assert.equal(db.prepare(
+    'SELECT COUNT(*) n FROM meeting_attendance WHERE left_at IS NULL'
+  ).get().n, 1);
+  for (const change of ["role='employee'", "status='inactive'", "organisation_id='elsewhere'"]) {
+    as(0);
+    db.prepare("UPDATE memberships SET role='owner', status='active', organisation_id='org' WHERE user_id='user-0'").run();
+    const host = await run('POST /api/saas/meetings/:id/join', { params: { id: m.id } });
+    assert.equal(host.status,200);
+    db.prepare("UPDATE memberships SET " + change + " WHERE user_id='user-0'").run();
+    assert.equal((await run('POST /api/meetings/call/transcription', {
+      headers: { 'x-meeting-peer': host.json.peer_secret }, body: { on:true }
+    })).status,410);
+  }
   meetings.stop(); db.close();
 });

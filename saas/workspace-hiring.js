@@ -66,7 +66,7 @@
       el('p',{},`Availability: ${a.availability||'-'}`),el('p',{text:a.message||'(No message)'}),
       el('h3',{text:'Documents'}),docs,
       el('h3',{text:'AI reading aid (draft, not a recommendation)'}),sum,
-      el('div',{class:'hire-actions'},btn('Write summary',async()=>{try{const x=await api(`/api/saas/hiring/applicants/${id}/summarise`,{method:'POST',body:'{}'});sum.textContent=x.summary;note(x.note)}catch(e){note(e.message,true)}})),
+      el('div',{class:'hire-actions'},!a.ai_consent_at ? el('span',{text:'AI summary unavailable without applicant consent.'}) : btn('Write summary',async()=>{try{const x=await api(`/api/saas/hiring/applicants/${id}/summarise`,{method:'POST',body:'{}'});sum.textContent=x.summary;note(x.note)}catch(e){note(e.message,true)}})),
       el('h3',{text:'Your decision'}),el('div',{class:'hire-row'},el('label',{},'Status ',sel)),notes,
       el('p',{class:'muted',text:`Consent recorded ${when(a.consent_at)}. Kept until ${when(a.retention_until)}, then deleted automatically.`}));
     const save=btn('Save',async()=>{try{await api(`/api/saas/hiring/applicants/${id}`,{method:'PATCH',body:JSON.stringify({status:sel.value,notes:notes.value})});closeDlg(d);note('Saved.');done()}catch(e){note(e.message,true)}},'primary-button');

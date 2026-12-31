@@ -29,7 +29,17 @@ const fixtureOnly=new Set([
   'src/finance/c04-foundation.sql','scripts/c04-foundation.test.mjs',
 ]);
 
+const defensiveTestPath='scripts/exec06-route-inventory.test.mjs';
+const defensiveAssertion="  assert.doesNotMatch(readFileSync(new URL('../src/server.js',import.meta.url),'utf8'),/c03-requirement-registry|worker-identity/);";
+
 function verifyIsolation(path,source) {
+  if(path===defensiveTestPath){
+    const lines=source.split('\n');
+    const matches=lines.filter(line=>line===defensiveAssertion);
+    assert.equal(matches.length,1,path);
+    lines.splice(lines.indexOf(defensiveAssertion),1);
+    source=lines.join('\n');
+  }
   const library=libraries[path];
   if (library) {
     const lines=source.split('\n');
@@ -71,4 +81,28 @@ test('isolation scan rejects imports, installers and deployment wiring outside e
     assert.throws(()=>verifyIsolation(path,own.replace('new URL','new OtherURL')),{name:'AssertionError'});
     assert.throws(()=>verifyIsolation(path,own+'\nimport "./c03-requirement-registry-d2.js"'),{name:'AssertionError'});
   }
+});
+
+test('defensive assertion allowance is exact and cannot conceal deployment wiring',()=>{
+  assert.doesNotThrow(
+    ()=>verifyIsolation(defensiveTestPath,defensiveAssertion)
+  );
+
+  for(const source of [
+    defensiveAssertion+'\n'+defensiveAssertion,
+    defensiveAssertion+'\nimport "./c03-requirement-registry-d2.js"',
+    defensiveAssertion+'\ncreateDurableRequirementRegistry()',
+    defensiveAssertion.replace('doesNotMatch','match'),
+    defensiveAssertion.replace('worker-identity','other')
+  ]){
+    assert.throws(
+      ()=>verifyIsolation(defensiveTestPath,source),
+      {name:'AssertionError'}
+    );
+  }
+
+  assert.throws(
+    ()=>verifyIsolation('src/server.js',defensiveAssertion),
+    {name:'AssertionError'}
+  );
 });

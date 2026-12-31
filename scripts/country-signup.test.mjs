@@ -87,13 +87,76 @@ test('sign-up through the real server: Australia unchanged, another country by e
     // An unpaid international trial cannot send to customers yet; the message stays approved with a clear reason.
     const now = new Date().toISOString(), orgId = org.id;
     sql(s, "INSERT INTO comms_threads (id,organisation_id,channel,contact_address,last_message_at,created_at,updated_at) VALUES ('t-gb',?,'email','customer@example.test',?,?,?)", orgId, now, now, now);
-    sql(s, "INSERT INTO workspace_approvals (id,organisation_id,reference_code,title,status,requested_at,updated_at) VALUES ('a-gb',?,'APR-GB-1','Reply','approved',?,?)", orgId, now, now);
-    sql(s, "INSERT INTO comms_messages (id,organisation_id,thread_id,direction,body,status,approval_id,occurred_at,created_at) VALUES ('m-gb',?,'t-gb','outbound','Hello','approved','a-gb',?,?)", orgId, now, now);
-    const blocked = await s.call('POST', '/api/saas/comms/messages/m-gb/send', { cookie });
-    assert.equal(blocked.status, 409, blocked.text); assert.match(blocked.json.error, /payment method/);
-    assert.equal(sql(s, "SELECT status FROM comms_messages WHERE id='m-gb'")[0].status, 'approved');
-    sql(s, "UPDATE organisation_subscriptions SET payment_status='paid' WHERE organisation_id=?", orgId);
-    assert.doesNotMatch((await s.call('POST', '/api/saas/comms/messages/m-gb/send', { cookie })).text, /payment method/, 'paid accounts are not blocked');
+    // Exercise the current exact-message approval workflow.
+    const draft = await s.call(
+      'POST',
+      '/api/saas/comms/unified/threads/t-gb/reply',
+      { cookie, body: { body: 'Hello' } }
+    );
+
+    assert.ok(draft.status < 300, draft.text);
+
+    const messageId = draft.json.message_id;
+    const approvalId = draft.json.approval_id;
+
+    assert.ok(messageId);
+    assert.ok(approvalId);
+
+    const send = () => s.call(
+      'POST',
+      `/api/saas/comms/messages/${messageId}/send`,
+      { cookie, body: {} }
+    );
+
+    const unapproved = await send();
+    assert.equal(unapproved.status, 409, unapproved.text);
+
+    const decision = await s.call(
+      'POST',
+      `/api/saas/approvals/${approvalId}/decision`,
+      { cookie, body: { decision: 'approve' } }
+    );
+
+    assert.equal(decision.status, 200, decision.text);
+
+    const blocked = await send();
+
+    assert.equal(blocked.status, 409, blocked.text);
+    assert.match(blocked.json.error, /payment method/);
+
+    assert.equal(sql(s,
+      'SELECT status FROM comms_messages WHERE id=? AND organisation_id=?',
+      messageId, orgId
+    )[0].status, 'approved');
+
+    console.log('PASS: Approved unpaid international delivery refused');
+
+    sql(s,
+      "UPDATE organisation_subscriptions SET payment_status='paid' WHERE organisation_id=?",
+      orgId
+    );
+
+    const paid = await send();
+
+    assert.doesNotMatch(
+      paid.text, /payment method/,
+      'Paid accounts are not blocked by the trial payment restriction'
+    );
+
+    assert.equal(paid.status, 409, paid.text);
+
+    assert.match(
+      paid.json.error,
+      /not configured/i,
+      'Payment eligibility does not bypass transport configuration'
+    );
+
+    assert.equal(sql(s,
+      'SELECT status FROM comms_messages WHERE id=? AND organisation_id=?',
+      messageId, orgId
+    )[0].status, 'approved');
+
+    console.log('PASS: Paid international account retains transport safeguards');
 
     // Australian business: worker keeps the Australian pack.
     const auCookie = await signIn(s, 'sam@swanplumbing.example');

@@ -118,10 +118,15 @@ export function createReceptionistKnowledge({ db, audit = () => {}, clock = () =
     faqs: z.array(z.object({ q: z.string().trim().min(3).max(300), a: z.string().max(800) })).max(40).optional(),
     policies: z.array(z.object({ topic: z.string().trim().min(2).max(80), text: z.string().trim().min(2).max(800) })).max(20).optional()
   }).strict();
+  const digest = (org,k) => crypto.createHash('sha256').update(JSON.stringify([
+    org,k.revision,k.facts_json,cfgFor(org)
+  ])).digest('hex');
+  const changed = () => ({ok:false,status:409,error:'Knowledge changed. Refresh and review the current draft.'});
   function editDraft(org, actor, patch) {
     const p = editSchema.safeParse(patch || {}); if (!p.success) return { ok: false, status: 400, error: 'Check the facts: ' + p.error.issues.slice(0, 2).map((i) => i.path.join('.')).join(', ') };
     const d = db.prepare("SELECT * FROM receptionist_knowledge WHERE organisation_id=? AND status='draft' ORDER BY revision DESC LIMIT 1").get(org);
     if (!d) return { ok: false, status: 409, error: 'Build the knowledge first.' };
+    if (actor?.get?.('If-Match') !== digest(org,d)) return changed();
     const facts = { ...J(d.facts_json, {}), ...p.data };
     if (p.data.business) facts.business = { ...J(d.facts_json, {}).business, ...p.data.business };
     if (p.data.policies) facts.policies = p.data.policies.map((x) => ({ ...x, owner: true }));
@@ -137,6 +142,7 @@ export function createReceptionistKnowledge({ db, audit = () => {}, clock = () =
   function approve(org, actor, revision) {
     const k = db.prepare("SELECT * FROM receptionist_knowledge WHERE organisation_id=? AND revision=? AND status IN ('draft','superseded')").get(org, Number(revision));
     if (!k) return { ok: false, status: 404, error: 'That revision cannot be approved.' };
+    if (actor?.body?.digest !== digest(org,k)) return changed();
     const facts = J(k.facts_json, {});
     if (!facts.business?.name || !(facts.services || []).length) return { ok: false, status: 400, error: 'Add the business name and at least one service before approving.' };
     const now = iso();
@@ -152,8 +158,8 @@ export function createReceptionistKnowledge({ db, audit = () => {}, clock = () =
     const list = db.prepare('SELECT revision,status,approved_at,created_at,prompt_block,facts_json,sources_json FROM receptionist_knowledge WHERE organisation_id=? ORDER BY revision DESC LIMIT 20').all(org);
     const approved = list.find((x) => x.status === 'approved'), draft = list.find((x) => x.status === 'draft');
     const stale = approved ? J(approved.facts_json, {}).fingerprint !== collect(org).fingerprint : false;
-    const shape = (x) => (x ? { revision: x.revision, status: x.status, approved_at: x.approved_at, created_at: x.created_at, facts: J(x.facts_json, {}), sources: J(x.sources_json, []), prompt_block: x.prompt_block } : null);
-    return { approved: shape(approved), draft: shape(draft), stale, history: list.map((x) => ({ revision: x.revision, status: x.status, approved_at: x.approved_at, created_at: x.created_at })) };
+    const shape = (x) => (x ? { digest:digest(org,x), revision: x.revision, status: x.status, approved_at: x.approved_at, created_at: x.created_at, facts: J(x.facts_json, {}), sources: J(x.sources_json, []), prompt_block: renderPromptBlock(J(x.facts_json,{}),cfgFor(org)).text } : null);
+    return { approved: shape(approved), draft: shape(draft), stale, history: list.map((x) => ({ digest:digest(org,x), revision: x.revision, status: x.status, approved_at: x.approved_at, created_at: x.created_at })) };
   }
   // The live text: approved facts, re-rendered with the current hours and booking rules (owner-typed, no re-approval).
   function liveBlock(org) {
@@ -169,13 +175,20 @@ export function createReceptionistKnowledge({ db, audit = () => {}, clock = () =
 
 // Workspace API (02_SETUP_WIZARD.md): read for senior staff; build and edit for owner, admin and manager; approve for
 // owner and admin only. The organisation is always the signed-in one.
-export function installReceptionistKnowledgeRoutes(app, { knowledge, requireSaasUser, requireSaasRole, audit }) {
+export function installReceptionistKnowledgeRoutes(app, { db, authorizeInbox, knowledge, requireSaasUser, requireSaasRole, audit }) {
   const senior = [requireSaasUser, requireSaasRole('owner', 'admin', 'manager', 'super_admin', 'director')];
   const approvers = [requireSaasUser, requireSaasRole('owner', 'admin', 'super_admin')];
   const org = (req) => req.saas.organisation_id;
   const send = (res, r) => res.status(r.ok === false ? r.status || 400 : 200).json(r.ok === false ? { ok: false, error: r.error } : { ok: true, ...r });
-  app.get('/api/saas/receptionist/knowledge', ...senior, (req, res) => res.json({ ok: true, ...knowledge.overview(org(req)) }));
-  app.post('/api/saas/receptionist/knowledge/build', ...senior, (req, res) => send(res, { ok: true, ...knowledge.build(org(req), req) }));
-  app.put('/api/saas/receptionist/knowledge/draft', ...senior, (req, res) => send(res, knowledge.editDraft(org(req), req, req.body)));
-  app.post('/api/saas/receptionist/knowledge/:revision/approve', ...approvers, (req, res) => send(res, knowledge.approve(org(req), req, req.params.revision)));
+  const change = (action,fn) => (req,res) => send(res,db.transaction(() =>
+    authorizeInbox(req,action) ? fn(req) : {ok:false,status:403,error:'Knowledge access changed.'}
+  ).immediate());
+  app.get('/api/saas/receptionist/knowledge', ...senior, (req,res,next) => {
+    res.set('Cache-Control','private, no-store');
+    if (!authorizeInbox(req,'read')) return res.sendStatus(403);
+    next();
+  }, (req, res) => res.json({ ok: true, ...knowledge.overview(org(req)) }));
+  app.post('/api/saas/receptionist/knowledge/build', ...senior, change('edit', req=>({ ok: true, ...knowledge.build(org(req), req) })));
+  app.put('/api/saas/receptionist/knowledge/draft', ...senior, change('edit', req=>knowledge.editDraft(org(req), req, req.body)));
+  app.post('/api/saas/receptionist/knowledge/:revision/approve', ...approvers, change('approve', req=>knowledge.approve(org(req), req, req.params.revision)));
 }

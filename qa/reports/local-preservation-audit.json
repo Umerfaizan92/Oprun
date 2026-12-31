@@ -1,0 +1,60 @@
+{
+  "base": "f82d2e964f192959b14d94d31efd54882d4efe26",
+  "base_commit": "f82d2e9",
+  "head_commit": "f82d2e9",
+  "generated_at": "2026-12-20T00:16:22.041Z",
+  "counts": {
+    "routes": {
+      "before": 888,
+      "after": 888,
+      "added": 0,
+      "removed": 0
+    },
+    "pages": {
+      "before": 51,
+      "after": 51,
+      "added": 0,
+      "removed": 0
+    },
+    "views": {
+      "before": 62,
+      "after": 62,
+      "added": 0,
+      "removed": 0
+    },
+    "sections": {
+      "before": 27,
+      "after": 27,
+      "added": 0,
+      "removed": 0
+    },
+    "scripts": {
+      "before": 65,
+      "after": 65,
+      "added": 0,
+      "removed": 0
+    }
+  },
+  "removed": {
+    "routes": [],
+    "pages": [],
+    "views": [],
+    "console_sections": [],
+    "npm_scripts": [],
+    "element_ids": [],
+    "forms": []
+  },
+  "element_ids": {
+    "before": 1013,
+    "after": 1013,
+    "moved_to_scripts": 0
+  },
+  "retired_artwork_ids": [],
+  "added": {
+    "routes": 0,
+    "pages": [],
+    "views": [],
+    "console_sections": []
+  },
+  "intentional": {}
+}

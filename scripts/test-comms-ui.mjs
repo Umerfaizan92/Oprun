@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import crypto from 'node:crypto';
+import { createIntegrationRuntime } from "../src/integration-runtime.js";
+import { seedSyntheticZeroRates } from "./synthetic-rates.mjs";
 import Database from 'better-sqlite3';
 import { chromium } from 'playwright';
 import { startServer } from './test-server.mjs';
@@ -17,7 +19,9 @@ const mock = http.createServer((req, res) => { let b = ''; req.on('data', (c) =>
 await new Promise((r) => mock.listen(0, '127.0.0.1', r));
 const mbase = `http://127.0.0.1:${mock.address().port}`;
 const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
-const s = await startServer({ PLATFORM_SMS_FOR_BUSINESSES: '1', TELNYX_API_BASE_URL: mbase + '/telnyx', RESEND_API_BASE_URL: mbase + '/resend', TELNYX_API_KEY: 'test-telnyx-key', TELNYX_PUBLIC_KEY: publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64'), TELNYX_FROM_NUMBER: '+61400000000', TELNYX_AI_ASSISTANT_ID: 'assistant-test', RESEND_API_KEY: 're_test_key', SAAS_VERIFY_FROM: 'Oprun <noreply@example.test>', PLATFORM_MAIL_FROM: 'Oprun <hello@example.test>', SUPERPRO_POSTAL_ADDRESS: 'PO Box 1, Perth WA 6000' });
+const raw = publicKey.export({ format: "der", type: "spki" }).subarray(-32).toString("base64");
+const env = { INTEGRATION_ENCRYPTION_KEY: crypto.randomBytes(32).toString("hex") };
+const s = await startServer({ ...env, COMMS_MOCK_BASE: mbase, NODE_OPTIONS: "--import=./scripts/comms-loopback.mjs", TELNYX_API_BASE_URL: mbase + '/telnyx', RESEND_API_BASE_URL: mbase + '/resend', TELNYX_API_KEY: 'test-telnyx-key', TELNYX_PUBLIC_KEY: publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64'), TELNYX_FROM_NUMBER: '+61400000000', TELNYX_AI_ASSISTANT_ID: 'assistant-test', RESEND_API_KEY: 're_test_key', SAAS_VERIFY_FROM: 'Oprun <noreply@example.test>', PLATFORM_MAIL_FROM: 'Oprun <hello@example.test>', SUPERPRO_POSTAL_ADDRESS: 'PO Box 1, Perth WA 6000' });
 const browser = await chromium.launch(process.env.UI_CHROMIUM_PATH ? { executablePath: process.env.UI_CHROMIUM_PATH } : {});
 const errors = [];
 let passed = 0;
@@ -29,10 +33,35 @@ const axe = (page, sel) => page.evaluate(async ([src, sc]) => { if (!window.axe)
 try {
   const owner = await seedOwner(s, { business: 'Harbour Plumbing Pty Ltd' });
   const O = (m, u, b) => s.call(m, u, { cookie: owner.cookie, body: b });
+  assert.equal((await O("GET", "/api/saas/integrations/self-service")).status, 200);
+  seedSyntheticZeroRates(s.dbPath);
   const db = new Database(s.dbPath), now = new Date().toISOString();
+  const token_bundle=createIntegrationRuntime({env}).encryptBundle({
+    sms:{api_key:'synthetic-tenant-sms',number:'+61400000000',public_key:raw},
+    email:{api_key:'synthetic-tenant-email',sender:'office@harbour.example'}
+  });
+  const transport={sms:{status:'verified',number:'+61400000000'},email:{status:'verified',sender:'office@harbour.example'}};
+  assert.equal(db.prepare("UPDATE organisation_integrations SET status='connected',settings_json=? WHERE organisation_id=? AND provider='email_sms'")
+    .run(JSON.stringify({tenant_transport:true,token_bundle,transport}),owner.org).changes,1);
+
   db.prepare("UPDATE organisations SET abn='51824753556', address_formatted='1 Beach Rd, Fremantle WA 6160' WHERE id=?").run(owner.org);
   db.prepare("INSERT INTO comms_channels(organisation_id,channel,address,status,activated_at,created_at) VALUES (?,'sms','+61400000000','active',?,?)").run(owner.org, now, now);
   db.prepare("INSERT INTO tenant_customers(id,organisation_id,name,phone,status,source,created_at,updated_at) VALUES (?,?,?,?,'current','manual',?,?)").run(crypto.randomUUID(), owner.org, 'Riley Quinn', '0412 345 678', now, now);
+  // Synthetic loopback provider rate for the isolated communications test.
+  const { createAiUsage } = await import('../src/ai-usage.js');
+  const meter = createAiUsage({ db, requireApprovedRates: true });
+  const founder = { role: 'founder', id: 'synthetic-test-founder' };
+  const proposal = meter.setRate({
+    operation: 'unclassified',
+    provider: '127.0.0.1',
+    microcents_per_unit: 5,
+    source: 'Synthetic loopback provider test only'
+  }, founder);
+  assert.equal(proposal.ok, true);
+  assert.equal(meter.setRate({
+    status: 'active',
+    proposal_id: proposal.proposal_id
+  }, founder).ok, true);
   db.close();
   const body = JSON.stringify({ data: { id: crypto.randomUUID(), event_type: 'message.received', payload: { from: { phone_number: '+61412345678' }, to: [{ phone_number: '+61400000000' }], text: 'The hot water you fixed is leaking again and I smell gas. Not happy, please call today.', id: 'in-1' } } }), ts = String(Math.floor(Date.now() / 1000));
   const hr = await fetch(s.base + '/api/webhooks/telnyx', { method: 'POST', headers: { 'content-type': 'application/json', 'telnyx-signature-ed25519': crypto.sign(null, Buffer.from(`${ts}|${body}`), privateKey).toString('base64'), 'telnyx-timestamp': ts }, body });
@@ -48,7 +77,28 @@ try {
   await page.locator('#workspace').waitFor({ state: 'visible' });
   await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach((d) => d.close()));
   const go = async (hash, id) => { await page.evaluate((h) => { location.hash = h; }, hash); const v = page.locator(`#${id}-view`); await v.waitFor({ state: 'visible' }); await v.locator('[data-cx-body]').waitFor(); await page.waitForFunction((i) => { const b = document.querySelector(`#${i}-view [data-cx-body]`); return b && !b.querySelector(':scope > .pl-meta'); }, id); return v; };
-  const statusIs = (id, re) => page.waitForFunction(([i, src]) => new RegExp(src).test(document.querySelector(`#${i}-view [data-cx-status]`)?.textContent || ''), [id, re.source]);
+  const statusIs = async (id, re) => {
+    try {
+      await page.waitForFunction(([i, src]) =>
+        new RegExp(src).test(
+          document.querySelector(`#${i}-view [data-cx-status]`)?.textContent || ''
+        ), [id, re.source]);
+    } catch (error) {
+      const status = await page.locator(`#${id}-view [data-cx-status]`)
+        .evaluateAll(nodes => nodes.map(node => ({
+          text: node.textContent,
+          tone: node.dataset.tone
+        })));
+      console.error('STATUS TIMEOUT:', JSON.stringify({
+        view: id,
+        expected: re.source,
+        actual: status,
+        providerRequests: sent.map(x => x.path),
+        browserErrors: errors
+      }));
+      throw error;
+    }
+  };
 
   await check('Unified Inbox lists SMS and website messages, flags the escalation and summarises the conversation', async () => {
     const v = await go('b04/unified', 'unifiedinbox');
@@ -68,6 +118,7 @@ try {
     await page.unroute('**/api/saas/comms/unified?*', delayRefresh);
     // TR-60: one inbox with channel filters (SMS and a website form are seeded).
     const only = async (k, n) => { await v.locator(`[data-cx-channel="${k}"]`).click(); await page.waitForFunction(([k, n]) => document.querySelector(`#unifiedinbox-view [data-cx-channel="${k}"]`)?.getAttribute('aria-pressed') === 'true' && document.querySelector('#unifiedinbox-view')?.getAttribute('aria-busy') === 'false' && document.querySelectorAll('#unifiedinbox-view .cx-item').length === n, [k, n]); };
+    assert.ok(await v.locator('.cx-unread').count());
     await only('sms', 1); assert.match(await v.locator('.cx-item').first().textContent(), /SMS/);
     await only('email', 0); await v.getByText('Nothing from this channel in this folder.').waitFor();
     await only('all', 2);
@@ -78,11 +129,32 @@ try {
     assert.ok(await page.evaluate(() => { const p = document.querySelector('#comms-channels-panel'), b = document.querySelector('#unifiedinbox-view [data-cx-body]'); return !!(b.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING); }), 'addresses sit below the conversations');
     assert.deepEqual(await axe(page, '#unifiedinbox-view'), [], 'inbox with filters and addresses is accessible');
 
-    await v.locator('.cx-item', { hasText: 'Riley Quinn' }).first().click().catch(async () => { await v.locator('.cx-item', { hasText: '+61412345678' }).first().click(); });
+    if(shots)await v.locator('[data-cx-body]').screenshot({path:shots+'/conversations.png'});
+    await v.locator('.cx-item',{hasText:/Riley Quinn|\+61412345678/}).first().click();
     const d = v.locator('.cx-detail'); await d.locator('.cx-msgs').waitFor();
     assert.match(await d.textContent(), /Possible safety issue/);
     assert.match(await d.textContent(), /Complaint/i);
     if (shots) await page.screenshot({ path: shots + '/inbox.png', fullPage: true });
+  });
+
+  await check('SMS reply supports keyboard return, local scheduling, compact and ivory layouts',async()=>{
+    const v=page.locator('#unifiedinbox-view'), reply=v.locator('.cx-detail textarea');
+    await reply.fill('Thanks for your message.');
+    assert.ok(await v.getByLabel('Draft with AI from your business details').isDisabled());
+    await v.getByLabel('Send later (optional)').fill('2032-01-02T12:30');
+    for(const [width,theme] of [[320,'dark'],[820,'light'],[1440,'dark']]){
+      await page.setViewportSize({width,height:900});
+      await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
+      await reply.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(250);
+      const excess=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+      assert.ok(excess<=1,'SMS width '+width+' overflow '+excess);
+      if(shots)await page.screenshot({path:shots+'/sms-'+width+'.png'});
+    }
+    await reply.fill('');
+    await v.getByLabel('Send later (optional)').fill('');
+    await v.getByRole('button',{name:'Back to conversations'}).press('Enter');
+    assert.equal(await v.locator('.cx-item:focus').count(),1);
   });
 
   await check('Inbox links the conversation to the matching customer and drafts an AI reply that waits for approval', async () => {
@@ -106,15 +178,16 @@ try {
     await v.getByRole('button', { name: 'Refresh' }).click();
     const d = v.locator('.cx-detail');
     await d.getByRole('button', { name: 'Send', exact: true }).click();
-    await statusIs('unifiedinbox', /^Sent\.$/);
+    await statusIs('unifiedinbox', /^Provider accepted the reply\. Delivery confirmation is pending\.$/);
     await page.waitForTimeout(300); assert.equal(sent.filter((x) => x.path === '/telnyx/messages').length, 1, 'one SMS went to the provider: ' + JSON.stringify(sent.map((x) => x.path)));
+    await d.getByText('Submitted',{exact:true}).waitFor();
     await d.getByRole('button', { name: 'Archive' }).click();
     await statusIs('unifiedinbox', /Archived/);
-    await v.getByRole('tab', { name: /Archived/ }).click();
-    await page.waitForFunction(() => document.querySelector('#unifiedinbox-view .cx-folders [aria-selected=true]')?.textContent.startsWith('Archived'));
+    await v.getByRole('button', { name: /^Archived/ }).click();
+    await page.waitForFunction(() => document.querySelector('#unifiedinbox-view .cx-folders:not(.cx-channels) [aria-pressed=true]')?.textContent.startsWith('Archived'));
     await v.locator('.cx-item').first().waitFor();
-    await v.getByRole('tab', { name: /^Sent/ }).click();
-    await page.waitForFunction(() => document.querySelector('#unifiedinbox-view .cx-folders [aria-selected=true]')?.textContent.startsWith('Sent'));
+    await v.getByRole('button', { name: /^Sent/ }).click();
+    await page.waitForFunction(() => document.querySelector('#unifiedinbox-view .cx-folders:not(.cx-channels) [aria-pressed=true]')?.textContent.startsWith('Sent'));
     await v.locator('.cx-item').first().waitFor();
   });
 
@@ -176,11 +249,45 @@ try {
     await v.getByLabel(/Show a contact form/).waitFor();
   });
 
-  for (const [w, h, label] of [[390, 844, 'phone'], [820, 1180, 'iPad']]) {
+  await check('Email draft, folder keyboard navigation, search and compact composer',async()=>{
+    await page.evaluate(()=>location.hash='communications/email');
+    const v=page.locator('#mail-view');
+    await v.getByRole('button',{name:'Compose'}).click();
+    const modal=page.locator('dialog.cx-mail-dialog');
+    await modal.locator('[name=recipient]').fill('review@example.test');
+    await modal.locator('[name=subject]').fill('Project review');
+    await modal.locator('[name=body]').fill('Please confirm a time for the project review.');
+    for(const [width,theme] of [[320,'light'],[1440,'dark']]){
+      await page.setViewportSize({width,height:900});
+      await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
+      await page.waitForTimeout(250);
+      assert.ok(await modal.evaluate(d=>d.scrollWidth<=d.clientWidth+1),'Composer width '+width);
+      if(shots)await page.screenshot({path:shots+'/email-'+width+'.png'});
+    }
+    await modal.getByRole('button',{name:'Save draft for review'}).click();
+    await v.getByText('Project review',{exact:true}).waitFor();
+    await v.locator('[data-section-key=all]').press('ArrowRight');
+    await v.locator('[data-section-key=received][aria-selected=true]').waitFor();
+    await v.locator('[data-section-key=drafts]').click();
+    await v.getByLabel('Search emails').fill('Project review');
+    await v.getByLabel('Search emails').press('Enter');
+    await v.getByText('Project review',{exact:true}).waitFor();
+    assert.equal(sent.filter(x=>x.path==='/resend/emails').length,0);
+    const fixture=new Database(s.dbPath);
+    try {
+      assert.equal(fixture.prepare("UPDATE portal_mail SET status='accepted' WHERE owner_id=? AND subject=? AND status='draft'").run(owner.org,'Project review').changes,1);
+    } finally { fixture.close(); }
+    const inbox=await go('communications/inbox','unifiedinbox');
+    await inbox.getByRole('button',{name:/^Sent/}).click();
+    await inbox.locator('.cx-item',{hasText:'Project review'}).getByText('Submitted',{exact:true}).waitFor();
+  });
+
+  for (const [w, h, label] of [[320,740,'compact'],[390, 844, 'phone'], [820, 1180, 'iPad']]) {
     await check(`Communication views fit a ${label} without sideways scrolling`, async () => {
       await page.setViewportSize({ width: w, height: h });
       for (const [hash, id] of [['b04/unified', 'unifiedinbox'], ['b05/campaign-studio', 'campaignstudio'], ['b05/consent', 'consent']]) {
         await go(hash, id); await page.waitForTimeout(250);
+        if(shots && id==='unifiedinbox')await page.screenshot({path:shots+'/list-'+label+'.png',fullPage:true});
         const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
         assert.ok(over <= 1, `${hash} overflows by ${over}px on ${label}`);
       }

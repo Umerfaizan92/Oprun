@@ -49,7 +49,45 @@ function enhanceShell(){
 }
 enhanceShell();
 
-async function api(url, options={}){const r=await fetch(url,{credentials:'same-origin',...options,headers:{...(options.body&&!(options.body instanceof FormData)?{'content-type':'application/json'}:{}),...options.headers}});const d=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(r.status===429&&!d.error_code?'This feature is receiving several requests at once. Please wait a few seconds and try again.':(d.error||'The requested action could not be completed.'));e.status=r.status;e.payload=d;throw e}return d}
+async function api(url, options = {}) {
+  const r = await fetch(url, {
+    credentials: 'same-origin',
+    ...options,
+    headers: {
+      ...(options.body && !(options.body instanceof FormData)
+        ? {'content-type': 'application/json'} : {}),
+      ...options.headers
+    }
+  });
+
+  const d = await r.json().catch(() => ({}));
+
+  if (!r.ok) {
+    let message = d.error || 'The requested action could not be completed.';
+
+    if (r.status === 429 && d.error_code === 'API_RATE_LIMIT') {
+      const seconds = Number(d.retry_after_seconds);
+      const wait = Number.isFinite(seconds) && seconds > 0
+        ? (seconds < 60
+          ? `${Math.ceil(seconds)} second${Math.ceil(seconds) === 1 ? "" : "s"}`
+          : `${Math.ceil(seconds / 60)} minute${Math.ceil(seconds / 60) === 1 ? "" : "s"}`)
+        : null;
+
+      message = wait
+        ? `Request limit reached. Please try again in ${wait}.`
+        : 'Request limit reached. Please wait before trying again.';
+    } else if (r.status === 429 && !d.error_code && !d.error) {
+      message = 'Too many requests. Please wait before trying again.';
+    }
+
+    const e = new Error(message);
+    e.status = r.status;
+    e.payload = d;
+    throw e;
+  }
+
+  return d;
+}
 window.SuperProApi=api;
 // No rejected promise or stray error may surface as a console error or a blank screen: show a calm notice instead.
 let lastFault=0;
@@ -200,7 +238,7 @@ function closeSidebar(){$('#sidebar')?.classList.remove('open');$('#sidebar-scri
 function updateFlowNav(){const index=Math.max(0,viewSequence.indexOf(currentView)),prev=$('#flow-prev'),next=$('#flow-next'),pos=$('#flow-position');if(pos)pos.textContent=`Step ${index+1} of ${viewSequence.length}`;if(prev)prev.disabled=index===0;if(next){next.disabled=index===viewSequence.length-1;next.textContent=index===viewSequence.length-1?'Complete':'Next →'}}
 let lazyWant='';
 /* TR-72: a page's code is loaded the first time the page opens (saas/workspace-lazy.js); the page is shown once it has run. If it cannot load, the page is shown anyway with a note. */
-function showView(name,{instant=false,lazyReady=false}={}){if(!viewSequence.includes(name)){note('This feature is not authorised for your account. Ask your business owner for access.',true);name=viewSequence[0]||'support';}lazyWant=name;if(!lazyReady&&window.OprunLazy&&!window.OprunLazy.ready(name)){window.OprunLazy.load(name).then(()=>{if(lazyWant===name)showView(name,{instant})},e=>{console.error(e);note('Part of this page could not load. Check your connection and refresh to try again.',true);if(lazyWant===name)showView(name,{instant,lazyReady:true})});return}currentView=name;$$('.workspace-nav [data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===name));NAV.reveal(name);$$('.view').forEach(v=>v.hidden=v.id!==`${name}-view`);const meta=pageMeta[name]||['WORKSPACE','Oprun'];if($('#page-eyebrow'))$('#page-eyebrow').textContent=meta[0];if($('#page-title'))$('#page-title').textContent=meta[1];updateFlowNav();closeSidebar();const route=`#${NAV.pathFor(name)||name}`;if(location.hash.split('?')[0]!==route){const query=NAV.resolve(location.hash,currentRole)===name&&location.hash.includes('?')?'?'+location.hash.split('?').slice(1).join('?'):'';history.pushState(null,'',route+query);}window.dispatchEvent(new CustomEvent('gds:viewchange',{detail:{view:name,meta}}));if(name==='governance')loadGovernance().catch(e=>note(e.message,true));if(name==='integrations')loadSelfServiceIntegrations().catch(e=>note(e.message,true));if(name==='finance')loadFinance().catch(e=>note(e.message,true));if(name==='approvals')window.SuperProApprovals?.install?.();requestAnimationFrame(()=>window.scrollTo({top:0,behavior:instant?'auto':'smooth'}))}
+function showView(name,{instant=false,lazyReady=false}={}){if(!viewSequence.includes(name)){note('This feature is not authorised for your account. Ask your business owner for access.',true);name=viewSequence[0]||'support';}lazyWant=name;if(!lazyReady&&window.OprunLazy&&!window.OprunLazy.ready(name)){window.OprunLazy.load(name).then(()=>{if(lazyWant===name)showView(name,{instant})},e=>{console.error(e);note('Part of this page could not load. Check your connection and refresh to try again.',true);if(lazyWant===name)showView(name,{instant,lazyReady:true})});return}currentView=name;$$('.workspace-nav [data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===name));NAV.reveal(name);$$('.view').forEach(v=>v.hidden=v.id!==`${name}-view`);const meta=pageMeta[name]||['WORKSPACE','Oprun'];if($('#page-eyebrow'))$('#page-eyebrow').textContent=meta[0];if($('#page-title'))$('#page-title').textContent=meta[1];updateFlowNav();closeSidebar();const route=`#${NAV.pathFor(name)||name}`;if(location.hash.split('?')[0]!==route){const query=NAV.resolve(location.hash,currentRole)===name&&location.hash.includes('?')?'?'+location.hash.split('?').slice(1).join('?'):'';history.pushState(null,'',route+query);}window.scrollTo({top:0,behavior:"instant"});window.dispatchEvent(new CustomEvent('gds:viewchange',{detail:{view:name,meta}}));if(name==='governance')loadGovernance().catch(e=>note(e.message,true));if(name==='integrations')loadSelfServiceIntegrations().catch(e=>note(e.message,true));if(name==='finance')loadFinance().catch(e=>note(e.message,true));if(name==='approvals')window.SuperProApprovals?.install?.()}
 $('.workspace-nav')?.addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(b)showView(b.dataset.view)});document.addEventListener('click',e=>{const focus=e.target.closest('[data-focus]');if(focus){e.preventDefault();document.getElementById(focus.dataset.focus)?.focus();return}const target=e.target.closest('[data-jump]');if(target){e.preventDefault();showView(target.dataset.jump)}});$$('[data-scroll]').forEach(b=>b.onclick=()=>{const target=$(b.dataset.scroll);const view=target?.closest('[id$="-view"]');if(view)showView(view.id.replace(/-view$/,''));requestAnimationFrame(()=>target?.scrollIntoView({behavior:'smooth',block:'start'}))});$('#flow-prev')?.addEventListener('click',()=>{const i=viewSequence.indexOf(currentView);if(i>0)showView(viewSequence[i-1])});$('#flow-next')?.addEventListener('click',()=>{const i=viewSequence.indexOf(currentView);if(i<viewSequence.length-1)showView(viewSequence[i+1])});
 function setAuthMode(mode,initial=false){const target=mode==='register'?'create-account.html':'sign-in.html';if(!initial&&!location.pathname.endsWith(target)){location.href=target;return;}const isRegister=mode==='register';$('#register-form').hidden=!isRegister;$('#login-form').hidden=isRegister;$('#auth-message').textContent='';const h=$('.auth-heading h2'),sub=$('#auth-subtitle');if(h)h.textContent=isRegister?'Create your secure workspace':'Sign in to your workspace';if(sub)sub.textContent=isRegister?'Choose your plan, create your account and start 14 days free. No card is required.':'Enter your account details to continue to your secure workspace.';const choice=$('.account-choice');if(choice){const label=choice.querySelector('span'),button=choice.querySelector('button');if(label)label.textContent=isRegister?'Already have an account?':'New to Oprun?';if(button){button.dataset.authSwitch=isRegister?'login':'register';button.textContent=isRegister?'Sign in':'Join workspace'}}window.scrollTo({top:0,behavior:'smooth'})}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-auth-switch]');if(b)setAuthMode(b.dataset.authSwitch)});setAuthMode(location.pathname.endsWith('create-account.html')?'register':'login',true);
@@ -267,7 +305,33 @@ const registerPassword=$('#register-form')?.elements.password,registerConfirm=$(
 let accessRefreshBusy=false;
 async function refreshStaffAccess(){if(accessRefreshBusy||document.hidden||!window.GDS_SESSION)return;accessRefreshBusy=true;try{const d=await api('/api/saas/access/me');if(d.role!==window.GDS_SESSION.user.role||JSON.stringify(d.access)!==JSON.stringify(window.GDS_SESSION.access)||JSON.stringify(d.channel_access)!==JSON.stringify(window.GDS_SESSION.channel_access)){window.GDS_SESSION.user.role=d.role;document.documentElement.dataset.userRole=d.role;if(d.role!=='owner')$('#workspace-operator-link').hidden=true;NAV.setRoleBadge($('#org-role-side'),d.role);window.GDS_SESSION.access=d.access;window.GDS_SESSION.channel_access=d.channel_access;window.dispatchEvent(new Event('superpro:access-changed'));viewSequence=NAV.sequence(window.GDS_SESSION.user.role);NAV.render($('.workspace-nav'),window.GDS_SESSION.user.role);showView(viewSequence.includes(currentView)?currentView:viewSequence[0],{instant:true})}}catch{}finally{accessRefreshBusy=false}}
 setInterval(refreshStaffAccess,30000);window.addEventListener('focus',refreshStaffAccess);
-$('#login-form').onsubmit=async e=>{e.preventDefault();const b=obj(e.target);if(!b.mfa_code)delete b.mfa_code;try{await api('/api/saas/login',{method:'POST',body:JSON.stringify(b)});location.href='workspace.html#dashboard'}catch(x){if(x.payload?.mfa_required){e.target.querySelector('.mfa-details')?.setAttribute('open','');e.target.elements.mfa_code?.focus()}note(x.message,true)}};$('#logout').onclick=async()=>{try{await api('/api/saas/logout',{method:'POST'});sessionStorage.removeItem('gds-session');location.href='/'}catch(err){note('Sign out failed. Please retry. '+err.message,true)}};
+$('#login-form').onsubmit=async e=>{e.preventDefault();const b=obj(e.target);if(!b.mfa_code)delete b.mfa_code;try{await api('/api/saas/login',{method:'POST',body:JSON.stringify(b)});location.href='workspace.html#dashboard'}catch(x){if(x.payload?.mfa_required){e.target.querySelector('.mfa-details')?.setAttribute('open','');e.target.elements.mfa_code?.focus()}note(x.message,true)}};let logoutPending=false;
+$('#logout').onclick=async()=>{
+  if(logoutPending)return;
+  logoutPending=true;
+  const button=$('#logout');
+  button.disabled=true;
+  button.setAttribute('aria-busy','true');
+
+  try{
+    await api('/api/saas/logout',{method:'POST'});
+  }catch(err){
+    logoutPending=false;
+    button.disabled=false;
+    button.removeAttribute('aria-busy');
+    note('Sign out failed. Please retry. '+err.message,true);
+    return;
+  }
+
+  try{
+    window.SuperProWorkspaceContext?.clear();
+  }finally{
+    window.GDS_SESSION=null;
+    sessionStorage.removeItem('gds-session');
+    sessionStorage.removeItem('superpro_active_organisation');
+    location.replace('/');
+  }
+};
 async function loadAccountLifecycle(){
   const state=$('#account-deletion-state'),start=$('#start-account-deletion'),cancel=$('#cancel-account-deletion'),box=$('#account-deletion-confirm');
   if(!state)return;
@@ -312,9 +376,18 @@ $('#confirm-account-deletion')?.addEventListener('click',async()=>{
     note(d.message);accountDeletionRequestId='';$('#account-deletion-confirm').hidden=true;await loadAccountLifecycle();
   }catch(err){note(err.message,true)}
 });
-$('#cancel-account-deletion')?.addEventListener('click',async()=>{
-  if(!confirm('Cancel the scheduled account deletion and keep this workspace and all data?'))return;
+$('#cancel-account-deletion')?.addEventListener('click',async event=>{
+  const button=event.currentTarget;
+  if(button.disabled)return;
+  button.disabled=true;
+  try{
+  if(!await window.oprunActionDialog({
+    title:'Cancel scheduled account deletion',
+    message:'Keep this workspace and all its data by cancelling the scheduled account deletion.',
+    submitLabel:'Keep workspace'
+  }))return;
   try{const d=await api('/api/saas/account/deletion/cancel',{method:'POST',body:JSON.stringify({})});note(d.message);await loadAccountLifecycle()}catch(err){note(err.message,true)}
+  }finally{button.disabled=false}
 });
 $('#close-account-deletion')?.addEventListener('click',()=>{$('#account-deletion-confirm').hidden=true;accountDeletionRequestId=''});
 const workspaceRoles = new Set(['owner', 'admin', 'manager', 'super_admin', 'director']);
@@ -749,11 +822,26 @@ async function openWorkerCompliance(id){
       <section class="workforce-review-section"><h3>Document checklist</h3><div class="record-list">${(x.documents||[]).map(doc=>`<article class="row-card"><header><div><b>${esc(doc.document_type.replaceAll('_',' '))}</b><div class="muted">${doc.required?'Required':'Optional'} · ${esc(doc.document_name||'No evidence uploaded')}</div></div><span class="status ${workforceStatusClass(doc.verification_status||'pending')}">${esc(doc.verification_status||'pending')}</span></header><form class="row-actions" data-staff-doc-upload="${esc(doc.id)}" data-worker-id="${esc(id)}"><input type="file" name="file" accept=".pdf,image/jpeg,image/png,image/webp"><button type="submit">Upload / replace evidence</button><button type="button" data-review-document="${esc(doc.id)}" data-worker-id="${esc(id)}">Review document</button></form></article>`).join('')}</div></section>`;
   }catch(err){body.innerHTML='<div class="empty-state">'+esc(err.message)+'</div>'}
 }
+const pendingWorkforceReviews=new Set();
 async function reviewComplianceRequirement(workerId,requirementId){
-  const evidence=prompt('Evidence / official verification reference (do not enter passwords):','');if(evidence===null)return;
-  const decision=String(prompt('Status: verified, review_required, restricted, rejected or expired','verified')||'').trim().toLowerCase();
-  if(!['verified','review_required','restricted','rejected','expired','pending'].includes(decision)){note('Invalid compliance status.',true);return}
+  const lock=`compliance:${workerId}:${requirementId}`;
+  if(pendingWorkforceReviews.has(lock))return;
+  pendingWorkforceReviews.add(lock);
+  try{
+  const review=await window.oprunActionDialog({
+    title:'Review compliance requirement',
+    message:'Record the compliance decision and official verification reference. Do not enter passwords or credentials.',
+    fields:[
+      {name:'evidence',label:'Evidence / official verification reference',maxLength:500},
+      {name:'decision',label:'Compliance status',required:true,options:['pending','review_required','verified','restricted','rejected','expired']}
+    ],
+    submitLabel:'Save compliance review'
+  });
+  if(!review)return;
+  const evidence=review.evidence.trim();
+  const decision=review.decision;
   try{await api(`/api/saas/workers/${workerId}/compliance/${requirementId}`,{method:'PATCH',body:JSON.stringify({status:decision,evidence_reference:evidence,evidence_note:'Authorised workforce review'})});note('Compliance requirement updated.');await Promise.all([openWorkerCompliance(workerId),loadWorkers(),loadDashboard()])}catch(err){note(err.message,true)}
+  }finally{pendingWorkforceReviews.delete(lock)}
 }
 async function addWorkerSkill(id){
   const d=ensureWorkforceDialog(),body=d.querySelector('#workforce-dialog-body');d.querySelector('#workforce-dialog-title').textContent='Add / verify worker skill';
@@ -761,10 +849,24 @@ async function addWorkerSkill(id){
   body.querySelector('#worker-skill-form').onsubmit=async e=>{e.preventDefault();const payload=obj(e.target);try{await api(`/api/saas/workers/${id}/skills`,{method:'POST',body:JSON.stringify(payload)});d.close();note('Worker skill record saved.');await loadWorkers()}catch(err){note(err.message,true)}};
 }
 async function reviewWorkerDocument(workerId,documentId){
-  const evidence=prompt('Document / official verification reference:','');if(evidence===null)return;
-  const status=String(prompt('Status: verified, review_required, rejected or expired','verified')||'').trim().toLowerCase();
-  if(!['verified','review_required','rejected','expired','pending'].includes(status)){note('Invalid document status.',true);return}
+  const lock=`document:${workerId}:${documentId}`;
+  if(pendingWorkforceReviews.has(lock))return;
+  pendingWorkforceReviews.add(lock);
+  try{
+  const review=await window.oprunActionDialog({
+    title:'Review worker document',
+    message:'Record the document verification decision. Do not enter passwords or credentials.',
+    fields:[
+      {name:'evidence',label:'Evidence / verification reference',maxLength:500},
+      {name:'status',label:'Document verification status',required:true,options:['pending','review_required','verified','rejected','expired']}
+    ],
+    submitLabel:'Save document review'
+  });
+  if(!review)return;
+  const evidence=review.evidence.trim();
+  const status=review.status;
   try{await api(`/api/saas/workers/${workerId}/documents/${documentId}`,{method:'PATCH',body:JSON.stringify({verification_status:status,evidence_reference:evidence,notes:'Authorised document review'})});note('Worker document review saved.');await Promise.all([openWorkerCompliance(workerId),loadWorkers(),loadDashboard()])}catch(err){note(err.message,true)}
+  }finally{pendingWorkforceReviews.delete(lock)}
 }
 async function uploadWorkerDocument(form){
   const workerId=form.dataset.workerId,documentId=form.dataset.staffDocUpload,file=form.elements.file?.files?.[0];if(!file){note('Choose a PDF or image first.',true);return}
@@ -772,14 +874,34 @@ async function uploadWorkerDocument(form){
   try{const r=await fetch(`/api/saas/workers/${encodeURIComponent(workerId)}/documents/${encodeURIComponent(documentId)}/upload`,{method:'POST',credentials:'same-origin',body:fd});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Evidence upload failed.');note('Worker evidence uploaded for review.');await openWorkerCompliance(workerId)}catch(err){note(err.message,true)}finally{b.disabled=false}
 }
 async function inviteWorker(button){
-  const id=button.dataset.workerInvite,email=prompt('Worker email address (leave blank if using mobile only):',button.dataset.workerEmail||'');if(email===null)return;
-  const phone=prompt('Worker mobile number (leave blank if using email only):',button.dataset.workerPhone||'');if(phone===null)return;
+  if(button.disabled)return;
+  button.disabled=true;
+  try{
+  const id=button.dataset.workerInvite;
+  const invitation=await window.oprunActionDialog({
+    title:'Invite worker',
+    message:'Create a secure onboarding invitation valid for seven days. Stored contact details may be reused when fields are blank. Creating a new invitation replaces previous active invitations.',
+    fields:[
+      {name:'email',label:'Worker email address',type:'email',value:button.dataset.workerEmail||'',maxLength:254},
+      {name:'phone',label:'Worker mobile number',type:'tel',value:button.dataset.workerPhone||'',maxLength:50}
+    ],
+    submitLabel:'Create invitation'
+  });
+  if(!invitation)return;
+  const {email,phone}=invitation;
   try{
     const d=await api(`/api/saas/workers/${id}/invite`,{method:'POST',body:JSON.stringify({email:email.trim(),phone:phone.trim(),expires_days:7})});
     const delivered=[d.delivery?.email?.sent?'email':null,d.delivery?.sms?.sent?'SMS':null].filter(Boolean).join(' and ');
-    await navigator.clipboard?.writeText(d.invite_url).catch(()=>{});
-    note((delivered?'Secure onboarding link sent by '+delivered+'. ':'Secure onboarding link created. ')+(navigator.clipboard?'Link copied to clipboard.':'Copy the link from the response if needed.'));
+    let copied=false;
+    try{
+      if(navigator.clipboard&&d.invite_url){
+        await navigator.clipboard.writeText(d.invite_url);
+        copied=true;
+      }
+    }catch{}
+    note((delivered?'Secure onboarding link sent by '+delivered+'. ':'Secure onboarding link created. ')+(copied?'Link copied to clipboard.':'The link could not be copied automatically.'));
   }catch(err){note(err.message,true)}
+  }finally{button.disabled=false}
 }
 $('#workers')?.addEventListener('click',e=>{
   const compliance=e.target.closest('[data-worker-compliance]');if(compliance){e.preventDefault();openWorkerCompliance(compliance.dataset.workerCompliance);return}
@@ -822,39 +944,620 @@ async function refreshJobSkillSuggestions(){
   refreshJobSkillSuggestions();
 })();
 
+
+let opsDispatchPending=false;
+let opsCreatePending=false;
+let opsFullHistory=false;
+let opsCanCreate=false;
+
+function applyOpsPermissions(availability){
+  opsFullHistory=availability?.full_history===true;
+  opsCanCreate=opsFullHistory&&currentRole==='owner';
+
+  const form=$('#job-form');
+
+  if(form){
+    form.hidden=!opsCanCreate;
+    form.inert=!opsCanCreate;
+  }
+
+  const scope=$('#ops-scope-notice');
+
+  if(scope){
+    scope.hidden=opsFullHistory;
+    scope.textContent='Only authorised operational records are shown. Restricted information is not included.';
+  }
+}
+
+let opsEligibilityDialog=null;
+
+function closeOpsEligibility(){
+  if(opsEligibilityDialog){
+    opsEligibilityDialog.close();
+    opsEligibilityDialog.remove();
+    opsEligibilityDialog=null;
+  }
+}
+
+function reviewOpsEligibility(job,workers,required,valid){
+  return new Promise(resolve=>{
+    closeOpsEligibility();
+
+    const dialog=document.createElement('dialog');
+    dialog.className='ops-eligibility-dialog';
+    dialog.setAttribute('aria-labelledby','ops-eligibility-title');
+
+    opsEligibilityDialog=dialog;
+
+    const make=(tag,text,cls)=>{
+      const node=document.createElement(tag);
+      if(text!==undefined)node.textContent=text;
+      if(cls)node.className=cls;
+      return node;
+    };
+
+    const eligible=workers.filter(w=>w.eligible&&!w.offer_status);
+    const existing=workers.filter(w=>w.offer_status);
+    const blocked=workers.filter(w=>!w.eligible&&!w.offer_status);
+
+    let result=null;
+
+    const header=make('header',undefined,'ops-dialog-header');
+    const heading=make('h2','Workforce eligibility');
+    heading.id='ops-eligibility-title';
+
+    header.append(
+      make('span','OPRUN · WORKFORCE INTELLIGENCE','ops-dialog-eyebrow'),
+      heading,
+      make('p',job.title)
+    );
+
+    const summary=make('div',undefined,'ops-eligibility-summary');
+
+    for(const [label,count] of [
+      ['Workers required',required],
+      ['Eligible candidates',eligible.length],
+      ['Existing offers',existing.length],
+      ['Not eligible',blocked.length]
+    ]){
+      const card=make('div',undefined,'ops-eligibility-metric');
+      card.append(make('span',label),make('strong',String(count)));
+      summary.append(card);
+    }
+
+    const body=make('div',undefined,'ops-eligibility-body');
+    const selected=new Set();
+
+    const message=make('p',
+      'Review eligible candidates before sending any job offers.',
+      'ops-eligibility-message'
+    );
+
+    message.setAttribute('role','status');
+
+    const chosen=make('button','Send selected offers','portal-button primary');
+    chosen.type='button';
+    chosen.disabled=true;
+
+    const update=()=>{
+      chosen.disabled=!selected.size||selected.size>50||!valid();
+      message.textContent=selected.size>50
+        ?'Select no more than 50 workers per dispatch.'
+        :`${selected.size} workers selected. No offers have been sent.`;
+    };
+
+    const group=make('fieldset',undefined,'ops-eligibility-workers');
+    group.append(make('legend','Available candidates'));
+
+    for(const worker of eligible){
+      const label=make('label',undefined,'ops-worker-choice');
+      const input=document.createElement('input');
+
+      input.type='checkbox';
+      input.value=worker.id;
+
+      const detail=make('span',undefined,'ops-worker-detail');
+      detail.append(
+        make('strong',worker.full_name),
+        make('small',`Level ${worker.level} · Eligible for offer`)
+      );
+
+      input.addEventListener('change',()=>{
+        if(input.checked)selected.add(worker.id);
+        else selected.delete(worker.id);
+        update();
+      });
+
+      label.append(input,detail);
+      group.append(label);
+    }
+
+    if(!eligible.length)
+      group.append(make('p','No new eligible candidates are available.'));
+
+    body.append(group);
+
+    if(existing.length){
+      const section=make('details');
+      section.append(make('summary',`Existing offers (${existing.length})`));
+
+      for(const worker of existing)
+        section.append(make('p',`${worker.full_name} · ${worker.offer_status}`));
+
+      body.append(section);
+    }
+
+    if(blocked.length){
+      const section=make('details');
+      section.append(make('summary',`Eligibility restrictions (${blocked.length})`));
+
+      for(const worker of blocked){
+        const reasons=[];
+
+        if(worker.missing_skills?.length)
+          reasons.push('Skills: '+worker.missing_skills.join(', '));
+
+        if(worker.blocking_compliance)
+          reasons.push('Compliance review required');
+
+        if(!reasons.length)
+          reasons.push('Eligibility requirements not satisfied');
+
+        const row=make('div',undefined,'ops-blocked-worker');
+        row.append(
+          make('strong',worker.full_name),
+          make('small',reasons.join(' · '))
+        );
+        section.append(row);
+      }
+
+      body.append(section);
+    }
+
+    const actions=make('footer',undefined,'ops-eligibility-actions');
+    const cancel=make('button','Cancel','portal-button');
+    cancel.type='button';
+
+    cancel.addEventListener('click',()=>dialog.close());
+
+    chosen.addEventListener('click',()=>{
+      if(!valid()||!selected.size||selected.size>50)return;
+      result=[...selected];
+      dialog.close();
+    });
+
+    actions.append(cancel,chosen);
+    dialog.append(header,summary,body,message,actions);
+
+    dialog.addEventListener('close',()=>{
+      if(opsEligibilityDialog===dialog)opsEligibilityDialog=null;
+      dialog.remove();
+      resolve(result);
+    },{once:true});
+
+    document.body.append(dialog);
+
+    try{
+      dialog.showModal();
+      cancel.focus();
+    }catch(error){
+      if(opsEligibilityDialog===dialog)opsEligibilityDialog=null;
+      dialog.remove();
+      resolve(null);
+    }
+  });
+}
+
+let opsRecords=[];
+let opsLoaded=false;
+let opsLinkedJob=null;
+
+function resetOpsOverview(){
+  closeOpsEligibility();
+  applyOpsPermissions(null);
+  opsRecords=[];
+  opsLoaded=false;
+  opsLinkedJob=null;
+  for(const id of ['ops-total','ops-awaiting','ops-offered','ops-allocated']){
+    const node=document.getElementById(id);
+    if(node)node.textContent='—';
+  }
+  const search=$('#ops-search');
+  const filter=$('#ops-filter');
+  if(search)search.value='';
+  if(filter){
+    filter.replaceChildren(new Option('All statuses',''));
+  }
+  const results=$('#ops-results');
+  if(results)results.textContent='';
+}
+
+function updateOpsOverview(records){
+  opsRecords=records;
+  opsLoaded=true;
+
+  const counts={
+    'ops-total':records.length,
+    'ops-awaiting':records.filter(j=>j.status==='awaiting_allocation').length,
+    'ops-offered':records.filter(j=>j.status==='offered').length,
+    'ops-allocated':records.filter(j=>j.status==='allocated').length
+  };
+
+  for(const [id,value] of Object.entries(counts)){
+    const node=document.getElementById(id);
+    if(node)node.textContent=String(value);
+  }
+
+  const filter=$('#ops-filter');
+  if(filter){
+    const previous=filter.value;
+    const statuses=[...new Set(records.map(j=>j.status).filter(
+      value=>typeof value==='string'&&value
+    ))].sort();
+
+    filter.replaceChildren(
+      new Option('All statuses',''),
+      ...statuses.map(value=>new Option(value.replaceAll('_',' '),value))
+    );
+
+    if(statuses.includes(previous))filter.value=previous;
+  }
+}
+
+function filteredOpsRecords(){
+  const fold=value=>String(value??'').normalize('NFC').toLowerCase();
+  const query=fold($('#ops-search')?.value).trim();
+  const status=$('#ops-filter')?.value||'';
+
+  return opsRecords.filter(j=>
+    (!opsLinkedJob||j.id===opsLinkedJob)&&
+    (!status||j.status===status)&&
+    (!query||fold([
+      j.title,j.address,...(j.required_skills||[])
+    ].join(' ')).includes(query))
+  );
+}
+
 let jobListRequest=0;
 window.addEventListener('gds:viewchange',event=>{
   if(event.detail?.view==='jobs') loadJobs().catch(()=>{});
 });
 for(const name of ['superpro:access-changed','superpro:context-invalidated']){
-  window.addEventListener(name,()=>{jobListRequest++;workerDirectoryRequest++;$('#jobs')?.replaceChildren();$('#workers')?.replaceChildren();});
+  window.addEventListener(name,()=>{jobListRequest++;workerDirectoryRequest++;$('#jobs')?.replaceChildren();$('#jobs')?.removeAttribute('aria-busy');$('#workers')?.replaceChildren();resetOpsOverview();});
 }
 async function loadJobs(){
   const current=captureWorkspace(), request=++jobListRequest;
   const job=window.SuperProUI?.recordParameter('job');
-  const d=await api('/api/saas/work-orders'),list=$('#jobs');
-  if(!current() || request!==jobListRequest)return;
-  const visible=job ? d.jobs.filter(record=>record.id===job) : d.jobs;
-  list.innerHTML=visible.map(j=>`<article class="row-card signature-operation-record"><header><div><b>${esc(j.title)}</b><div class="muted">${window.OprunTime?OprunTime.when(j.start_at):new Date(j.start_at).toLocaleString()} · ${j.required_workers} worker${j.required_workers===1?'':'s'} · Level ${j.required_level}+</div></div><span class="status">${esc(j.status.replaceAll('_',' '))}</span></header><p class="muted">${esc(j.address||'No address')} · Skills: ${(j.required_skills||[]).map(esc).join(', ')||'None specified'} · ${j.accepted_workers||0}/${j.required_workers} accepted</p><div class="row-actions">${['owner','admin','manager','super_admin','director'].includes(currentRole)?`<button type="button" data-offer-job="${esc(j.id)}">Find eligible workers →</button>`:''}<button type="button" data-job-media="${esc(j.id)}" data-job-title="${esc(j.title)}">Photos &amp; videos</button><button type="button" data-job-stock="${esc(j.id)}" data-job-title="${esc(j.title)}">Materials used</button></div></article>`).join('')||'<div class="empty-state"><b>No work orders yet</b><span>Create a job and the eligibility engine will match compliant workers.</span></div>';
+  const list=$('#jobs');
+  const valid=()=>current()&&request===jobListRequest;
+
+  opsLoaded=false;
+  opsRecords=[];
+  opsLinkedJob=null;
+  applyOpsPermissions(null);
+
+  for(const id of ['ops-total','ops-awaiting','ops-offered','ops-allocated']){
+    const node=document.getElementById(id);
+    if(node)node.textContent='—';
+  }
+
+  list.textContent='Loading work orders…';
+  list.setAttribute('aria-busy','true');
+
+  const results=$('#ops-results');
+  if(results)results.textContent='Checking available work orders…';
+
+  let d;
+
+  try{
+    d=await api('/api/saas/work-orders');
+
+    if(!Array.isArray(d.jobs))
+      throw new Error('Invalid work order response.');
+
+  }catch(error){
+    if(!valid())return;
+
+    list.removeAttribute('aria-busy');
+    list.textContent='Work orders are unavailable. Reopen Jobs to retry.';
+
+    if(results)results.textContent='Operational summary unavailable.';
+
+    const filter=$('#ops-filter');
+    if(filter)filter.replaceChildren(new Option('All statuses',''));
+
+    return;
+  }
+
+  if(!valid())return;
+  list.removeAttribute('aria-busy');
+  opsLinkedJob=job||null;
+
+  if(job){
+    const search=$('#ops-search');
+    const filter=$('#ops-filter');
+    if(search)search.value='';
+    if(filter)filter.value='';
+  }
+
+  applyOpsPermissions(d.availability);
+  updateOpsOverview(d.jobs);
+  renderOpsRecords();
+}
+
+function renderOpsRecords(){
+  if(!opsLoaded)return;
+  const list=$('#jobs');
+  const job=opsLinkedJob;
+  const visible=filteredOpsRecords();
+  const results=$('#ops-results');
+  if(results)results.textContent=
+    `${visible.length} of ${opsRecords.length} visible work orders`;
+  list.innerHTML=visible.map(j=>{
+    const scoped=j.scoped_read===true;
+    const ownOffer=j.own_offer===true;
+    const pendingOffer=ownOffer&&
+      j.offer_status==='offered'&&
+      ['awaiting_allocation','offered'].includes(j.status)&&
+      (!j.offer_expires_at||
+       Date.parse(j.offer_expires_at)>Date.now());
+
+    const when=esc(window.OprunTime
+      ?OprunTime.when(j.start_at)
+      :new Date(j.start_at).toLocaleString());
+
+    const status=esc(String(j.status||'unknown').replaceAll('_',' '));
+
+    const details=scoped
+      ?`${when} · ${ownOffer?'Your job offer':'Authorised booking'}`
+      :`${when} · ${j.required_workers} worker${j.required_workers===1?'':'s'} · Level ${j.required_level}+`;
+
+    const description=scoped
+      ?(ownOffer
+        ?(j.offer_status==='accepted'
+          ?'You have accepted this assignment.'
+          :pendingOffer
+            ?'Review the scheduled time before responding.'
+            :'This offer is no longer available for acceptance.')
+        :'Operational details are restricted to your authorised scope.')
+      :`${esc(j.address||'No address')} · Skills: ${(j.required_skills||[]).map(esc).join(', ')||'None specified'} · ${j.accepted_workers??0}/${j.required_workers} accepted`;
+
+    const actions=[];
+
+    if(pendingOffer&&j.offer_id){
+      actions.push(
+        `<button type="button" class="ops-accept-offer"
+          data-own-offer="${esc(j.offer_id)}"
+          data-response="accepted">Accept assignment</button>`,
+        `<button type="button" class="ops-decline-offer"
+          data-own-offer="${esc(j.offer_id)}"
+          data-response="declined">Decline</button>`
+      );
+    }
+
+    if(!scoped&&j.can_dispatch===true)
+      actions.push(`<button type="button" data-offer-job="${esc(j.id)}">Review eligible workers →</button>`);
+
+    if(!scoped&&j.can_view_media===true)
+      actions.push(`<button type="button" data-job-media="${esc(j.id)}" data-job-title="${esc(j.title)}">Photos &amp; videos</button>`);
+
+    if(!scoped&&currentRole==='owner')
+      actions.push(`<button type="button" data-job-stock="${esc(j.id)}" data-job-title="${esc(j.title)}">Materials used</button>`);
+
+    return `<article class="row-card signature-operation-record ops-job-card${scoped?' ops-scoped-record':''}" data-status="${esc(j.status||'unknown')}">
+      <header>
+        <div>
+          <b>${esc(j.title)}</b>
+          <div class="muted">${details}</div>
+        </div>
+        <span class="status">${status}</span>
+      </header>
+      <p class="muted">${description}</p>
+      ${ownOffer
+        ?`<span class="ops-offer-label" data-offer-status="${esc(j.offer_status)}">${j.offer_status==='accepted'?'Assignment accepted':'Personal job offer'}</span>`
+        :scoped?'<span class="ops-scope-label">Authorised view · Read only</span>':''}
+      ${actions.length?`<div class="row-actions">${actions.join('')}</div>`:''}
+    </article>`;
+  }).join('')||'<div class="empty-state"><b>No matching work orders</b><span>Try another search or status filter.</span></div>';
   if(job){
     if(!visible.length)list.textContent='The linked job is unavailable to this workspace.';
     const reset=window.SuperProUI?.recordLink('jobs',null,'Show all jobs');
     if(reset)list.prepend(reset);
   }
 }
-$('#job-form').onsubmit=async e=>{e.preventDefault();const b=obj(e.target);if(!b.customer_id)delete b.customer_id;b.required_skills=String(b.required_skills||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);try{await api('/api/saas/work-orders',{method:'POST',body:JSON.stringify(b)});e.target.reset();note('Work order added to the allocation pool.');await Promise.all([loadJobs(),loadDashboard(),refreshJobSkillSuggestions()])}catch(x){note(x.message,true)}};
-$('#jobs')?.addEventListener('click',async e=>{
-  const b=e.target.closest('[data-offer-job]');if(!b)return;
-  b.disabled=true;b.textContent='Checking eligibility…';
+let opsOfferResponsePending=false;
+
+$('#jobs')?.addEventListener('click',async event=>{
+  const button=event.target.closest('[data-own-offer]');
+
+  if(!button||button.disabled||!opsLoaded||
+     opsOfferResponsePending)return;
+
+  const current=captureWorkspace();
+  const request=jobListRequest;
+  const valid=()=>current()&&request===jobListRequest;
+
+  const offerId=button.dataset.ownOffer;
+  const response=button.dataset.response;
+
+  const job=opsRecords.find(j=>
+    j.own_offer===true&&j.offer_id===offerId&&
+    j.offer_status==='offered'
+  );
+
+  if(!valid()||!job||
+     !['accepted','declined'].includes(response))return;
+
+  if(!['awaiting_allocation','offered'].includes(job.status)||
+     (job.offer_expires_at&&
+      !(Date.parse(job.offer_expires_at)>Date.now()))){
+    note('This offer is no longer available.',true);
+    await loadJobs();
+    return;
+  }
+
+  const question=response==='accepted'
+    ?'Accept this assignment? Your current eligibility and schedule will be checked.'
+    :'Decline this assignment?';
+
+  if(!window.confirm(question)||!valid())return;
+
+  opsOfferResponsePending=true;
+
+  const card=button.closest('.ops-job-card');
+  const buttons=[...(card?.querySelectorAll('[data-own-offer]')||[])];
+
+  buttons.forEach(b=>b.disabled=true);
+  card?.setAttribute('aria-busy','true');
+
   try{
-    const d=await api('/api/saas/work-orders/'+encodeURIComponent(b.dataset.offerJob)+'/offer',{method:'POST'});
-    if(d.offered)note('Offered to '+d.offered+' fully eligible worker'+(d.offered===1?'':'s')+': '+(d.eligible_workers||[]).map(x=>x.full_name).join(', '));
+    await api('/api/saas/job-offers/'+
+      encodeURIComponent(offerId)+'/respond',{
+        method:'POST',
+        body:JSON.stringify({status:response})
+      });
+
+    if(!valid())return;
+
+    note(response==='accepted'
+      ?'Your acceptance has been recorded.'
+      :'Your decline has been recorded.');
+
+    await loadJobs();
+
+  }catch(error){
+    if(valid()){
+      note(error.message,true);
+      await loadJobs();
+    }
+  }finally{
+    opsOfferResponsePending=false;
+    buttons.forEach(b=>b.disabled=false);
+    card?.removeAttribute('aria-busy');
+  }
+});
+
+$('#ops-search')?.addEventListener('input',renderOpsRecords);
+$('#ops-filter')?.addEventListener('change',renderOpsRecords);
+
+$('#job-form').onsubmit=async e=>{
+  e.preventDefault();
+
+  if(!opsCanCreate||opsCreatePending)return;
+
+  const form=e.currentTarget;
+  const current=captureWorkspace();
+  const valid=()=>current()&&opsCanCreate;
+
+  if(!valid())return;
+
+  const body=obj(form);
+
+  if(!body.customer_id)delete body.customer_id;
+
+  body.required_skills=String(body.required_skills||'')
+    .split(/\r?\n/)
+    .map(x=>x.trim())
+    .filter(Boolean);
+
+  const submit=form.querySelector('[type="submit"],button:not([type])');
+
+  opsCreatePending=true;
+  form.setAttribute('aria-busy','true');
+
+  if(submit)submit.disabled=true;
+
+  try{
+    await api('/api/saas/work-orders',{
+      method:'POST',
+      body:JSON.stringify(body)
+    });
+
+    if(!valid())return;
+
+    form.reset();
+    note('Work order added to the allocation pool.');
+
+    await Promise.all([
+      loadJobs(),
+      loadDashboard(),
+      refreshJobSkillSuggestions()
+    ]);
+  }catch(error){
+    if(valid())note(error.message,true);
+  }finally{
+    opsCreatePending=false;
+    form.removeAttribute('aria-busy');
+    if(submit)submit.disabled=false;
+  }
+};
+$('#jobs')?.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-offer-job]');
+  if(!b||b.disabled||!opsLoaded||opsDispatchPending)return;
+
+  const current=captureWorkspace();
+  const jobId=b.dataset.offerJob;
+  const request=jobListRequest;
+
+  const valid=()=>current()&&request===jobListRequest;
+
+  if(!valid()||!opsRecords.some(
+    j=>j.id===jobId&&j.can_dispatch===true&&j.scoped_read!==true
+  ))return;
+
+  const job=opsRecords.find(j=>j.id===jobId);
+
+  opsDispatchPending=true;
+  b.disabled=true;
+  b.textContent='Checking eligibility…';
+
+  try{
+    const preview=await api(
+      '/api/saas/work-orders/'+encodeURIComponent(jobId)+'/eligible'
+    );
+
+    if(!valid())return;
+
+    if(!Array.isArray(preview.workers)||
+       !Number.isInteger(preview.required_workers)||
+       preview.required_workers<1)
+      throw new Error('Eligibility information is unavailable.');
+
+    const workerIds=await reviewOpsEligibility(
+      job,preview.workers,preview.required_workers,valid
+    );
+
+    if(!valid()||!workerIds?.length)return;
+
+    b.textContent='Sending selected offers…';
+
+    const d=await api(
+      '/api/saas/work-orders/'+encodeURIComponent(jobId)+'/offer',
+      {
+        method:'POST',
+        body:JSON.stringify({worker_ids:workerIds})
+      }
+    );
+
+    if(!valid())return;
+    if(d.offered)note('Offered to '+d.offered+' eligible worker'+(d.offered===1?'':'s')+': '+(d.eligible_workers||[]).map(x=>x.full_name).join(', '));
+    else if(d.already_offered){
+      note('No new offers created. Selected workers already have offers.');
+    }
     else{
       const reasons=(d.evaluated||[]).slice(0,5).map(x=>x.full_name+': '+[x.missing_skills?.length?'missing verified skills '+x.missing_skills.join(', '):'',x.blocking_compliance?'compliance items pending':'',!x.work_rights_verified?'work rights not verified':''].filter(Boolean).join('; ')).join(' | ');
       note('No fully eligible workers. '+(reasons||'Check worker compliance, level and verified skills.'),true);
     }
     await Promise.all([loadJobs(),loadDashboard()]);
-  }catch(err){note(err.message,true)}finally{b.disabled=false;b.textContent='Find eligible workers →'}
+  }catch(err){
+    if(valid())note(err.message,true);
+  }finally{
+    opsDispatchPending=false;
+    if(b.isConnected){
+      b.disabled=false;
+      b.textContent='Review eligible workers →';
+    }
+  }
 });
 async function loadThreads() {
   if (workspaceRetired || !allowedWorkspaceView('assistant')) return;
@@ -874,15 +1577,135 @@ async function loadThreads() {
   status.textContent = state?.ai?.configured === true ? 'Generation configured · provider availability can vary'
     : state?.ai?.configured === false ? 'Live generation unavailable · saved tasks and built-in guidance'
     : 'AI configuration could not be checked';
-  history.replaceChildren(...(data?.threads || []).map(thread => {
+  const threads = data?.threads || [];
+  const entries = threads.map(thread => {
     const entry = workspaceNode('article', '');
     entry.className = 'row-card signature-thread';
     entry.append(workspaceNode('h3', thread.title),
       workspaceNode('small', new Date(thread.updated_at).toLocaleString()),
       workspaceNode('p', thread.last_ai_response || 'Instruction saved.'));
-    return entry;
-  }));
-  if (!history.childElementCount) history.textContent = data ? 'No saved tasks yet.' : 'Task history is unavailable. Reopen AI Assistant to retry.';
+    if (thread.agent_id) {
+      const attribution = workspaceNode(
+        'p',
+        'Draft specialist: ' + String(thread.agent_id)
+          .split('-').map(part =>
+            part.charAt(0).toUpperCase() + part.slice(1)
+          ).join(' ')
+      );
+      attribution.className = 'workforce-thread-attribution';
+      entry.prepend(attribution);
+    }
+
+    if (thread.response_source) {
+      const source = workspaceNode('small',
+        thread.response_source === 'configured-ai-provider'
+          ? 'AI-generated response'
+          : thread.response_source === 'local-operational-fallback'
+            ? 'Built-in operational guidance'
+            : 'Response source unverified'
+      );
+      source.className = 'workforce-thread-source';
+      entry.append(source);
+    }
+    return {thread, entry};
+  });
+
+  if (!data || !threads.length) {
+    history.textContent = data
+      ? 'No saved tasks yet.'
+      : 'Task history is unavailable. Reopen AI Assistant to retry.';
+    return;
+  }
+
+  const controls = workspaceNode('section', '');
+  controls.className = 'workforce-history-controls';
+
+  const heading = workspaceNode('h3', 'Workspace task activity');
+
+  const label = workspaceNode('label', 'Filter by draft specialist');
+  const filter = document.createElement('select');
+  filter.id = 'workforce-history-filter';
+  label.htmlFor = filter.id;
+
+  const nameFor = id => String(id).split('-')
+    .map(part => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+
+  function addOption(value, text) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = text;
+    filter.append(option);
+  }
+
+  addOption('all', 'All saved tasks');
+  addOption('general', 'General AI Assistant');
+
+  for (const id of [...new Set(
+    threads.map(thread => thread.agent_id).filter(Boolean)
+  )].sort()) {
+    addOption('agent:' + id, nameFor(id));
+  }
+
+  const stats = workspaceNode('div', '');
+  stats.className = 'workforce-activity-stats';
+  stats.setAttribute('role', 'status');
+
+  const results = workspaceNode('div', '');
+  results.className = 'workforce-history-results';
+
+  function renderHistory() {
+    if (!valid()) return;
+
+    const selected = entries.filter(({thread}) =>
+      filter.value === 'all' ||
+      (filter.value === 'general' && !thread.agent_id) ||
+      filter.value === 'agent:' + thread.agent_id
+    );
+
+    const generated = selected.filter(({thread}) =>
+      thread.response_source === 'configured-ai-provider'
+    ).length;
+
+    const fallback = selected.filter(({thread}) =>
+      thread.response_source === 'local-operational-fallback'
+    ).length;
+
+    const unclassified = selected.length - generated - fallback;
+
+    stats.replaceChildren();
+
+    for (const [title, count] of [
+      ['Saved tasks', selected.length],
+      ['AI responses', generated],
+      ['Built-in guidance', fallback],
+      ['Source unclassified', unclassified]
+    ]) {
+      const metric = workspaceNode('div', '');
+      metric.className = 'workforce-activity-metric';
+      metric.append(
+        workspaceNode('strong', String(count)),
+        workspaceNode('small', title)
+      );
+      stats.append(metric);
+    }
+
+    results.replaceChildren(...selected.map(({entry}) => entry));
+
+    if (!selected.length)
+      results.textContent = 'No saved tasks match this selection.';
+  }
+
+  filter.addEventListener('change', renderHistory);
+
+  controls.append(
+    heading,
+    workspaceNode('p', 'Recorded workspace tasks only. These figures do not represent autonomous agent executions.'),
+    label, filter, stats
+  );
+
+  history.replaceChildren(controls, results);
+  renderHistory();
 }
 
 $('#assistant-form').onsubmit = async event => {
@@ -895,12 +1718,21 @@ $('#assistant-form').onsubmit = async event => {
   submit.disabled = true;
   note('Saving your instruction…');
   try {
-    const result = await api('/api/saas/ai/threads', { method: 'POST', body: JSON.stringify({ title: fields.title, message: fields.message }) });
+    const result = await api('/api/saas/ai/threads', { method: 'POST', body: JSON.stringify({
+      title: fields.title,
+      message: fields.message,
+      ...(fields.agent_id ? {agent_id: fields.agent_id} : {})
+    }) });
     if (!valid()) return;
     form.reset();
     updatePromptCount();
     note(result.source === 'configured-ai-provider' ? 'Response saved for your review.' : 'Instruction saved. Built-in guidance is available below.');
     await loadThreads();
+    if (valid() && fields.agent_id) {
+      $('#threads')?.dispatchEvent(new CustomEvent(
+        'superpro:reveal-section', {bubbles:true}
+      ));
+    }
   } catch (error) {
     if (valid()) note(error.message, true);
   } finally {
@@ -1211,7 +2043,7 @@ function maybeStartTour(me){
   }
   window.addEventListener('superpro:ask',event=>{const q=String(event.detail?.question||'').trim();if(!q)return;panel.hidden=false;launch.hidden=true;syncFloatingChats('copilot');stopVoice();reply(q)});
   window.addEventListener('pagehide',()=>stopVoice(true));
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)shell.querySelector('[data-copilot-close]').click()});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented&&!document.querySelector('dialog:modal')&&!panel.hidden)shell.querySelector('[data-copilot-close]').click()});
   mic.onclick=()=>{const runtime=window.SuperProAIClient;if(runtime?.isListening?.()){runtime.stopListening();return}stopVoice();if(copilotListening){try{browserRecognition?.stop()}catch{};return}copilotAutoListen()};
 })();
 

@@ -3,7 +3,7 @@ import { resendOutboundKey } from './resend-outbound.js';
 import { markAiRequestCounted } from './ai-usage.js';
 import crypto from "node:crypto";
 import { z } from "zod";
-import { trackCommunication } from "./message-delivery.js";
+
 let receiptHandler = null,
   inboundHandler = null;
 export const portalMailReceipt = (...args) => receiptHandler?.(...args);
@@ -43,6 +43,7 @@ export function installMailCentre(
     entitlements,
     timers = true,
     transport,
+    communicationTracking,
     transportEnv = () => env,
   },
 ) {
@@ -487,6 +488,8 @@ export function installMailCentre(
                 )
                 .get(m.owner_id)?.address
             : env.SUPERPRO_SUPPORT_EMAIL;
+      const organisationId = m.scope === 'platform' ? 'platform' : m.owner_id;
+      const accountScope = communicationTracking.accountScope(organisationId,'email');
       let providerId;
       if (transport) providerId = await transport(m);
       else {
@@ -524,43 +527,45 @@ export function installMailCentre(
         providerId = (await r.json()).id;
       }
       if (!providerId) throw Error("Missing provider acknowledgement");
-      db.prepare(
-        "UPDATE portal_mail SET status='accepted',provider_id=?,updated_at=? WHERE id=?",
-      ).run(providerId, now(), m.id);
-      event(c, m, "provider_accepted");
-      if (m.scope === "business")
-        trackCommunication(
-          {
-            organisationId: m.owner_id,
-            userId: c.actor,
-            channel: "email",
-            recipient: m.recipient,
-            category: m.category,
-            subject: m.subject,
-            followUp:
-              m.category === "enquiry"
-                ? {
-                    subject: "Following up: " + m.subject,
-                    brand: {
-                      name: brand.name,
-                      color: brand.color,
-                      footer: brand.footer,
-                      links: brand.links,
-                      logoSrc: "",
-                    },
-                    replyTo,
-                    frame: {
-                      heading: "A quick follow-up",
-                      paragraphs: [
-                        brand.name +
-                          " is following up on the message sent yesterday. Please reply if you would like assistance.",
-                      ],
-                    },
-                  }
-                : null,
-          },
-          { sent: true, email_id: providerId },
-        );
+      db.transaction(() => {
+        if (db.prepare(
+          "UPDATE portal_mail SET status='accepted',provider_id=?,updated_at=? WHERE id=? AND status='sending'",
+        ).run(providerId, now(), m.id).changes!==1) throw Error('Stale mail dispatch');
+        event(c, m, "provider_accepted");
+        const tracked = communicationTracking.record(
+            {
+              organisationId, accountScope, sourceId:'mail:'+m.id,
+              userId: c.actor,
+              channel: "email",
+              recipient: m.recipient,
+              category: m.category,
+              subject: m.subject,
+              followUp:
+                m.scope === "business" && m.category === "enquiry"
+                  ? {
+                      subject: "Following up: " + m.subject,
+                      brand: {
+                        name: brand.name,
+                        color: brand.color,
+                        footer: brand.footer,
+                        links: brand.links,
+                        logoSrc: "",
+                      },
+                      replyTo,
+                      frame: {
+                        heading: "A quick follow-up",
+                        paragraphs: [
+                          brand.name +
+                            " is following up on the message sent yesterday. Please reply if you would like assistance.",
+                        ],
+                      },
+                    }
+                  : null,
+            },
+            { sent: true, email_id: providerId },
+          );
+        if (!tracked) throw Error('Missing delivery tracking');
+      }).immediate();
       return { ok: true, status: "accepted" };
     } catch {
       db.prepare(
@@ -592,16 +597,14 @@ export function installMailCentre(
     }, 60000);
     t.unref?.();
   }
-  receiptHandler = (providerId, state) => {
-    if (
-      !providerId ||
-      !["sent", "delivered", "opened", "failed"].includes(state)
-    )
-      return;
-    const m = db
-      .prepare("SELECT * FROM portal_mail WHERE provider_id=?")
-      .get(providerId);
-    if (!m) return;
+  receiptHandler = (delivery, state, sourceDb) => {
+    if (sourceDb !== db || delivery?.provider !== 'resend' || delivery.channel !== 'email' ||
+        !['sent','delivered','opened','failed'].includes(state)) return;
+    const m = db.prepare(`SELECT * FROM portal_mail WHERE direction='outbound'
+      AND 'mail:'||id=? AND provider_id=? AND lower(recipient)=?
+      AND CASE WHEN scope='business' THEN owner_id ELSE 'platform' END=?`)
+      .get(delivery.source_id, delivery.provider_id, delivery.recipient, delivery.organisation_id);
+    if (!m || !['accepted','sent','delivered','opened'].includes(m.status)) return;
     const rank = { accepted: 0, sent: 1, delivered: 2, opened: 3, failed: 4 };
     if ((rank[m.status] ?? -1) >= rank[state]) return;
     db.prepare("UPDATE portal_mail SET status=?,updated_at=? WHERE id=?").run(

@@ -35,7 +35,7 @@ export function displayAU(e164) {
   return local.startsWith('04') ? `${local.slice(0, 4)} ${local.slice(4, 7)} ${local.slice(7)}` : `${local.slice(0, 2)} ${local.slice(2, 6)} ${local.slice(6)}`;
 }
 
-const callerLines = (transcript) => String(transcript || '').split('\n').filter((l) => /^Caller:/i.test(l)).map((l) => l.replace(/^Caller:\s*/i, '')).join(' ');
+const callerLines = (transcript) => String(transcript || '').split('\n').map((l) => l.trim()).filter((l) => /^Caller:/i.test(l)).map((l) => l.replace(/^Caller:\s*/i, '')).join(' ');
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 /** "faiz dot anul at gmail dot com" or "Faiz.Anul@Gmail.com " → "faiz.anul@gmail.com". Null when it is not an email. */
@@ -75,11 +75,11 @@ export function parseExtraction(text) {
 
 /** No AI available: read what the caller said with simple rules. Conservative on purpose. */
 export function heuristicExtraction(transcript) {
-  const said = callerLines(transcript) || String(transcript || '');
+  const said = callerLines(transcript).trim();
   const intro = said.match(/\b(?:my name is|my name's|this is|i am|i'm)\s+/i);
   const name = intro ? said.slice(intro.index + intro[0].length).match(/^([A-Z][a-zA-Z'-]+(?:\s+[A-Z][a-zA-Z'-]+)?)/) : null;
   const phone = said.match(/(?:\+?61|0)[\d\s-]{8,13}\d/);
-  const s = summarise(said || transcript || '', { maxWords: 40 });
+  const s = summarise(said, { maxWords: 40 });
   const mail = said.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/) || said.match(/\b([a-z0-9._-]+(?:\s+dot\s+[a-z0-9_-]+)*)\s+at\s+([a-z0-9-]+(?:\s+dot\s+[a-z]{2,})+)\b/i);
   return {
     caller_name: name && !PLACEHOLDER.test(name[1]) ? name[1] : null,
@@ -169,15 +169,57 @@ export function createReceptionistIntake({ db, pipeline, comms, notify = async (
     migrated = true;
   }
 
+
   async function extract(transcript) {
-    if (ai) {
+    const turns = String(transcript || '')
+      .split(/\r?\n/)
+      .map(line => line.trim())
+      .filter(Boolean);
+
+    const selected = [];
+    let length = 0;
+
+    for (let i = turns.length - 1; i >= 0; i--) {
+      const turn = turns[i];
+      const additional = turn.length + (selected.length ? 1 : 0);
+
+      if (length + additional > 12000) break;
+
+      selected.unshift(turn);
+      length += additional;
+    }
+
+    const boundedTranscript = selected.join('\n');
+    const hasCallerSpeech = selected.some(
+      line => /^Caller:\s*\S/i.test(line)
+    );
+
+    if (ai && hasCallerSpeech) {
       try {
-        const r = await ai({ system: SYSTEM, messages: [{ role: 'user', content: String(transcript).slice(-12000) }], thinking_level: 'minimal', max_output_tokens: 1200, remember_conversation: false });
+        const r = await ai({
+          system: SYSTEM,
+          messages: [
+            { role: 'user', content: boundedTranscript }
+          ],
+          thinking_level: 'minimal',
+          max_output_tokens: 1200,
+          remember_conversation: false
+        });
+
         const p = parseExtraction(r?.text);
         if (p) return { ...p, method: 'ai' };
-      } catch (e) { log.warn('[RECEPTIONIST] AI extraction unavailable, using rules:', String(e.message || e).slice(0, 160)); }
+      } catch (e) {
+        log.warn(
+          '[RECEPTIONIST] AI extraction unavailable, using rules:',
+          String(e.message || e).slice(0, 160)
+        );
+      }
     }
-    return { ...heuristicExtraction(transcript), method: 'rules' };
+
+    return {
+      ...heuristicExtraction(transcript),
+      method: 'rules'
+    };
   }
 
   /** Processes one ended call. Safe to call twice: a call with summary_json set is skipped. */
@@ -195,6 +237,35 @@ export function createReceptionistIntake({ db, pipeline, comms, notify = async (
     if (!fresh.inbox_message_id) return { skipped: 'call log not in the inbox' };
     const msg = db.prepare('SELECT thread_id FROM comms_messages WHERE id=? AND organisation_id=?').get(fresh.inbox_message_id, org);
     if (!msg) return { skipped: 'call log not in the inbox' };
+
+
+    // AUD-07: ambiguous speaker attribution requires human review.
+    const turns = transcript.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    const recognisedTurns = turns.every(line => /^(Caller|Receptionist):/i.test(line));
+    const hasCallerSpeech = turns.some(line => /^Caller:\s*\S/i.test(line));
+
+    if (!recognisedTurns || !hasCallerSpeech) {
+      const now = iso();
+      const review = {
+        method: 'owner_review',
+        review_required: true,
+        review_reason: 'ambiguous_speaker_attribution',
+        summary: 'Speaker attribution could not be established. Review the existing call record before taking action.'
+      };
+
+      db.transaction(() => {
+        db.prepare("UPDATE comms_threads SET status='needs_reply',updated_at=? WHERE id=? AND organisation_id=?")
+          .run(now, msg.thread_id, org);
+
+        db.prepare('UPDATE voice_calls SET summary_json=?,thread_id=?,updated_at=? WHERE call_control_id=? AND organisation_id=?')
+          .run(JSON.stringify(review), msg.thread_id, now, fresh.call_control_id, org);
+      })();
+
+      return {
+        skipped: 'ambiguous speaker attribution',
+        review_required: true
+      };
+    }
 
     const x = await extract(transcript);
     const callerId = toE164AU(fresh.from_number);

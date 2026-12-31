@@ -104,6 +104,19 @@ try {
     assert.equal((await O('POST', `/api/saas/seo/pages/${pg.id}/publish`, {})).status, 201);
   });
 
+  await check("First failed audit displays failure history immediately", async () => {
+    const v = await go("b06/audit", "seoaudit");
+    await v.getByLabel("Website address").fill("https://unreachable.invalid/");
+    const response = page.waitForResponse(r => r.url().endsWith("/api/saas/seo/audit") && r.request().method() === "POST");
+    await v.getByRole("button", {name:"Run audit"}).click();
+    assert.equal((await response).status(),422);
+    await v.getByText("No successful audit yet. Review earlier attempts below.").waitFor();
+    await v.locator("tr",{hasText:"unreachable.invalid"}).filter({hasText:"failed"}).waitFor();
+    await page.waitForFunction(() => document.querySelector("#seoaudit-view [data-sx-status]")?.dataset.tone === "bad");
+    assert.equal(await v.locator(".sx-cat").count(),0);
+    if(shots) await page.screenshot({path:shots+"/audit-first-failure.png",fullPage:true});
+  });
+
   await check('Technical Audit of the built site shows all 19 areas and the findings', async () => {
     const v = await go('b06/audit', 'seoaudit');
     await v.getByLabel('Website address').fill(s.base + '/sites/harbour-ui/');
@@ -113,6 +126,22 @@ try {
     assert.match(await v.textContent(), /Core Web Vitals/); assert.match(await v.textContent(), /Not measured/);
     await v.locator('.sx-cat', { hasText: 'Meta titles' }).click();
     if (shots) await page.screenshot({ path: shots + '/audit.png', fullPage: true });
+  });
+
+  await check("Failed audit preserves successful assessment in browser", async () => {
+    const v = await go("b06/audit","seoaudit");
+    const prior=(await O("GET","/api/saas/seo/audit")).json.audit;
+    assert.ok(prior?.id);
+    await v.getByLabel("Website address").fill("https://second-unreachable.invalid/");
+    const response=page.waitForResponse(r=>r.url().endsWith("/api/saas/seo/audit")&&r.request().method()==="POST");
+    await v.getByRole("button",{name:"Run audit"}).click();
+    assert.equal((await response).status(),422);
+    await v.locator("tr",{hasText:"second-unreachable.invalid"}).filter({hasText:"failed"}).waitFor();
+    await page.waitForFunction(()=>document.querySelector("#seoaudit-view [data-sx-status]")?.dataset.tone==="bad");
+    assert.equal(await v.locator(".sx-cat").count(),19);
+    const latest=(await O("GET","/api/saas/seo/audit")).json.audit;
+    assert.equal(latest.id,prior.id);assert.equal(latest.score,prior.score);
+    if(shots) await page.screenshot({path:shots+"/audit-preserved-success.png",fullPage:true});
   });
 
   await check('Keyword Clusters: add keywords with a named source, build, then draft a gap in the Content Studio', async () => {

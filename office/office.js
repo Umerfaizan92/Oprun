@@ -1,9 +1,9 @@
-const state={key:'',view:'dashboard',enquiries:[],customers:[]};
+const state={key:'',individualFounder:false,view:'dashboard',enquiries:[],customers:[]};
 const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
 const esc=v=>String(v??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
 const fmt=v=>v?new Intl.DateTimeFormat('en-AU',{dateStyle:'medium',timeStyle:'short',timeZone:'Australia/Perth'}).format(new Date(v)):'—';
 const money=cents=>new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format((cents||0)/100);
-async function api(url,options={}){const response=await fetch(url,{...options,headers:{'content-type':'application/json','x-admin-key':state.key,...options.headers}}),data=await response.json().catch(()=>({}));if(!response.ok){if(response.status===401&&sessionStorage.getItem('fp-admin-key')){sessionStorage.removeItem('fp-admin-key');location.replace('/saas/operator-sign-in.html');throw new Error('Your operator session ended. Sign in again.')}if(response.status===429)throw new Error('Too many requests for a moment. Please wait a few seconds and try again.');throw new Error(data.error||'The requested action could not be completed.')}return data}
+async function api(url,options={}){const target=state.individualFounder?url.replace(/^\/api\/admin\//,'/api/operator/legacy/'):url;const response=await fetch(target,{...options,credentials:'same-origin',headers:{'content-type':'application/json',...(state.individualFounder?{}:{'x-admin-key':state.key}),...options.headers}}),data=await response.json().catch(()=>({}));if(!response.ok){if(response.status===401&&(state.individualFounder||sessionStorage.getItem('fp-admin-key'))){sessionStorage.removeItem('fp-admin-key');location.replace('/saas/operator-sign-in.html');throw new Error('Your operator session ended. Sign in again.')}if(response.status===429){const s=Number(data.retry_after_seconds);const n=Math.ceil(s<60?s:s/60);const unit=s<60?"second":"minute";throw new Error(data.error_code==="API_RATE_LIMIT"&&Number.isFinite(s)&&s>0?`Request limit reached. Please try again in ${n} ${unit}${n===1?"":"s"}.`:data.error_code==="API_RATE_LIMIT"?"Request limit reached. Please wait before trying again.":data.error||"Too many requests. Please wait before trying again.");}throw new Error(data.error||'The requested action could not be completed.')}return data}
 function notice(message,error=false){const el=$('#notice');el.textContent=message;el.className=error?'notice error':'notice';setTimeout(()=>{if(el.textContent===message)el.textContent=''},5000)}
 function enquiryRows(items){return `<table><thead><tr><th>Reference</th><th>Customer</th><th>Service</th><th>Area</th><th>Status</th><th>Priority</th><th>Received</th></tr></thead><tbody>${items.map(e=>`<tr data-enquiry="${esc(e.id)}"><td>${esc(e.reference_code)}</td><td><b>${esc(e.full_name)}</b><br>${esc(e.phone)}</td><td>${esc(e.service_required)}</td><td>${esc(e.suburb_postcode)}</td><td><span class="badge">${esc(e.status)}</span></td><td>${esc(e.priority||'normal')}</td><td>${fmt(e.created_at)}</td></tr>`).join('')||'<tr><td colspan="7">No enquiries yet.</td></tr>'}</tbody></table>`}
 const dashboardIconPaths=['M4 5h16v14H4zM4 6l8 7 8-7','M12 3v18M3 12h18','M15 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8','M6 3h12v18H6zM9 8h6m-6 4h6m-6 4h3','M4 6h16v15H4zM8 3v6m8-6v6M4 11h16','M4 20V10m5 10V4m6 16v-7m5 7V7'];
@@ -44,19 +44,127 @@ async function openJob(id){const d=await api(`/api/admin/jobs/${id}`),b=d.bookin
 async function loadReceptionist(){const d=await api('/api/admin/receptionist-settings');for(const[k,v]of Object.entries(d.settings))if($('#receptionist-form').elements[k])$('#receptionist-form').elements[k].value=v}
 async function loadContent(){const [t,p]=await Promise.all([api('/api/admin/content-templates'),api('/api/admin/content-projects')]);$('#templates-list').innerHTML=t.templates.map(x=>`<article class="approval-card"><b>${esc(x.name)}</b><br><span>${esc(x.format)} · ${esc(x.aspect_ratio)}${x.duration?` · ${x.duration}s`:''}</span><p>${esc(x.hook)}</p><small>${esc(x.cta)}</small></article>`).join('');$('#content-projects').innerHTML=`<table><thead><tr><th>Project</th><th>Format</th><th>Platforms</th><th>Status</th><th></th></tr></thead><tbody>${p.projects.map(x=>`<tr><td>${esc(x.title)}</td><td>${esc(x.format)}<br>${esc(x.aspect_ratio)}</td><td>${x.platforms.map(esc).join(', ')}</td><td><span class="badge">${esc(x.status)}</span></td><td><button type="button" data-prepare-posts="${x.id}">Prepare posts</button></td></tr>`).join('')||'<tr><td colspan="5">No content projects yet.</td></tr>'}</tbody></table>`;$$('[data-prepare-posts]').forEach(b=>b.onclick=async()=>{const r=await api(`/api/admin/content-projects/${b.dataset.preparePosts}/prepare-posts`,{method:'POST'});notice(`${r.posts_created} platform post drafts added to Approvals.`);await loadContent()})}
 async function loadCampaigns(){const d=await api('/api/admin/campaigns');$('#campaigns-table').innerHTML=`<table><thead><tr><th>Campaign</th><th>Channel</th><th>Audience</th><th>Eligible</th><th>Status</th></tr></thead><tbody>${d.campaigns.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.channel)}</td><td>${esc(c.audience_rule)}</td><td>${c.eligible_count}</td><td><span class="badge">${esc(c.status)}</span></td></tr>`).join('')||'<tr><td colspan="5">No campaigns yet.</td></tr>'}</tbody></table>`}
-async function loadConnections(){const [d,r]=await Promise.all([api('/api/admin/channel-connections'),api('/api/admin/integration-readiness')]);$('#connection-readiness').replaceChildren(...r.integrations.map(x=>{const c=document.createElement('div');c.className='approval-card';const t=(tag,tx,cls)=>{const e=document.createElement(tag);e.textContent=tx;if(cls)e.className=cls;return e};c.append(t('b',x.name),t('div',x.ready?'Keys found. Members can connect.':'Not switched on yet','muted'),t('span',x.ready?'ready':'setup needed','badge'));if(x.missing.length)c.append(t('p','Add on Render: '+x.missing.join(', '),'muted'));if(x.redirect_uri)c.append(t('p','Callback address to register: '+x.redirect_uri,'muted'));if(x.register_at){const p=t('p','Register at: ','muted');if(x.register_url){const a=document.createElement('a');a.href=x.register_url;a.target='_blank';a.rel='noopener';a.textContent=x.register_at;p.append(a)}else p.append(x.register_at);c.append(p)}if(x.how&&!x.ready)c.append(t('p',x.how,'muted'));return c}));$('#connections-table').innerHTML=`<table><thead><tr><th>Platform</th><th>Status</th><th>Account</th><th>Safety</th></tr></thead><tbody>${d.connections.map(c=>`<tr><td><b>${esc(c.display_name)}</b></td><td><span class="badge">${esc(c.status.replaceAll('_',' '))}</span></td><td>${esc(c.account_reference||'Not authorised')}</td><td>Credentials stay server-side</td></tr>`).join('')}</tbody></table>`}
+async function loadConnections(){const [d,r]=await Promise.all([api('/api/admin/channel-connections'),api('/api/admin/integration-readiness')]);$('#connection-readiness').replaceChildren(...r.integrations.map(x=>{const c=document.createElement('div');c.className='approval-card';const t=(tag,tx,cls)=>{const e=document.createElement(tag);e.textContent=tx;if(cls)e.className=cls;return e};c.append(t('b',x.name),t('div',x.redirect_problem|| (x.ownership==='platform_service'?'Platform service · Subscriber credentials are separate.':'Developer app · Each business must authorise its account.'),'muted'),t('span',x.ready?'configured':'setup needed','badge'));if(x.missing.length)c.append(t('p','Add on Render: '+x.missing.join(', '),'muted'));if(x.redirect_uri)c.append(t('p','Callback address to register: '+x.redirect_uri,'muted'));if(x.register_at){const p=t('p','Register at: ','muted');if(x.register_url){const a=document.createElement('a');a.href=x.register_url;a.target='_blank';a.rel='noopener';a.textContent=x.register_at;p.append(a)}else p.append(x.register_at);c.append(p)}if(x.how&&(!x.ready||x.redirect_problem))c.append(t('p',x.how,'muted'));return c}));$('#connections-table').innerHTML=`<table><thead><tr><th>Platform</th><th>Status</th><th>Account</th><th>Safety</th></tr></thead><tbody>${d.connections.map(c=>`<tr><td><b>${esc(c.display_name)}</b></td><td><span class="badge">${esc(c.status.replaceAll('_',' '))}</span></td><td>${esc(c.account_reference||'Not authorised')}</td><td>Credentials stay server-side</td></tr>`).join('')}</tbody></table>`}
 const loaders={dashboard:loadDashboard,inbox:loadInbox,approvals:loadApprovals,enquiries:loadEnquiries,customers:loadCustomers,quotes:loadQuotes,bookings:loadBookings,jobs:loadJobs,content:loadContent,campaigns:loadCampaigns,connections:loadConnections,records:async()=>window.SuperProV12?.loadRecords?.(),officeai:async()=>{},staffchat:async()=>window.GDSOfficeV11?.loadStaffChat?.(),subscribers:async()=>window.SuperProSubscribers?.load?.(),subpay:async()=>window.SuperProPay?.load?.(),help:async()=>{},receptionist:loadReceptionist,website:async()=>window.SuperProV12?.loadWebsite?.(),expenses:async()=>window.SuperProV14?.loadExpenses?.(),performance:async()=>window.SuperProV14?.loadPerformance?.(),aiquality:async()=>window.SuperProV14?.loadQuality?.(),searchvisibility:async()=>window.SuperProV14?.loadSearch?.()};
-function show(name,load=true){state.view=name;$$('.view').forEach(v=>v.hidden=v.id!==`${name}-view`);$$('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===name));$('#page-title').textContent=name==='dashboard'?'Overview':name==='receptionist'?'AI Receptionist':name==='officeai'?'Office AI Co-pilot':name==='staffchat'?'Staff Chat':name==='subpay'?'Get paid (subscriber payments)':name==='searchvisibility'?'SEO · GEO · AEO':name==='help'?'Help & Governance':name[0].toUpperCase()+name.slice(1);if(load)(loaders[name]||(()=>Promise.resolve()))().catch(e=>notice(e.message,true))}
-$('#login-form').onsubmit=async ev=>{ev.preventDefault();state.key=$('#admin-key').value;try{await api('/api/admin/dashboard');sessionStorage.setItem('fp-admin-key',state.key);$('#login').hidden=true;$('#app').hidden=false;show('dashboard')}catch{$('#login-error').textContent='The admin key is incorrect.'}};
-$$('.nav').forEach(n=>n.onclick=()=>show(n.dataset.view));$('#status-filter').onchange=filterEnquiries;$('#refresh').onclick=()=>show(state.view);$('#logout').onclick=()=>{sessionStorage.removeItem('fp-admin-key');location.replace('/saas/operator-sign-in.html')};
+const approvedLegacyViews = new Set([
+  'subscribers', 'subpay', 'connections',
+  'searchvisibility', 'aiquality', 'help'
+]);
+
+function show(name,load=true){
+  if(location.pathname.endsWith('/legacy.html') &&
+     !approvedLegacyViews.has(name)){
+    notice('This view is unavailable in the legacy console.',true);
+    return;
+  }
+  state.view=name;$$('.view').forEach(v=>v.hidden=v.id!==`${name}-view`);$$('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===name));$('#page-title').textContent=name==='dashboard'?'Overview':name==='receptionist'?'AI Receptionist':name==='officeai'?'Office AI Co-pilot':name==='staffchat'?'Staff Chat':name==='subpay'?'Get paid (subscriber payments)':name==='searchvisibility'?'SEO · GEO · AEO':name==='help'?'Help & Governance':name[0].toUpperCase()+name.slice(1);if(load)(loaders[name]||(()=>Promise.resolve()))().catch(e=>notice(e.message,true))}
+$('#login-form').onsubmit=async ev=>{
+  ev.preventDefault();
+  if(state.individualFounder){
+    notice('Individual Founder authentication is already active.',true);
+    return;
+  }
+  state.key=$('#admin-key').value;try{await api('/api/admin/dashboard');sessionStorage.setItem('fp-admin-key',state.key);$('#login').hidden=true;$('#app').hidden=false;show('dashboard')}catch{$('#login-error').textContent='The admin key is incorrect.'}};
+$$('.nav').forEach(n=>n.onclick=()=>show(n.dataset.view));$('#status-filter').onchange=filterEnquiries;$('#refresh').onclick=()=>show(state.view);$('#logout').onclick=async()=>{
+  if(state.individualFounder){
+    try{
+      const response=await fetch('/api/operator/logout',{
+        method:'POST',
+        credentials:'same-origin'
+      });
+      if(!response.ok&&response.status!==401){
+        throw new Error('Sign-out could not be completed.');
+      }
+    }catch{
+      notice('Sign-out failed. Please try again.',true);
+      return;
+    }
+  }
+  state.key='';
+  state.individualFounder=false;
+  sessionStorage.removeItem('fp-admin-key');
+  location.replace('/saas/operator-sign-in.html');
+};
 $('#quote-form').onsubmit=async ev=>{ev.preventDefault();const f=Object.fromEntries(new FormData(ev.target));await api('/api/admin/quotes',{method:'POST',body:JSON.stringify({customer_id:f.customer_id,valid_until:f.valid_until||null,notes:f.notes||null,items:[{description:f.description,quantity:f.quantity,unit_price:f.unit_price}]})});ev.target.reset();notice('Draft quote created. Review it before sending.');await loadQuotes()};
 $('#booking-form').onsubmit=async ev=>{ev.preventDefault();const f=Object.fromEntries(new FormData(ev.target));await api('/api/admin/bookings',{method:'POST',body:JSON.stringify({...f,end_at:f.end_at||null,address:f.address||null,notes:f.notes||null})});ev.target.reset();notice('Tentative booking created.');await loadBookings()};
 $('#receptionist-form').onsubmit=async ev=>{ev.preventDefault();await api('/api/admin/receptionist-settings',{method:'PUT',body:JSON.stringify(Object.fromEntries(new FormData(ev.target)))});notice('AI receptionist configuration saved.')};
 $('#content-form').onsubmit=async ev=>{ev.preventDefault();const fd=new FormData(ev.target),platforms=fd.getAll('platforms'),body=Object.fromEntries(fd);delete body.platforms;if(!platforms.length)return notice('Select at least one platform.',true);body.platforms=platforms;body.media_ids=[];body.booking_id=null;body.target_duration_seconds=body.target_duration_seconds||null;await api('/api/admin/content-projects',{method:'POST',body:JSON.stringify(body)});ev.target.reset();notice('Content edit plan saved.');await loadContent()};
 $('#campaign-form').onsubmit=async ev=>{ev.preventDefault();const body=Object.fromEntries(new FormData(ev.target));body.scheduled_at=body.scheduled_at||null;const r=await api('/api/admin/campaigns',{method:'POST',body:JSON.stringify(body)});ev.target.reset();notice(`Campaign saved for approval. ${r.eligible_count} opted-in contact(s) eligible.`);await loadCampaigns()};
 $('#import-form').onsubmit=async ev=>{ev.preventDefault();const body=Object.fromEntries(new FormData(ev.target)),result=await api('/api/admin/conversations/import',{method:'POST',body:JSON.stringify(body)});ev.target.reset();notice('Business conversation imported. Customer updated and reply sent to Approvals.');await loadInbox()};
-state.key=sessionStorage.getItem('fp-admin-key')||'';if(state.key){$('#login').hidden=true;$('#app').hidden=false;show(new URLSearchParams(location.search).get('view')||'subscribers')}else{location.replace('/saas/operator-sign-in.html')}
+document.addEventListener('DOMContentLoaded', async () => {
+  state.key = sessionStorage.getItem('fp-admin-key') || '';
+
+  if (location.pathname.endsWith('/legacy.html')) {
+    try {
+      const response = await fetch('/api/operator/me', {
+        credentials: 'same-origin',
+        cache: 'no-store'
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        state.key = '';
+        sessionStorage.removeItem('fp-admin-key');
+
+        state.individualFounder =
+          data.user?.role === 'founder' &&
+          Boolean(data.user?.id) &&
+          data.user.id !== 'founder';
+
+        if (!state.individualFounder) {
+          location.replace('/office/console.html');
+          return;
+        }
+      } else {
+        const failure = await response.json().catch(() => ({}));
+        if (response.status === 429) {
+          state.key = "";
+          const warning = document.createElement("p");
+          warning.setAttribute("role", "alert");
+          warning.textContent = "Request limit reached. Please wait before reloading this page. Your credentials have been preserved.";
+          $("#login .login-card").append(warning);
+          return;
+        }
+        if (response.status !== 401 || failure.code !== 'PLATFORM_SESSION_MISSING') {
+          throw new Error('Identity verification unavailable.');
+        }
+      }
+    } catch {
+      state.key = '';
+      sessionStorage.removeItem('fp-admin-key');
+      location.replace('/saas/operator-sign-in.html');
+      return;
+    }
+  }
+
+  if (!state.key && !state.individualFounder) {
+    location.replace('/saas/operator-sign-in.html');
+    return;
+  }
+  $('#login').hidden = true;
+  $('#app').hidden = false;
+  const requested = new URLSearchParams(location.search).get('view');
+  const legacyAllowed = new Set([
+    'subscribers', 'subpay', 'connections',
+    'searchvisibility', 'aiquality', 'help'
+  ]);
+  const view = location.pathname.endsWith('/legacy.html')
+    ? (legacyAllowed.has(requested) ? requested : 'subscribers')
+    : (requested || 'subscribers');
+  if (state.individualFounder) { for (const selector of ["#ai-quality-form","#indexnow-submit"]) { const el = $(selector); if (!el) continue; if (el.matches("button,input")) el.disabled = true; el.querySelectorAll("input,button,select,textarea").forEach(control => control.disabled = true); const note = document.createElement("p"); note.className = "muted"; note.setAttribute("role","status"); note.textContent = "External execution is temporarily unavailable pending safety qualification."; el.after(note); } }
+  show(view);
+}, { once: true });
 
 const keyToggle=$('#toggle-admin-key');if(keyToggle){keyToggle.onclick=()=>{const i=$('#admin-key');const showing=i.type==='text';i.type=showing?'password':'text';keyToggle.textContent=showing?'Show':'Hide';keyToggle.setAttribute('aria-label',showing?'Show admin key':'Hide admin key')}};
 
-if(location.pathname.endsWith('/legacy.html')){const allowed=new Set(['subscribers','subpay','connections','searchvisibility','aiquality','help']);document.querySelectorAll('aside .nav').forEach(b=>b.hidden=!allowed.has(b.dataset.view));const requested=new URLSearchParams(location.search).get('view');if(!allowed.has(requested))show('subscribers');}
+if (location.pathname.endsWith('/legacy.html')) {
+  const allowed = new Set([
+    'subscribers', 'subpay', 'connections',
+    'searchvisibility', 'aiquality', 'help'
+  ]);
+  document.querySelectorAll('aside .nav').forEach(b => {
+    b.hidden = !allowed.has(b.dataset.view);
+  });
+}
+
+window.oprunLegacyApi = api;

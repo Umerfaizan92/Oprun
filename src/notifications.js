@@ -34,7 +34,7 @@ export function installNotifications(app, { db, env, requireSaasUser, push = nul
     const text = enquiry ? `New enquiry for ${orgName(org)}: ${title}${body ? '. ' + body : ''}` : `${orgName(org)}: ${title}${body ? '. ' + body : ''}`;
     let r = await sendTextMessage(viaEnv, { to: phone,delivery:{organisationId:org,userId,category:kind,subject:title}, text: text.slice(0, 300) });
     // One more try from the platform's own number when a different sender was refused (never for a phone problem).
-    if (!r.sent && viaEnv !== env && r.reason !== 'no_valid_mobile_number') r = await sendTextMessage(env, { to: phone,delivery:{organisationId:org,userId,category:kind,subject:title}, text: text.slice(0, 300) });
+    if (!r.sent && !r.reconciliation_required && viaEnv !== env && r.reason !== 'no_valid_mobile_number') r = await sendTextMessage(env, { to: phone,delivery:{organisationId:org,userId,category:kind,subject:title}, text: text.slice(0, 300) });
     if (!r.sent) console.warn('[ALERT SMS] not sent', JSON.stringify({ organisation_id: org, kind, reason: r.reason, own_sender: viaEnv !== env && !enquiry }));
     db.prepare(`UPDATE user_notifications SET sms_status=? WHERE id=?`).run(r.sent ? 'sent' : r.reason, id);
     return { id, sms: r.sent };

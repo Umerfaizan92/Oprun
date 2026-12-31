@@ -32,13 +32,24 @@ test('meetings: transcription on/off, captions, saved transcript, access and dow
   // The host turns it on: everyone is told.
   let r = await call('POST', '/api/meetings/call/transcription', { headers: peer(host.peer_secret), body: { on: true } });
   assert.equal(r.status, 200, r.text);
+  const round = r.json.round;
   const told = (await call('GET', '/api/meetings/call/poll', { headers: peer(guest.peer_secret) })).json.messages;
-  assert.deepEqual(told.find((x) => x.type === 'transcription'), { type: 'transcription', on: true, by: host.self.name });
+  assert.deepEqual(told.find((x) => x.type === 'transcription'), { type: 'transcription', on: true, round, by: host.self.name });
   await call('GET', '/api/meetings/call/poll', { headers: peer(host.peer_secret) });
 
   // Each person's lines are saved with their name and shown to everyone as captions.
-  assert.equal((await call('POST', '/api/meetings/call/transcript', { headers: peer(guest.peer_secret), body: { text: '  Can you come on\nTuesday?  ' } })).status, 200);
-  assert.equal((await call('POST', '/api/meetings/call/transcript', { headers: peer(host.peer_secret), body: { text: 'Yes, at 10 am.' } })).status, 200);
+  const consent = async (who, value) => (await call('POST','/api/meetings/call/consent',{headers:peer(who.peer_secret),body:{consent:value,round,localOnly:true}})).json.consent;
+  const submit = key => call('POST','/api/meetings/call/transcript',{headers:peer(guest.peer_secret),body:{text:'blocked',consent:key}});
+  assert.equal((await submit()).status,403);
+  assert.equal((await call('POST','/api/meetings/call/consent',{headers:peer(guest.peer_secret),body:{consent:true,round}})).status,403);
+  const old = await consent(guest,true);
+  await consent(guest,false);
+  assert.equal((await submit(old)).status,403);
+  const guestKey = await consent(guest,true), hostKey = await consent(host,true);
+  assert.equal((await submit(hostKey)).status,403);
+  assert.equal((await submit(old)).status,403);
+  assert.equal((await call('POST', '/api/meetings/call/transcript', { headers: peer(guest.peer_secret), body: { consent: guestKey, text: '  Can you come on\nTuesday?  ' } })).status, 200);
+  assert.equal((await call('POST', '/api/meetings/call/transcript', { headers: peer(host.peer_secret), body: { consent: hostKey, text: 'Yes, at 10 am.' } })).status, 200);
   assert.equal((await call('POST', '/api/meetings/call/transcript', { headers: peer(host.peer_secret), body: { text: 'x'.repeat(1001) } })).status, 400);
   const caps = (await call('GET', '/api/meetings/call/poll', { headers: peer(host.peer_secret) })).json.messages.filter((x) => x.type === 'caption');
   assert.deepEqual(caps.map((c) => [c.line.speaker, c.line.text]), [['Sam Lee', 'Can you come on Tuesday?'], [host.self.name, 'Yes, at 10 am.']]);
@@ -58,6 +69,8 @@ test('meetings: transcription on/off, captions, saved transcript, access and dow
 
   // Ending the meeting turns transcription off; the host can delete the transcript; others cannot.
   await call('POST', '/api/meetings/call/transcription', { headers: peer(host.peer_secret), body: { on: true } });
+  assert.equal((await submit(guestKey)).status,403);
+  assert.equal((await call('POST','/api/meetings/call/consent',{headers:peer(guest.peer_secret),body:{consent:true,round,localOnly:true}})).status,409);
   await call('POST', `/api/saas/meetings/${m.id}/end`, { cookie: a.cookie, body: {} });
   assert.equal((await call('GET', '/api/saas/meetings', { cookie: a.cookie })).json.past[0].transcribing, false);
   assert.equal((await call('DELETE', `/api/saas/meetings/${m.id}/transcript`, { cookie: b.cookie })).status, 404);

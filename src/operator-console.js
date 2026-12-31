@@ -406,7 +406,7 @@ export function installOperatorConsole(
         .get(req.params.id, req.saas.organisation_id);
       if (!r)
         return res.status(404).json({ ok: false, error: "Request not found." });
-      if (p.data.decision !== "revoked" && r.status !== "pending")
+      if (r.status !== (p.data.decision === "revoked" ? "approved" : "pending"))
         return res
           .status(409)
           .json({ ok: false, error: "This request has already been decided." });
@@ -415,23 +415,21 @@ export function installOperatorConsole(
           p.data.decision === "approved"
             ? new Date(Date.now() + r.hours * 3600000).toISOString()
             : null;
-      db.prepare(
-        "UPDATE support_access_requests SET status=?,approved_by=?,expires_at=?,revoked_at=? WHERE id=? AND organisation_id=?",
-      ).run(
-        p.data.decision,
-        req.saas.user_id,
-        expiry,
-        p.data.decision === "revoked" ? at : null,
-        r.id,
-        req.saas.organisation_id,
-      );
-      saasAudit(
-        req,
-        "support_access." + p.data.decision,
-        "support_access",
-        r.id,
-        {},
-      );
+      const changed = db.transaction(() => {
+        const result = db.prepare(`
+          UPDATE support_access_requests
+          SET status=?, approved_by=COALESCE(approved_by,?), expires_at=?, revoked_at=?
+          WHERE id=? AND organisation_id=? AND status=? AND revoked_at IS NULL
+        `).run(
+          p.data.decision, req.saas.user_id, expiry,
+          p.data.decision === "revoked" ? at : null,
+          r.id, req.saas.organisation_id, r.status,
+        );
+        if (!result.changes) return false;
+        saasAudit(req, "support_access." + p.data.decision, "support_access", r.id, {});
+        return true;
+      }).immediate();
+      if (!changed) return res.status(409).json({ok:false,error:"Request already changed."});
       res.json({ ok: true });
     },
   );
@@ -439,34 +437,28 @@ export function installOperatorConsole(
     "/api/operator/support-access/:id/records/:area",
     ...guard("support"),
     (req, res) => {
-      const r = db
-        .prepare(
-          "SELECT * FROM support_access_requests WHERE id=? AND requested_by=? AND status='approved' AND revoked_at IS NULL AND expires_at>?",
-        )
-        .get(req.params.id, req.platform.id, iso());
-      if (!r || !JSON.parse(r.scope_json).includes(req.params.area))
-        return res
-          .status(403)
-          .json({
-            ok: false,
-            error: "Active subscriber approval for this area is required.",
-          });
+      res.set("Cache-Control", "private, no-store");
       const queries = {
-        customers:
-          "SELECT id,name FROM tenant_customers WHERE organisation_id=? LIMIT 50",
+        customers: "SELECT id,name FROM tenant_customers WHERE organisation_id=? LIMIT 50",
         jobs: "SELECT id,title,status FROM work_orders WHERE organisation_id=? LIMIT 50",
-        communications:
-          "SELECT id,channel,subject,status FROM comms_threads WHERE organisation_id=? LIMIT 50",
+        communications: "SELECT id,channel,subject,status FROM comms_threads WHERE organisation_id=? LIMIT 50",
       };
-      if (!queries[req.params.area])
-        return res.status(404).json({ ok: false, error: "Area not found." });
-      platform.log(req.platform.id, "support.records_read", "support", r.id);
-      res.json({
-        ok: true,
-        read_only: true,
-        expires_at: r.expires_at,
-        records: db.prepare(queries[req.params.area]).all(r.organisation_id),
+      const area = req.params.area;
+      // Serialize the authorisation read, data read and audit with revocations.
+      const result = db.transaction(() => {
+        const r = db.prepare(`
+          SELECT * FROM support_access_requests WHERE id=? AND requested_by=?
+          AND status='approved' AND revoked_at IS NULL AND expires_at>?
+        `).get(req.params.id, req.platform.id, iso());
+        if (!r || !Object.hasOwn(queries, area) || !JSON.parse(r.scope_json).includes(area)) return null;
+        const records = db.prepare(queries[area]).all(r.organisation_id);
+        platform.log(req.platform.id, "support.records_read", "support", r.id);
+        return { ok: true, read_only: true, expires_at: r.expires_at, records };
+      }).immediate();
+      if (!result) return res.status(403).json({
+        ok: false, error: "Active subscriber approval for this area is required.",
       });
+      res.json(result);
     },
   );
   return {};

@@ -4,8 +4,8 @@
   const $=selector=>document.querySelector(selector);
   const LABEL={voice:'Call',email:'Email',sms:'SMS',whatsapp:'WhatsApp',facebook:'Facebook',instagram:'Instagram',tiktok:'TikTok',x:'X',snapchat:'Snapchat',website:'Website form'};
   const HINT={email:'inbox@yourbusiness.com.au',facebook:'Your Facebook Page ID',instagram:'Your Instagram account ID',tiktok:'Your TikTok handle (no @)',x:'Your X handle (no @)',snapchat:'Your Snapchat username',website:'website-enquiries'};
-  const STATE_CLASS={received:'info',draft:'info',pending_approval:'warn',approved:'ok',rejected:'bad',sending:'warn',sent:'ok',failed:'bad'};
-  const STATE_TEXT={received:'Received',draft:'Draft',pending_approval:'Waiting for approval',approved:'Approved',rejected:'Rejected',sending:'Sending',sent:'Sent',failed:'Failed'};
+  const STATE_CLASS={received:'info',draft:'info',pending_approval:'warn',approved:'ok',rejected:'bad',sending:'warn',sent:'ok',reconciliation_required:'warn',failed:'bad'};
+  const STATE_TEXT={received:'Received',draft:'Draft',pending_approval:'Waiting for approval',approved:'Approved',rejected:'Rejected',sending:'Sending',sent:'Provider accepted',reconciliation_required:'Delivery uncertain · check provider',failed:'Failed'};
   let timer=null,selected=null,requestId=0,lastSignature='',wired=false;
   const canManageChannels=()=>['owner','admin','super_admin'].includes(role());
 
@@ -46,7 +46,7 @@
     catch(error){$('#comms-draft-feedback').textContent=error.message}
   }
   async function send(message){
-    try{await api(`/api/saas/comms/messages/${message.id}/send`,{method:'POST'});$('#comms-draft-feedback').textContent='Sent.'}
+    try{await api(`/api/saas/comms/messages/${message.id}/send`,{method:'POST'});$('#comms-draft-feedback').textContent='Provider accepted the reply. Delivery confirmation is pending.'}
     catch(error){$('#comms-draft-feedback').textContent=error.message}
     await openThread(selected,{keepScroll:true});
   }
@@ -67,7 +67,7 @@
     if(outbound&&message.status==='pending_approval'&&message.approval_id)actions.append(
       el('button',{type:'button',class:'primary-button compact',onclick:()=>decide(message,'approve')},'Approve'),
       el('button',{type:'button',class:'secondary-button compact',onclick:()=>decide(message,'reject')},'Reject'));
-    if(outbound&&message.status==='approved')actions.append(el('button',{type:'button',class:'primary-button compact',onclick:()=>send(message)},'Send now'));
+    if(outbound&&message.status==='approved'&&!message.send_at)actions.append(el('button',{type:'button',class:'primary-button compact',onclick:()=>send(message)},'Send now'));
     if(actions.childNodes.length)node.append(actions);
     return node;
   }

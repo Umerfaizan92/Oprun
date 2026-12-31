@@ -8,7 +8,7 @@ import { startServer } from './test-server.mjs';
 import { seedOwner } from './visual/session.mjs';
 
 test('receptionist settings: save each part, protect against stale edits, go live only when ready', async (t) => {
-  const s = await startServer({ RECEPTIONIST_ENABLED: '1', RECEPTIONIST_VOICES_JSON: JSON.stringify([{ id: 'v-ava', name: 'Ava', description: 'Warm and calm' }]) }); t.after(() => s.stop());
+  const s = await startServer({ RECEPTIONIST_ENABLED: '1', RECEPTIONIST_CALL_PRICE_CENTS: '100', RECEPTIONIST_VOICES_JSON: JSON.stringify([{ id: 'v-ava', name: 'Ava', description: 'Warm and calm' }]) }); t.after(() => s.stop());
   const owner = await seedOwner(s, { business: 'Setup Plumbing' });
   const other = await seedOwner(s, { business: 'Other Co', email: 'other-rx@other.example.test' });
   const O = (m, u, b) => s.call(m, u, { cookie: owner.cookie, body: b });
@@ -39,6 +39,12 @@ test('receptionist settings: save each part, protect against stale edits, go liv
   r = await O('POST', '/api/saas/receptionist/go-live', {}); assert.equal(r.status, 200, r.text); assert.equal(r.json.config.status, 'live');
   assert.equal((await O('POST', '/api/saas/receptionist/resume', {})).status, 409);
   assert.equal((await O('POST', '/api/saas/receptionist/pause', {})).json.config.status, 'paused');
+  sql('UPDATE receptionist_config SET spend_cap_cents=0 WHERE organisation_id=?',owner.org);
+  assert.equal((await O('POST','/api/saas/receptionist/resume',{})).status,409,'zero cap blocks activation');
+  sql('UPDATE receptionist_config SET spend_cap_cents=5000 WHERE organisation_id=?',owner.org);
+  sql("UPDATE receptionist_numbers SET status='provisioning' WHERE organisation_id=?",owner.org);
+  assert.equal((await O('POST', '/api/saas/receptionist/resume', {})).status,409);
+  sql("UPDATE receptionist_numbers SET status='active' WHERE organisation_id=?",owner.org);
   assert.equal((await O('POST', '/api/saas/receptionist/resume', {})).json.config.status, 'live');
   // Calls list and isolation.
   sql("INSERT INTO voice_calls (call_control_id,organisation_id,scope,from_number,stage,started_at,updated_at,outcome,summary_json) VALUES ('c1',?,'business','+61412000000','ended',?,?,'completed','{\"summary\":\"Needs a plumber\"}')", owner.org, now, now);

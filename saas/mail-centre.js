@@ -6,12 +6,31 @@
     if (text !== undefined) e.textContent = text;
     return e;
   };
+  const status = key => ({ sent:'Submitted', accepted:'Submitted', opened:'Opened · tracking signal',
+    delivery_unknown:'Reconciliation required', reconciliation_required:'Reconciliation required',
+    pending_approval:'Pending approval', approved:'Approved · not sent' }[key] ||
+    key.replaceAll('_',' ').replace(/^./, c=>c.toUpperCase()));
   class MailCentre {
     constructor(host, { api, base = "/api/saas/mail", can = () => true }) {
       Object.assign(this, { host, api, base, can });
       this.folder = "all";
       this.query = "";
       this.sequence = 0;
+      this.dialogs = new Set();
+    }
+    clear() {
+      this.sequence++;
+      this.pending = null;
+      this.ready = false;
+      this.query = "";
+      this.folder = "all";
+      for (const dialog of this.dialogs) {
+        dialog.close();
+        dialog.remove();
+      }
+      this.dialogs.clear();
+      this.host.replaceChildren();
+      this.host.removeAttribute('aria-busy');
     }
     button(label, fn, primary = false) {
       const b = el(
@@ -25,7 +44,7 @@
         try {
           await fn();
         } catch (e) {
-          this.notice.textContent = e.message;
+          if (b.isConnected) this.notice.textContent = e.message;
         } finally {
           b.disabled = false;
         }
@@ -35,6 +54,7 @@
     async render() {
       const seq = ++this.sequence;
       this.host.replaceChildren();
+      this.host.classList.add('cx-mail');
       const toolbar = el("div", "portal-toolbar");
       this.notice = el("p", "portal-note");
       this.notice.setAttribute("role", "status");
@@ -63,9 +83,28 @@
         const b = this.button(option.textContent, () => { this.folder = option.value; this.refocusFolder = true; return this.render(); });
         b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(option.value === this.folder)); b.dataset.sectionKey = option.value; folders.append(b);
       }
+      folders.onkeydown = e => {
+        const tabs=[...folders.children], i=tabs.indexOf(e.target);
+        const next={ArrowLeft:(i+tabs.length-1)%tabs.length,ArrowRight:(i+1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
+        if(next!==undefined){e.preventDefault();e.stopPropagation();tabs[next].click();}
+      };
+      if(this.base==='/api/saas/mail') {
+        const mast=el('div','cx-premium-mast cx-overview');
+        const link=el('a','cx-linkbtn','Unified Inbox');
+        link.href='#communications/inbox';
+        mast.append(el('h2','',select.selectedOptions[0].textContent),link);
+        this.host.append(mast);
+      }
       this.host.append(folders);
       // The folder tabs are rebuilt on every change: keep keyboard focus on the selected folder instead of losing it.
-      if (this.refocusFolder) { this.refocusFolder = false; folders.querySelector('[aria-selected=true]')?.focus(); }
+      if (this.refocusFolder) {
+        this.refocusFolder = false;
+        const selected = folders.querySelector('[aria-selected=true]');
+        selected?.focus();
+        requestAnimationFrame(() => {
+          if (seq === this.sequence && document.activeElement === document.body) selected?.focus();
+        });
+      }
       select.onchange = () => {
         this.folder = select.value;
         this.render();
@@ -84,19 +123,28 @@
       toolbar.append(
         select,
         search,
+        this.button("Search", () => { this.query=search.value.trim(); return this.render(); }),
         this.button("Refresh", () => this.render()),
       );
       if (this.can("create"))
         toolbar.append(this.button("Compose", () => this.compose(), true));
       this.host.append(toolbar, this.notice);
-      const d = await this.api(
-        this.base +
-          "?folder=" +
-          encodeURIComponent(this.folder) +
-          "&q=" +
-          encodeURIComponent(this.query),
-      );
+      this.notice.textContent = 'Loading email…';
+      this.host.setAttribute('aria-busy','true');
+      let d;
+      try {
+        d = await this.api(this.base + '?' + new URLSearchParams({folder:this.folder,q:this.query}));
+      } catch {
+        if (seq === this.sequence) {
+          this.notice.textContent = 'Email could not be loaded. Check your connection and choose Refresh.';
+          this.notice.dataset.tone = 'bad';
+        }
+        return;
+      } finally {
+        if (seq === this.sequence) this.host.setAttribute('aria-busy','false');
+      }
       if (seq !== this.sequence) return;
+      this.ready = d.provider_ready;
       this.notice.textContent =
         (d.provider_ready
           ? "Email provider configured. "
@@ -118,7 +166,7 @@
               new Date(m.created_at).toLocaleString(),
           ),
         );
-        b.append(text, el("span", "portal-status", m.status));
+        b.append(text, el("span", "portal-status", status(m.status)));
         list.append(b);
       }
       for (const m of d.received || []) {
@@ -138,7 +186,7 @@
         b.append(
           el("b", "", m.subject || "Received email"),
           el("small", "", m.recipient),
-          el("span", "portal-status", "received"),
+          el("span", "portal-status", "Received"),
         );
         list.append(b);
       }
@@ -147,15 +195,17 @@
       this.host.append(list);
     }
     modal(title) {
-      const d = el("dialog", "portal-modal");
+      const d = el("dialog", "portal-modal cx-mail-dialog");
       const h = el("div", "portal-toolbar");
       h.append(
         el("h2", "", title),
         this.button("Close", () => d.close()),
       );
+      d.setAttribute('aria-label',title);
       d.append(h);
       document.body.append(d);
-      d.addEventListener("close", () => d.remove(), { once: true });
+      this.dialogs.add(d);
+      d.addEventListener("close", () => { this.dialogs.delete(d); d.remove(); }, { once: true });
       d.showModal();
       return d;
     }
@@ -172,8 +222,9 @@
         f.append(l);
         return i;
       };
-      add("To", "recipient").type = "email";
-      add("Subject", "subject");
+      const recipient = add("To", "recipient");
+      Object.assign(recipient,{type:'email',required:true,maxLength:254});
+      Object.assign(add("Subject", "subject"),{required:true,maxLength:240});
       const category = add("Category", "category", "select");
       for (const v of [
         "general",
@@ -197,23 +248,31 @@
           .toISOString()
           .slice(0, 16);
       }
-      f.append(
-        this.button(
-          "Draft with AI",
-          async () => {
-            const brief = prompt(
-              "Describe the facts and purpose for this draft. Do not include secrets.",
-            );
-            if (!brief) return;
-            const r = await this.api(this.base + "/ai/draft", {
-              method: "POST",
-              body: JSON.stringify({ brief, category: category.value }),
-            });
-            body.value = r.draft || "";
-          },
-          false,
-        ),
-      );
+      Object.assign(body,{required:true,maxLength:30000});
+      const brief=el('textarea'), label=el('label','','Facts and purpose · leave out secrets');
+      brief.rows=3;
+      brief.maxLength=5000;
+      label.append(brief);
+      const assist=el('details'), promptTitle=el('summary','','Draft with AI');
+      const aiNote=el('p','portal-note');
+      aiNote.setAttribute('role','status');
+      const generate=this.button('Generate draft',async()=>{
+        if(brief.value.trim().length<8){aiNote.textContent='Enter at least eight characters.';brief.focus();return;}
+        aiNote.textContent='Preparing a draft…';
+        try {
+          const r=await this.api(this.base+'/ai/draft',{method:'POST',body:JSON.stringify({brief:brief.value,category:category.value})});
+          if(!r.draft)throw Error('No draft returned. Write your message below.');
+          const preview=el('pre','portal-record-text',r.draft);
+          aiNote.replaceChildren(preview,this.button('Use draft in place of message',()=>{
+            body.value=r.draft;
+            assist.open=false;
+            body.focus();
+          }));
+        } catch(e){aiNote.textContent=e.message;}
+      });
+      assist.append(promptTitle,label,generate,aiNote);
+      f.insertBefore(assist,body.parentElement);
+      f.append(el('p','portal-note',this.ready?'Saving creates a draft for approval. It does not send email.':'You can save drafts. Configure Email in Connections before sending.'));
       const error = el("p", "portal-note");
       error.setAttribute("role", "status");
       f.append(error);
@@ -236,6 +295,7 @@
             method: m ? "PUT" : "POST",
             body: JSON.stringify(v),
           });
+          if (!d.isConnected) return;
           d.close();
           await this.render();
         } catch (e) {
@@ -245,13 +305,16 @@
         }
       };
       d.append(f);
+      recipient.focus();
     }
     async detail(m) {
+      const seq = this.sequence;
       const data = await this.api(this.base + "/" + m.id);
+      if (seq !== this.sequence || this.host.closest('[hidden]')) return;
       m = data.message;
       const d = this.modal(m.subject);
       d.append(
-        el("p", "", m.recipient + " · " + m.category + " · " + m.status),
+        el("p", "", m.recipient + " · " + m.category + " · " + status(m.status)),
         el("pre", "portal-record-text", m.body),
       );
       const actions = el("div", "portal-toolbar"),
@@ -268,9 +331,13 @@
                     method: "POST",
                     body: JSON.stringify({ revision: m.revision }),
                   });
+                  if (!d.isConnected) return;
                   d.close();
                   await this.render();
                 } catch (e) {
+                  if(suffix==='send') {
+                    actions.replaceChildren(this.button('Check current status',()=>{ d.close(); return this.render(); }));
+                  }
                   error.textContent = e.message;
                 }
               },
@@ -290,7 +357,10 @@
         );
       if (m.status === "draft")
         action("Approve reviewed version", "approve", "approve");
-      if (m.status === "approved")
+      if(m.scheduled_at)d.append(el('p','portal-note','Scheduled time · '+new Date(m.scheduled_at).toLocaleString()));
+      if(['delivery_unknown','reconciliation_required'].includes(m.status))
+        d.append(el('p','portal-note','Check provider records before composing a replacement. Delivery is uncertain.'));
+      if (m.status === "approved" && this.ready)
         action(
           m.scheduled_at ? "Schedule approved email" : "Send approved email",
           "send",
@@ -345,10 +415,14 @@
     });
   };
   init();
+  for (const event of ['superpro:context-invalidated','superpro:access-changed'])
+    window.addEventListener(event, () => business?.clear());
   window.addEventListener("gds:viewchange", (e) => {
-    if (e.detail.view === "mail")
-      business?.render().catch((e) => {
-        business.notice.textContent = e.message;
-      });
+    if (!business || e.detail.view !== 'mail' || business.pending) return;
+    const request = business.render();
+    business.pending = request;
+    request.finally(() => {
+      if (business.pending === request) business.pending = null;
+    });
   });
 })();

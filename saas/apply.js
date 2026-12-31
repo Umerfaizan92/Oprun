@@ -32,6 +32,7 @@
     if(!form.full_name.value.trim()||!form.email.value.trim())return say('Please enter your name and email.',true);
     if(!$('#ap-consent').checked)return say('Please tick the box to confirm you have read the privacy notice.',true);
     const fd=new FormData();for(const n of ['full_name','email','phone','suburb','availability','message','website'])fd.append(n,form[n].value);
+    if($('#ap-ai-consent').checked)fd.append('ai_consent','true');
     fd.append('consent','true');fd.append('src',src);
     let total=0;for(const row of document.querySelectorAll('.ap-file')){const f=row.querySelector('input[type=file]').files[0];if(!f)continue;if(f.size>8*1024*1024)return say(`${f.name} is larger than 8 MB.`,true);total+=f.size;fd.append('kinds',row.querySelector('select').value);fd.append('files',f)}
     const b=$('#ap-send');b.disabled=true;b.textContent='Sending…';

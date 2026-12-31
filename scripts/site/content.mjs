@@ -4,7 +4,7 @@
 export const SITE = {
   name: 'Oprun',
   short: 'Oprun',
-  tagline: 'Run your world.',
+  tagline: 'RUN THE WORLD.',
   slogan: 'Your office runs. You approve.',
   descriptor: 'AI Office Manager',
   trialDays: 14
@@ -101,7 +101,7 @@ export const DOMAINS = [
       ['A record you can trust', 'Every approval and change is written to a tamper-evident activity log.'],
       ['Speaks your language', 'Ask in English or many other languages, by voice or text.']
     ],
-    approval: 'Anything that sends, pays, publishes or deletes needs a person to approve it.',
+    approval: 'Approval controls apply to supported workflows according to permissions and configuration.',
     faq: [['Which AI does it use?', 'Oprun uses leading AI providers through its own gateway. Your business data is only used to answer your requests.']]
   }
 ];
@@ -155,9 +155,9 @@ export const SCENARIOS = [
 export const FAQ = [
   ['Is there a free trial?', 'Yes. Every plan starts with a 14-day free trial. Choose a plan when you are ready.'],
   ['Are prices in Australian dollars?', 'Yes. All prices are in AUD and exclude GST.'],
-  ['Will the AI send things without asking?', 'No. Anything that sends, pays, publishes or deletes waits in your approvals until a person you authorise approves it.'],
+  ['Will the AI send things without asking?', 'Supported AI workflows use approval controls. Configured automations and authorised actions may operate under their own rules.'],
   ['Who can see my data?', 'Only people in your business, limited by the permissions you set. Oprun support can only look at limited summaries if you approve a time-limited request.'],
-  ['Where is my data kept?', 'In encrypted cloud storage with continuous backups. You can export everything at any time.'],
+  ['Where is my data kept?', 'Oprun uses cloud-hosted storage. Available exports and data handling are described in our privacy and security information.'],
   ['Can I cancel?', 'Yes, any time. Your records are kept and can be exported.']
 ];
 
@@ -211,7 +211,7 @@ export const INTEGRATIONS = [
 
 // TR-14: each point restates a control that is built and already described in the help centre or Trust centre.
 export const SECURITY = [
-  ['gate', 'You approve what leaves', 'Anything that sends, pays, publishes or deletes waits until a person you authorise approves it.'],
+  ['gate', 'You approve what leaves', 'Supported approval workflows wait for an authorised person before proceeding.'],
   ['shield', 'Each business is kept apart', 'The server works out which business you belong to from your sign-in. A request can never reach another business by naming it.'],
   ['users', 'Permissions per person', 'Owners decide what each staff member can see and do. Workers see only the jobs assigned to them, without prices or the customer list.'],
   ['check', 'Protected sign-in', 'Passwords are never stored in readable form and two-step sign-in is available.'],

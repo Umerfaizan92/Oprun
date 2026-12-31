@@ -2,6 +2,9 @@
 // local stand-in for Zoom, Resend and Telnyx (the real providers cannot be reached from the test machine).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { createIntegrationRuntime } from '../src/integration-runtime.js';
+import { seedSyntheticZeroRates } from './synthetic-rates.mjs';
 import http from 'node:http';
 import Database from 'better-sqlite3';
 import { startServer } from './test-server.mjs';
@@ -17,6 +20,7 @@ async function mock() {
       if (req.url === '/zoom/users/me') return send(200, { email: 'owner@harbour.example.test' });
       if (req.url === '/zoom/users/me/meetings') return send(201, { id: 987654321, join_url: 'https://zoom.us/j/987654321?pwd=abc', start_url: 'https://zoom.us/s/987654321?zak=host', password: 'abc123' });
       if (req.url.startsWith('/zoom/meetings/') && req.method === 'DELETE') { res.writeHead(204); return res.end(); }
+      if (req.url === '/resend/emails' && calls.at(-1).body.to.includes('refused@harbour.example.org')) return send(422,{message:'Synthetic rejection'});
       if (req.url === '/resend/emails') return send(200, { id: 'em-1' });
       if (req.url === '/telnyx/messages') return send(200, { data: { id: 'sms-1' } });
       send(404, { message: 'unknown' });
@@ -29,8 +33,11 @@ async function mock() {
 
 test('Zoom: a business connects its own account, creates and cancels meetings; invites go by email and SMS from its own senders', async (t) => {
   const m = await mock();
-  const s = await startServer({ ZOOM_OAUTH_URL: m.base + '/oauth', ZOOM_API_BASE_URL: m.base + '/zoom', RESEND_API_BASE_URL: m.base + '/resend', RESEND_API_KEY: 're_test', SAAS_VERIFY_FROM: 'Harbour <noreply@example.test>', TELNYX_API_BASE_URL: m.base + '/telnyx', TELNYX_API_KEY: 'k', TELNYX_FROM_NUMBER: '+61400000000', PLATFORM_SMS_FOR_BUSINESSES: '1' });
-  t.after(async () => { await s.stop(); await m.close(); });
+  t.after(m.close);
+  const env = { INTEGRATION_ENCRYPTION_KEY: crypto.randomBytes(32).toString('hex') };
+  const s = await startServer({ ...env, COMMS_MOCK_BASE:m.base, NODE_OPTIONS:'--import=./scripts/comms-loopback.mjs', ZOOM_OAUTH_URL: m.base + '/oauth', ZOOM_API_BASE_URL: m.base + '/zoom', RESEND_API_BASE_URL: m.base + '/resend', RESEND_API_KEY: 're_test', SAAS_VERIFY_FROM: 'Harbour <noreply@example.test>', TELNYX_API_BASE_URL: m.base + '/telnyx', TELNYX_API_KEY: 'k', TELNYX_FROM_NUMBER: '+61499999999' });
+  t.after(s.stop);
+  seedSyntheticZeroRates(s.dbPath);
   const owner = await seedOwner(s, { business: 'Harbour Plumbing' });
   const O = (meth, u, b) => s.call(meth, u, { cookie: owner.cookie, body: b });
   assert.equal((await O('GET', '/api/saas/zoom')).json.connected, false);
@@ -50,22 +57,47 @@ test('Zoom: a business connects its own account, creates and cancels meetings; i
   // Another business sees nothing and cannot invite to it.
   const other = await seedOwner(s, { business: 'Other Co', email: 'other-zoom@other.example.test' });
   assert.equal((await s.call('GET', '/api/saas/zoom', { cookie: other.cookie })).json.meetings.length, 0);
-  assert.equal((await s.call('POST', '/api/saas/meetings/invite', { cookie: other.cookie, body: { zoom_meeting_id: zm, channel: 'email', to: 'sam@example.test' } })).status, 404);
-  // Invites.
+  assert.equal((await s.call('POST', '/api/saas/meetings/invite', { cookie: other.cookie, body: { zoom_meeting_id: zm, channel: 'email', to: 'sam@harbour.example.org' } })).status, 404);
+  const invite = {zoom_meeting_id:zm,channel:'email',to:'sam@harbour.example.org'};
+  assert.equal((await s.call('POST','/api/saas/meetings/invite',{body:invite})).status,401);
+  assert.equal((await O('POST','/api/saas/meetings/invite',invite)).status,409);
+  assert.equal((await O('POST','/api/saas/meetings/invite',{...invite,channel:'sms',to:'0412345678'})).status,409);
+  assert.ok(!m.calls.some(c=>['/resend/emails','/telnyx/messages'].includes(c.path)));
+  await O('GET','/api/saas/integrations/self-service');
+  const db = new Database(s.dbPath), now = new Date().toISOString();
+  const token_bundle=createIntegrationRuntime({env}).encryptBundle({
+    sms:{api_key:'synthetic-tenant-sms',number:'+61400000000',public_key:crypto.randomBytes(32).toString('base64')},
+    email:{api_key:'synthetic-tenant-email',sender:'office@harbour.example'}
+  });
+  const transport={sms:{status:'verified',number:'+61400000000'},email:{status:'verified',sender:'office@harbour.example'}};
+  assert.equal(db.prepare("UPDATE organisation_integrations SET status='connected',settings_json=? WHERE organisation_id=? AND provider='email_sms'")
+    .run(JSON.stringify({tenant_transport:true,token_bundle,transport}),owner.org).changes,1);
+  db.prepare("UPDATE organisations SET abn='51824753556', address_formatted='1 Beach Rd, Fremantle WA 6160' WHERE id=?").run(owner.org);
+  for (const [ch, addr] of [['sms', '+61400000000'], ['voice', '+61861110000']]) db.prepare("INSERT INTO comms_channels(organisation_id,channel,address,status,activated_at,created_at) VALUES (?,?,?,'active',?,?)").run(owner.org, ch, addr, now, now);
+  db.prepare("UPDATE memberships SET role='employee' WHERE user_id=?").run(owner.uid);
+  assert.equal((await O('POST','/api/saas/meetings/invite',invite)).status,403);
+  db.prepare("UPDATE memberships SET role='owner' WHERE user_id=?").run(owner.uid);
+  db.close();
+
   assert.equal((await O('POST', '/api/saas/meetings/invite', { zoom_meeting_id: zm, channel: 'email', to: 'not-an-email' })).status, 400);
-  r = await O('POST', '/api/saas/meetings/invite', { zoom_meeting_id: zm, channel: 'email', to: 'sam@example.test', message: 'Hi Sam, as discussed.' });
+  r = await O('POST', '/api/saas/meetings/invite', { zoom_meeting_id: zm, channel: 'email', to: 'sam@harbour.example.org', message: 'Hi Sam, as discussed.' });
   assert.equal(r.status, 200, r.text);
   const email = m.calls.find((c) => c.path === '/resend/emails');
-  assert.deepEqual(email.body.to, ['sam@example.test']); assert.match(email.body.subject, /Quote review with Sam/); assert.match(email.body.html, /zoom\.us\/j\/987654321/);
+  assert.equal(email.auth,'Bearer synthetic-tenant-email');
+  assert.match(email.body.from,/office@harbour\.example/);
+  assert.deepEqual(email.body.to, ['sam@harbour.example.org']); assert.match(email.body.subject, /Quote review with Sam/); assert.match(email.body.html, /zoom\.us\/j\/987654321/);
   r = await O('POST', '/api/saas/meetings/invite', { zoom_meeting_id: zm, channel: 'sms', to: '0412 345 678' });
   assert.equal(r.status, 200, r.text);
   const sms = m.calls.find((c) => c.path === '/telnyx/messages');
+  assert.equal(sms.auth,'Bearer synthetic-tenant-sms');
+  assert.equal(sms.body.from,'+61400000000');
   assert.equal(sms.body.to, '+61412345678'); assert.match(sms.body.text, /Join here: https:\/\/zoom\.us\/j\/987654321/);
   // A built-in meeting's guest link can be sent too.
   const meeting = (await O('POST', '/api/saas/meetings', { title: 'Site walk-through', mode: 'video', guests_allowed: true })).json.meeting;
-  r = await O('POST', '/api/saas/meetings/invite', { meeting_id: meeting.id, channel: 'email', to: 'kim@example.test' });
+  r = await O('POST', '/api/saas/meetings/invite', { meeting_id: meeting.id, channel: 'email', to: 'kim@harbour.example.org' });
   assert.equal(r.status, 200, r.text);
   assert.match(m.calls.filter((c) => c.path === '/resend/emails').pop().body.html, /meet\.html\?m=/);
+  assert.equal((await O('POST','/api/saas/meetings/invite',{...invite,to:'refused@harbour.example.org'})).status,502);
   // Cancel, then disconnect.
   assert.equal((await O('DELETE', `/api/saas/zoom/meetings/${zm}`)).status, 200);
   assert.equal((await O('GET', '/api/saas/zoom')).json.meetings.length, 0);

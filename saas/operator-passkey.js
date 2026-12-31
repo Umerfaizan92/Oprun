@@ -14,6 +14,7 @@
       const o = (await post('/api/operator/passkeys/login/options', {})).publicKey;
       const a = await navigator.credentials.get({ publicKey: { ...o, challenge: dec(o.challenge) } });
       await post('/api/operator/passkeys/login', { credential: { id: a.id, response: { clientDataJSON: enc(a.response.clientDataJSON), authenticatorData: enc(a.response.authenticatorData), signature: enc(a.response.signature), userHandle: a.response.userHandle ? enc(a.response.userHandle) : null } } });
+      sessionStorage.removeItem('fp-admin-key');
       location.replace('/office/');
     } catch (e) { if (message) message.textContent = e.name === 'NotAllowedError' ? 'Passkey sign-in was cancelled.' : e.message; }
     finally { button.disabled = false; }

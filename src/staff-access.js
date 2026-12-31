@@ -2,6 +2,8 @@ import {z} from 'zod';
 const SENIOR=['owner','admin','manager','super_admin','director'],FINANCE=['owner','admin','super_admin'];
 const ALL=['owner','admin','manager','super_admin','director','employee','worker','contractor'];
 export const ACCESS_FEATURES=[
+ ['meetings','Meetings',ALL,['read','join','create','manage','invite','transcript']],
+ ['migration','Import and export',SENIOR,['read','import','export']],
  ['dashboard','Home & command centre',ALL,['read']],
  ['customers','Business customer directory',SENIOR,['read','create','edit','delete']],
  ['jobs','Jobs & dispatch (assignment scope retained)',ALL,['read','create','edit','approve','delete']],
@@ -18,7 +20,7 @@ export const ACCESS_FEATURES=[
  ['finance','Finance & customer payments',FINANCE,['read','create','edit','approve','delete']],
  ['approvals','Task approvals (scope retained)',ALL,['read','create','edit','approve']],
  ['settings','Business setup & branding',SENIOR,['read','create','edit']],
- ['hiring','Private hiring workspace',['owner','admin'],['read','create','edit','approve','delete']],
+ ['hiring','Private hiring workspace',['owner','admin'],['read','create','edit','approve','send','delete']],
  ['governance','Trust & personal activity',ALL,['read']],
  ['billing','Business subscription',['owner','admin','super_admin'],['read']]
 ].map(([id,label,roles,actions])=>({id,label,roles,actions}));
@@ -31,13 +33,32 @@ const fieldAllowed=(role,key)=>!FIELD_ROLES.includes(String(role||'').toLowerCas
 export function withinRoleCeiling(role,grants){return grants.filter(k=>fieldAllowed(role,k))}
 const PRIVATE_CHANNEL_FEATURES=new Set(['integrations','inbox','mail','content','growth','visibility']);
 const utility=new Set(['channels','me','logout','login','account','mfa','legal','my-organisations','business','staff-presence','notifications','notification-preferences','announcements','releases','health','access']);
-const area={reminders:'jobs',website:'visibility','customer-links':'customers','business-hub':'customers','business-archive':'customers','service-requests':'settings','receptionist-profile':'settings',mail:'mail','support-access':'governance',dashboard:'dashboard','command-centre':'dashboard',customers:'customers',stock:'stock','work-orders':'jobs','job-offers':'jobs','job-media':'jobs',workers:'workforce','staff-chat':'staff_chat','staff-availability':'staff_chat',ai:'ai',voice:'ai',content:'content',media:'content','video-renders':'content',growth:'growth',seo:'visibility',comms:'inbox',finance:'finance',payments:'finance',approvals:'approvals',integrations:'integrations','platform-capabilities':'integrations',onboarding:'settings',branding:'settings',address:'settings','industry-registry':'settings',regulatory:'settings',hiring:'hiring',governance:'governance','live-activity':'governance',activity:'governance',billing:'billing',subscription:'billing',plans:'billing',addons:'billing',entitlements:'billing','platform-invoices':'billing','message-delivery':'finance',automation:'settings',search:'dashboard'};
+const area={calendar:'jobs',appointments:'jobs',reminders:'jobs',website:'visibility','customer-links':'customers','business-hub':'customers','business-archive':'customers','service-requests':'settings','receptionist-profile':'settings',mail:'mail','support-access':'governance',dashboard:'dashboard','command-centre':'dashboard',customers:'customers',stock:'stock','work-orders':'jobs','job-offers':'jobs','job-media':'jobs',workers:'workforce','staff-chat':'staff_chat','staff-availability':'staff_chat',ai:'ai',voice:'ai',content:'content',media:'content','ai-video':'content','video-renders':'content',growth:'growth',seo:'visibility',comms:'inbox',finance:'finance',payments:'finance',approvals:'approvals',integrations:'integrations','platform-capabilities':'integrations',onboarding:'settings',branding:'settings',address:'settings','industry-registry':'settings',regulatory:'settings',hiring:'hiring',governance:'governance','live-activity':'governance',activity:'governance',billing:'billing',subscription:'billing',plans:'billing',addons:'billing',entitlements:'billing','platform-invoices':'billing','message-delivery':'finance',automation:'settings',search:'dashboard'};
 export function accessRoute(req){
  const path=String(req.originalUrl||req.path||'').split('?')[0];if(!path.startsWith('/api/saas/'))return null;
  // A person's own locale is available to every active member; other preference routes stay restricted.
  if(path==='/api/saas/preferences/language'&&['GET','PUT'].includes(req.method))return null;
  const tail=path.slice(10),parts=tail.split('/'),first=parts[0];
  if(utility.has(first))return null;
+
+ // Document attachments resolve their feature from the
+ // tenant-owned document in recordFor(). Do not classify
+ // these exact routes as an unknown restricted feature.
+ if(parts[0]==='documents' &&
+    parts[1] &&
+    parts[2]==='attachments' &&
+    parts.length===3 &&
+    ['GET','HEAD','POST'].includes(req.method))return null;
+
+ // Individual attachment routes enforce document-specific
+ // tenant ownership and permissions in attachmentFor().
+ if(first==='document-attachments' && parts[1] && (
+    (parts.length===3 && parts[2]==='file' &&
+      ['GET','HEAD'].includes(req.method)) ||
+    (parts.length===2 && req.method==='DELETE')
+ ))return null;
+
+
  let feature=area[first]||'restricted';
  if(first==='operational-authority'&&['GET','HEAD'].includes(req.method)){
   if(parts[1]==='bookings')feature='jobs';
@@ -48,10 +69,39 @@ export function accessRoute(req){
  // Phase 04 pipeline: enquiries, quotes and trails are customer work; bookings and job completion are jobs; invoices are money.
  if(first==='pipeline')feature=/^(booking|quotes)$/.test(parts[1])||parts[1]==='jobs'&&parts[3]==='complete'?'jobs':/^(invoice|invoices)$/.test(parts[1])||parts[1]==='jobs'&&parts[3]==='invoice'?'finance':'customers';
  let action=first==='mail'&&/\/send$/.test(path)?'send':req.method==='GET'||req.method==='HEAD'?'read':req.method==='DELETE'?'delete':/\/(approve|decision|decide|reject|capture|charge|record|send|publish|execute|run-cycle|offer)(\/|$)/.test(path)?'approve':['PUT','PATCH'].includes(req.method)?'edit':'create';
+ if(first==='comms' && req.method==='POST' && /^unified\/threads\/[^/]+\/link\/?$/.test(parts.slice(1).join('/')))action='edit';
  if(first==='pipeline'&&req.method==='POST'&&/\/(complete|issue|close)$/.test(path))action='edit';
+ if(first==='appointments'&&
+    req.method==='POST'&&
+    parts.length===3&&
+    ['reminder-preview','reminder-approve'].includes(parts[2]))
+   action='edit';
+
+ // Responding to one's own offer is not job creation.
+ // The endpoint independently enforces current identity,
+ // tenant ownership, eligibility and allocation integrity.
+ if(first==='job-offers'&&
+    req.method==='POST'&&
+    parts.length===3&&
+    parts[1]&&parts[2]==='respond')
+   action='read';
+
+ const segments=parts.filter(Boolean), last=segments.at(-1);
+ if(first==='meetings'||first==='zoom'){
+  feature='meetings';
+  action=first==='zoom' ? 'manage' : last==='invite'||last==='guest-link' ? 'invite' :
+   last==='join' ? 'join' : last==='transcript' ? 'transcript' :
+   segments.length===1 ? (req.method==='POST'?'create':'read') : 'manage';
+ }
+ if(first==='hiring' && last==='send') action='send';
+ if(first==='governance' && last==='acknowledge') action='read';
+ if(first==='migration'||first==='data-export'){
+  feature='migration';
+  action=first==='data-export'?'export':last==='schema'?'read':'import';
+ }
  return {feature,action,path};
 }
-function ownerOnlyPath(path){return /^\/api\/saas\/(support-access|team-accounts|data-export|migration|privacy|referrals|message-delivery|activity)(\/|$)/.test(path)||/\/(approvals\/policy|payments\/settings|billing\/setup|integrations\/self-service\/[^/]+\/authorise)(\/|$)/.test(path)}
+function ownerOnlyPath(path){return /^\/api\/saas\/ai-video\/(providers(\/|$)|generated(\/|$))/.test(path)||/^\/api\/saas\/(zoom|meetings|hiring)(\/|$)/i.test(path)||/^\/api\/saas\/(support-access|team-accounts|data-export|migration|privacy|referrals|message-delivery|activity)(\/|$)/.test(path)||/\/(approvals\/policy|payments\/settings|billing\/setup|integrations\/self-service\/[^/]+\/authorise)(\/|$)/.test(path)}
 export function createStaffAccess({db,audit}){
  db.exec(`CREATE TABLE IF NOT EXISTS staff_access_policies(organisation_id TEXT NOT NULL,user_id TEXT NOT NULL,membership_created_at TEXT NOT NULL,mode TEXT NOT NULL,grants_json TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 1,updated_by TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(organisation_id,user_id));`);
  const recent=new Map();

@@ -6,6 +6,8 @@ import { applicationIsolation, isolationBlocked } from './application-isolation.
 // Provider keys are typed once by the operator in the operator app and stored encrypted. They are never shown again.
 // An invoice is only marked paid by a signed provider message, a server-side capture, or the operator.
 import crypto from 'node:crypto';
+import { publicFetch } from "./public-http.js";
+import { boundedPublicHost } from "./public-network.js";
 import { fileURLToPath } from 'node:url';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
@@ -86,7 +88,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
   const seal = (o) => JSON.stringify(runtime.encryptBundle({ v: o }));
   const unseal = (blob) => { try { return blob ? runtime.decryptBundle(blob).v || {} : {}; } catch { return {}; } };
   const row = (p) => db.prepare(`SELECT * FROM platform_pay_providers WHERE provider=?`).get(p);
-  const guardedProvider = p => p === 'stripe' || p === 'square';
+  const guardedProvider = p => ['stripe','square','paypal'].includes(p);
   const authenticated = (p,blob) => guardedProvider(p) && runtime.platformCredential
     ? runtime.platformCredential(blob,p,PROVIDERS[p].fields) : null;
   const credentialConfig = (p,blob) => guardedProvider(p) && runtime.platformCredential
@@ -122,13 +124,14 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
 
   // Each creator returns { url, external_id }. They only ask the provider to collect the exact invoice total in AUD.
   const creators = {
-    async stripe(inv, token, c) {
+    async stripe(inv, token, c, authorize) {
       const make = (methods) => call('https://api.stripe.com/v1/checkout/sessions', { method: 'POST', headers: { authorization: `Bearer ${c.secret_key}`, 'content-type': 'application/x-www-form-urlencoded', 'idempotency-key': `inv-${inv.id}-${Date.now() >> 14}` }, body: form({ mode: 'payment', client_reference_id: inv.id, customer_email: db.prepare(`SELECT u.email FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.organisation_id=? AND m.role='owner' ORDER BY m.rowid LIMIT 1`).get(inv.organisation_id)?.email, success_url: `${base()}/pay/${token}?paid=1`, cancel_url: `${base()}/pay/${token}`, payment_method_types: methods, metadata: { invoice_id: inv.id, invoice_number: inv.number }, line_items: [{ quantity: 1, price_data: { currency: 'aud', unit_amount: inv.total_cents, product_data: { name: `Oprun, invoice ${inv.number}` } } }] }) }, 'Stripe');
-      let d; try { d = await make(['card', 'au_becs_debit']); } catch (e) { if (e.status !== 400 || !/payment method|becs|capabilit/i.test(e.message)) throw e; d = await make(['card']); }
+      let d; try { d = await make(['card', 'au_becs_debit']); } catch (e) { if (e.status !== 400 || !/payment method|becs|capabilit/i.test(e.message)) throw e; if (!authorize()) throw new Error("Checkout authority changed."); d = await make(['card']); }
       if (!d.url) throw new Error('Stripe did not return a payment page.'); return { url: d.url, external_id: d.id };
     },
-    async paypal(inv, token) {
-      const c = config('paypal'), at = await paypalToken(c);
+    async paypal(inv, token, c, authorize) {
+      const at = await paypalToken(c);
+      if (!authorize()) throw new Error("Checkout authority changed.");
       const d = await call(`${paypalBase(c)}/v2/checkout/orders`, { method: 'POST', headers: { authorization: `Bearer ${at}`, 'content-type': 'application/json', 'paypal-request-id': `inv-${inv.id}-${Date.now() >> 14}` }, body: JSON.stringify({ intent: 'CAPTURE', purchase_units: [{ reference_id: inv.number, custom_id: inv.id, description: `Oprun invoice ${inv.number}`, amount: { currency_code: 'AUD', value: (inv.total_cents / 100).toFixed(2) } }], payment_source: { paypal: { experience_context: { brand_name: 'Oprun', user_action: 'PAY_NOW', return_url: `${base()}/api/pay/${token}/paypal-return`, cancel_url: `${base()}/pay/${token}` } } } }) }, 'PayPal');
       const link = (d.links || []).find((l) => ['payer-action', 'approve'].includes(l.rel))?.href; if (!link) throw new Error('PayPal did not return a payment link.'); return { url: link, external_id: d.id };
     },
@@ -136,7 +139,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
       const d = await call(`${squareBase(c)}/v2/online-checkout/payment-links`, { method: 'POST', headers: { authorization: `Bearer ${c.access_token}`, 'content-type': 'application/json', 'square-version': '2024-10-17' }, body: JSON.stringify({ idempotency_key: crypto.randomUUID(), quick_pay: { name: `Oprun invoice ${inv.number}`, price_money: { amount: inv.total_cents, currency: 'AUD' }, location_id: c.location_id }, checkout_options: { redirect_url: `${base()}/pay/${token}?paid=1` }, payment_note: inv.number }) }, 'Square');
       const l = d.payment_link; if (!l?.url) throw new Error('Square did not return a payment link.'); return { url: l.url, external_id: l.order_id || l.id };
     },
-    async zeller(inv) { const u = String(config('zeller').payment_link_url || ''); if (!/^https:\/\//i.test(u)) throw new Error('The Zeller link is not set.'); return { url: u, external_id: null }; }
+    async zeller(inv) { const u = new URL(String(config('zeller').payment_link_url || '')); if (u.protocol !== "https:" || u.username || u.password || (u.port && u.port !== "443")) throw new Error("Invalid Zeller payment destination."); if (!(await boundedPublicHost(u.hostname))) throw new Error("Unverified Zeller payment destination."); return { url: u.href, external_id: null }; }
   };
 
   function methodsFor(inv) {
@@ -147,8 +150,13 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
   const bankDetails = (inv) => { const c = config('bank'); return complete('bank') ? { account_name: c.account_name, bsb: c.bsb, account_number: c.account_number, payid: c.payid || null, reference: inv.number } : null; };
 
   const existingCheckout = db.prepare(`SELECT 1 FROM platform_pay_attempts
-    WHERE invoice_id=? AND provider IN ('stripe','square') AND status='created' LIMIT 1`);
+    WHERE invoice_id=? AND provider IN ('stripe','square','paypal') AND status='created' LIMIT 1`);
+  const checkoutInvoiceCurrent = inv => {
+    const current = paidInvoice(inv.id);
+    return Boolean(current && genuineTarget(current.organisation_id) && !policy?.active(current.organisation_id) && current.organisation_id === inv.organisation_id && current.number === inv.number && current.total_cents === inv.total_cents && Number.isSafeInteger(current.total_cents) && current.total_cents > 0 && ["sent","approved"].includes(current.status));
+  };
   const reserve = db.transaction((inv, provider, encrypted, single) => {
+    if (!checkoutInvoiceCurrent(inv)) return false;
     const current = row(provider);
     if (!current?.enabled || !sameCredential(provider,encrypted,current.config_enc)) return false;
     if (single && existingCheckout.get(inv.id)) return false;
@@ -157,6 +165,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
   async function start(inv, token, wanted, { single = false } = {}) {
     if (applicationIsolation()) throw isolationBlocked();
     const tried = [];
+    if (!checkoutInvoiceCurrent(inv)) return uncertain();
     if (held.get(inv.id) || (single && existingCheckout.get(inv.id))) return uncertain();
     const list = (wanted && wanted !== 'auto' ? [wanted] : order()).filter((p) => creators[p] && usable(p));
     for (const p of list) {
@@ -164,7 +173,9 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
       const guarded = guardedProvider(p);
       if (guarded && !reserve.immediate(inv, p, encrypted, single)) return uncertain();
       let result;
-      try { result = await creators[p](inv, token, credentialConfig(p,encrypted)); }
+      const authorize = () => checkoutInvoiceCurrent(inv) && Boolean(row(p)?.enabled && sameCredential(p,encrypted,row(p)?.config_enc));
+      if (!authorize()) return uncertain();
+      try { result = await creators[p](inv, token, credentialConfig(p,encrypted), authorize); }
       catch (e) {
         if (guarded) return uncertain();
         attempt(inv.id, p, 'failed', null, e.message);
@@ -174,7 +185,8 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
       if (guarded && !knownPayment(result.external_id)) return uncertain();
       try {
         db.transaction(() => {
-          if (guarded && (!row(p)?.enabled || !sameCredential(p,encrypted,row(p)?.config_enc))) {
+          if (!checkoutInvoiceCurrent(inv)) throw new Error("Invoice authority changed during checkout.");
+          if (!authorize()) {
             throw new Error('Payment credential changed during checkout.');
           }
           const id = attempt(inv.id, p, 'created', result.external_id);
@@ -186,7 +198,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
           }
         }).immediate();
       } catch (error) {
-        if (guarded) return uncertain();
+        if (guarded || !checkoutInvoiceCurrent(inv)) return uncertain();
         throw error;
       }
       return { ok: true, provider: p, url: result.url, tried };
@@ -238,7 +250,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
   }
 
   const paymentReference = (provider,id) => {
-    const label = provider === 'stripe' ? 'Stripe' : 'Square';
+    const label = provider === 'stripe' ? 'Stripe' : provider === 'paypal' ? 'PayPal' : 'Square';
     return label + ' ' + (id.length <= 40 ? id :
       id.slice(0,24) + ':' + crypto.createHash('sha256').update(id).digest('hex').slice(0,40));
   };
@@ -283,6 +295,19 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
 
   const existingPaymentReview = db.prepare('SELECT 1 FROM platform_payment_review_cases WHERE provider=? AND payment_id=?');
 
+  db.exec(`CREATE TABLE IF NOT EXISTS platform_paypal_capture_reservations (attempt_id TEXT PRIMARY KEY REFERENCES platform_pay_attempts(id), created_at TEXT NOT NULL) STRICT`);
+  db.exec(`CREATE TABLE IF NOT EXISTS platform_paypal_capture_evidence (attempt_id TEXT PRIMARY KEY REFERENCES platform_paypal_capture_reservations(attempt_id), capture_id TEXT NOT NULL UNIQUE, order_id TEXT NOT NULL UNIQUE, invoice_id TEXT NOT NULL, organisation_id TEXT NOT NULL, amount_cents INTEGER NOT NULL CHECK(amount_cents>0), currency TEXT NOT NULL CHECK(currency='AUD'), observed_at TEXT NOT NULL) STRICT`);
+  for (const operation of ["UPDATE","DELETE"]) db.exec(`CREATE TRIGGER IF NOT EXISTS platform_paypal_capture_evidence_no_${operation} BEFORE ${operation} ON platform_paypal_capture_evidence BEGIN SELECT RAISE(ABORT,'Capture evidence is immutable'); END`);
+  db.exec(`CREATE TRIGGER IF NOT EXISTS platform_paypal_capture_evidence_no_replace BEFORE INSERT ON platform_paypal_capture_evidence WHEN EXISTS(SELECT 1 FROM platform_paypal_capture_evidence WHERE attempt_id=NEW.attempt_id OR capture_id=NEW.capture_id OR order_id=NEW.order_id) BEGIN SELECT RAISE(ABORT,'Capture evidence is immutable'); END`);
+  const recordPayPalCapture = db.prepare("INSERT INTO platform_paypal_capture_evidence VALUES (?,?,?,?,?,?,?,?)");
+  const reservePayPalCapture = db.transaction((attemptId,authorize) => {
+    if (!authorize()) return false;
+    if (db.prepare("SELECT 1 FROM platform_paypal_capture_reservations WHERE attempt_id=?").get(attemptId)) return false;
+    return db.prepare("INSERT INTO platform_paypal_capture_reservations(attempt_id,created_at) VALUES (?,?)").run(attemptId,iso()).changes === 1;
+  });
+  for (const operation of ["UPDATE","DELETE"]) db.exec(`CREATE TRIGGER IF NOT EXISTS platform_paypal_capture_reservation_no_${operation} BEFORE ${operation} ON platform_paypal_capture_reservations BEGIN SELECT RAISE(ABORT,'Capture reservation is immutable'); END`);
+  db.exec(`CREATE TRIGGER IF NOT EXISTS platform_paypal_capture_reservation_no_replace BEFORE INSERT ON platform_paypal_capture_reservations WHEN EXISTS(SELECT 1 FROM platform_paypal_capture_reservations WHERE attempt_id=NEW.attempt_id) BEGIN SELECT RAISE(ABORT,'Capture reservation is immutable'); END`);
+
   function attentionItems() {
     const refundAttention = intake.refundReviews().map(item => ({
       org: item.organisation_id, invoice_id: item.invoice_id, review_id: item.id, attempt_id: item.attempt_id,
@@ -297,13 +322,18 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
       ) AND NOT EXISTS (SELECT 1 FROM platform_payment_review_cases c JOIN platform_payment_review_events e ON e.case_id=c.id WHERE c.attempt_id=a.id AND e.decision='resolved_no_action')`).all().map(({number,...item})=>({
       ...item,kind:'platform_payment_review',level:'action',text:`Invoice ${number}: additional verified payment requires reconciliation`
     }));
-    return [...refundAttention, ...existingAttention];
+    const captureAttention = db.prepare(`SELECT i.organisation_id AS org,i.id AS invoice_id,i.number,a.id AS attempt_id,r.created_at AS "when",e.capture_id FROM platform_paypal_capture_reservations r JOIN platform_pay_attempts a ON a.id=r.attempt_id JOIN platform_invoices i ON i.id=a.invoice_id LEFT JOIN platform_paypal_capture_evidence e ON e.attempt_id=a.id WHERE a.provider=? AND a.status<>? ORDER BY r.created_at`).all("paypal","paid").map(({number,capture_id,...item})=>({ ...item,kind:"platform_paypal_capture_reconciliation",level:"action",text:`Invoice ${number}: ${capture_id?"verified capture requires reconciliation":"capture outcome remains unconfirmed"}` }));
+    return [...refundAttention, ...existingAttention, ...captureAttention];
   }
 
-  function install(app, { requireAdmin, requireSaasUser, requireSaasRole }) {
+  function install(app, { requireAdmin, requireSaasUser, requireSaasRole, legacyRegistry }) {
+    const register = (method, path, ...handlers) => {
+      if (legacyRegistry) legacyRegistry.capture(method, path, handlers);
+      return app[method](path, ...handlers);
+    };
     const limiter = rateLimit({ windowMs: 60 * 1000, limit: 40, standardHeaders: true, legacyHeaders: false, message: { ok: false, error: 'Too many requests. Please wait a minute.' } });
     // ----- the page the invoice email links to -----
-    app.get('/pay/:token', (req, res) => { res.set('X-Robots-Tag', 'noindex, nofollow'); res.set('Cache-Control', 'no-store'); res.sendFile('pay.html', { root: fileURLToPath(new URL('../saas/', import.meta.url)) }); });
+    app.get('/pay/:token', limiter, (req, res) => { res.set('X-Robots-Tag', 'noindex, nofollow'); res.set('Cache-Control', 'no-store'); res.sendFile('pay.html', { root: fileURLToPath(new URL('../saas/', import.meta.url)) }); });
     app.get('/api/pay/:token', limiter, (req, res) => {
       const inv = invoiceFor(req.params.token); res.set('Cache-Control', 'no-store');
       if (!inv || inv.status === 'void' || inv.status === 'draft') return res.status(404).json({ ok: false, error: 'This payment link is not valid. Please use the link in your latest invoice email.' });
@@ -317,17 +347,46 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
       if (r.ok) return res.json({ ok: true, url: r.url, provider: r.provider, switched: r.tried.length > 0 });
       res.status(502).json({ ok: false, error: 'We could not open an online payment page just now. You can pay by bank transfer below, or try again in a few minutes.', bank: r.bank });
     });
-    app.get('/api/pay/:token/paypal-return', limiter, async (req, res) => {
-      const inv = invoiceFor(req.params.token), orderId = String(req.query.token || '');
-      const back = (q) => res.redirect(303, `/pay/${req.params.token}${q}`);
-      if (!inv || !genuineTarget(inv.organisation_id) || !/^[A-Za-z0-9-]{8,40}$/.test(orderId) || !db.prepare(`SELECT 1 FROM platform_pay_attempts WHERE invoice_id=? AND provider='paypal' AND external_id=?`).get(inv.id, orderId)) return back('?error=1');
+    app.get("/api/pay/:token/paypal-return", limiter, async (req, res) => {
+      const inv = invoiceFor(req.params.token), orderId = req.query.token;
+      const back = q => res.redirect(303, `/pay/${req.params.token}${q}`);
+      if (!inv || !genuineTarget(inv.organisation_id) || typeof orderId !== "string" || !/^[A-Za-z0-9-]{8,40}$/.test(orderId)) return back("?error=1");
+      const binding = providerAttempt("paypal",orderId), configured = row("paypal");
+      if (!binding || binding.invoice_id !== inv.id || !configured?.enabled || !accountBinding(inv,binding,configured.config_enc)) return back("?pending=1");
+      const evidence = db.prepare("SELECT * FROM platform_paypal_capture_evidence WHERE attempt_id=?").get(binding.id);
+      const evidenceMatches = Boolean(evidence && evidence.order_id === orderId && evidence.invoice_id === inv.id && evidence.organisation_id === inv.organisation_id && evidence.amount_cents === inv.total_cents && evidence.currency === "AUD" && knownPayment(evidence.capture_id));
+      if (inv.status === "paid") {
+        if (evidenceMatches && inv.payment_ref === paymentReference("paypal",evidence.capture_id)) {
+          await settleAttempt(inv,binding,inv.payment_ref,"paypal",null);
+          return back("?paid=1");
+        }
+        return back(binding.status === "paid" ? "?paid=1" : "?pending=1");
+      }
+      const authorize = () => {
+        const current = row("paypal"), attempt = providerAttempt("paypal",orderId), invoice = paidInvoice(inv.id);
+        return Boolean(current?.enabled && sameCredential("paypal",configured.config_enc,current.config_enc) && attempt?.id === binding.id && attempt.invoice_id === inv.id && attempt.status === "created" && invoice?.organisation_id === inv.organisation_id && invoice.total_cents === inv.total_cents && ["sent","approved"].includes(invoice.status) && genuineTarget(invoice.organisation_id) && accountBinding(invoice,attempt,current.config_enc));
+      };
+      if (!authorize()) return back("?pending=1");
       try {
-        const c = config('paypal'), at = await paypalToken(c);
-        const d = await call(`${paypalBase(c)}/v2/checkout/orders/${orderId}/capture`, { method: 'POST', headers: { authorization: `Bearer ${at}`, 'content-type': 'application/json', 'paypal-request-id': `cap-${orderId}` }, body: '{}' }, 'PayPal');
-        const cap = d.purchase_units?.[0]?.payments?.captures?.[0];
-        if (d.status === 'COMPLETED' && cap?.status === 'COMPLETED' && cap.amount?.currency_code === 'AUD' && Math.round(Number(cap.amount.value) * 100) === inv.total_cents) { await settleOnce(inv, `PayPal ${cap.id}`, 'paypal'); db.prepare(`UPDATE platform_pay_attempts SET status='paid' WHERE invoice_id=? AND external_id=?`).run(inv.id, orderId); return back('?paid=1'); }
-        return back('?pending=1');
-      } catch (e) { attempt(inv.id, 'paypal', 'failed', orderId, e.message); return back('?error=1'); }
+        if (evidence) {
+          if (!evidenceMatches || !authorize()) return back("?pending=1");
+          const reference = paymentReference("paypal",evidence.capture_id);
+          await settleAttempt(inv,binding,reference,"paypal",authorize);
+          const current = paidInvoice(inv.id);
+          return back(current?.status === "paid" && current.payment_ref === reference ? "?paid=1" : "?pending=1");
+        }
+        const c = config("paypal"), at = await paypalToken(c);
+        if (!reservePayPalCapture.immediate(binding.id,authorize)) return back("?pending=1");
+        const d = await call(`${paypalBase(c)}/v2/checkout/orders/${orderId}/capture`, { method: "POST", headers: { authorization: `Bearer ${at}`, "content-type": "application/json", "paypal-request-id": `cap-${orderId}` }, body: "{}" }, "PayPal");
+        const units = d.purchase_units, captures = units?.[0]?.payments?.captures, cap = captures?.[0];
+        if (d.id !== orderId || d.status !== "COMPLETED" || units?.length !== 1 || units[0].custom_id !== inv.id || units[0].reference_id !== inv.number || captures?.length !== 1 || cap?.status !== "COMPLETED" || !knownPayment(cap.id) || cap.amount?.currency_code !== "AUD" || typeof cap.amount.value !== "string" || !/^[0-9]{1,12}[.][0-9]{2}$/.test(cap.amount.value) || Number(cap.amount.value.replace(".","")) !== inv.total_cents || !Number.isSafeInteger(inv.total_cents) || inv.total_cents <= 0) return back("?pending=1");
+        recordPayPalCapture.run(binding.id,cap.id,orderId,inv.id,inv.organisation_id,inv.total_cents,"AUD",iso());
+        if (!authorize()) return back("?pending=1");
+        const reference = paymentReference("paypal",cap.id);
+        await settleAttempt(inv,binding,reference,"paypal",authorize);
+        const current = paidInvoice(inv.id);
+        return back(current?.status === "paid" && current.payment_ref === reference ? "?paid=1" : "?pending=1");
+      } catch { return back("?pending=1"); }
     });
     // ----- signed messages from providers -----
     app.post('/api/webhooks/payments/platform-stripe', async (req, res) => {
@@ -400,12 +459,12 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
 
     // ----- operator controls -----
     const hintOf = (p) => { const c = config(p); return Object.fromEntries(PROVIDERS[p].fields.map((f) => [f, PROVIDERS[p].secret.includes(f) ? (c[f] ? '••••' + String(c[f]).slice(-4) : '') : (typeof c[f] === 'boolean' ? c[f] : c[f] || '')])); };
-    app.get('/api/admin/platform-pay', requireAdmin, (req, res) => {
+    register('get', '/api/admin/platform-pay', requireAdmin, (req, res) => {
       const items = order().map((p) => ({ provider: p, label: PROVIDERS[p].label, kind: PROVIDERS[p].kind, fields: PROVIDERS[p].fields, secret_fields: PROVIDERS[p].secret, enabled: Boolean(row(p)?.enabled), complete: complete(p), live: usable(p), values: hintOf(p), webhook_url: p === 'stripe' ? `${base()}/api/webhooks/payments/platform-stripe` : p === 'square' ? `${base()}/api/webhooks/payments/platform-square` : null }));
       const recent = db.prepare(`SELECT a.provider,a.status,a.error,a.created_at,i.number FROM platform_pay_attempts a JOIN platform_invoices i ON i.id=a.invoice_id ORDER BY a.created_at DESC LIMIT 15`).all();
       res.json({ ok: true, providers: items, recent, base_url_ok: /^https:\/\//.test(base()), live_count: items.filter((x) => x.live).length });
     });
-    app.put('/api/admin/platform-pay/:provider', requireAdmin, (req, res) => {
+    register('put', '/api/admin/platform-pay/:provider', requireAdmin, (req, res) => {
       const p = req.params.provider; if (!PROVIDERS[p]) return res.status(404).json({ ok: false, error: 'Unknown payment method.' });
       const body = z.object({ enabled: z.boolean().optional(), values: z.record(z.string(), z.union([z.string().max(300), z.boolean()])).optional() }).safeParse(req.body);
       if (!body.success) return res.status(400).json({ ok: false, error: 'Check what you entered.' });
@@ -434,14 +493,14 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
       if (wantsOn && !ok) db.prepare(`UPDATE platform_pay_providers SET enabled=0 WHERE provider=?`).run(p);
       res.json({ ok: true, enabled: wantsOn && ok, complete: ok, message: wantsOn && !ok ? 'Saved, but it stays off until every field is filled in.' : 'Saved.' });
     });
-    app.put('/api/admin/platform-pay-order', requireAdmin, (req, res) => {
+    register('put', '/api/admin/platform-pay-order', requireAdmin, (req, res) => {
       const body = z.object({ order: z.array(z.enum(Object.keys(PROVIDERS))).min(1).max(5) }).safeParse(req.body);
       if (!body.success) return res.status(400).json({ ok: false, error: 'Send the methods in the order you want.' });
       const ordered = [...new Set([...body.data.order, ...DEFAULT_ORDER])];
       ordered.forEach((p, i) => db.prepare(`INSERT INTO platform_pay_providers (provider,enabled,position,updated_at) VALUES (?,0,?,?) ON CONFLICT(provider) DO UPDATE SET position=excluded.position`).run(p, i, iso()));
       res.json({ ok: true });
     });
-    app.post('/api/admin/platform-pay/:provider/test', requireAdmin, async (req, res) => {
+    register('post', '/api/admin/platform-pay/:provider/test', requireAdmin, async (req, res) => {
       const p = req.params.provider, c = config(p);
       try {
         if (!PROVIDERS[p]) return res.status(404).json({ ok: false, error: 'Unknown payment method.' });
@@ -449,7 +508,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
         if (p === 'stripe') await call('https://api.stripe.com/v1/balance', { headers: { authorization: `Bearer ${c.secret_key}` } }, 'Stripe');
         else if (p === 'paypal') await paypalToken(c);
         else if (p === 'square') await call(`${squareBase(c)}/v2/locations/${encodeURIComponent(c.location_id)}`, { headers: { authorization: `Bearer ${c.access_token}`, 'square-version': '2024-10-17' } }, 'Square');
-        else if (p === 'zeller') { const r = await fetchImpl(c.payment_link_url, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(10000) }); if (r.status >= 500 || r.status === 404) throw new Error(`The link answered with status ${r.status}.`); }
+        else if (p === 'zeller') { if (applicationIsolation()) throw new Error("External payment verification is unavailable in isolation."); const destination = new URL(c.payment_link_url); if (destination.protocol !== "https:" || destination.username || destination.password) throw new Error("Invalid Zeller payment destination."); const r = await publicFetch(destination.href, { method: "GET", maxBytes: 400000, signal: AbortSignal.timeout(8000) }); if (r.status < 200 || r.status >= 300) throw new Error(`The link answered with status ${r.status}.`); }
         res.json({ ok: true, message: p === 'bank' ? 'Bank details are saved. Nothing to test: they are shown to the payer.' : 'The provider accepted your details.' });
       } catch (e) { res.status(502).json({ ok: false, error: e.message }); }
     });
@@ -459,7 +518,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
     });
   }
   function credentialReadiness() {
-    return ['stripe','square'].map(provider => {
+    return ['stripe','square','paypal'].map(provider => {
       const configured = row(provider);
       let status = 'disabled';
       if (configured?.enabled) {
@@ -478,7 +537,7 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
       if (!/^(checkout|attempt):[A-Za-z0-9_-]{1,128}$/.test(subject)) return false;
       const [kind, id] = subject.split(':');
       if (kind === 'checkout' && held.get(id)) return true;
-      return kind === 'attempt' && Boolean(db.prepare("SELECT 1 FROM platform_pay_attempts WHERE id=? AND provider IN ('stripe','square')").get(id));
+      return kind === 'attempt' && Boolean(db.prepare("SELECT 1 FROM platform_pay_attempts WHERE id=? AND provider IN ('stripe','square','paypal')").get(id));
     };
     const notes = db.prepare('SELECT actor,evidence_ref,disposition,created_at FROM platform_custody_notes WHERE subject=? ORDER BY rowid DESC LIMIT 50');
     app.get(url, ...guard('read'), (req, res) => {
@@ -486,12 +545,14 @@ export function createPlatformPay({ db, env, runtime, settle, policy = null, fet
         FROM platform_pay_attempts a JOIN platform_invoices i ON i.id=a.invoice_id
         LEFT JOIN platform_pay_attempt_bindings b ON b.attempt_id=a.id
         LEFT JOIN platform_pay_providers p ON p.provider=a.provider
-        WHERE a.provider IN ('stripe','square') ORDER BY a.created_at DESC LIMIT 50`).all()
+        WHERE a.provider IN ('stripe','square','paypal') ORDER BY a.created_at DESC LIMIT 50`).all()
         .map(({credential_version,enabled,config_enc,organisation_id,...item}) => {
           const state = !credential_version ? 'missing_evidence'
             : !enabled || !accountBinding({organisation_id},item,config_enc) ? 'credential_conflict'
             : item.status === 'paid' ? 'recorded_settlement' : 'bound_attempt';
-          return { ...item, state };
+          const reservation = item.provider === "paypal" && db.prepare("SELECT created_at FROM platform_paypal_capture_reservations WHERE attempt_id=?").get(item.id);
+          const evidence = reservation && db.prepare("SELECT capture_id,observed_at FROM platform_paypal_capture_evidence WHERE attempt_id=?").get(item.id);
+          return { ...item, credential_state: state, state: reservation && item.status !== "paid" ? (evidence ? "capture_reconciliation_required" : "capture_outcome_unconfirmed") : state };
         });
       const holds = db.prepare('SELECT invoice_id,provider,created_at FROM platform_checkout_holds ORDER BY created_at DESC LIMIT 50').all();
       res.set('Cache-Control','no-store').json({ ok: true, attempts, holds, intake: intake.review(), refund_reviews: intake.refundReviews().slice(0,50), credential_readiness: credentialReadiness() });

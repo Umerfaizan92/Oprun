@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import vm from 'node:vm';
 import test from 'node:test';
 import {createDb} from '../src/db.js';
+import {verificationCodeDigest} from '../src/recovery-verification.js';
 
 test('theme initialization runs with multiple controls and no icon',()=>{
  const source=readFileSync(new URL('../saas/app.js',import.meta.url),'utf8');
@@ -28,6 +29,7 @@ test('theme initialization runs with multiple controls and no icon',()=>{
 test('runtime tenant boundaries and atomic offer allocation',async()=>{
  const root=mkdtempSync(path.join(tmpdir(),'superpro-security-'));
  const database=path.join(root,'test.sqlite');
+ const otpEnv={SAAS_SESSION_SECRET:crypto.randomBytes(32).toString('hex')};
  const db=createDb(database);
  const now=new Date().toISOString(),later=new Date(Date.now()+3600000).toISOString();
  const orgA=crypto.randomUUID(),orgB=crypto.randomUUID();
@@ -45,12 +47,21 @@ test('runtime tenant boundaries and atomic offer allocation',async()=>{
  function offer(userId,email){
   const worker=crypto.randomUUID(),id=crypto.randomUUID();
   db.prepare("INSERT INTO workers (id,organisation_id,user_id,full_name,email,status,declared_work_status,created_at,updated_at) VALUES (?,?,?,?,?,'active','australian_citizen',?,?)").run(worker,orgA,userId,'Test worker',email,now,now);
+  db.prepare("UPDATE workers SET approved_for_scheduling=1,work_rights_status='verified' WHERE id=? AND organisation_id=?").run(worker,orgA);
+  db.prepare(`INSERT INTO worker_compliance_requirements
+    (id,organisation_id,worker_id,requirement_code,category,label,
+     required,status,verification_method,evidence_reference,
+     verified_at,created_at,updated_at)
+    VALUES (?,?,?,'synthetic_work_rights','work_rights',
+    'Synthetic work rights evidence',1,'verified',
+    'authorised_review','TEST-FIXTURE-ONLY',?,?,?)`)
+    .run(crypto.randomUUID(),orgA,worker,now,now,now);
   db.prepare('INSERT INTO job_offers (id,organisation_id,work_order_id,worker_id,offered_at) VALUES (?,?,?,?,?)').run(id,orgA,job,worker,now);
   return id;
  }
  const own=offer(employee.id,employee.email),sameEmail=offer(null,employee.email),extra=offer(owner.id,'extra@example.invalid');
  const port=13200+Math.floor(Math.random()*1000),base=`http://127.0.0.1:${port}`;
- const child=spawn(process.execPath,['src/server.js'],{env:{...process.env,NODE_ENV:'test',SUPERPRO_SKIP_DOTENV:'1',RESEND_API_KEY:'',TELNYX_API_KEY:'',TELNYX_VERIFY_PROFILE_ID:'',ADMIN_API_KEY:'isolated-runtime-founder-key',PORT:String(port),DATABASE_PATH:database,UPLOAD_DIR:path.join(root,'uploads'),PUBLIC_BASE_URL:base,ALLOWED_ORIGINS:base},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['src/server.js'],{env:{...process.env,...otpEnv,NODE_ENV:'test',SUPERPRO_SKIP_DOTENV:'1',RESEND_API_KEY:'',TELNYX_API_KEY:'',TELNYX_VERIFY_PROFILE_ID:'',ADMIN_API_KEY:'isolated-runtime-founder-key',PORT:String(port),DATABASE_PATH:database,UPLOAD_DIR:path.join(root,'uploads'),PUBLIC_BASE_URL:base,ALLOWED_ORIGINS:base},stdio:['ignore','pipe','pipe']});
  let logs='';child.stdout.on('data',b=>logs+=b);child.stderr.on('data',b=>logs+=b);
  const pause=ms=>new Promise(r=>setTimeout(r,ms));
  async function request(actor,route,method='GET',body,org=actor.org){return fetch(base+route,{method,headers:{cookie:`fp_session=${actor.token}`,'X-Organisation-Id':org,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});}
@@ -89,6 +100,10 @@ test('runtime tenant boundaries and atomic offer allocation',async()=>{
   assert.equal((await request(owner,adminPermissionPath,'PUT',{mode:'custom',revision:0,grants:['dashboard.read']})).status,200);
   const adminDashboard=await (await request(restrictedAdmin,'/api/saas/dashboard')).json();assert.deepEqual(adminDashboard.metrics,{workers:0,ready:0,attention:0,jobs:0,expiring:0},'dashboard must not disclose denied workforce or jobs');
   const adminBoard=await (await request(restrictedAdmin,'/api/saas/command-centre')).json();assert.equal(adminBoard.finance,null);assert.equal(adminBoard.team.total,0);assert.equal(adminBoard.inbox.week,0);
+  assert.equal(adminBoard.availability.finance,false);
+  assert.equal(adminBoard.availability.team,false);
+  assert.equal(adminBoard.availability.inbox,false);
+
   assert.equal((await request(restrictedAdmin,'/api/saas/message-delivery')).status,403,'old admin role does not override individual restrictions');
   assert.equal((await request(owner,'/api/saas/team-accounts/members/'+owner.id+'/permissions','PUT',{mode:'custom',revision:0,grants:[]})).status,409,'staff editor cannot remove owner authority');
   db.prepare("UPDATE memberships SET status='suspended' WHERE user_id=?").run(restrictedAdmin.id);
@@ -171,7 +186,11 @@ test('runtime tenant boundaries and atomic offer allocation',async()=>{
   const token=invite.invite_path.split('#')[1],accept={token,email:staffEmail,password:staffPassword,consent:true};
   const storedInvite=db.prepare('SELECT * FROM team_account_invites WHERE id=?').get(invite.id);assert.notEqual(storedInvite.token_hash,token);
   assert.equal((await request(owner,'/api/saas/team-accounts/accept','POST',accept)).status,400,'new user needs mailbox verification');
-  db.prepare('INSERT INTO team_invite_verifications(invite_id,code_hash,expires_at,sent_at) VALUES (?,?,?,?)').run(invite.id,crypto.createHash('sha256').update(invite.id+':654321').digest('hex'),later,now);
+  db.prepare('INSERT INTO team_invite_verifications(invite_id,code_hash,expires_at,sent_at) VALUES (?,?,?,?)').run(invite.id,verificationCodeDigest(otpEnv,'team-invite-email',invite.id,'654321'),later,now);
+  const setInviteCode=db.prepare('UPDATE team_invite_verifications SET code_hash=? WHERE invite_id=?');
+  setInviteCode.run(crypto.createHash('sha256').update(invite.id+':654321').digest('hex'),invite.id);
+  assert.equal((await request(owner,'/api/saas/team-accounts/accept','POST',{...accept,email_code:'654321'})).status,400,'legacy unkeyed digest rejected');
+  setInviteCode.run(verificationCodeDigest(otpEnv,'team-invite-email',invite.id,'654321'),invite.id);
   assert.equal((await request(owner,'/api/saas/team-accounts/accept','POST',{...accept,email_code:'111111'})).status,400);
   assert.equal((await request(owner,'/api/saas/team-accounts/accept','POST',{...accept,email_code:'654321'})).status,201);
   assert.equal((await request(owner,'/api/saas/team-accounts/accept','POST',{...accept,email_code:'654321'})).status,400,'single use');
@@ -198,7 +217,7 @@ test('runtime tenant boundaries and atomic offer allocation',async()=>{
   assert.equal((await request(owner,'/api/saas/team-accounts/accept','POST',{...reaccept,password:'incorrect password'})).status,401,'existing password cannot be replaced through invitation');
   db.prepare('UPDATE users SET email_verified=0 WHERE id=?').run(staff.id);
   assert.equal((await request(owner,'/api/saas/team-accounts/accept','POST',reaccept)).status,400,'existing unverified mailbox also needs verification');
-  db.prepare('INSERT INTO team_invite_verifications(invite_id,code_hash,expires_at,sent_at) VALUES (?,?,?,?)').run(reissued.id,crypto.createHash('sha256').update(reissued.id+':654321').digest('hex'),later,now);
+  db.prepare('INSERT INTO team_invite_verifications(invite_id,code_hash,expires_at,sent_at) VALUES (?,?,?,?)').run(reissued.id,verificationCodeDigest(otpEnv,'team-invite-email',reissued.id,'654321'),later,now);
   assert.equal((await request(owner,'/api/saas/team-accounts/accept','POST',{...reaccept,email_code:'654321'})).status,201);
   assert.equal(db.prepare('SELECT password_hash FROM users WHERE id=?').get(staff.id).password_hash,staff.password_hash);
   assert.equal((await request(owner,`/api/saas/team-accounts/members/${staff.id}`,'DELETE')).status,200);
@@ -222,7 +241,7 @@ test('runtime tenant boundaries and atomic offer allocation',async()=>{
   assert.equal((await request(owner,`/api/saas/team-accounts/members/${staff.id}`,'DELETE')).status,200);
   assert.ok(db.prepare('SELECT 1 FROM memberships WHERE organisation_id=? AND user_id=?').get(orgB,staff.id),'revocation preserves other business membership');
   const hiringRole=crypto.randomUUID(),hiringAd=crypto.randomUUID();
-  db.prepare("INSERT INTO hiring_roles(id,organisation_id,title,employment_type,public_token,created_at,updated_at) VALUES (?,?,?,'casual',?,?,?)").run(hiringRole,orgA,'Office assistant',crypto.randomUUID(),now,now);
+  db.prepare("INSERT INTO hiring_roles(id,organisation_id,title,employment_type,public_token,created_at,updated_at) VALUES (?,?,?,'casual',?,?,?)").run(hiringRole,orgA,'Office assistant',crypto.randomBytes(12).toString('hex'),now,now);
   db.prepare("INSERT INTO hiring_ads(id,organisation_id,role_id,platform,body,status,created_at) VALUES (?,?,?,'email','Invitation to apply','draft',?)").run(hiringAd,orgA,hiringRole,now);
   const sendPath=`/api/saas/hiring/ads/${hiringAd}/send`,sendBody={request_id:crypto.randomUUID(),email:'applicant@example.invalid',phone:'0412345678',message:'Please review the role',follow_up:true};
   assert.equal((await request(employee,sendPath,'POST',sendBody)).status,403);
@@ -237,11 +256,26 @@ test('runtime tenant boundaries and atomic offer allocation',async()=>{
   assert.equal((await request(employee,'/api/saas/message-delivery/settings','PUT',{follow_ups:false})).status,403);
   assert.equal((await (await request(outsider,'/api/saas/message-delivery')).json()).deliveries.length,0);
   const recoveryActor=user('employee',orgA,'recovery-test@example.invalid'),challenge=crypto.randomUUID();
-  db.prepare('INSERT INTO account_recovery_challenges(id,user_id,recovery_type,channel,destination,code_hash,expires_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)').run(challenge,recoveryActor.id,'password','sms','+61412345678',crypto.createHash('sha256').update(challenge+':012345').digest('hex'),later,now,now);
+  db.prepare('INSERT INTO account_recovery_challenges(id,user_id,recovery_type,channel,destination,code_hash,expires_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)').run(challenge,recoveryActor.id,'password','sms','+61412345678',verificationCodeDigest(otpEnv,'account-recovery',challenge,'012345'),later,now,now);
+  const setRecoveryCode=db.prepare('UPDATE account_recovery_challenges SET code_hash=? WHERE id=?');
+  setRecoveryCode.run(crypto.createHash('sha256').update(challenge+':012345').digest('hex'),challenge);
+  assert.equal((await request(recoveryActor,'/api/saas/recovery/verify','POST',{challenge_id:challenge,code:'012345'})).status,401,'legacy unkeyed recovery rejected');
+  setRecoveryCode.run(verificationCodeDigest(otpEnv,'account-recovery',challenge,'012345'),challenge);
   const recovered=await request(recoveryActor,'/api/saas/recovery/verify','POST',{challenge_id:challenge,code:'۰۱۲ ۳۴۵'});assert.equal(recovered.status,200);const recovery=await recovered.json();assert.ok(recovery.reset_token);
   assert.equal((await request(recoveryActor,'/api/saas/recovery/verify','POST',{challenge_id:challenge,code:'012345'})).status,409,'recovery code is single-use');
   assert.equal((await request(recoveryActor,'/api/saas/recovery/reset-password','POST',{challenge_id:challenge,reset_token:recovery.reset_token,password:'Recovered password 42!',confirm_password:'Recovered password 42!'})).status,200);
   assert.equal((await request(recoveryActor,'/api/saas/me')).status,401,'reset invalidates existing sessions');
+  // Synthetic deletion challenge only; cancel the scheduled request immediately.
+  const deletion=crypto.randomUUID(),deletionCode='034567';
+  db.prepare("INSERT INTO account_deletion_requests(id,organisation_id,requested_by_user_id,status,code_hash,expires_at,requested_at) VALUES (?,?,?,'pending_verification',?,?,?)").run(deletion,orgA,owner.id,crypto.createHash('sha256').update(deletion+':'+deletionCode).digest('hex'),later,now);
+  const confirmDeletion=actor=>request(actor,'/api/saas/account/deletion/confirm','POST',{request_id:deletion,code:deletionCode,confirm_text:'DELETE MY ACCOUNT'});
+  assert.equal((await confirmDeletion(owner)).status,401,'legacy unkeyed deletion code rejected');
+  db.prepare('UPDATE account_deletion_requests SET code_hash=? WHERE id=?').run(verificationCodeDigest(otpEnv,'account-deletion',deletion,deletionCode),deletion);
+  assert.equal((await confirmDeletion(outsider)).status,410);
+  assert.equal((await confirmDeletion(owner)).status,200);
+  assert.equal((await request(owner,'/api/saas/account/deletion/cancel','POST',{})).status,200);
+  assert.equal(db.prepare('SELECT status FROM account_deletion_requests WHERE id=?').get(deletion).status,'cancelled');
+
 
  }finally{
   child.kill();await new Promise(resolve=>child.once('exit',resolve));db.close();try{rmSync(root,{recursive:true,force:true,maxRetries:10,retryDelay:200})}catch{}

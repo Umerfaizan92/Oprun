@@ -1,8 +1,93 @@
 import {BRAND} from '../src/brand.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {renderEmail,platformBrand} from '../src/email-templates.js';
+import {renderEmail,platformBrand,tenantBrandFor} from '../src/email-templates.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import {sendSaasVerificationEmail} from '../src/mailer.js';
+test('tenant email logo is bounded, tenant-bound and falls back safely', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'email-logo-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const org = randomUUID(), other = randomUUID(), name = randomUUID() + '.png';
+  const directory = path.join(root, 'branding', org);
+  fs.mkdirSync(directory, { recursive: true });
+  const file = path.join(directory, name);
+  const protectedFile = path.join(root, 'protected.png');
+  const valid = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1r8AAAAASUVORK5CYII=', 'base64');
+  fs.writeFileSync(protectedFile, valid);
+  const managed = '/api/saas/branding/logo/' + org + '/' + name;
+  let logo = managed;
+  const db = { prepare() { return { get(id) {
+    assert.equal(id, org);
+    return { name: 'Synthetic business', logo };
+  } }; } };
+  const brand = () => tenantBrandFor(db, root, org);
+  const refused = (reason) => {
+    const b = brand();
+    assert.deepEqual(b.attachments, [], reason);
+    assert.equal(b.logoSrc, '', reason);
+    assert.equal(b.name, 'Synthetic business');
+    const rendered = renderEmail(b, { heading: 'Test email' });
+    assert.match(rendered.html, /Synthetic business/);
+    assert.doesNotMatch(rendered.html, /cid:brandlogo/);
+  };
+
+  fs.writeFileSync(file, valid);
+  assert.deepEqual(brand().attachments, [{ filename: name, content: valid.toString('base64'), contentId: 'brandlogo' }]);
+  assert.equal(brand().logoSrc, 'cid:brandlogo');
+  for (const source of ['/api/saas/branding/logo/' + other + '/' + name, 'https://example.invalid/' + name, managed + '?x=1']) {
+    logo = source;
+    refused('non-canonical or wrong tenant URL');
+  }
+  logo = managed;
+  fs.unlinkSync(file);
+  refused('missing file');
+  fs.symlinkSync(protectedFile, file);
+  refused('symlink');
+  fs.unlinkSync(file);
+  fs.linkSync(protectedFile, file);
+  refused('hard link');
+  fs.unlinkSync(file);
+  fs.mkdirSync(file);
+  refused('directory');
+  fs.rmdirSync(file);
+  if (process.platform !== 'win32') {
+    execFileSync('mkfifo', [file]);
+    refused('FIFO');
+    fs.unlinkSync(file);
+  }
+  for (const bytes of [Buffer.alloc(0), Buffer.from('not an image'), Buffer.alloc(1_000_000)]) {
+    fs.writeFileSync(file, bytes);
+    refused('empty, invalid or oversized image');
+  }
+  fs.writeFileSync(file, valid);
+  const read = fs.readSync;
+  const mutation = t.mock.method(fs, 'readSync', (...args) => {
+    const n = read(...args);
+    fs.truncateSync(file, valid.length - 1);
+    return n;
+  });
+  try { refused('file changed during read'); } finally { mutation.mock.restore(); }
+  fs.writeFileSync(file, valid);
+  const moved = directory + '-moved';
+  fs.renameSync(directory, moved);
+  fs.symlinkSync(moved, directory);
+  refused('symlinked tenant directory');
+  fs.unlinkSync(directory);
+  fs.renameSync(moved, directory);
+  const branding = path.dirname(directory);
+  fs.renameSync(branding, branding + '-moved');
+  fs.symlinkSync(branding + '-moved', branding);
+  refused('symlinked branding directory');
+  fs.unlinkSync(branding);
+  fs.renameSync(branding + '-moved', branding);
+  assert.deepEqual(fs.readFileSync(protectedFile), valid);
+  assert.equal(brand().logoSrc, 'cid:brandlogo');
+});
+
 test('email frame preserves branded actions, plain text and escaped private values',()=>{
  const result=renderEmail(platformBrand({PUBLIC_BASE_URL:'https://example.test'}),{heading:'Join <team>',paragraphs:['Welcome & verify'],facts:[['Code','123456']],button:{label:'Continue',url:'https://example.test/invite#private'},notes:['Expires in 10 minutes']});
  assert.match(result.html,/Join &lt;team&gt;/);assert.ok(result.html.includes('border-top:4px solid '+BRAND.colors.gold),'MB-12: the brand gold from src/brand.js');assert.match(result.html,/<img src="https:\/\/example\.test\/saas\/oprun-icon-192\.png" alt="Oprun"/,'the approved mark is used without redrawing');assert.match(renderEmail({...platformBrand({}),logoSrc:''},{heading:'Fallback'}).html,/>O<\/td>/,'the existing text fallback remains available');assert.match(result.html,/https:\/\/example.test\/invite#private/);

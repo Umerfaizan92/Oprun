@@ -24,7 +24,7 @@
     try {
       const f = await api('/api/operator/founder-identity');
       const s = $('#founder-status');
-      if (f.individual_founder?.status === 'active') s.textContent = `Enrolled: ${f.individual_founder.name} (${f.individual_founder.email}). Recovery codes left: ${f.recovery_codes_remaining}. Shared-key sign-in for people: ${f.shared_key_human_login || 'enabled'}.`;
+      if (f.individual_founder?.status === 'active') s.textContent = `Enrolled: ${f.individual_founder.name} (${f.individual_founder.email}). Recovery codes left: ${f.recovery_codes_remaining}. Shared-key sign-in for people: ${f.shared_key_human_login || 'unavailable'}.`;
       else { s.textContent = f.individual_founder ? 'Enrolment started but not confirmed. Start again to get a new authenticator code.' : 'No individual Founder sign-in yet.'; $('#founder-enrol-form').hidden = false; }
     } catch (e) { $('#founder-status').textContent = e.status === 403 || e.status === 401 ? 'Founder sign-in is needed to manage Founder identity.' : e.message; }
     form('#founder-enrol-form', async (d) => {
@@ -107,15 +107,25 @@
   async function usage() {
     try {
       const r = await api('/api/operator/ai-usage');
-      const m = r.margin || {}; $('#ai-margin').textContent = `Status: ${m.status || 'unverified'}. Minimum operating margin: ${Math.round((m.minimum_operating_margin || 0.9) * 100)}%. ${m.reason || ''} ${r.cost_basis || ''}`;
-      const paid = (f) => (f === 'subscriber' ? 'Subscriber' : 'OPRUN');
-      fill('#ai-operations', r.by_operation || [], (o) => [o.operation, paid(o.funding), o.calls, o.failed, o.counted_units, o.cost_microcents ? 'A$' + (o.cost_microcents / 1e8).toFixed(2) : 'Unverified']);
+      const m = r.margin || {}; $('#ai-margin').textContent = `Status: ${m.status || 'unverified'}. Minimum operating margin: ${Number.isFinite(m.minimum_operating_margin) ? Math.round(m.minimum_operating_margin * 100) + '%' : 'Not recorded'}. ${m.reason || ''} ${r.cost_basis || ''}`;
+      const paid = (f) => f === 'subscriber' ? 'Subscriber' : f === 'oprun' ? 'OPRUN' : 'Unknown funding';
+      const costLabel = (r) => {
+        if (r.funding === 'subscriber') return 'Subscriber-funded';
+        if (r.funding && r.funding !== 'oprun') return 'Unknown funding';
+        if (!Number.isFinite(r.cost_microcents)) return r.calls > 0 && r.calls === r.failed ? 'Released' : 'Unverified';
+        const amount = 'A$' + (r.cost_microcents / 1e8).toFixed(2);
+        if (!Number.isInteger(r.unknown_cost_calls)) return amount + ' (coverage unknown)';
+        return r.unknown_cost_calls > 0
+          ? amount + ' (partial; ' + r.unknown_cost_calls + ' unknown)'
+          : amount + ' (estimated)';
+      };
+      fill('#ai-operations', r.by_operation || [], (o) => [o.operation, paid(o.funding), o.calls, o.failed, o.counted_units, costLabel(o)]);
       fill('#ai-organisations', r.by_organisation || [], (o) => [o.business || o.organisation_id, o.week_units, o.month_units]);
       fill('#ai-budgets', r.budgets || [], (b) => [`${b.scope} ${b.scope_id}`, b.operation, b.weekly_units, b.monthly_units, b.status]);
-      const money = (m) => (m ? 'A$' + (m / 1e8).toFixed(2) : '—'), dash = (v) => (v == null ? '—' : v);
+      const dash = (v) => (v == null ? '—' : v);
       const biz = Object.fromEntries((r.by_organisation || []).map((o) => [o.organisation_id, o.business || o.organisation_id]));
       fill('#ai-remaining', r.remaining || [], (o) => [biz[o.organisation_id] || o.organisation_id, dash(o.month_used), dash(o.month_limit), dash(o.month_remaining)]);
-      fill('#ai-members', r.by_member || [], (m) => [m.name || 'Former member', m.business || m.organisation_id, m.week_units, m.month_units, money(m.cost_microcents)]);
+      fill('#ai-members', r.by_member || [], (m) => [m.name || 'Former member', m.business || m.organisation_id, m.week_units, m.month_units, costLabel(m)]);
       fill('#ai-rates', r.rates || [], (x) => [x.operation, x.provider, (x.microcents_per_unit / 1e6).toFixed(4) + ' cents per ' + x.unit, x.status, x.source]);
       fill('#ai-actors', r.by_actor || [], (a) => [a.actor_kind, a.source, a.calls, a.units]);
       $('#ai-anomalies').replaceChildren(...((r.anomalies || []).length ? r.anomalies.map((a) => li(a.kind === 'weekly_spike' ? `${a.organisation_id}: ${a.week_units} this week against a recent average of ${a.prior_weekly_average}` : `${a.organisation_id}: ${a.failed} of ${a.calls} calls failed this week`)) : [li('No anomalies this week.')]));

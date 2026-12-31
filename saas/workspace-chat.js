@@ -68,7 +68,7 @@
     bMin.onclick=()=>{state=state==='min'?'normal':'min';apply();if(state==='normal'){load(true);ta.focus()}};
     bMax.onclick=()=>{state=state==='max'?'normal':'max';apply();log.scrollTop=log.scrollHeight};
     panel.querySelector('.sc-head').addEventListener('dblclick',e=>{if(!e.target.closest('button')){state=state==='max'?'normal':'max';apply()}});
-    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&state!=='closed'){if(state==='max'){state='normal';apply()}else {close();launch.focus()}}});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented&&!document.querySelector('dialog:modal')&&state!=='closed'){if(state==='max'){state='normal';apply()}else {close();launch.focus()}}});
     window.addEventListener('superpro:floating-chat',e=>{if(e.detail?.active==='copilot'){state='closed';apply();launch.hidden=true}else if(!e.detail?.active&&state==='closed'&&permitted('read'))launch.hidden=false});
 
     function ticks(m){

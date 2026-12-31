@@ -84,7 +84,7 @@ html.mc-open{overflow:hidden}
 .mc-seg{display:flex;gap:6px;flex-wrap:wrap}
 .mc-seg button{flex:1 1 auto;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid #39424f;background:transparent;color:#f2f4f7;font:inherit;font-weight:600;cursor:pointer}
 .mc-seg button[aria-checked="true"]{background:color-mix(in srgb,var(--sp-gold-400) 18%,transparent);border-color:var(--sp-gold-400);color:var(--sp-gold-200)}
-.mc-rec{margin:0;padding:6px 12px;border-radius:999px;background:rgba(255,92,92,.14);border:1px solid rgba(255,120,120,.4);color:#ffd0c8;font-size:.85rem;width:max-content;max-width:100%}
+.mc-rec{margin:0;padding:8px 12px;border-radius:12px;line-height:1.4;box-sizing:border-box;background:rgba(255,92,92,.14);border:1px solid rgba(255,120,120,.4);color:#ffd0c8;font-size:.85rem;width:max-content;max-width:100%}
 .mc-captions{display:grid;gap:2px;padding:8px 12px;border-radius:12px;background:rgba(0,0,0,.6);font-size:.95rem;line-height:1.4}
 .mc-captions p{margin:0}
 .mc-lines{margin:0;padding:0 0 0 18px;max-height:40vh;overflow:auto;display:grid;gap:4px;font-size:.9rem}

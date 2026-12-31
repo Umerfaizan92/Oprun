@@ -100,6 +100,23 @@
   async function testProvider(provider){try{const r=await api('/api/saas/payments/settings/test',{method:'POST',body:JSON.stringify({provider})});note(r.message)}catch(err){note(err.message,true)}}
   const kpi=(label,value,sub,tone)=>el('article',{class:`panel finance-kpi fin-${tone||'plain'}`},el('small',{text:label}),el('strong',{text:value}),sub?el('span',{text:sub}):null);
 
+  function reportedRevenue(o){
+    const r=o?.revenue;
+    if(r?.available!==true ||
+       !Number.isSafeInteger(r.current_cents) ||
+       r.current_cents!==o.totals?.paid_30d_cents ||
+       r.currency!==o.currency ||
+       !/^[A-Z]{3}$/.test(r.currency||'')) return 'Unavailable';
+    try{
+      const f=new Intl.NumberFormat(document.documentElement.lang||'en-AU',{
+        style:'currency',currency:r.currency,currencyDisplay:'code'
+      });
+      if(f.resolvedOptions().maximumFractionDigits===0 &&
+         r.current_cents%100!==0) return 'Review amount';
+      return f.format(r.current_cents/100);
+    }catch{return 'Unavailable'}
+  }
+
   async function load(){
     const host=$('#pay-root');if(!host)return;
     try{
@@ -109,7 +126,7 @@
       const tab=document.querySelector('[data-fin-tab="payments"]');if(tab)tab.dataset.unread=o.unread_notices||'';
       const settingsBox=el('details',{class:'panel pay-settings-box'},el('summary',{text:'Payment settings: connect Stripe or PayPal, bank details, late fees'}),settingsForm());
       host.replaceChildren(...[
-        el('div',{class:'finance-kpi-grid'},kpi('Waiting to be paid',money(t.unpaid_cents),`${t.unpaid_count} job${t.unpaid_count===1?'':'s'}`,t.unpaid_cents?'warn':'plain'),kpi('Overdue',money(t.overdue_cents),`${t.overdue_count} job${t.overdue_count===1?'':'s'}`,t.overdue_count?'bad':'plain'),kpi('Received, last 30 days',money(t.paid_30d_cents),'Counted in your profit automatically','good'),kpi('Late fees added',money(t.late_fees_cents),o.terms.late_fee_enabled?`${o.terms.late_fee_percent}% after ${o.terms.days} days`:'Late fees are off')),
+        el('div',{class:'finance-kpi-grid'},kpi('Waiting to be paid',money(t.unpaid_cents),`${t.unpaid_count} job${t.unpaid_count===1?'':'s'}`,t.unpaid_cents?'warn':'plain'),kpi('Overdue',money(t.overdue_cents),`${t.overdue_count} job${t.overdue_count===1?'':'s'}`,t.overdue_count?'bad':'plain'),kpi('Received, last 30 days',reportedRevenue(o),o.revenue?.available===true?'Recorded payments':'Reporting requires verification',o.revenue?.available===true?'good':'warn'),kpi('Late fees added',money(t.late_fees_cents),o.terms.late_fee_enabled?`${o.terms.late_fee_percent}% after ${o.terms.days} days`:'Late fees are off')),
         !ways().length?el('article',{class:'panel pay-callout'},el('b',{text:'Set up how you get paid'}),el('p',{text:'Connect your Stripe or PayPal account, or add bank details, to send payment links. Your customers pay you directly.'})):null,
         el('article',{class:'panel list-panel'},el('div',{class:'panel-head'},el('div',{},el('span',{class:'panel-kicker',text:'MONEY OWED TO YOU'}),el('h2',{text:'Unpaid jobs'})),el('button',{type:'button',class:'secondary-button compact',text:'Check reminders now',onclick:async()=>{try{const r=await api('/api/saas/payments/run-cycle',{method:'POST'});note(`Checked ${r.summary.checked} jobs. ${r.summary.fees_applied} late fee${r.summary.fees_applied===1?'':'s'} added, ${r.summary.notices} new message${r.summary.notices===1?'':'s'}.`);await load()}catch(err){note(err.message,true)}}})),
           el('div',{class:'record-list'},...(o.unpaid.length?o.unpaid.map(j=>owedCard(j,p.payments)):[el('div',{class:'empty-state'},el('b',{text:'Nothing is waiting to be paid'}),el('span',{text:'Jobs with a price and a balance appear here.'}))]))),

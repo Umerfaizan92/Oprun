@@ -25,9 +25,9 @@ test('workspace transport keys are encrypted, isolated and never fall back after
  const stored=db.prepare("SELECT settings_json FROM organisation_integrations WHERE organisation_id='a' AND provider='email_sms'").get().settings_json;
  assert.equal(stored.includes('test-owned-email-key'),false);
  assert.equal(transports.environment('a',{RESEND_API_KEY:'test-platform'}).RESEND_API_KEY,'test-owned-email-key');
- assert.equal(transports.environment('b',{RESEND_API_KEY:'test-platform'}).RESEND_API_KEY,'test-platform','legacy platform transport is explicitly separate');
+ assert.equal(transports.environment('b',{RESEND_API_KEY:'test-platform'}).RESEND_API_KEY,undefined,'an unconfigured subscriber cannot inherit platform keys');
  assert.equal(transports.environment('a',{RESEND_OUTBOUND_API_KEY:'test-platform-outbound'}).RESEND_OUTBOUND_API_KEY,'','owned transports must not inherit the Oprun sending key');
- assert.equal(transports.environment('b',{RESEND_OUTBOUND_API_KEY:'test-platform-outbound'}).RESEND_OUTBOUND_API_KEY,'test-platform-outbound');
+ assert.equal(transports.environment('b',{RESEND_OUTBOUND_API_KEY:'test-platform-outbound'}).RESEND_OUTBOUND_API_KEY,undefined);
  assert.equal(transports.credentials('b'),null);
  assert.equal(transports.environment('a',{PLATFORM_NOTICE_FROM:'platform@example.org',NOTIFY_FROM:'platform@example.org'}).PLATFORM_NOTICE_FROM,'hello@business.example','follow-ups keep the owned sender rather than inheriting the platform sender');
  await assert.rejects(()=>transports.save('b','email',{api_key:'test-second-key',sender:'hello@business.example'}),/another workspace/);
@@ -58,14 +58,18 @@ test('real API OAuth callbacks respect the supplemental cookie, legacy TikTok ca
  const owner=await seedOwner(s);await s.call('GET','/api/saas/integrations/self-service',{cookie:owner.cookie});
  const begin=async provider=>{
   const res=await fetch(s.base+'/api/saas/integrations/self-service/'+provider+'/authorise',{method:'POST',headers:{cookie:owner.cookie,origin:s.base,'content-type':'application/json'},body:'{}'});
-  assert.equal(res.status,200,await res.clone().text());const data=await res.json();return {state:new URL(data.authorize_url).searchParams.get('state'),cookie:res.headers.getSetCookie().find(c=>c.startsWith('sp_connect_'))};
+  assert.equal(res.status,200,await res.clone().text());const data=await res.json();return {params:new URL(data.authorize_url).searchParams,state:new URL(data.authorize_url).searchParams.get('state'),cookie:res.headers.getSetCookie().find(c=>c.startsWith('sp_connect_'))};
  };
  const g=await begin('google_seo');assert.match(g.cookie,/SameSite=Lax/);assert.match(g.cookie,/Path=\/api\/saas\/integrations\/oauth\/google_seo\/callback/);
+ assert.equal(g.params.get('code_challenge_method'),'S256');assert.match(g.params.get('code_challenge'),/^[A-Za-z0-9_-]{43}$/);
  const callback=async(path,f,cookie)=>fetch(s.base+path+'?state='+f.state+'&error=access_denied',{redirect:'manual',headers:cookie?{cookie:cookie.split(';')[0]}:{}});
  const path='/api/saas/integrations/oauth/google_seo/callback';
  assert.match((await callback(path,g)).headers.get('location'),/invalid/);
  assert.match((await callback(path,g,g.cookie)).headers.get('location'),/cancelled/);
  assert.match((await callback(path,g,g.cookie)).headers.get('location'),/invalid/);
+ const pending=await begin('google_seo');
+ assert.equal((await s.call('DELETE','/api/saas/integrations/self-service/google_seo',{cookie:owner.cookie})).status,200);
+ assert.match((await callback(path,pending,pending.cookie)).headers.get('location'),/invalid/);
  const tk=await begin('tiktok');assert.match(tk.cookie,/Path=\/api\/tiktok\/callback/);
  assert.match((await callback('/api/tiktok/callback',tk,tk.cookie)).headers.get('location'),/cancelled/);
 });
@@ -78,7 +82,7 @@ test('signed tenant SMS webhook cannot update another workspace and routes only 
  const runtime=createIntegrationRuntime({env:{INTEGRATION_ENCRYPTION_KEY:key}}),now=new Date().toISOString();
  db.prepare("UPDATE organisation_integrations SET status='connected',settings_json=? WHERE organisation_id=? AND provider='email_sms'").run(JSON.stringify({tenant_transport:true,token_bundle:runtime.encryptBundle({sms:{api_key:'test-sms-key',number:'+61411111111',public_key:raw}})}),a.org);
  db.prepare("INSERT INTO comms_channels(organisation_id,channel,address,status,activated_at,created_at) VALUES (?,'sms','+61411111111','active',?,?)").run(a.org,now,now);
- for(const [org,id]of [[a.org,'owned'],[b.org,'other']])db.prepare("INSERT INTO communication_deliveries(id,organisation_id,channel,recipient,provider,provider_id,status,category,subject,created_at) VALUES (?,?,'sms','+61422222222','telnyx',?,'accepted','message','test',?)").run(crypto.randomUUID(),org,id,now);
+ for(const [org,id]of [[a.org,'owned'],[b.org,'other']])db.prepare("INSERT INTO communication_deliveries(id,organisation_id,channel,recipient,provider,provider_id,status,category,subject,created_at,account_scope) VALUES (?,?,'sms','+61422222222','telnyx',?,'accepted','message','test',?,?)").run(crypto.randomUUID(),org,id,now,'tenant:'+org);
  const hook=async(event_type,payload,signatureKey=privateKey)=>{
   const body=JSON.stringify({data:{id:crypto.randomUUID(),event_type,payload}}),ts=String(Math.floor(Date.now()/1000)),sig=crypto.sign(null,Buffer.from(ts+'|'+body),signatureKey).toString('base64');
   const res=await fetch(s.base+'/api/webhooks/communications/telnyx/'+a.org,{method:'POST',headers:{'content-type':'application/json','telnyx-timestamp':ts,'telnyx-signature-ed25519':sig},body});return {status:res.status,json:await res.json()};
@@ -106,7 +110,7 @@ test('Google resource selection reconciles SEO links without changing another wo
 
 test('signed tenant email verifies the account, recipient and receipt ownership before routing',async()=>{
  const {installTenantIntegrationWebhooks}=await import('../src/integration-webhooks.js');
- const db=new Database(':memory:');db.exec(`CREATE TABLE communication_deliveries(organisation_id TEXT,provider TEXT,provider_id TEXT);CREATE TABLE comms_channels(organisation_id TEXT,channel TEXT,address TEXT,status TEXT);INSERT INTO communication_deliveries VALUES ('a','resend','a-mail'),('b','resend','b-mail');INSERT INTO comms_channels VALUES ('a','email','hello@business.org','active');`);
+ const db=new Database(':memory:');db.exec(`CREATE TABLE communication_deliveries(organisation_id TEXT,provider TEXT,provider_id TEXT,channel TEXT,account_scope TEXT);CREATE TABLE comms_channels(organisation_id TEXT,channel TEXT,address TEXT,status TEXT);INSERT INTO communication_deliveries VALUES ('a','resend','a-mail','email','tenant:a'),('b','resend','b-mail','email','tenant:b');INSERT INTO comms_channels VALUES ('a','email','hello@business.org','active');`);
  const routes=new Map(),receipts=[],inbound=[],retrievals=[],secret=crypto.randomBytes(32),otherSecret=crypto.randomBytes(32);
  const webhooks=installTenantIntegrationWebhooks({post:(route,handler)=>routes.set(route,handler)},{db,credentials:org=>({email:{api_key:'test-owned-'+org,sender:org==='a'?'hello@business.org':'other@business.org',webhook_secret:'whsec_'+(org==='a'?secret:otherSecret).toString('base64')}}),verifyTelnyx:()=>false,receipt:(...r)=>receipts.push(r),receiveEmail:r=>inbound.push(r),receiveResend:async(key,id)=>{retrievals.push({key,id});return {data:{from:'person@example.org',to:['hello@business.org'],subject:'Hello',text:'Please call'}}}});
  const invoke=async(event,org='a',signingKey=secret)=>{
@@ -120,10 +124,10 @@ test('signed tenant email verifies the account, recipient and receipt ownership 
  assert.equal((await invoke({type:'email.received',data:{email_id:'received',to:['hello@business.org']}})).result.routed,true);
  assert.equal(retrievals[0].key,'test-owned-a');assert.equal(inbound[0].organisation_id,'a');
  const early=await invoke({type:'email.delivered',data:{email_id:'early-owned'}});assert.equal(early.result.pending,true);assert.equal(receipts.length,1);
- db.prepare('INSERT INTO communication_deliveries VALUES (?,?,?)').run('a','resend','early-owned');
+ db.prepare('INSERT INTO communication_deliveries VALUES (?,?,?,?,?)').run('a','resend','early-owned','email','tenant:a');
  assert.equal(webhooks.applyPending('b','resend','early-owned'),0);assert.equal(webhooks.applyPending('a','resend','early-owned'),1);assert.equal(webhooks.applyPending('a','resend','early-owned'),0,'receipt replay is idempotent');
  await invoke({type:'email.delivered',data:{email_id:'early-other'}});
- db.prepare('INSERT INTO communication_deliveries VALUES (?,?,?)').run('b','resend','early-other');webhooks.flushPending();
+ db.prepare('INSERT INTO communication_deliveries VALUES (?,?,?,?,?)').run('b','resend','early-other','email','tenant:b');webhooks.flushPending();
  assert.equal(receipts.length,2,'a queued event cannot apply to a later record in a different workspace');db.close();
 });
 
@@ -174,5 +178,13 @@ test('website proof: new records use _oprun, older _superpro records still verif
  // The other workspace's value under either name never verifies this one.
  db.prepare("UPDATE organisation_integrations SET settings_json=? WHERE organisation_id='old'").run(JSON.stringify({website:{...old,verified:false,verification_value:'superpro-verification=zzz'}}));
  await assert.rejects(()=>t.verifyWebsite('old'),/does not match/);
+ db.close();
+});
+
+test('transport verification cannot commit after access is withdrawn',async()=>{
+ const {db,transports}=fixture();
+ await assert.rejects(transports.save('a','email',{api_key:'test-owned-email-key',sender:'hello@business.example'},()=>false),{status:409});
+ assert.ok(!transports.credentials('a'));
+ assert.equal(db.prepare('SELECT count(*) n FROM comms_channels').get().n,0);
  db.close();
 });

@@ -156,3 +156,188 @@ test('the least-privilege backup IAM policy and lifecycle rules cover every pref
   const code = fs.readFileSync('src/reliability/backup.js', 'utf8');
   for (const k of ['snapshots', 'config']) assert.match(code, new RegExp(`prefix\\('${k}'\\)`));
 });
+test('AUD-07: HTTP call review metadata respects subscriber permissions', async (t) => {
+  const s = await startServer({});
+  t.after(() => s.stop());
+
+  const owner = await seedOwner(s, {
+    business: 'Review Test Business'
+  });
+
+  const other = await seedOwner(s, {
+    business: 'Separate Test Business',
+    email: 'aud07-other@example.test'
+  });
+
+  const manager = await member(s, owner, 'manager');
+  const employee = await member(s, owner, 'employee');
+
+  const endpoint = '/api/saas/comms/voice';
+  const permissionEndpoint =
+    `/api/saas/team-accounts/members/${manager.uid}/permissions`;
+
+  const now = new Date().toISOString();
+
+  const review = JSON.stringify({
+    method: 'owner_review',
+    review_required: true,
+    review_reason: 'ambiguous_speaker_attribution',
+    summary: 'AUD07_PRIVATE_INTERNAL_SUMMARY'
+  });
+
+  const db = new Database(s.dbPath);
+
+  try {
+    const insert = db.prepare(`
+      INSERT INTO voice_calls (
+        call_control_id, organisation_id, scope, stage,
+        started_at, updated_at, summary_json
+      ) VALUES (?, ?, 'business', 'ended', ?, ?, ?)
+    `);
+
+    insert.run('aud07-review', owner.org, now, now, review);
+    insert.run('aud07-normal', owner.org, now, now, '{}');
+    insert.run('aud07-foreign', other.org, now, now, review);
+  } finally {
+    db.close();
+  }
+
+  const readCalls = actor => s.call('GET', endpoint, {
+    cookie: actor.cookie
+  });
+
+  const assertDenied = r => {
+    assert.equal(r.status, 403, r.text);
+    assert.ok(!r.text.includes('aud07-review'));
+    assert.ok(!r.text.includes('AUD07_PRIVATE_INTERNAL_SUMMARY'));
+  };
+
+  const assertOwnCalls = r => {
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.json.calls.length, 2);
+
+    const flagged = r.json.calls.find(
+      c => c.call_control_id === 'aud07-review'
+    );
+
+    const normal = r.json.calls.find(
+      c => c.call_control_id === 'aud07-normal'
+    );
+
+    assert.ok(flagged);
+    assert.equal(flagged.review_required, true);
+    assert.equal(
+      flagged.review_reason,
+      'ambiguous_speaker_attribution'
+    );
+
+    assert.ok(normal);
+    assert.equal(normal.review_required, false);
+    assert.equal(normal.review_reason, null);
+
+    assert.ok(!r.text.includes('aud07-foreign'));
+    assert.ok(!r.text.includes('summary_json'));
+    assert.ok(!r.text.includes('AUD07_PRIVATE_INTERNAL_SUMMARY'));
+  };
+
+  // Owner has access without a separate grant.
+  assertOwnCalls(await readCalls(owner));
+
+  // Manager role alone does not grant private inbox access.
+  const beforeGrant = await readCalls(manager);
+  assertDenied(beforeGrant);
+  assert.equal(beforeGrant.json.code, 'FEATURE_ACCESS_DENIED');
+
+  // Employees without permission remain restricted.
+  assertDenied(await readCalls(employee));
+
+  // Read the existing permission revision.
+  const policy = await s.call('GET', permissionEndpoint, {
+    cookie: owner.cookie
+  });
+
+  assert.equal(policy.status, 200, policy.text);
+  assert.ok(!policy.json.policy.grants.includes('inbox.read'));
+
+  // Manager cannot grant permission to themselves.
+  const selfGrant = await s.call('PUT', permissionEndpoint, {
+    cookie: manager.cookie,
+    body: {
+      mode: 'custom',
+      revision: policy.json.policy.revision,
+      grants: ['inbox.read']
+    }
+  });
+
+  assert.equal(selfGrant.status, 403, selfGrant.text);
+  assertDenied(await readCalls(manager));
+
+  // Owner explicitly authorises read-only inbox access.
+  const grant = await s.call('PUT', permissionEndpoint, {
+    cookie: owner.cookie,
+    body: {
+      mode: 'custom',
+      revision: policy.json.policy.revision,
+      grants: ['inbox.read']
+    }
+  });
+
+  assert.equal(grant.status, 200, grant.text);
+  assert.deepEqual(grant.json.policy.grants, ['inbox.read']);
+
+  assertOwnCalls(await readCalls(manager));
+
+  // Read permission must not authorise settings changes.
+  const deniedWrite = await s.call(
+    'PUT',
+    endpoint + '/settings',
+    {
+      cookie: manager.cookie,
+      body: {
+        mode: 'assistant',
+        recording_notice: false
+      }
+    }
+  );
+
+  assert.equal(deniedWrite.status, 403, deniedWrite.text);
+
+  // Owner revokes the permission.
+  const revoke = await s.call('PUT', permissionEndpoint, {
+    cookie: owner.cookie,
+    body: {
+      mode: 'custom',
+      revision: grant.json.policy.revision,
+      grants: []
+    }
+  });
+
+  assert.equal(revoke.status, 200, revoke.text);
+  assert.deepEqual(revoke.json.policy.grants, []);
+
+  // The existing manager session must lose access immediately.
+  assertDenied(await readCalls(manager));
+
+  // Owner access remains unaffected.
+  assertOwnCalls(await readCalls(owner));
+
+  // Separate businesses receive only their own call records.
+  const foreign = await readCalls(other);
+
+  assert.equal(foreign.status, 200, foreign.text);
+  assert.equal(foreign.json.calls.length, 1);
+  assert.equal(
+    foreign.json.calls[0].call_control_id,
+    'aud07-foreign'
+  );
+  assert.equal(foreign.json.calls[0].review_required, true);
+  assert.ok(!foreign.text.includes('aud07-review'));
+  assert.ok(!foreign.text.includes('summary_json'));
+  assert.ok(!foreign.text.includes('AUD07_PRIVATE_INTERNAL_SUMMARY'));
+
+  // Unauthenticated requests remain refused.
+  const anonymous = await s.call('GET', endpoint, {});
+
+  assert.equal(anonymous.status, 401, anonymous.text);
+  assert.ok(!anonymous.text.includes('aud07-review'));
+});

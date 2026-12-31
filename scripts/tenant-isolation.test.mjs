@@ -26,7 +26,7 @@ function seed(dbPath) {
   person('ownerB', B, 'owner');
   const customer = (o, name) => { const id = randomUUID(); db.prepare('INSERT INTO tenant_customers (id,organisation_id,name,created_at,updated_at) VALUES (?,?,?,?,?)').run(id, o, name, now, now); return id; };
   out.customerA = customer(A, 'Alice Customer'); out.customerB = customer(B, 'Bob Customer');
-  const worker = (o, uid, name) => { const id = randomUUID(); db.prepare('INSERT INTO workers (id,organisation_id,full_name,user_id,created_at,updated_at) VALUES (?,?,?,?,?,?)').run(id, o, name, uid, now, now); return id; };
+  const worker = (o, uid, name) => { const id = randomUUID(); db.prepare('INSERT INTO workers (id,organisation_id,full_name,user_id,created_at,updated_at,status) VALUES (?,?,?,?,?,?,\'active\')').run(id, o, name, uid, now, now); return id; };
   out.workerRecord = worker(A, out.users.workerA, 'Wendy Worker'); worker(A, out.users.contractorA, 'Carl Contractor');
   const job = (o, title, customerId) => { const id = randomUUID(); db.prepare('INSERT INTO work_orders (id,organisation_id,title,start_at,customer_id,price_cents,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)').run(id, o, title, '2026-12-01T08:00:00+08:00', customerId, 45000, now, now); return id; };
   out.assignedJob = job(A, 'Assigned job', out.customerA); out.otherJob = job(A, 'Unassigned job', out.customerA); out.jobB = job(B, 'Tenant B job', out.customerB);
@@ -59,8 +59,9 @@ test('workers, contractors and other businesses stay inside their boundaries', a
       const r = await expect('contractor jobs', 'GET', '/api/saas/work-orders', c.contractorA, 200);
       assert.equal(r.json.jobs.length, 0);
     });
-    await t.test('job media follows the assignment', async () => {
-      await expect('assigned media', 'GET', `/api/saas/work-orders/${d.assignedJob}/media`, c.workerA, 200);
+    await t.test('job media remains owner-only even with an accepted assignment', async () => {
+      await expect('owner media', 'GET', `/api/saas/work-orders/${d.assignedJob}/media`, c.ownerA, 200);
+      await expect('assigned worker media', 'GET', `/api/saas/work-orders/${d.assignedJob}/media`, c.workerA, 404);
       await expect('unassigned media', 'GET', `/api/saas/work-orders/${d.otherJob}/media`, c.workerA, 404);
       await expect('unassigned media file', 'GET', `/api/saas/job-media/${d.photoOther}/file`, c.workerA, 404);
       await expect('contractor media', 'GET', `/api/saas/work-orders/${d.assignedJob}/media`, c.contractorA, 404);

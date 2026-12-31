@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import Database from 'better-sqlite3';
 import { startServer } from './test-server.mjs';
 import { seedOwner } from './visual/session.mjs';
 
@@ -75,10 +76,18 @@ test('web phone: token from the business account, call log, private recordings',
   assert.deepEqual([recent.number, recent.direction, recent.result, recent.duration, recent.recording], ['+61488669601', 'outgoing', 'answered', 73, null]);
 
   // Recording: audio only, saved privately, played back from Recents.
-  const up = (type) => { const fd = new FormData(); fd.append('audio', new Blob([Buffer.alloc(2048, 3)], { type }), 'call.webm'); return fetch(`${s.base}/api/saas/comms/webphone/calls/${id}/recording`, { method: 'POST', headers: { cookie: owner.cookie, origin: s.base }, body: fd }); };
+  const up = (type, consent = true) => { const fd = new FormData(); if (consent) fd.append('consent', 'confirmed'); fd.append('audio', new Blob([Buffer.alloc(2048, 3)], { type }), 'call.webm'); return fetch(`${s.base}/api/saas/comms/webphone/calls/${id}/recording`, { method: 'POST', headers: { cookie: owner.cookie, origin: s.base }, body: fd }); };
+  assert.equal((await up('audio/webm', false)).status, 403);
   assert.equal((await up('text/html')).status, 400);
   assert.equal((await up('audio/webm')).status, 201);
+  assert.equal((await up('audio/webm')).status, 409, 'recordings are immutable');
+  const db = new Database(s.dbPath);
+  db.prepare('UPDATE voice_calls SET transcript=? WHERE call_control_id=?').run('Synthetic transcript',id);
+  db.close();
+  const transcript = '/api/saas/comms/phonebook/'+id+'/transcript';
+  assert.equal((await O('GET',transcript)).json.transcript,'Synthetic transcript');
   recent = (await O('GET', '/api/saas/comms/phonebook')).json.recents.find((x) => x.id === id);
+  assert.ok(recent.has_transcript && !Object.hasOwn(recent,'transcript'));
   assert.equal(recent.recording, `/api/saas/comms/recordings/${id}`);
   const play = await fetch(s.base + recent.recording, { headers: { cookie: owner.cookie, origin: s.base } });
   assert.equal(play.status, 200); assert.equal(play.headers.get('content-type'), 'audio/webm'); assert.equal((await play.arrayBuffer()).byteLength, 2048);
@@ -88,6 +97,7 @@ test('web phone: token from the business account, call log, private recordings',
   const X = (meth, u, b) => s.call(meth, u, { cookie: other.cookie, body: b });
   assert.equal((await X('POST', '/api/saas/comms/webphone/token', {})).status, 409);
   assert.equal((await X('PATCH', `/api/saas/comms/webphone/calls/${id}`, { state: 'ended' })).status, 404);
+  assert.equal((await X('GET',transcript)).status,404);
   assert.equal((await X('GET', recent.recording)).status, 404);
   assert.ok(!(await X('GET', '/api/saas/comms/phonebook')).json.recents.some((x) => x.id === id));
 });

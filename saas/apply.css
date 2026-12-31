@@ -1,5 +1,9 @@
 :root{color-scheme:dark;--bg:#080b10;--card:#12171f;--line:rgba(255,255,255,.12);--gold:var(--sp-gold-300);--text:#eef1f6;--mut:#a7b1c0}
-@media(prefers-color-scheme:light){:root{color-scheme:light;--bg:#f6f4ee;--card:#fff;--line:rgba(0,0,0,.14);--text:#171a20;--mut:#566070}}
+/* Use the selected Oprun theme for both the card and its text. */
+.ap-shell{--card:var(--sp-graphite-1);--text:var(--sp-fg);--mut:var(--sp-fg-muted);--gold:var(--sp-gold);color:var(--text)}
+html[data-theme="light"] .ap-shell{color-scheme:light;--gold:var(--sp-gold-hover)}
+html[data-theme="light"] .ap-msg.bad{color:#9e2020}
+html[data-theme="light"] .ap-msg.ok{color:#16653e}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 "Manrope",system-ui,sans-serif}
 .ap-shell{max-width:720px;margin:0 auto;padding:28px 18px 60px}
 .ap-brand{margin:0 0 6px;color:var(--gold);letter-spacing:.12em;text-transform:uppercase;font-size:.78rem;font-weight:800}

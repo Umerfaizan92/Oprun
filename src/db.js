@@ -1709,6 +1709,13 @@ const RETENTION_TERMS = [
 ];
 
 function applyUnifiedSchema(db) {
+  // Subscriber Workforce attribution. Historical tasks remain unassigned.
+  addColumns(db, 'ai_threads', [
+    ['agent_id', 'TEXT'],
+    ['response_source', 'TEXT']
+  ]);
+  ensureIndex(db, 'ai_threads', ['organisation_id', 'agent_id', 'updated_at']);
+
   const now = new Date().toISOString();
 
   // --- tenancy and identity: add what is missing, never duplicate what exists ---

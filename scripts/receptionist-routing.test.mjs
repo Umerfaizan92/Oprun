@@ -21,7 +21,7 @@ function rig({ live = true, env = {}, failStream = false } = {}) {
   migrateReceptionist(db);
   const ev = (event_type, payload = {}) => v.handle({ event_type, payload: { call_control_id: 'cc-1', call_session_id: 's-1', from: '+61412000000', to: '+61862891786', ...payload } });
   const stage = () => db.prepare("SELECT stage,route,failures_json FROM voice_calls WHERE call_control_id='cc-1'").get();
-  return { db, calls, ev, stage };
+  return { db, calls, ev, stage, v };
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -98,4 +98,94 @@ test('warm transfer: nobody takes it (any other digit or no answer) -> failed; t
   const plain = createVoice({ db: r.db, env: { TELNYX_API_KEY: 'k' }, fetchImpl: async () => new Response('{}'), recordInbound: () => ({}), orgForNumber: () => null, profileFor: () => ({}), log: { warn() {} } });
   r.db.prepare("UPDATE voice_calls SET account='platform' WHERE call_control_id='cc-1'").run();
   assert.equal(plain.warmTransfer('cc-1', { targets: ['+61400000009'] }).ok, false, 'no connection id configured');
+});
+
+test('AUD-07: call history exposes only recognised review metadata', () => {
+  const r = rig();
+
+  const insert = r.db.prepare(`
+    INSERT INTO voice_calls (
+      call_control_id, organisation_id, scope, stage,
+      started_at, updated_at, summary_json
+    ) VALUES (?, ?, 'business', 'ended', ?, ?, ?)
+  `);
+
+  const now = new Date().toISOString();
+
+  const review = JSON.stringify({
+    method: 'owner_review',
+    review_required: true,
+    review_reason: 'ambiguous_speaker_attribution',
+    summary: 'Private internal summary'
+  });
+
+  insert.run('review', 'org-1', now, now, review);
+  insert.run('normal', 'org-1', now, now, '{}');
+  insert.run('malformed', 'org-1', now, now, '{invalid');
+  insert.run('empty', 'org-1', now, now, null);
+  insert.run('foreign', 'org-2', now, now, review);
+
+  insert.run('unknown', 'org-1', now, now,
+    JSON.stringify({
+      review_required: true,
+      review_reason: 'unrecognised_reason'
+    })
+  );
+
+  const rows = r.v.calls('org-1');
+  assert.equal(rows.length, 5);
+
+  const byId = Object.fromEntries(
+    rows.map(c => [c.call_control_id, c])
+  );
+
+  assert.equal(byId.review.review_required, true);
+  assert.equal(
+    byId.review.review_reason,
+    'ambiguous_speaker_attribution'
+  );
+
+  for (const id of ['normal', 'malformed', 'empty', 'unknown']) {
+    assert.equal(byId[id].review_required, false);
+    assert.equal(byId[id].review_reason, null);
+  }
+
+  assert.equal(byId.foreign, undefined);
+  assert.ok(!JSON.stringify(rows).includes('summary_json'));
+  assert.ok(!JSON.stringify(rows).includes('Private internal summary'));
+
+  assert.equal(r.v.calls('org-2').length, 1);
+  assert.equal(r.v.calls('org-3').length, 0);
+
+  r.db.close();
+});
+
+test('AUD-07: standalone voice schema remains compatible', () => {
+  const db = new Database(':memory:');
+
+  const v = createVoice({
+    db,
+    env: {},
+    fetchImpl: async () => {
+      throw new Error('Unexpected external request');
+    },
+    recordInbound: () => ({})
+  });
+
+  const now = new Date().toISOString();
+
+  db.prepare(`
+    INSERT INTO voice_calls (
+      call_control_id, organisation_id, scope,
+      stage, started_at, updated_at
+    ) VALUES (?, ?, 'business', 'ended', ?, ?)
+  `).run('legacy', 'org-1', now, now);
+
+  const rows = v.calls('org-1');
+
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].review_required, false);
+  assert.equal(rows[0].review_reason, null);
+
+  db.close();
 });

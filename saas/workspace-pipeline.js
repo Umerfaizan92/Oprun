@@ -131,22 +131,289 @@
   };
 
   // T-165: offer a booked job to chosen workers, or to every eligible worker (the open pool). The first acceptances fill it.
-  async function offerChooser(section, card, j) {
-    card.querySelector('.pl-inline')?.remove();
-    const d = await api(`/api/saas/work-orders/${j.id}/eligible`);
-    const f = el('form', { class: 'pl-inline portal-form' }, el('b', { text: `Who should get this job? It needs ${d.required_workers} worker${d.required_workers > 1 ? 's' : ''}.` }));
-    const eligible = d.workers.filter((w) => w.eligible);
-    const boxes = eligible.map((w) => el('label', { class: 'pl-check' }, el('input', { type: 'checkbox', value: w.id }), ` ${w.full_name}${w.offer_status ? ` (${w.offer_status})` : ''}`));
-    const blocked = d.workers.filter((w) => !w.eligible);
-    f.append(eligible.length ? el('fieldset', { class: 'pl-workers' }, el('legend', { text: 'Eligible workers' }), boxes) : el('p', { class: 'portal-note', text: 'No worker is eligible yet: check availability, skills and compliance in People > Workers.' }),
-      blocked.length ? el('p', { class: 'pl-meta', text: 'Not eligible: ' + blocked.map((w) => `${w.full_name} (${w.missing_skills?.length ? 'skills' : w.blocking_compliance ? 'compliance' : 'availability'})`).join(', ') }) : null);
-    const chosen = el('button', { type: 'button', class: 'portal-button primary', text: 'Offer to the workers I chose', disabled: !eligible.length || null });
-    const pool = el('button', { type: 'button', class: 'portal-button', text: 'Offer to everyone eligible', disabled: !eligible.length || null });
-    const go = async (btn, body) => { btn.disabled = true; try { const r = await post(`/api/saas/work-orders/${j.id}/offer`, body); say(section, `Offered to ${r.offered} worker${r.offered === 1 ? '' : 's'}. The job is confirmed when enough accept, and you will be told.`); await refresh(section.dataset.plView); } catch (e) { say(section, e.message, true); btn.disabled = false; } };
-    chosen.addEventListener('click', () => { const ids = boxes.map((b) => b.querySelector('input')).filter((i) => i.checked).map((i) => i.value); if (!ids.length) return say(section, 'Tick at least one worker, or offer it to everyone eligible.', true); go(chosen, { worker_ids: ids }); });
-    pool.addEventListener('click', () => go(pool, {}));
-    f.append(el('div', { class: 'pl-actions' }, chosen, pool, el('button', { type: 'button', class: 'portal-button', text: 'Cancel', onclick: () => f.remove() })));
-    card.append(f);
+  let dispatchReview=null;
+  let dispatchPending=false;
+
+  function closeDispatchReview(){
+    const dialog=dispatchReview;
+    if(!dialog)return;
+    dispatchReview=null;
+    if(dialog.open)dialog.close();
+    dialog.remove();
+  }
+
+  async function offerChooser(section,card,job){
+    if(dispatchPending||!isOwner()||
+       !can('jobs','approve'))return;
+
+    const current=currentWorkspace();
+    const valid=()=>current()&&card.isConnected&&
+      isOwner()&&can('jobs','approve');
+
+    dispatchPending=true;
+
+    let dialog=null;
+    const trigger=document.activeElement;
+
+    try{
+      const preview=await api(
+        '/api/saas/work-orders/'+
+        encodeURIComponent(job.id)+'/eligible'
+      );
+
+      if(!valid())return;
+
+      if(!Array.isArray(preview.workers)||
+         !Number.isInteger(preview.required_workers)||
+         preview.required_workers<1)
+        throw new Error('Eligibility information is unavailable.');
+
+      const eligible=preview.workers.filter(
+        w=>w.id&&w.eligible===true&&!w.offer_status
+      );
+
+      const existing=preview.workers.filter(
+        w=>w.offer_status
+      );
+
+      const blocked=preview.workers.filter(
+        w=>!w.eligible&&!w.offer_status
+      );
+
+      dialog=el('dialog',{
+        class:'pl-dispatch-dialog',
+        'aria-label':'Review workforce dispatch'
+      });
+
+      dispatchReview=dialog;
+
+      const selected=new Set();
+
+      const count=el('p',{
+        class:'pl-dispatch-count',
+        role:'status',
+        'aria-live':'polite'
+      });
+
+      const send=el('button',{
+        type:'button',
+        class:'portal-button primary',
+        text:'Send selected offers'
+      });
+
+      const cancel=el('button',{
+        type:'button',
+        class:'portal-button',
+        text:'Cancel'
+      });
+
+      const list=el('fieldset',{
+        class:'pl-dispatch-workers'
+      });
+
+      list.append(el('legend',{
+        text:'Eligible candidates'
+      }));
+
+      let selection=null;
+
+      function update(){
+        count.textContent=
+          selected.size+' selected · '+
+          preview.required_workers+' required';
+
+        send.disabled=!valid()||
+          selected.size===0||selected.size>50;
+
+        send.textContent='Send '+selected.size+
+          ' selected offer'+
+          (selected.size===1?'':'s');
+      }
+
+      for(const worker of eligible){
+        const checkbox=el('input',{
+          type:'checkbox',
+          value:worker.id
+        });
+
+        checkbox.addEventListener('change',()=>{
+          if(checkbox.checked){
+            if(selected.size>=50){
+              checkbox.checked=false;
+              return;
+            }
+            selected.add(worker.id);
+          }else selected.delete(worker.id);
+
+          update();
+        });
+
+        list.append(el('label',{
+          class:'pl-dispatch-worker'
+        },
+          checkbox,
+          el('div',{},
+            el('strong',{
+              text:worker.full_name||'Eligible worker'
+            }),
+            el('small',{
+              text:'Level '+worker.level+
+                ' · Eligible for offer'
+            })
+          ),
+          el('span',{
+            class:'pl-dispatch-eligible',
+            text:'Eligible'
+          })
+        ));
+      }
+
+      if(!eligible.length)
+        list.append(el('p',{
+          text:'No new eligible candidates are available.'
+        }));
+
+      const details=el('div',{
+        class:'pl-dispatch-details'
+      });
+
+      if(existing.length){
+        const group=el('details',{},
+          el('summary',{
+            text:'Existing offers ('+existing.length+')'
+          })
+        );
+
+        for(const worker of existing)
+          group.append(el('p',{
+            text:worker.full_name+' · '+worker.offer_status
+          }));
+
+        details.append(group);
+      }
+
+      if(blocked.length){
+        const group=el('details',{},
+          el('summary',{
+            text:'Eligibility restrictions ('+blocked.length+')'
+          })
+        );
+
+        for(const worker of blocked){
+          const reasons=[];
+
+          if(worker.missing_skills?.length)
+            reasons.push(
+              'Skills: '+worker.missing_skills.join(', ')
+            );
+
+          if(worker.blocking_compliance)
+            reasons.push('Compliance review required');
+
+          group.append(el('p',{
+            text:worker.full_name+' · '+
+              (reasons.join(' · ')||
+               'Eligibility requirements not satisfied')
+          }));
+        }
+
+        details.append(group);
+      }
+
+      dialog.append(
+        el('div',{class:'pl-dispatch-heading'},
+          el('small',{
+            text:'OPRUN · WORKFORCE INTELLIGENCE'
+          }),
+          el('h2',{text:'Select your workforce'}),
+          el('p',{text:job.title||'Booked assignment'})
+        ),
+        el('div',{class:'pl-dispatch-summary'},
+          el('span',{
+            text:eligible.length+' eligible candidates'
+          }),
+          count
+        ),
+        el('p',{
+          class:'portal-note',
+          text:'Review your selection before sending offers. Current eligibility will be checked again. Sending an offer does not guarantee allocation.'
+        }),
+        list,
+        details,
+        el('div',{
+          class:'pl-dispatch-actions'
+        },cancel,send)
+      );
+
+      const closed=new Promise(resolve=>{
+        dialog.addEventListener(
+          'close',resolve,{once:true}
+        );
+      });
+
+      cancel.addEventListener('click',()=>{
+        dialog.close();
+      });
+
+      send.addEventListener('click',()=>{
+        if(!valid()||!selected.size||
+           selected.size>50)return;
+
+        selection=[...selected];
+        send.disabled=true;
+        dialog.close();
+      });
+
+      document.body.append(dialog);
+
+      update();
+      dialog.showModal();
+      cancel.focus();
+
+      await closed;
+
+      if(dispatchReview===dialog)
+        dispatchReview=null;
+
+      dialog.remove();
+
+      if(!selection||!valid())return;
+
+      say(section,'Submitting selected offers…');
+
+      const result=await post(
+        '/api/saas/work-orders/'+
+        encodeURIComponent(job.id)+'/offer',
+        {worker_ids:selection}
+      );
+
+      if(!valid())return;
+
+      const created=result.offered;
+
+      if(!Number.isInteger(created)||created<0)
+        throw new Error('Offer submission outcome requires review. Refresh before retrying.');
+
+      say(section,created
+        ?created+' new offer'+
+          (created===1?'':'s')+' created.'
+        :'No new offers created.');
+
+      await refresh(section.dataset.plView);
+
+    }catch(error){
+      if(valid())say(section,error.message,true);
+
+    }finally{
+      if(dispatchReview===dialog)
+        closeDispatchReview();
+
+      dialog?.remove();
+      dispatchPending=false;
+
+      if(valid()&&trigger?.isConnected)
+        trigger.focus();
+    }
   }
 
   // T-164: how appointment reminders and booking confirmations reach customers, workers and the owner.
@@ -178,8 +445,19 @@
     try {
       const { stages } = await api('/api/saas/pipeline/overview');
       // MB-23: an empty pipeline shows nothing here; the empty-state guide above already says so and offers the first step.
-      if (stages.length && stages.every((st) => !st.count)) { host.hidden = true; host.dataset.empty = 'true'; }
+      if (stages.length && stages.every((st) => st.available!==false && !st.count)) { host.hidden = true; host.dataset.empty = 'true'; }
       for (const st of stages) {
+        if(st.available===false){
+          host.append(el('div',{
+            class:'pl-stage',
+            'data-stage':st.key,
+            'aria-label':st.label+' · restricted'
+          },
+            el('b',{text:'—'}),
+            el('span',{text:st.label}),
+            el('small',{text:'Restricted'})));
+          continue;
+        }
         host.append(el('a', { class: 'pl-stage' + (st.count ? ' has' : ''), href: '#' + STAGE_VIEW[st.key], 'data-stage': st.key },
           el('b', { text: String(st.count) }), el('span', { text: st.label }), st.total_cents ? el('small', { text: money(st.total_cents) }) : null));
       }
@@ -217,7 +495,7 @@
   // ---------- trail ----------
   async function showTrail(section, id) {
     const box = section.querySelector('.pl-trail') || section.appendChild(el('aside', { class: 'pl-trail portal-panel', 'aria-live': 'polite' }));
-    box.replaceChildren(el('p', { class: 'portal-note', text: 'Loading the full history…' }));
+    box.replaceChildren(el('p', { class: 'portal-note', text: 'Loading authorised history…' }));
     try {
       const t = await api('/api/saas/pipeline/trail/' + encodeURIComponent(id));
       box.replaceChildren(el('div', { class: 'pl-trail-head' }, el('h2', { text: 'History of this work' }), el('button', { type: 'button', class: 'portal-button', text: 'Close', onclick: () => box.remove() })));
@@ -228,6 +506,11 @@
           c.job ? el('small', { text: ` Job: ${JOB_STATUS[c.job.status] || c.job.status}${c.job.completed_at ? ', completed ' + day(c.job.completed_at) : ''}` }) : null));
       }
       for (const p of t.payments) ol.append(el('li', {}, el('b', { text: 'Payment' }), ` ${money(p.amount_cents)} · ${p.status === 'paid' ? 'received ' + day(p.paid_at) : p.status}${p.receipt_no ? ' · receipt ' + p.receipt_no : ''}`));
+      if(t.availability?.full_history===false)
+        box.append(el('p',{
+          class:'portal-note',
+          text:'History is limited to your authorised records.'
+        }));
       box.append(ol, docFiles(id, el));
       if (t.events.length) box.append(el('details', {}, el('summary', { text: `Activity log (${t.events.length})` }), el('ul', { class: 'pl-events' }, t.events.map((e) => el('li', { text: `${date(e.created_at)} · ${e.action.replace(/[._]/g, ' ')}${e.user_name ? ' · ' + e.user_name : ''}` })))));
       box.scrollIntoView({ block: 'nearest', behavior: window.SPMotion?.allowed?.() ? 'smooth' : 'auto' });
@@ -257,7 +540,10 @@
     if (r.review) meta.push(`Customer rated ${'★'.repeat(r.review.rating)}${'☆'.repeat(5 - r.review.rating)}${r.review.comment ? ': “' + String(r.review.comment).slice(0, 120) + '”' : ''}`);
     if (r.kind === 'quote' && r.start_at && ['approved', 'accepted'].includes(r.status)) meta.push('Proposed time ' + date(r.start_at));
     if (r.kind === 'invoice' && r.job && ['issued', 'part_paid', 'paid'].includes(r.status)) meta.push(`Paid ${money(r.job.paid_cents)}, owing ${money(r.job.owing_cents)}`);
-    if (r.kind === 'invoice' && !r.work_order_id) meta.push('Not linked to a job: payments cannot be tracked. Create invoices from a completed job in Bookings.');
+    if (r.kind === 'invoice' && r.operational_history_available===false)
+      meta.push('Linked operational history is restricted.');
+    else if (r.kind === 'invoice' && !r.work_order_id)
+      meta.push('Not linked to a job: payments cannot be tracked. Create invoices from a completed job in Bookings.');
     meta.push('Created ' + day(r.created_at));
     c.append(el('p', { class: 'pl-meta', text: meta.filter(Boolean).join(' · ') }));
     const actions = el('div', { class: 'pl-actions' });
@@ -368,7 +654,7 @@
         return false;
       }));
 
-      if (!j.completed_at && j.status !== 'allocated' && can('jobs', 'approve')) a.append(act(S, j.status === 'offered' ? 'Offer again' : 'Offer to workers', async () => { await offerChooser(S, c, j); return false; }, { primary: true }));
+      if (!j.completed_at && ['awaiting_allocation','offered'].includes(j.status) && isOwner() && can('jobs', 'approve')) a.append(act(S, j.status === 'offered' ? 'Offer again' : 'Offer to workers', async () => { await offerChooser(S, c, j); return false; }, { primary: true }));
       if (!j.completed_at && can('jobs', 'edit')) a.append(act(S, 'Mark job complete', () => post(`/api/saas/pipeline/jobs/${j.id}/complete`), { done: 'Job marked complete. You can invoice it now.' }));
       if (j.completed_at && !r.review && can('customers', 'edit')) a.append(act(S, r.links?.kind === 'review' && !r.links.outcome ? 'Ask for a review again' : 'Ask for a review', async () => {
         const cu = r.customer || {};
@@ -506,6 +792,7 @@
 
   for (const id of Object.keys(VIEWS)) ensureView(id);
   function clearRecords() {
+    closeDispatchReview();
     for(const id of Object.keys(VIEWS)) {
       delete filters[id];
       ensureView(id).querySelector('[data-body]')?.replaceChildren();

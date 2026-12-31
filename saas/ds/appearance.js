@@ -1,25 +1,109 @@
-/* WEB-01 public appearance: System (default), Light or Dark. Runs in <head> before paint so there is no theme flash.
-   Stores only the visitor's choice in localStorage; System follows prefers-color-scheme live. */
+/* OPRUN NEW-01: Public website defaults to Dark.
+   Other pages retain their System default.
+   Explicit visitor preferences are preserved. */
 (() => {
-  const KEY = 'oprun-appearance', root = document.documentElement, media = matchMedia('(prefers-color-scheme: light)');
-  let mem = 'system'; // used when storage is blocked, so the control still works for this page view
-  const read = () => { try { const v = localStorage.getItem(KEY); return v === 'light' || v === 'dark' ? v : (v === null ? (mem === 'system' ? 'system' : mem) : 'system'); } catch { return mem; } };
+  const KEY = 'oprun-appearance';
+  const root = document.documentElement;
+  const media = matchMedia('(prefers-color-scheme: light)');
+  const order = ['system', 'light', 'dark'];
+
+  const defaultChoice =
+    root.dataset.appearanceDefault === 'dark'
+      ? 'dark'
+      : 'system';
+
+  let mem = defaultChoice;
+  let memoryOnly = false;
+
+  const read = () => {
+    if (memoryOnly) return mem;
+
+    try {
+      const value = localStorage.getItem(KEY);
+      return order.includes(value) ? value : mem;
+    } catch {
+      return mem;
+    }
+  };
+
   const apply = (choice) => {
     root.dataset.appearance = choice;
-    root.dataset.theme = choice === 'system' ? (media.matches ? 'light' : 'dark') : choice;
-    const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = root.dataset.theme === 'light' ? '#F7F6F2' : '#070B14';
+
+    root.dataset.theme =
+      choice === 'system'
+        ? (media.matches ? 'light' : 'dark')
+        : choice;
+
+    const meta = document.querySelector(
+      'meta[name="theme-color"]'
+    );
+
+    if (meta) {
+      meta.content =
+        root.dataset.theme === 'light'
+          ? '#F7F6F2'
+          : '#070B14';
+    }
   };
+
   apply(read());
-  media.addEventListener?.('change', () => { if (read() === 'system') apply('system'); });
-  const order = ['system', 'light', 'dark'], label = { system: 'System', light: 'Light', dark: 'Dark' };
-  const sync = (btn) => { const c = read(); btn.dataset.choice = c; btn.querySelector('[data-appearance-label]').textContent = label[c]; btn.setAttribute('aria-label', `Appearance: ${label[c]}. Change appearance`); };
-  const bind = () => document.querySelectorAll('[data-appearance-toggle]').forEach((btn) => {
-    sync(btn);
-    btn.addEventListener('click', () => {
-      const next = order[(order.indexOf(read()) + 1) % order.length];
-      mem = next; try { next === 'system' ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, next); } catch { /* storage blocked: keep mem */ }
-      apply(next); document.querySelectorAll('[data-appearance-toggle]').forEach(sync);
-    });
+
+  media.addEventListener?.('change', () => {
+    if (read() === 'system') apply('system');
   });
-  document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', bind) : bind();
+
+  const label = {
+    system: 'System',
+    light: 'Light',
+    dark: 'Dark'
+  };
+
+  const sync = (btn) => {
+    const choice = read();
+
+    btn.dataset.choice = choice;
+
+    const text = btn.querySelector(
+      '[data-appearance-label]'
+    );
+
+    if (text) text.textContent = label[choice];
+
+    btn.setAttribute(
+      'aria-label',
+      `Appearance: ${label[choice]}. Change appearance`
+    );
+  };
+
+  const bind = () => {
+    document.querySelectorAll(
+      '[data-appearance-toggle]'
+    ).forEach((btn) => {
+      sync(btn);
+
+      btn.addEventListener('click', () => {
+        const next =
+          order[(order.indexOf(read()) + 1) % order.length];
+
+        mem = next;
+
+        try {
+          localStorage.setItem(KEY, next);
+          memoryOnly = false;
+        } catch {
+          memoryOnly = true;
+        }
+
+        apply(next);
+
+        document.querySelectorAll(
+          '[data-appearance-toggle]'
+        ).forEach(sync);
+      });
+    });
+  };
+
+  document.readyState === 'loading'
+    ? document.addEventListener('DOMContentLoaded', bind)
+    : bind();
 })();

@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
+import {tenantBrandFor} from '../src/email-templates.js';
 
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'superpro-branding-update-'));
 const port=32000+Math.floor(Math.random()*10000);
@@ -95,7 +96,7 @@ try{
   assert.equal(db.prepare('SELECT brand_voice FROM onboarding_profiles WHERE organisation_id=?').get(a).brand_voice,'friendly');
   assert.equal(db.prepare('SELECT brand_primary_color,brand_secondary_color FROM organisations WHERE id=?').get(a).brand_primary_color,'#abcdef');
   assert.equal((await expectStatus(edit,'other_owner','PUT',{brand_name:'B Updated'},200)).data.branding.brand_name,'B Updated');
-  assert.equal((await expectStatus(edit.replace('branding','branding'),'owner','GET',undefined,200)).data.branding.display_name,'Alpha Admin');
+  assert.equal((await expectStatus(edit,'owner','GET',undefined,200)).data.branding.display_name,'Alpha Admin');
   assert.equal((await expectStatus(edit,'other_owner','GET',undefined,200)).data.branding.display_name,'B Updated');
 
   const png=Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000b49444154789c636000020000050001a5f645400000000049454e44ae426082','hex');
@@ -108,11 +109,35 @@ try{
   assert.match(r.data.logo_url,new RegExp('^/api/saas/branding/logo/'+a+'/[a-f0-9-]{36}\\.png$'));
   assert.equal(db.prepare('SELECT brand_logo_url FROM organisations WHERE id=?').get(a).brand_logo_url,r.data.logo_url);
   assert.ok(fs.existsSync(path.join(uploadDir,'branding',a,path.basename(r.data.logo_url))));
+  const emailBrand=tenantBrandFor(db,uploadDir,a);
+  assert.equal(emailBrand.logoSrc,'cid:brandlogo');
+  assert.deepEqual(emailBrand.attachments,[{filename:path.basename(r.data.logo_url),content:png.toString('base64'),contentId:'brandlogo'}]);
+  assert.deepEqual(tenantBrandFor(db,uploadDir,b).attachments,[]);
   let served=await expectStatus(r.data.logo_url,'owner','GET',undefined,200);
   assert.equal(served.headers.get('content-type'),'image/png');
   assert.equal(Buffer.compare(Buffer.from(served.data),png),0);
   assert.equal((await call(r.data.logo_url)).status,401);
   assert.equal((await call(r.data.logo_url,'other_owner')).status,404);
+  // Stored logo security
+  const logoDirectory=path.join(uploadDir,"branding",a);
+  const outside=path.join(root,"outside.png");
+  fs.writeFileSync(outside,png);
+  const unsafeLogo=path.join(logoDirectory,randomUUID()+".png");
+  const unsafeUrl="/api/saas/branding/logo/"+a+"/"+path.basename(unsafeLogo);
+  fs.symlinkSync(outside,unsafeLogo);
+  await expectStatus(unsafeUrl,"owner","GET",undefined,404);
+  fs.unlinkSync(unsafeLogo);
+  fs.linkSync(outside,unsafeLogo);
+  await expectStatus(unsafeUrl,"owner","GET",undefined,404);
+  fs.unlinkSync(unsafeLogo);
+  fs.writeFileSync(unsafeLogo,Buffer.alloc(1024*1024+1));
+  await expectStatus(unsafeUrl,"owner","GET",undefined,404);
+  fs.writeFileSync(unsafeLogo,Buffer.from("Invalid stored image"));
+  await expectStatus(unsafeUrl,"owner","GET",undefined,404);
+  fs.unlinkSync(unsafeLogo);
+  assert.deepEqual(fs.readFileSync(outside),png);
+  assert.equal((await call(r.data.logo_url,"owner")).status,200);
+  console.log("Stored logo security: four unsafe file scenarios refused; original logo preserved.");
   const safeSvg=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" fill="#abc"/></svg>');
   r=await expectStatus(upload,'admin','POST',form(safeSvg,'image/svg+xml','logo.svg'),200);
   served=await expectStatus(r.data.logo_url,'owner','GET',undefined,200);

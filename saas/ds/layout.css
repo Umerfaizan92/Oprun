@@ -33,8 +33,11 @@ body:is(.legal-page, .mg-body, :has(> :is(.ap-shell, .onboard-shell, .pay-wrap, 
   min-block-size: 100vh;
   min-block-size: 100dvh;
   --sp-page-atmosphere: linear-gradient(180deg, #080d169e 0%, var(--sp-canvas, #080d16) 20rem);
-  background: var(--sp-page-atmosphere), url('/saas/media/signature/earth-640.webp') center top / auto 22rem repeat-x,
+
+  background: var(--sp-page-atmosphere),
+    url('/saas/media/signature/earth-1440.webp') center top / max(100%, 44rem) auto no-repeat,
     var(--sp-canvas, #080d16);
+
 }
 html[data-theme="light"] body:is(.legal-page, .mg-body, :has(> :is(.ap-shell, .onboard-shell, .pay-wrap, .team-join))) {
   --sp-page-atmosphere: linear-gradient(180deg, #f7f3eac9 0%, var(--sp-canvas, #f7f3ea) 20rem);
@@ -42,6 +45,14 @@ html[data-theme="light"] body:is(.legal-page, .mg-body, :has(> :is(.ap-shell, .o
 body:is(.legal-page, .mg-body, :has(> :is(.ap-shell, .onboard-shell, .pay-wrap, .team-join))) .sp-global-trust-footer {
   padding-block-end: calc(1rem + env(safe-area-inset-bottom, 0px));
 }
+
+@media (max-width: 640px) {
+  body:is(.legal-page, .mg-body, :has(> :is(.ap-shell, .onboard-shell, .pay-wrap, .team-join))) {
+    background-image: var(--sp-page-atmosphere),
+      url('/saas/media/signature/earth-640.webp');
+  }
+}
+
 
 /* Leave the focused sign-in control clear of browser and device chrome. */
 html:has(body[data-auth-page="login"]) {
@@ -107,7 +118,7 @@ body[data-auth-page="login"] #preview-data-note {
    pills at the right end of the first navigation row instead of occupying a band of their own. They stay in the page flow
    (no fixed positioning); the open panels keep their overlay. Subtitles stay in the accessible name. */
 @media (min-width:1180px){
-  html body.portal-workspace:is(:has(.content-wrap > .view:not([hidden]) .context-section-tabs),:has(.content-wrap > #workspace-workflows:not([hidden]))) #workspace-assistance.workspace-assistance{height:0;padding:6px clamp(.75rem,2vw,2rem) 0!important;position:relative;z-index:6;overflow:visible;align-items:flex-start;gap:8px}
+  html body.portal-workspace:is(:has(.content-wrap > .view:not([hidden]) .context-section-tabs),:has(.content-wrap > #workspace-workflows:not([hidden]))) #workspace-assistance.workspace-assistance{height:0;padding:6px clamp(.75rem,2vw,2rem) 0!important;position:relative;z-index:var(--workspace-assistance-layer,6);overflow:visible;align-items:flex-start;gap:8px}
   html body.portal-workspace #workspace-assistance :is(.sc-launch,.copilot-launch){min-height:44px!important;max-height:44px;padding-block:4px!important}
   html body.portal-workspace #workspace-assistance :is(.sc-launch-text small,.copilot-launch > i){display:none!important}
   html body.portal-workspace .content-wrap > #workspace-workflows,
@@ -176,4 +187,12 @@ html body.auth-page.lx-auth[data-auth-page] .auth-trust-footer a{font-weight:400
 @media (min-width:700px) and (max-width:900px){
   html body.auth-page.lx-auth[data-auth-page] .auth-layout{padding-block-start:4px;row-gap:8px}
   html body.auth-page.lx-auth[data-auth-page="login"] .auth-story{min-block-size:2.25rem}
+}
+
+/* AUD-11: keep open assistance panels above workspace navigation. */
+@media (min-width:1180px) {
+  html body.portal-workspace
+    #workspace-assistance.workspace-assistance:has(.sc-shell:is([data-state="normal"],[data-state="min"],[data-state="max"]),.copilot-panel:not([hidden])) {
+    --workspace-assistance-layer: 160;
+  }
 }

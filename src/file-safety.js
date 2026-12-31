@@ -1,6 +1,7 @@
 // Checks an uploaded file before it is stored: real content type from its first bytes, size, dangerous formats,
 // and an optional malware scan through a ClamAV daemon (clamd). Nothing here trusts the file name or the browser's type.
 import net from 'node:net';
+import fs from 'node:fs';
 
 const startsWith = (buf, bytes, offset = 0) => bytes.every((b, i) => buf[offset + i] === b);
 const ascii = (buf, from, to) => buf.subarray(from, to).toString('latin1');
@@ -57,7 +58,7 @@ export function scannerConfig(env = process.env) {
 
 export function scanBuffer(buf, cfg) {
   return new Promise((resolve) => {
-    if (!cfg?.enabled) return resolve({ status: 'not_scanned', detail: 'No malware scanner configured.' });
+    if (!cfg?.enabled) return resolve({ status: cfg?.required ? "unavailable" : "not_scanned", detail: "No malware scanner configured." });
     let done = false, reply = '';
     const finish = (r) => { if (done) return; done = true; socket.destroy(); resolve(r); };
     const socket = net.createConnection({ host: cfg.host, port: cfg.port });
@@ -91,4 +92,34 @@ export async function inspectUpload(buf, { declaredType, maxBytes, env = process
   if (scan.status === 'infected') return { ok: false, reason: 'malware', message: 'This file was blocked by the malware scanner.', scan };
   if (scan.status === 'unavailable' && cfg.required) return { ok: false, reason: 'scanner_unavailable', message: 'Files cannot be checked right now. Please try again shortly.', scan };
   return { ...v, scan };
+}
+
+
+export function scanFile(file,cfg,maxBytes){
+  if(!cfg?.enabled)return Promise.resolve({status:cfg?.required?"unavailable":"not_scanned"});
+  return new Promise(resolve=>{
+    let socket,stream,timer,done=false,reply="",bytes=0,expected=0,submitted=false;
+    const finish=status=>{if(done)return;done=true;clearTimeout(timer);stream?.destroy();socket?.destroy();resolve({status});};
+    try{
+      const timeout=Math.min(120000,Math.max(1000,Number(cfg.timeoutMs)||15000));
+      socket=net.createConnection({host:cfg.host,port:cfg.port});
+      timer=setTimeout(()=>finish("unavailable"),timeout);
+      socket.on("error",()=>finish("unavailable"));
+      socket.on("close",()=>finish("unavailable"));
+      socket.on("data",chunk=>{reply+=chunk.toString("utf8");if(reply.length>8192)finish("unavailable");});
+      socket.on("end",()=>{const line=reply.replace(/\x00/g,"").trim();finish(/^stream: [^\r\n]+ FOUND$/.test(line)?"infected":submitted&&bytes===expected&&line==="stream: OK"?"clean":"unavailable");});
+      socket.once("connect",async()=>{
+        try{
+          const fd=fs.openSync(file,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);
+          try{const stat=fs.fstatSync(fd);if(!stat.isFile()||stat.nlink!==1||stat.size<=0||stat.size>maxBytes)throw new Error("Unsafe scan source");expected=stat.size;stream=fs.createReadStream(file,{fd,autoClose:true,highWaterMark:65536});}catch(error){fs.closeSync(fd);throw error;}
+          const write=async chunk=>{if(done)throw new Error("Scan ended");if(!socket.write(chunk))await new Promise((resolve,reject)=>{const cleanup=()=>{socket.removeListener("drain",drain);socket.removeListener("close",closed);};const drain=()=>{cleanup();resolve();};const closed=()=>{cleanup();reject(new Error("Scanner disconnected"));};socket.once("drain",drain);socket.once("close",closed);});};
+          await write(Buffer.from("zINSTREAM\x00"));
+          for await(const chunk of stream){bytes+=chunk.length;if(bytes>maxBytes)throw new Error("Scan limit exceeded");const length=Buffer.alloc(4);length.writeUInt32BE(chunk.length);await write(length);await write(chunk);}
+          if(done||bytes!==expected)throw new Error("Incomplete scan source");
+          submitted=true;
+          await write(Buffer.alloc(4));
+        }catch{finish("unavailable");}
+      });
+    }catch{finish("unavailable");}
+  });
 }

@@ -44,7 +44,11 @@ export function createAddons({ db }) {
   }
   const mine = (org) => db.prepare(`SELECT * FROM organisation_addons WHERE organisation_id=? AND status IN ('requested','active') ORDER BY requested_at DESC`).all(org).map((r) => ({ id: r.id, addon_id: r.addon_id, name: ADDONS[r.addon_id]?.name, unit: ADDONS[r.addon_id]?.unit, quantity: r.quantity, status: r.status, monthly_cents: r.price_cents * r.quantity, discount_pct: r.discount_pct || 0, requested_at: r.requested_at, activated_at: r.activated_at }));
 
-  function install(app, { requireSaasUser, requireSaasRole, requireAdmin, saasAudit, notify, lifecycle }) {
+  function install(app, { requireSaasUser, requireSaasRole, requireAdmin, saasAudit, notify, lifecycle, legacyRegistry }) {
+    const register = (method, path, ...handlers) => {
+      if (legacyRegistry) legacyRegistry.capture(method, path, handlers);
+      return app[method](path, ...handlers);
+    };
     app.get('/api/saas/addons', requireSaasUser, requireSaasRole(...FINANCE, 'manager', 'director'), (req, res) => {
       const plan = planKey(req.saas.organisation_id), pct = PLAN_DISCOUNT[plan];
       res.json({ ok: true, plan, discount_pct: pct, discount_tiers: PLAN_DISCOUNT, catalog: Object.entries(ADDONS).map(([id, a]) => ({ id, name: a.name, unit: a.unit, list_price_cents: a.price_cents, price_cents: discounted(a.price_cents, pct), max: a.max, note: a.note })), mine: mine(req.saas.organisation_id), prices_exclude_gst: true });
@@ -70,11 +74,11 @@ export function createAddons({ db }) {
     });
 
     // Operator side: business name and request only.
-    app.get('/api/admin/addons', requireAdmin, (req, res) => {
+    register('get', '/api/admin/addons', requireAdmin, (req, res) => {
       const rows = db.prepare(`SELECT a.*,COALESCE(o.display_name,o.name) business FROM organisation_addons a JOIN organisations o ON o.id=a.organisation_id WHERE a.status IN ('requested','active') ORDER BY (a.status='requested') DESC, a.requested_at DESC LIMIT 300`).all();
       res.json({ ok: true, addons: rows.map((r) => ({ id: r.id, business: r.business, name: ADDONS[r.addon_id]?.name, unit: ADDONS[r.addon_id]?.unit, quantity: r.quantity, status: r.status, monthly_cents: r.price_cents * r.quantity, requested_at: r.requested_at, activated_at: r.activated_at })), monthly_cents: rows.filter((r) => r.status === 'active').reduce((n, r) => n + r.price_cents * r.quantity, 0) });
     });
-    app.post('/api/admin/addons/:id/:action', requireAdmin, async (req, res) => {
+    register('post', '/api/admin/addons/:id/:action', requireAdmin, async (req, res) => {
       if (!['activate', 'decline', 'cancel'].includes(req.params.action)) return res.status(404).json({ ok: false, error: 'Unknown action.' });
       const r = db.prepare(`SELECT * FROM organisation_addons WHERE id=?`).get(req.params.id);
       if (!r) return res.status(404).json({ ok: false, error: 'Add-on not found.' });

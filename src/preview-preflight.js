@@ -23,11 +23,26 @@ export function assertIsolatedPreview(env = process.env) {
     if (!value || !path.isAbsolute(value)) throw new Error('Isolated preview requires explicit ephemeral database and upload paths.');
     const resolved = path.resolve(value);
     if (!resolved.startsWith('/tmp/') || resolved === '/tmp') throw new Error('Isolated preview storage must stay under /tmp.');
-    // Resolve the nearest existing parent too, so a symlink cannot escape /tmp.
-    let parent = resolved;
-    while (!fs.existsSync(parent)) parent = path.dirname(parent);
-    const real = fs.realpathSync(parent);
-    if (real !== '/tmp' && !real.startsWith('/tmp/')) throw new Error('Isolated preview storage cannot follow a symlink outside /tmp.');
+    // Inspect every existing component without following symlinks.
+    // existsSync alone overlooks dangling symbolic links.
+    let current = '/tmp';
+    for (const component of resolved.slice(5).split('/')) {
+      current = path.join(current, component);
+      let entry;
+      try {
+        entry = fs.lstatSync(current);
+      } catch (error) {
+        if (error.code === 'ENOENT') break;
+        throw new Error('Isolated preview storage path cannot be safely verified.');
+      }
+      if (entry.isSymbolicLink()) {
+        throw new Error('Isolated preview storage cannot follow a symlink.');
+      }
+      const real = fs.realpathSync(current);
+      if (real !== '/tmp' && !real.startsWith('/tmp/')) {
+        throw new Error('Isolated preview storage cannot follow a symlink outside /tmp.');
+      }
+    }
   }
   if (String(env.PREVIEW_BUSINESS_PASSWORD || '').length < 20) throw new Error('Set a unique strong preview test password.');
   // Prevent a local .env from loading live credentials after the preflight.

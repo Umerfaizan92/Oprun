@@ -208,3 +208,117 @@ html[data-theme="light"] body #workspace .cc-group .cc-tile-icon{background:colo
   html body.portal-workspace .mobile-workspace-dock .mobile-workspace-section-group:only-child{gap:1px!important}
   html body.portal-workspace .mobile-workspace-dock .mobile-workspace-section-group:only-child .mobile-workspace-item:not([aria-current]){flex:0 1 46px!important;min-width:44px!important}
 }
+
+/* SECURITY-2375: compact workspace visual corrections */
+@media (max-width:374px) {
+  html body.portal-workspace #workspace .app-topbar {
+    padding-inline: 8px !important;
+  }
+
+  html body.portal-workspace #workspace .workspace-mobile-identity {
+    gap: 5px !important;
+  }
+
+  html body.portal-workspace #workspace .workspace-mobile-identity
+  .navigation-identity-name {
+    font-size: 11.5px !important;
+    line-height: 1.15 !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    -webkit-line-clamp: 4 !important;
+    line-clamp: 4;
+    max-height: 4.8em !important;
+    text-overflow: ellipsis !important;
+  }
+
+  html body.portal-workspace #workspace .workspace-mobile-identity
+  .navigation-identity-name::before {
+    display: block;
+    white-space: nowrap !important;
+    overflow-wrap: normal !important;
+    word-break: normal !important;
+    font-size: 12px !important;
+    letter-spacing: .08em !important;
+    line-height: 1.15 !important;
+  }
+
+  html body.portal-workspace #mobile-workspace-dock
+  .signature-mobile-primary {
+    min-height: 62px !important;
+    align-items: stretch;
+  }
+
+  html body.portal-workspace #mobile-workspace-dock
+  .signature-mobile-primary .mobile-workspace-item {
+    flex: 1 1 0 !important;
+    min-width: 44px !important;
+    max-width: none !important;
+    min-height: 62px !important;
+    height: auto !important;
+    max-height: none !important;
+  }
+
+  html body.portal-workspace #mobile-workspace-dock
+  .signature-mobile-primary .mobile-workspace-label {
+    position: static !important;
+    display: block !important;
+    width: auto !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    clip: auto !important;
+    overflow: visible !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    -webkit-line-clamp: unset !important;
+    font-size: 10.5px !important;
+    line-height: 1.15 !important;
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width:700px) {
+  html body.portal-workspace #finreconcile-view
+  > .page-heading p:not(.kicker) {
+    display: block !important;
+    -webkit-line-clamp: unset !important;
+    line-clamp: none;
+    overflow: visible !important;
+    max-height: none !important;
+    cursor: auto;
+  }
+}
+
+/* SECURITY-2375: finance workflow navigation clearance */
+@media (min-width:761px) {
+  html body.portal-workspace #workspace:has(
+    :is(#finance-view,#finreconcile-view,#finpayments-view,
+        #finreports-view,#fincompliance-view,#finsales-view):not([hidden])
+  ) #workspace-workflows {
+    flex-wrap: wrap !important;
+    align-items: center;
+    overflow: visible !important;
+    mask-image: none !important;
+    -webkit-mask-image: none !important;
+  }
+
+  html body.portal-workspace #workspace:has(
+    :is(#finance-view,#finreconcile-view,#finpayments-view,
+        #finreports-view,#fincompliance-view,#finsales-view):not([hidden])
+  ) #workspace-workflows .workflow-links {
+    flex: 0 1 auto !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    flex-wrap: wrap !important;
+    overflow: visible !important;
+  }
+
+  html body.portal-workspace #workspace:has(
+    :is(#finance-view,#finreconcile-view,#finpayments-view,
+        #finreports-view,#fincompliance-view,#finsales-view):not([hidden])
+  ) #workspace-workflows .workflow-links a {
+    max-width: 100%;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+}

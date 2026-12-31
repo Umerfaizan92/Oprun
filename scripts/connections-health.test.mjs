@@ -47,8 +47,10 @@ test('background check is due once a day for connected provider sign-ins only', 
 test('capability ticks state limits and never claim what is not built', () => {
   const state = (p, key) => providerActions(p).find((a) => a.key === key);
   assert.equal(state('meta', 'post').state, 'partial');
-  assert.match(state('meta', 'post').note, /Facebook Page text posts only/);
-  for (const [p, key] of [['meta', 'messages'], ['meta', 'comments'], ['youtube', 'video'], ['tiktok', 'post'], ['snapchat', 'post']]) assert.equal(state(p, key).state, 'not_yet', p + ' ' + key);
+  assert.match(state('meta', 'post').note, /Instagram media with publishing permission/);
+  for (const [p, key] of [['meta', 'messages'], ['tiktok', 'post'], ['snapchat', 'post']]) assert.equal(state(p, key).state, 'not_yet', p + ' ' + key);
+  for(const p of ['meta','youtube','tiktok','x']) assert.equal(state(p,'video').state,'partial');
+  assert.match(state('meta','comments').note,/approved replies/);
   assert.equal(state('tiktok', 'messages').state, 'not_offered');
   assert.match(state('whatsapp', 'messages').note, /Meta charges per message/);
   assert.deepEqual(providerActions('website'), []);
@@ -100,7 +102,7 @@ test('confirm step gates use of a new connection; the sweep flags an expired sig
   row = await list(a);
   assert.equal(row.needs_confirmation, false);
   assert.equal(row.health.level, 'red', 'expired Meta sign-in shows as reconnect');
-  assert.equal((await post(a, 'resources', { resource_ids: ['page-1'] })).status, 200);
+  assert.equal((await post(a, 'resources', { resource_ids: ['page-1'] })).status, 409, 'an expired grant cannot claim a resource');
 
   // Founder-only sweep: flags the expired sign-in without any network call and notifies the owner.
   assert.equal((await s.call('POST', '/api/admin/integrations/health-sweep')).status, 401);

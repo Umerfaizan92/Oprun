@@ -22,8 +22,7 @@ export function page({ path, title, seoTitle = null, description, body, graph = 
   // T-050: search titles between 20 and 60 characters; a page can give a longer search title than its short name.
   const fullTitle = path === '/' ? `${SITE.name}: ${SITE.tagline}` : `${seoTitle || title} | ${SITE.name}`;
   return `<!doctype html>
-<html lang="en-AU" data-theme="dark">
-<head>
+<html lang="en-AU" data-theme="dark" data-appearance-default="dark"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${esc(fullTitle)}</title>
@@ -49,11 +48,11 @@ ${path === '/' ? '<link rel="preload" as="image" href="/saas/media/signature/ear
 <link rel="stylesheet" href="/saas/ds/site.css?v=${V}">
 <link rel="stylesheet" href="/saas/brand-presence.css?v=${V}">
 <link rel="stylesheet" href="/saas/ds/cinematic.css?v=20261207.central140">
-<link rel="stylesheet" href="/saas/ds/lux-site.css?v=central256">
+<link rel="stylesheet" href="/saas/ds/lux-site.css?v=aud17b-2252">
 <link rel="stylesheet" href="/saas/ds/layout.css?v=20261209.256">
-<script src="/saas/ds/motion.js?v=${V}" defer></script>
+<script src="/saas/ds/motion.js?v=aud17b-2245" defer></script>
 ${scripts.map((s) => `<script src="${s}" defer></script>`).join('\n')}
-<script src="/saas/ds/site.js?v=${V}.180" defer></script>
+<script src="/saas/ds/site.js?v=aud17b-2245" defer></script>
 ${ld({ '@context': 'https://schema.org', '@graph': [ORG, ...graph] })}
 </head>
 <body class="sp-site ${bodyClass}">
@@ -72,7 +71,7 @@ function nav(current) {
   const link = (n) => `<li><a href="${n.href}"${current === n.href || (n.href !== '/' && current.startsWith(n.href + '/')) ? ' aria-current="page"' : ''}>${esc(n.label)}</a></li>`;
   return `<header class="sp-nav" data-nav>
   <div class="sp-nav__inner">
-    <a class="sp-brand" href="/"><img src="/saas/oprun-icon-34.webp" srcset="/saas/oprun-icon-34.webp 1x, /saas/oprun-icon-68.webp 2x, /saas/oprun-icon-102.webp 3x" alt="" width="34" height="34"><span class="sp-brand__lockup"><span>${esc(SITE.name)}</span><span class="sp-brand__slogan" aria-hidden="true">Run the world.</span></span></a>
+    <a class="sp-brand" href="/"><img src="/saas/oprun-icon-34.webp" srcset="/saas/oprun-icon-34.webp 1x, /saas/oprun-icon-68.webp 2x, /saas/oprun-icon-102.webp 3x" alt="" width="34" height="34"><span class="sp-brand__lockup"><span>${esc(SITE.name)}</span><span class="sp-brand__slogan" aria-hidden="true">RUN THE WORLD.</span></span></a>
     <nav aria-label="Main"><ul class="sp-nav__links" id="sp-nav-links">${NAV.map(link).join('')}<li class="sp-nav__signin"><a href="/saas/sign-in.html">Sign in</a></li></ul></nav>
     <div class="sp-nav__actions">
       <button class="sp-appearance" type="button" data-appearance-toggle aria-label="Appearance: System. Change appearance"><span class="sp-appearance__glyph" aria-hidden="true"></span><span data-appearance-label>System</span></button>
@@ -97,12 +96,12 @@ function footer() {
     </div>
     <hr class="sp-rule" style="margin-block:var(--sp-6) var(--sp-4)">
     <p>© <span data-year>2026</span> Oprun. ${esc(SITE.tagline)}</p>
-    <p class="sp-footer__slogan">Oprun — Run the world.</p>
+    <p class="sp-footer__slogan">Oprun — RUN THE WORLD.</p>
   </div>
 </footer>`;
 }
 
-const cta = (headline = 'Start with your own business', text = `Try every feature free for ${SITE.trialDays} days. Choose a plan when you are ready.`) => `<section class="sp-section sp-cta" aria-labelledby="cta-title">
+const cta = (headline = 'Start with your own business', text = `Explore the included trial features for ${SITE.trialDays} days. Plan limits and add-on requirements apply.`) => `<section class="sp-section sp-cta" aria-labelledby="cta-title">
   <div class="sp-page sp-stage sp-cta__stage" data-reveal>
     <h2 class="sp-h2" id="cta-title">${esc(headline)}</h2>
     <p class="sp-lede">${esc(text)}</p>
@@ -185,7 +184,7 @@ export function workforceMarkup(wf) {
   return `
 <section class="sp-section sp-workforce-wrap" id="ai-workforce" aria-labelledby="workforce-title">
   <div class="sp-page">
-    <div class="sp-section-head" data-reveal><h2 class="sp-h2" id="workforce-title">Your AI workforce</h2><p class="sp-lede">Each AI identity has a clear role and a clear limit. Anything that leaves your business still waits for a person to approve it.</p></div>
+    <div class="sp-section-head" data-reveal><h2 class="sp-h2" id="workforce-title">Your AI workforce</h2><p class="sp-lede">Each AI identity has a clear role and a clear limit. Supported workflows use human approval controls according to their permissions and configuration.</p></div>
     <div data-workforce>
       ${many ? `<div class="sp-tabs sp-dept-tabs" role="tablist" aria-label="Departments">${wf.departments.map((d, i) => `<button type="button" role="tab" id="dept-tab-${d.slug}" aria-controls="dept-panel-${d.slug}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}" data-dept-tab>${esc(d.name)} <span class="sp-dept-count">${d.profiles.length}</span></button>`).join('')}</div>` : ''}
       ${wf.departments.map((d, i) => `<div class="sp-dept-panel"${many ? ` role="tabpanel" id="dept-panel-${d.slug}" aria-labelledby="dept-tab-${d.slug}" tabindex="0"${i ? ' hidden' : ''}` : ''}>
@@ -290,26 +289,53 @@ function industryPhoto(slug) {
 }
 
 function cinematicAIArtwork() {
-  return `<section class="sp-section lx-ai-editorial" aria-labelledby="lx-ai-art-title"><div class="sp-page lx-ai-editorial__grid"><div><p class="lx-eyebrow">OPRUN AI</p><h2 class="sp-h2" id="lx-ai-art-title">Intelligence with human oversight.</h2><p class="sp-lede">Explore the existing AI tools and approval workflows.</p><a class="sp-btn sp-btn--ghost" href="/features/ai">Explore AI tools</a></div><div class="lx-ai-editorial__art"><img src="/saas/media/cinematic/ai-orb.webp" alt="" width="508" height="508" loading="lazy" decoding="async"><figure><img src="/saas/media/cinematic/receptionist.webp" alt="" width="508" height="508" loading="lazy" decoding="async"><figcaption>Illustrative AI character</figcaption></figure><figure><img src="/saas/media/cinematic/office-assistant.webp" alt="" width="508" height="508" loading="lazy" decoding="async"><figcaption>Illustrative AI character</figcaption></figure></div></div></section>`;
+  return `<section class="sp-section lx-ai-editorial" aria-labelledby="lx-ai-art-title">
+    <div class="sp-page lx-ai-editorial__grid">
+      <div class="lx-ai-editorial__copy">
+        <p class="lx-eyebrow">OPRUN AI</p>
+        <h2 class="sp-h2" id="lx-ai-art-title">Intelligence. Under your control.</h2>
+        <p class="sp-lede">Explore AI-assisted business tools, connected workflows and supported approval controls.</p>
+        <ul class="lx-ai-capabilities" aria-label="Explore AI capabilities">
+          <li><a href="/features/ai"><strong>AI assistance</strong><span>Explore AI tools</span></a></li>
+          <li><a href="/receptionist"><strong>AI Receptionist</strong><span>Explore calling capabilities</span></a></li>
+          <li><a href="/features/communications"><strong>Communications</strong><span>Connected business conversations</span></a></li>
+          <li><a href="/features/growth"><strong>Business growth</strong><span>Explore marketing tools</span></a></li>
+        </ul>
+        <p class="lx-ai-editorial__note">Availability depends on your plan, permissions, configuration and connected services.</p>
+        <a class="sp-btn sp-btn--ghost" href="/features/ai">Explore AI tools</a>
+      </div>
+      <div class="lx-ai-editorial__visual">
+        <div class="lx-ai-editorial__art">
+          <img src="/saas/media/cinematic/ai-orb.webp" alt="" width="508" height="508" loading="lazy" decoding="async">
+          <figure><img src="/saas/media/cinematic/receptionist.webp" alt="" width="508" height="508" loading="lazy" decoding="async"><figcaption>Illustrative AI character</figcaption></figure>
+          <figure><img src="/saas/media/cinematic/office-assistant.webp" alt="" width="508" height="508" loading="lazy" decoding="async"><figcaption>Illustrative AI character</figcaption></figure>
+        </div>
+        <p class="lx-ai-editorial__disclosure">Concept artwork, not individual agent profiles.</p>
+      </div>
+    </div>
+  </section>`;
 }
+
 function recordedProductTours() {
   const tours = [
-    ['oprun-overview', 'OPRUN product overview', 'See the homepage, real product views and available AI tools.'],
-    ['command-centre', 'Command Centre walkthrough', 'Open the Command Centre to review business priorities and authorised operational shortcuts.'],
-    ['finance', 'Finance walkthrough', 'Open Finance to review recorded activity, the profit trend and the breakdown of costs.'],
+    ['oprun-overview', 'Product overview', 'Explore the Oprun workspace and AI tools.', 'Overview'],
+    ['command-centre', 'Command Centre', 'Review business priorities and operational shortcuts.', 'Operations'],
+    ['finance', 'Finance', 'Explore recorded financial activity and reporting.', 'Finance'],
   ];
-  return `<div class="lx-recorded-tours">${tours.map(([key,title,summary]) => `
+  return `<div class="lx-recorded-tours" role="group" aria-label="Product walkthrough summaries">
+${tours.map(([key,title,summary,category]) => `
     <details class="lx-recorded-tour">
-      <summary>${esc(title)}</summary>
-      <video controls playsinline preload="none" aria-label="${esc(title)}">
-        <source src="/saas/media/demos/${key}.webm" type="video/webm">
-        <source src="/saas/media/demos/${key}.mp4" type="video/mp4">
-        <track kind="captions" src="/saas/media/demos/${key}.vtt" srclang="en" label="English" default>
-      </video>
-      <p>${esc(summary)} The recording uses synthetic data and has no audio.</p>
+      <summary>
+        <span class="lx-tour-category">${esc(category)}</span>
+        <strong>${esc(title)}</strong>
+        <span class="lx-tour-description">${esc(summary)}</span>
+        <span class="lx-tour-action">Explore product details</span>
+      </summary>
+      <p class="lx-tour-disclosure">Professional video walkthrough pending approval.</p>
+      <p class="lx-tour-disclosure">Product information and illustrative screens. The current interface may differ.</p>
     </details>`).join('')}
     </div>`;
-  // CENTRAL-201: the feature reel is built around the retired arrow-ring mark and is withdrawn until it is re-edited with
+// CENTRAL-201: the feature reel is built around the retired arrow-ring mark and is withdrawn until it is re-edited with
   // the approved logo; saas/oprun-reel.mp4 is preserved unchanged.
 }
 
@@ -317,9 +343,9 @@ function recordedProductTours() {
 // product screens, routes and industry artwork. No statistics, testimonials or performance claims.
 function homeShowcase() {
   const films = [
-    ['#brand-film', '/saas/media/brand/oprun-globe-poster-960.webp', 'Brand film', 'Run the world.'],
-    ['#product', '/saas/media/product/command-centre-720.webp', 'Command Centre', 'Recorded walkthrough'],
-    ['#product', '/saas/media/product/finance-desktop.webp', 'Finance', 'Recorded walkthrough'],
+    ['#brand-film', '/saas/media/brand/oprun-globe-poster-960.webp', 'Brand experience', 'RUN THE WORLD.'],
+    ['#product', '/saas/media/product/command-centre-720.webp?v=aud17b-2256', 'Command Centre', 'Product overview'],
+    ['#product', '/saas/media/product/finance-desktop.webp?v=aud17b-2256', 'Finance', 'Product overview'],
     ['#demo', '/saas/media/cinematic/ai-orb.webp', 'Oprun guide', 'Ask it by text or voice'],
     ['/receptionist', '/saas/media/cinematic/receptionist.webp', 'AI Receptionist', 'Add-on for missed calls']
   ];
@@ -330,41 +356,16 @@ function homeShowcase() {
     ['wallet', 'Money', 'Invoices, payments, reports', '/features/money'],
     ['users', 'People', 'Workers, rosters and roles', '/features/people'],
     ['chart', 'Growth', 'Website, search and campaigns', '/features/growth'],
-    ['shield', 'Approval controls', 'Nothing sends without you', '/security']
+    ['shield', 'Approval controls', 'Permission and approval controls', '/security']
   ];
-  const industries = [
-    ['/for/trades', 'trades', 'Trades'], ['/for/cleaning', 'cleaning', 'Cleaning'], ['/for/clinics', 'clinic', 'Clinics'],
-    ['/for/retail', 'retail', 'Retail'], ['/for/agencies', 'professional', 'Agencies'], ['/for', 'transport', 'All industries']
-  ];
-  const prompts = ['Create a quote for a full-site clean', 'Schedule the job for Monday', 'Draft the invoice after completion', 'Summarise this month’s payments'];
   return `
 <section class="lx-home-band" aria-label="Oprun at a glance">
   <div class="sp-page lx-home-band__grid">
     <div class="lx-hb lx-hb--films">
-      <div class="lx-hb__head"><span class="lx-hb__play">${icon('play')}</span><div><h2>See Oprun in action</h2><p>Short recordings of the working product with synthetic data.</p></div></div>
+      <div class="lx-hb__head"><span class="lx-hb__play">${icon('play')}</span><div><h2>See Oprun in action</h2><p>Explore recorded product tours, the interactive guide and AI Receptionist.</p></div></div>
       <ul class="lx-hb__films">${films.map(([href, img, t, d]) => `<li><a href="${href}"><img src="${img}" alt="" width="240" height="135" loading="lazy" decoding="async"><span><strong>${esc(t)}</strong><small>${esc(d)}</small></span></a></li>`).join('')}</ul>
     </div>
     <ul class="lx-hb lx-hb--caps" aria-label="What Oprun covers">${caps.map(([ic, t, d, href]) => `<li><a href="${href}">${icon(ic)}<strong>${esc(t)}</strong><small>${esc(d)}</small></a></li>`).join('')}</ul>
-    <div class="lx-hb lx-hb--ai">
-      <img class="lx-hb__orb" src="/saas/media/cinematic/ai-orb.webp" alt="" width="160" height="160" loading="lazy" decoding="async">
-      <div><p class="lx-eyebrow">Meet</p><h2>Oprun AI</h2><p>Your business assistant for enquiries, quotes, jobs, finance and marketing. It prepares; you approve.</p><a class="sp-btn sp-btn--primary" href="#demo">Try the guide</a></div>
-      <ul class="lx-hb__prompts" aria-label="Example requests">${prompts.map((t) => `<li>${icon('spark')}${esc(t)}</li>`).join('')}</ul>
-    </div>
-    <div class="lx-hb lx-hb--mobile">
-      <div><h2>Mobile-first operations</h2><p>The whole workspace in your pocket.</p>
-        <ul class="sp-checks">${['Jobs, quotes and invoices', 'Business calling from the keypad', 'Team and schedule in real time', 'Reports and notifications'].map((t) => `<li>${icon('check')}${esc(t)}</li>`).join('')}</ul>
-        <a class="sp-btn sp-btn--ghost" href="/install">Install the app</a></div>
-      <img class="lx-hb__phone" src="/saas/media/product/finance-phone.webp" alt="Oprun Finance on a phone" width="390" height="612" loading="lazy" decoding="async">
-    </div>
-    <div class="lx-hb lx-hb--industries">
-      <div class="lx-hb__row-head"><h2>Industry-ready workspaces</h2><a href="/for">All industries</a></div>
-      <ul>${industries.map(([href, img, t]) => `<li><a href="${href}"><img src="/saas/media/industry/${img}-thumb.webp" alt="" width="480" height="300" loading="lazy" decoding="async"><span>${esc(t)}</span></a></li>`).join('')}</ul>
-    </div>
-    <div class="lx-hb lx-hb--pricing">
-      <span class="lx-hb__tag">${icon('wallet')}</span><div><h2>Flexible pricing</h2><p>Plans for solo operators, growing teams and larger organisations. From A$49 a month, plus GST.</p></div>
-      <a class="sp-btn sp-btn--primary" href="/pricing">View plans</a>
-    </div>
-    <div class="lx-hb lx-hb--lockup"><img src="/saas/media/brand/oprun-lockup-343.webp" srcset="/saas/media/brand/oprun-lockup-343.webp 343w, /saas/media/brand/oprun-lockup-686.webp 686w" sizes="300px" alt="OPRUN — Run the world." width="343" height="403" loading="lazy" decoding="async"></div>
   </div>
 </section>`;
 }
@@ -387,7 +388,7 @@ function productShowcase() {
 
     ${recordedProductTours()}
     <ul class="lx-thumbs" aria-label="Product tours">
-      ${shots.map(([k, t, d, href]) => `<li><a class="lx-thumb" href="${href}"><span class="lx-thumb__img" data-asset-slot="thumb-${k}"><img src="/saas/media/product/${k === 'phone' ? 'finance-phone' : k + '-desktop'}.webp" alt="" width="${k === 'phone' ? 390 : 1440}" height="${k === 'phone' ? 612 : 900}" loading="lazy" decoding="async"></span><span class="lx-thumb__text"><strong>${esc(t)}</strong><span>${esc(d)}</span></span></a></li>`).join('')}
+      ${shots.map(([k, t, d, href]) => `<li><a class="lx-thumb" href="${href}"><span class="lx-thumb__img" data-asset-slot="thumb-${k}"><img src="/saas/media/product/${k === 'phone' ? 'finance-phone' : k + '-desktop'}.webp" alt="" width="${k === 'phone' ? 390 : 1440}" height="${k === 'phone' ? 844 : k === 'command-centre' ? 1000 : 900}" loading="lazy" decoding="async"></span><span class="lx-thumb__text"><strong>${esc(t)}</strong><span>${esc(d)}</span></span></a></li>`).join('')}
     </ul>
   </div>
 </section>`;
@@ -412,42 +413,38 @@ export function home() {
   </picture>
   <div class="sp-page sp-hero__inner sp-cine">
     <div class="sp-hero__copy sp-cine__copy">
-      <h1 class="sp-display" id="hero-title">Run the world.</h1>
-      <p class="sp-hero__approve">You approve.</p>
-      <p class="sp-lede">Manage customers, jobs and finances in one workspace. AI can help prepare drafts for review.</p>
+      <h1 class="sp-display" id="hero-title">RUN THE WORLD.</h1>
+      <p class="sp-hero__approve">Your business. Your control.</p>
+      <p class="sp-lede">Bring your customers, jobs, finances and AI-assisted workflows together in one intelligent business workspace.</p>
       <div class="sp-actions">
         <a class="sp-btn sp-btn--primary sp-btn--lg" href="/start">Start your ${SITE.trialDays}-day free trial</a>
-        <a class="sp-btn sp-btn--ghost sp-btn--lg" href="#product">Watch a walkthrough</a>
+        <a class="sp-btn sp-btn--ghost sp-btn--lg" href="#product">Explore the product</a>
       </div>
       <p class="sp-hero__note">Plans from A$49 a month, plus GST.</p>
       <ul class="sp-cine__proof" aria-label="How Oprun works">
-        <li>Nothing sends without your approval</li>
+        <li>Approval controls for supported workflows</li>
         <li>Built for Australian service businesses</li>
       </ul>
     </div>
     <div class="lx-hero-product">
-    <div class="lx-devices lx-hero-devices" aria-label="Oprun on desktop, tablet and phone">
+    <div class="lx-devices lx-hero-devices" role="group" aria-label="Oprun on desktop, tablet and phone">
       <figure class="lx-laptop" data-asset-slot="product-desktop">
-        <div class="lx-laptop__screen"><picture><source media="(max-width:700px)" srcset="/saas/media/product/command-centre-720.webp"><img src="/saas/media/product/command-centre-desktop.webp" alt="Oprun Command Centre on a laptop: booked work, invoiced, payments and outstanding totals, a revenue chart and quick actions" width="1440" height="900" srcset="/saas/media/product/command-centre-720.webp 720w, /saas/media/product/command-centre-desktop.webp 1440w" sizes="(max-width:1100px) 48vw, 640px" decoding="async"></picture></div>
+        <div class="lx-laptop__screen"><picture><source media="(max-width:700px)" srcset="/saas/media/product/command-centre-720.webp?v=aud17b-2256"><img src="/saas/media/product/command-centre-desktop.webp?v=aud17b-2256" alt="Oprun Command Centre desktop interface with business metrics and operational tools" width="1440" height="1000" srcset="/saas/media/product/command-centre-720.webp?v=aud17b-2256 720w, /saas/media/product/command-centre-desktop.webp?v=aud17b-2256 1440w" sizes="(max-width:959px) 90vw, (max-width:1100px) 48vw, 640px" decoding="async"></picture></div>
         <div class="lx-laptop__base" aria-hidden="true"></div>
       </figure>
-      <figure class="lx-tablet" data-asset-slot="product-tablet"><img src="/saas/media/product/command-centre-tablet.webp" alt="Oprun Command Centre on a tablet" width="834" height="1112" loading="lazy" decoding="async"></figure>
-      <figure class="lx-phone" data-asset-slot="product-phone"><img src="/saas/media/product/command-centre-phone.webp" alt="Oprun Command Centre on a phone" width="390" height="612" loading="lazy" decoding="async"></figure>
+      <figure class="lx-tablet" data-asset-slot="product-tablet"><img src="/saas/media/product/command-centre-tablet.webp?v=aud17b-2256" alt="Oprun Command Centre on a tablet" width="768" height="1024" loading="lazy" decoding="async"></figure>
+      <figure class="lx-phone" data-asset-slot="product-phone"><img src="/saas/media/product/command-centre-phone.webp?v=aud17b-2256" alt="Oprun Command Centre on a phone" width="390" height="844" loading="lazy" decoding="async"></figure>
     </div>
-      <p class="lx-hero-note">Actual Oprun screens with synthetic data</p>
+      <p class="lx-hero-note">Actual Oprun product screens · Demonstration data</p>
     </div>
   </div>
 </section>
 ${homeShowcase()}
 <section class="sp-section lx-film-section" id="brand-film" aria-labelledby="lx-film-title">
   <div class="sp-page lx-film-layout">
-    <div><h2 class="sp-h2" id="lx-film-title">Run the world.</h2><p class="sp-lede">The Oprun brand film</p></div>
+    <div><h2 class="sp-h2" id="lx-film-title">RUN THE WORLD.</h2><p class="sp-lede">The Oprun brand experience</p></div>
     <div class="sp-cine__stage">
-      <video class="lx-brand-film" controls playsinline preload="none" data-film-poster="/saas/media/brand/oprun-globe-poster-960.webp" aria-label="OPRUN — Run the World">
-        <source src="/saas/media/demos/oprun-brand.webm" type="video/webm">
-        <source src="/saas/media/demos/oprun-brand.mp4" type="video/mp4">
-        <track kind="captions" src="/saas/media/demos/oprun-brand.vtt" srclang="en" label="English" default>
-      </video>
+      <img src="/saas/media/brand/oprun-globe-poster-960.webp" alt="OPRUN — RUN THE WORLD." width="960" height="540" loading="lazy" decoding="async" style="display:block;width:100%;height:auto;">
     </div>
   </div>
 </section>
@@ -494,7 +491,7 @@ ${founderSection()}${workforceSection()}${showroomSection()}
     </div>
     <div class="sp-story" data-story data-active="call">
       <ol class="sp-story__steps">
-        ${storySteps.map(([id, time, title, text], index) => `<li class="sp-story__step" data-step="${id}"><time>${time}</time><h3 class="sp-h3">${esc(title)}</h3><p class="sp-muted">${esc(text)}</p><div class="sp-story__compact"><small>Illustrative workspace preview</small><div>${icon(['phone','spark','check','calendar','briefcase','check'][index])}<strong>${esc(title)}</strong></div></div></li>`).join('')}
+        ${storySteps.map(([id, time, title, text], index) => `<li class="sp-story__step" data-step="${id}"><time>${time}</time><h3 class="sp-h3">${esc(title)}</h3><p class="sp-muted">${esc(text)}</p></li>`).join('')}
       </ol>
       <div class="sp-story__device" aria-hidden="true">
         <div class="sp-device" data-parallax="0.04">
@@ -521,7 +518,7 @@ ${workflowDemo()}
   <div class="sp-page">
     <div class="sp-section-head" data-reveal>
       <h2 class="sp-h2" id="domains-title">Everything an office does, in one place</h2>
-      <p class="sp-lede">Six parts that share one set of records, so nothing is typed twice.</p>
+      <p class="sp-lede">Connected business tools that help reduce repeated data entry.</p>
     </div>
     <ul class="sp-domain-list" data-reveal-group>
       ${DOMAINS.map((d) => `<li data-reveal><a class="sp-domain" href="/features/${d.slug}"><span class="sp-domain__icon">${icon(d.icon, 'sp-icon sp-icon--lg')}</span><span><strong>${esc(d.name)}</strong><span class="sp-muted">${esc(d.title)}</span></span>${icon('arrow')}</a></li>`).join('')}
@@ -532,23 +529,26 @@ ${workflowDemo()}
 <section class="sp-section sp-compliance" aria-labelledby="compliance-title">
   <div class="sp-page sp-split">
     <div data-reveal>
-      <h2 class="sp-h2" id="compliance-title">Know who can legally work before you book them</h2>
-      <p class="sp-lede" style="margin-top:var(--sp-4)">Record work rights, VEVO results and licence expiry dates for every worker. Oprun shows who is eligible before you offer a job, and reminds you before anything lapses.</p>
+      <h2 class="sp-h2" id="compliance-title">Review worker eligibility before booking</h2>
+      <p class="sp-lede" style="margin-top:var(--sp-4)">Record work rights, VEVO results and licence expiry dates for every worker. Review recorded eligibility information and expiry reminders before offering a job.</p>
       <div class="sp-actions" style="margin-top:var(--sp-5)"><a class="sp-btn sp-btn--ghost" href="/features/people">How compliance works</a></div>
     </div>
-    <div class="sp-roster sp-glass" data-reveal aria-label="Example worker eligibility">
+    <div class="sp-roster sp-glass" data-reveal role="group" aria-label="Example worker eligibility">
       ${[['Sam Taylor', 'Licence current to Mar 2027', 'good', 'Eligible'], ['Ana Ruiz', 'Visa conditions recorded, 20 h/week', 'gate', 'Check hours'], ['Lee Chen', 'White card expires in 12 days', 'gate', 'Renew soon']].map(([n, m, t, s]) => `<div class="sp-roster__row"><span class="sp-roster__avatar" aria-hidden="true">${n.split(' ').map((x) => x[0]).join('')}</span><div><strong>${n}</strong><span class="sp-muted sp-small">${m}</span></div><span class="sp-chip sp-chip--${t}">${s}</span></div>`).join('')}
       <p class="sp-small sp-muted">Example names.</p>
     </div>
   </div>
 </section>
 
-<section class="sp-section" aria-labelledby="industries-title">
+<section class="sp-section lx-home-industries" aria-labelledby="industries-title">
   <div class="sp-page">
     <div class="sp-section-head" data-reveal><h2 class="sp-h2" id="industries-title">Made for businesses that work on site</h2></div>
     <div class="sp-industry-row" data-reveal-group>
       ${INDUSTRIES.map((i) => `<a class="sp-card sp-card--lit sp-industry lx-industry" href="/for/${i.slug}" data-reveal>${industryPhoto(i.slug)}${icon(i.icon, 'sp-icon sp-icon--lg')}<strong>${esc(i.name)}</strong><span class="sp-muted sp-small">${esc(i.pains[0])}</span></a>`).join('')}
     </div>
+    <p class="sp-center lx-home-industries__more">
+      <a class="sp-btn sp-btn--ghost" href="/for">Explore all industries</a>
+    </p>
   </div>
 </section>
 
@@ -602,7 +602,7 @@ function pricingSection(preview = false) {
     </div>
     <div class="sp-plans" data-reveal-group>
       ${PLANS.map((p) => `<article class="sp-card sp-plan${p.featured ? ' sp-plan--featured' : ''}" data-reveal data-plan="${p.id}">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3)"><h3 class="sp-h3">${p.name}</h3>${p.featured ? '<span class="sp-chip sp-chip--gate">Most chosen</span>' : ''}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3)"><h3 class="sp-h3">${p.name}</h3>${p.featured ? '<span class="sp-chip sp-chip--gate">Featured plan</span>' : ''}</div>
         <p class="sp-muted sp-small">${esc(p.summary)}</p>
         <p class="sp-plan__price"><span data-plan-price>A$${p.price}</span> <small>a month, plus GST</small></p>
         <ul>${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>

@@ -2,8 +2,50 @@ const section = document.querySelector('.workforce-review');
 const roster = section?.querySelector('[data-workforce-roster]');
 const profiles = section?.querySelector('[data-workforce-profiles]');
 const walkthrough = section?.querySelector('[data-workforce-walkthrough]');
-const videoHost = walkthrough?.querySelector('[data-workforce-video]');
 const form = document.querySelector('#assistant-form');
+
+if (form && !form.elements.namedItem('agent_id')) {
+  const field = document.createElement('input');
+  field.type = 'hidden';
+  field.name = 'agent_id';
+
+  const selection = document.createElement('div');
+  selection.className = 'workforce-selection';
+  selection.hidden = true;
+
+  const label = document.createElement('span');
+  label.setAttribute('role', 'status');
+
+  const clear = document.createElement('button');
+  clear.type = 'button';
+  clear.className = 'secondary-button';
+  clear.textContent = 'Use general AI Assistant';
+
+  function resetAgent() {
+    field.value = '';
+    label.textContent = '';
+    selection.hidden = true;
+  }
+
+  clear.addEventListener('click', resetAgent);
+  form.addEventListener('reset', resetAgent);
+  window.addEventListener('superpro:context-invalidated', resetAgent);
+  window.addEventListener('superpro:access-changed', resetAgent);
+  window.addEventListener('pagehide', resetAgent);
+
+  selection.append(label, clear);
+  form.prepend(field, selection);
+
+  form.addEventListener('oprun:select-workforce-agent', event => {
+    field.value = event.detail.id;
+    label.textContent = 'Selected draft specialist: ' + event.detail.name;
+    selection.hidden = false;
+  });
+
+  document.addEventListener('click', event => {
+    if (event.target.closest('[data-prompt]')) resetAgent();
+  });
+}
 
 function element(tag, text) {
   const node = document.createElement(tag);
@@ -14,6 +56,7 @@ function element(tag, text) {
 function addProfile(agent) {
   const card = element('details', '');
   card.className = 'workforce-profile';
+  card.dataset.agentId = agent.id;
   const summary = element('summary', '');
   const portrait = document.createElement('img');
   portrait.className = 'workforce-portrait';
@@ -24,7 +67,14 @@ function addProfile(agent) {
   portrait.decoding = 'async';
   portrait.src = '/api/saas/ai/threads?view=workforce-portrait&agent=' + encodeURIComponent(agent.id);
   portrait.addEventListener('error', () => portrait.remove());
-  summary.append(portrait, element('span', agent.name + ' · ' + agent.role));
+  const identity = element('span', '');
+  identity.className = 'workforce-identity';
+  identity.append(
+    element('strong', agent.name),
+    element('small', agent.role),
+    element('small', agent.department)
+  );
+  summary.append(portrait, identity);
   const type = element('span', 'Proposed AI character');
   type.className = 'status-pill';
   summary.append(type);
@@ -38,11 +88,19 @@ function addProfile(agent) {
       card.querySelector('[role=status]').textContent = 'An instruction is already in the composer. Clear or save it before preparing another.';
       return;
     }
+    form.dispatchEvent(new CustomEvent(
+      'oprun:select-workforce-agent',
+      {detail:{id:agent.id,name:agent.name}}
+    ));
     title.value = agent.role + ' review';
     message.value = agent.draft;
     message.dispatchEvent(new Event('input', { bubbles:true }));
     status.textContent = 'Draft ready in Saved operational tasks. Review it before saving.';
-    status.focus({preventScroll:true});
+    form.dispatchEvent(new CustomEvent(
+      'superpro:reveal-section', {bubbles:true}
+    ));
+    title.focus({preventScroll:true});
+    form.scrollIntoView({block:'start',behavior:'auto'});
   });
   const status = element('p', '');
   status.setAttribute('role', 'status');
@@ -58,31 +116,10 @@ function addProfile(agent) {
   ]) {
     facts.append(element('dt', label), element('dd', value));
   }
-  const introduction = element('details', '');
-  introduction.className = 'workforce-introduction';
-  introduction.append(element('summary', 'Watch introduction'));
-  const playerHost = element('div', '');
-  introduction.append(playerHost);
-  introduction.addEventListener('toggle', () => {
-    if (!introduction.open || !card.open || !roster.open) {
-      playerHost.querySelector('video')?.pause();
-      return;
-    }
-    if (playerHost.childElementCount) return;
-    const id = encodeURIComponent(agent.id);
-    const player = createVideo(agent.name + ' · AI character introduction',
-      '/api/saas/ai/threads?view=workforce-intro&agent=' + id,
-      '/api/saas/ai/threads?view=workforce-intro-captions&agent=' + id);
-    player.addEventListener('error', () => playerHost.replaceChildren(element('p', 'Video unavailable. Read the profile above.')));
-    playerHost.append(player);
-  });
-  card.addEventListener('toggle', () => {
-    if (!card.open) playerHost.querySelector('video')?.pause();
-  });
   card.append(summary, element('p', agent.introduction), facts,
-    element('p', 'Intended schedule: ' + agent.intendedSchedule + '. ' + agent.availability),
-    element('p', 'Drafts stay in the workspace for human review. No individual agent runs, assignments or completion history are available.'),
-    introduction, draft, status);
+    element('p', agent.availability),
+    element('p', 'Instructions can be attributed to this specialist and saved in workspace task history. Responses require human review. Independent execution is not enabled.'),
+    draft, status);
   profiles.append(card);
 }
 
@@ -109,7 +146,6 @@ let revision = 0;
 let pending = false;
 roster?.addEventListener('toggle', async () => {
   if (!roster.open) {
-    profiles.querySelectorAll('video').forEach(video => video.pause());
     return;
   }
   if (pending || profiles.querySelector('.workforce-profile')) return;
@@ -161,39 +197,9 @@ function createVideo(label, source, captionsSource, poster) {
   return video;
 }
 
-const onboardingGuide = document.querySelector('#workspace-onboarding-guide');
-onboardingGuide?.addEventListener('toggle', () => {
-  const host = onboardingGuide.querySelector('[data-workspace-guide]');
-  if (!onboardingGuide.open) {
-    host.querySelector('video')?.pause();
-    return;
-  }
-  if (host.childElementCount) return;
-  const video = createVideo('Synthetic workspace setup guide',
-    '/api/saas/ai/threads?view=workspace-onboarding-video',
-    '/api/saas/ai/threads?view=workspace-onboarding-captions');
-  video.addEventListener('error', () => host.replaceChildren(element('p', 'The setup guide is currently unavailable.')));
-  host.append(video);
-});
-
-walkthrough?.addEventListener('toggle', () => {
-  if (!walkthrough.open) {
-    videoHost.querySelector('video')?.pause();
-    return;
-  }
-  if (videoHost.childElementCount) return;
-  const video = createVideo('Synthetic workforce draft walkthrough',
-    '/api/saas/ai/threads?view=workforce-video', '/api/saas/ai/threads?view=workforce-captions');
-  video.addEventListener('error',() => {
-    videoHost.replaceChildren(element('p','Video unavailable. Read the transcript below.'));
-  });
-  videoHost.append(video);
-});
 window.addEventListener('superpro:context-invalidated', () => {
   if (walkthrough) walkthrough.open = false;
-  videoHost?.replaceChildren();
 });
-
 
 const moduleGuides = document.getElementById('manual-module-guides');
 const moduleGuideList = moduleGuides?.querySelector('[data-module-guide-list]');

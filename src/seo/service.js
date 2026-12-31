@@ -44,7 +44,7 @@ export function migrateSeo(db) {
   if (!db.prepare('PRAGMA table_info(seo_sites)').all().some((c) => c.name === 'ai_crawlers')) db.exec("ALTER TABLE seo_sites ADD COLUMN ai_crawlers TEXT NOT NULL DEFAULT 'all'");
 }
 
-export function createSeoService({ db, env = {}, fetchImpl = globalThis.fetch, resolveHost, profileOf, connections, ai = null, aiAvailable = () => Boolean(ai), ownBase = () => '', engineRef = { current: null }, log = console }) {
+export function createSeoService({ db, env = {}, fetchImpl = globalThis.fetch, crawlFetchImpl, resolveHost, profileOf, connections, ai = null, aiAvailable = () => Boolean(ai), ownBase = () => '', engineRef = { current: null }, log = console }) {
   migrateSeo(db);
   const google = createGoogleClient({ fetchImpl, env });
   const isPlatform = (k) => k === 'platform';
@@ -134,24 +134,53 @@ export function createSeoService({ db, env = {}, fetchImpl = globalThis.fetch, r
   async function runAudit(ownerKey, { url = null, trigger = 'manual', actor = null, maxPages = 40 } = {}) {
     const target = url || (isPlatform(ownerKey) ? (ownBase() + '/') : facts(ownerKey).website_url);
     if (!target) throw Object.assign(new Error('Add your website address in Business facts, or build a site with the Website Builder.'), { status: 409 });
-    const own = isPlatform(ownerKey) || isOwnSite(ownerKey, target);
+    const own = isOwnSite(ownerKey, target);
+    const configuredBase = ownBase();
+    const normalizeHost = host => String(host).toLowerCase().replace(/\.+$/, "");
+    const platformHosts = new Set();
+    for (const value of [configuredBase, env.RENDER_EXTERNAL_HOSTNAME, ...String(env.APP_HOSTS || "").split(",")]) {
+      if (!String(value || "").trim()) continue;
+      try { const raw = String(value).trim(); const u = new URL(raw.includes("://") ? raw : "https://" + raw); if (!u.username && !u.password) platformHosts.add(normalizeHost(u.hostname)); } catch { /* invalid configuration is not an authority grant */ }
+    }
+    if (platformHosts.has("www.oprun.ai") || platformHosts.has("oprun.ai")) { platformHosts.add("www.oprun.ai"); platformHosts.add("oprun.ai"); platformHosts.add("oprun-ai.onrender.com"); }
+    const permittedTarget = u => {
+      if (isPlatform(ownerKey)) return true;
+      const hostname = normalizeHost(u.hostname);
+      if (platformHosts.has(hostname)) return Boolean(own && u.origin === new URL(configuredBase).origin);
+      const domainTable = db.prepare("SELECT 1 FROM sqlite_master WHERE type=? AND name=?").get("table", "website_domains");
+      if (!domainTable) return true;
+      const domain = db.prepare("SELECT organisation_id,status,hosting_status FROM website_domains WHERE hostname=?").get(hostname);
+      if (!domain) return true;
+      return domain.organisation_id === ownerKey && domain.status === "verified" && domain.hosting_status === "active";
+    };
+    let destination;
+    try { destination = new URL(target, configuredBase || undefined); } catch { throw Object.assign(new Error("Invalid website audit destination."), { status: 400 }); }
+    if (destination.username || destination.password || !["http:", "https:"].includes(destination.protocol)) throw Object.assign(new Error("Invalid website audit destination."), { status: 400 });
+    if (!permittedTarget(destination)) throw Object.assign(new Error("This website is outside your workspace audit authority."), { status: 403 });
     const id = uid();
     db.prepare("INSERT INTO seo_audits(id,owner_key,site_url,trigger,created_by,created_at,status) VALUES (?,?,?,?,?,?,'running')").run(id, ownerKey, target, trigger, actor, iso());
     try {
-      const crawlUrl = own && isOwnSite(ownerKey, target) ? ownBase() + new URL(target, ownBase() || 'http://x').pathname : target;
-      const scopePath = /^\/sites\/[a-z0-9-]+\//.test(new URL(crawlUrl).pathname) ? new URL(crawlUrl).pathname.match(/^\/sites\/[a-z0-9-]+\//)[0] : '/';
-      const crawl = await crawlSite(crawlUrl, { fetchImpl, resolveHost, ownSite: own, maxPages, checkExternal: own ? 10 : 15, scopePath });
+      const crawlUrl = own && isOwnSite(ownerKey, target) ? ownBase() + new URL(target, ownBase() || 'http://x').pathname : destination.href;
+      const scopePath = own ? new URL(crawlUrl).pathname.match(/^\/sites\/[a-z0-9-]+(?:\/|$)/)?.[0] || '/' : '/';
+      const crawl = await crawlSite(crawlUrl, { fetchImpl: crawlFetchImpl, resolveHost, permittedTarget, ownSite: own, maxPages, checkExternal: own ? 10 : 15, scopePath });
       const psi = db.prepare('SELECT * FROM seo_cwv WHERE owner_key=? AND fetched_at>=? ORDER BY fetched_at DESC').all(ownerKey, iso(Date.now() - 30 * DAY)).filter((r, i, a) => a.findIndex((x) => x.strategy === r.strategy) === i).map((r) => ({ url: r.url, strategy: r.strategy, field: J(r.field_json, null), lab: J(r.lab_json, {}), fetched_at: r.fetched_at }));
-      const result = auditCrawl(crawl, { psi });
-      const store = { ...result, pages: result.pages.slice(0, 200), robots_status: crawl.robots?.status, sitemaps: crawl.sitemaps, link_graph: crawl.ok ? Object.fromEntries(crawl.pages.filter((p) => p.parsed).map((p) => [p.final_url, [...new Set(p.parsed.links.map((l) => l.abs).filter(Boolean))].slice(0, 200)])) : {}, page_facts: crawl.ok ? crawl.pages.filter((p) => p.parsed && p.status === 200).slice(0, 120).map((p) => ({ url: p.final_url, title: p.parsed.title, description: p.parsed.description, h1: p.parsed.headings.filter((h) => h.level === 1).map((h) => h.text), h2: p.parsed.headings.filter((h) => h.level === 2).map((h) => h.text), words: p.parsed.words, images: p.parsed.images.slice(0, 40), text: p.parsed.text.slice(0, 4000), ld: p.parsed.ld.items.slice(0, 5), phones: [...p.parsed.links.filter((l) => /^tel:/i.test(l.href))].map((l) => l.href.slice(4)) })) : [] };
-      db.prepare("UPDATE seo_audits SET status='done',score=?,counts_json=?,result_json=? WHERE id=?").run(result.score, JSON.stringify(result.counts), JSON.stringify(store), id);
-      db.prepare('DELETE FROM seo_audits WHERE owner_key=? AND id NOT IN (SELECT id FROM seo_audits WHERE owner_key=? ORDER BY created_at DESC LIMIT 30)').run(ownerKey, ownerKey);
+      const startPage = crawl.pages?.find(p => p.url === crawl.start);
+      const retrieved = Boolean(crawl.ok && startPage?.status === 200 && startPage.parsed);
+      const failure = retrieved ? null : String(crawl.error || startPage?.error || "The start page could not be retrieved as HTML.").slice(0,300);
+      const result = auditCrawl(retrieved ? crawl : { ...crawl, ok: false, error: failure }, { psi });
+      if (!retrieved) { result.score = null; result.score_note = "Not measured: website retrieval was unsuccessful."; }
+
+      const store = { ...result, pages: result.pages.slice(0, 200), robots_status: crawl.robots?.status, sitemaps: crawl.sitemaps, link_graph: retrieved ? Object.fromEntries(crawl.pages.filter((p) => p.parsed).map((p) => [p.final_url, [...new Set(p.parsed.links.map((l) => l.abs).filter(Boolean))].slice(0, 200)])) : {}, page_facts: retrieved ? crawl.pages.filter((p) => p.parsed && p.status === 200).slice(0, 120).map((p) => ({ url: p.final_url, title: p.parsed.title, description: p.parsed.description, h1: p.parsed.headings.filter((h) => h.level === 1).map((h) => h.text), h2: p.parsed.headings.filter((h) => h.level === 2).map((h) => h.text), words: p.parsed.words, images: p.parsed.images.slice(0, 40), text: p.parsed.text.slice(0, 4000), ld: p.parsed.ld.items.slice(0, 5), phones: [...p.parsed.links.filter((l) => /^tel:/i.test(l.href))].map((l) => l.href.slice(4)) })) : [] };
+      store.status = retrieved ? "done" : "failed";
+      store.error = failure;
+      db.prepare("UPDATE seo_audits SET status=?,score=?,counts_json=?,result_json=?,error=? WHERE id=?").run(store.status,result.score,JSON.stringify(result.counts),JSON.stringify(store),failure,id);
+      db.prepare('DELETE FROM seo_audits WHERE owner_key=? AND id NOT IN (SELECT id FROM seo_audits WHERE owner_key=? ORDER BY created_at DESC,id DESC LIMIT 30) AND id NOT IN (SELECT id FROM seo_audits WHERE owner_key=? AND status=? ORDER BY created_at DESC,id DESC LIMIT 2)').run(ownerKey, ownerKey, ownerKey, "done");
       return { id, ...store, site_url: target };
     } catch (e) { db.prepare("UPDATE seo_audits SET status='failed',error=? WHERE id=?").run(String(e.message).slice(0, 300), id); throw e; }
   }
   const latestAudit = (ownerKey) => { const r = db.prepare("SELECT * FROM seo_audits WHERE owner_key=? AND status='done' ORDER BY created_at DESC LIMIT 1").get(ownerKey); return r ? { id: r.id, site_url: r.site_url, created_at: r.created_at, trigger: r.trigger, ...J(r.result_json, {}) } : null; };
   const previousAudit = (ownerKey) => { const r = db.prepare("SELECT * FROM seo_audits WHERE owner_key=? AND status='done' ORDER BY created_at DESC LIMIT 1 OFFSET 1").get(ownerKey); return r ? { id: r.id, created_at: r.created_at, ...J(r.result_json, {}) } : null; };
-  function isOwnSite(ownerKey, url) { try { const u = new URL(url, ownBase() || 'http://localhost'); const base = ownBase() ? new URL(ownBase()) : null; return Boolean(base && u.host === base.host && (isPlatform(ownerKey) || u.pathname.startsWith('/sites/') && db.prepare('SELECT 1 FROM seo_sites WHERE owner_key=? AND slug=?').get(ownerKey, u.pathname.split('/')[2]))); } catch { return false; } }
+  function isOwnSite(ownerKey, url) { try { const u = new URL(url, ownBase() || 'http://localhost'); const base = ownBase() ? new URL(ownBase()) : null; return Boolean(base && u.origin === base.origin && !u.username && !u.password && !base.username && !base.password && (isPlatform(ownerKey) || /^\/sites\/[a-z0-9-]+(?:\/[a-z0-9-]+)?\/?$/.test(u.pathname) && !u.search && db.prepare('SELECT 1 FROM seo_sites WHERE owner_key=? AND slug=?').get(ownerKey, u.pathname.split('/')[2]))); } catch { return false; } }
 
   // ---------------- keyword clusters ----------------
   function addKeywordInputs(ownerKey, { manual = [], csv = '', source_name = 'Uploaded list' }, actor) {
@@ -446,10 +475,10 @@ export function createSeoService({ db, env = {}, fetchImpl = globalThis.fetch, r
     const critical = a.checks.filter((c) => c.level === 'fix' && ['crawl', 'status', 'broken', 'index', 'robots', 'sitemap'].includes(c.category));
     let inspections = [];
     const gsc = link(ownerKey, 'search_console');
-    if (gsc) { try { const t = await googleToken(ownerKey, 'google_seo'); for (const u of a.pages.filter((p) => p.status === 200).slice(0, 5).map((p) => p.url)) { const r = await google.gscInspect(t, gsc.resource, u); db.prepare('INSERT INTO seo_inspections(owner_key,url,result_json,inspected_at) VALUES (?,?,?,?) ON CONFLICT(owner_key,url) DO UPDATE SET result_json=excluded.result_json,inspected_at=excluded.inspected_at').run(ownerKey, u, JSON.stringify(r), iso()); inspections.push(r); } } catch (e) { inspections = [{ error: e.message }]; } }
+    if (gsc && a.status === "done") { try { const t = await googleToken(ownerKey, 'google_seo'); for (const u of a.pages.filter((p) => p.status === 200).slice(0, 5).map((p) => p.url)) { const r = await google.gscInspect(t, gsc.resource, u); db.prepare('INSERT INTO seo_inspections(owner_key,url,result_json,inspected_at) VALUES (?,?,?,?) ON CONFLICT(owner_key,url) DO UPDATE SET result_json=excluded.result_json,inspected_at=excluded.inspected_at').run(ownerKey, u, JSON.stringify(r), iso()); inspections.push(r); } } catch (e) { inspections = [{ error: e.message }]; } }
     const notIndexed = inspections.filter((i) => i.verdict && i.verdict !== 'PASS');
     const r = report(ownerKey, 'daily');
-    return { audit_id: a.id, score: a.score, critical: critical.map((c) => ({ title: c.title, count: c.count })), outage: a.pages[0]?.status !== 200, not_indexed: notIndexed.map((i) => ({ url: i.url, coverage: i.coverage })), report_id: r.id };
+    return { audit_id: a.id, score: a.score, critical: critical.map((c) => ({ title: c.title, count: c.count })), outage: false, audit_failed: a.status === "failed", not_indexed: notIndexed.map((i) => ({ url: i.url, coverage: i.coverage })), report_id: r.id };
   }
   async function weekly(ownerKey) { const sync = await syncGoogle(ownerKey, { days: 28 }); const target = isPlatform(ownerKey) ? true : facts(ownerKey).website_url; if (target) await runAudit(ownerKey, { trigger: 'weekly' }); const plan = buildKeywordPlan(ownerKey); const r = report(ownerKey, 'weekly'); return { sync, clusters: plan.clusters.length, report_id: r.id }; }
   async function monthly(ownerKey) { const plan = buildKeywordPlan(ownerKey); const r = report(ownerKey, 'monthly'); return { clusters: plan.clusters.length, gaps: plan.gaps.length, report_id: r.id }; }

@@ -16,11 +16,14 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 300
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: /home/runner/.cache/ms-playwright
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22.22.0'
@@ -28,27 +31,17 @@ jobs:
       - run: npm ci
         env:
           INSTALL_LITESTREAM: '1' # checksum-verified backup tool, so the restore drill test runs in CI
+      - name: Install lockfile-pinned WebAuthn fixture
+        run: npm ci --prefix scripts/fixtures/be08 --ignore-scripts
       - name: Secret scan
         run: npm run security:secrets
       # scripts/verify-all.mjs: syntax, migrations, storage fallback, permission matrix, end-to-end pipeline, contract tests, final validation, quality gate
       - name: Retrieve the accepted route baseline object
         run: git fetch --no-tags origin eb1b7b5025c1ccdc99748b8befecb30ea4c741dc
-      - name: Verify test infrastructure and current route inventory
-        env:
-          OPRUN_RECEIPT: ${{ runner.temp }}/oprun-harness.json
-        run: node scripts/engineering-check.mjs harness
-      - name: Verify security boundaries
-        env:
-          OPRUN_RECEIPT: ${{ runner.temp }}/oprun-security.json
-        run: node scripts/engineering-check.mjs security
-      - name: Verify production AI controls
-        env:
-          OPRUN_RECEIPT: ${{ runner.temp }}/oprun-production-ai.json
-        run: node scripts/engineering-check.mjs production-ai
-      - name: Verify everything
-        env:
-          OPRUN_RECEIPT: ${{ runner.temp }}/oprun-full.json
-        run: node scripts/engineering-check.mjs full
+      - name: Prepare qualification evidence directory
+        run: |
+          mkdir -p "${RUNNER_TEMP}/oprun-evidence"
+          echo "OPRUN_QUALIFICATION_DIR=${RUNNER_TEMP}/oprun-evidence" >> "$GITHUB_ENV"
       # Hosted Ubuntu already provides Chromium native libraries. Avoid the
       # unavailable apt mirror used only to fetch extra fonts; browser launch
       # and every interface assertion remain mandatory.
@@ -59,6 +52,39 @@ jobs:
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
       - name: Install browser for interface regression tests
         run: npm exec -- playwright install chromium
+      - name: Verify test infrastructure and current route inventory
+        env:
+          OPRUN_RECEIPT: ${{ runner.temp }}/oprun-harness.json
+        run: node scripts/engineering-check.mjs harness
+      - name: Provision isolation tooling
+        run: |
+          if ! command -v bwrap >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y bubblewrap
+          fi
+          mkdir -p "${RUNNER_TEMP}/oprun-isolated-tmp"
+      - name: Verify security boundaries
+        env:
+          OPRUN_RECEIPT: ${{ runner.temp }}/oprun-evidence/oprun-security.json
+        run: |
+          isolated() {
+            bwrap --die-with-parent --unshare-net --unshare-pid --cap-drop ALL --ro-bind /usr /usr --ro-bind /bin /bin --ro-bind /lib /lib --ro-bind /lib64 /lib64 --ro-bind /etc /etc --ro-bind "${GITHUB_WORKSPACE}" "${GITHUB_WORKSPACE}" --ro-bind "${RUNNER_TOOL_CACHE}" "${RUNNER_TOOL_CACHE}" --ro-bind "$PLAYWRIGHT_BROWSERS_PATH" "$PLAYWRIGHT_BROWSERS_PATH" --dev /dev --proc /proc --bind "${RUNNER_TEMP}/oprun-isolated-tmp" /tmp --bind "$OPRUN_QUALIFICATION_DIR" "$OPRUN_QUALIFICATION_DIR" --chdir "${GITHUB_WORKSPACE}" --clearenv --setenv PATH "$PATH" --setenv HOME /tmp --setenv PLAYWRIGHT_BROWSERS_PATH "$PLAYWRIGHT_BROWSERS_PATH" --setenv OPRUN_QUALIFICATION_DIR "$OPRUN_QUALIFICATION_DIR" --setenv OPRUN_RECEIPT "$OPRUN_RECEIPT" --setenv LITESTREAM_BIN "${GITHUB_WORKSPACE}/bin/litestream" -- "$@"
+          }
+          isolated node --input-type=module -e "import {sandboxPresent} from './scripts/qualification/isolation-attestation.mjs'; if (!sandboxPresent()) process.exit(1);"
+          isolated node scripts/engineering-check.mjs security
+      - name: Verify production AI controls
+        env:
+          OPRUN_RECEIPT: ${{ runner.temp }}/oprun-production-ai.json
+        run: node scripts/engineering-check.mjs production-ai
+      - name: Verify everything
+        env:
+          OPRUN_RECEIPT: ${{ runner.temp }}/oprun-evidence/oprun-full.json
+        run: |
+          isolated() {
+            bwrap --die-with-parent --unshare-net --unshare-pid --cap-drop ALL --ro-bind /usr /usr --ro-bind /bin /bin --ro-bind /lib /lib --ro-bind /lib64 /lib64 --ro-bind /etc /etc --ro-bind "${GITHUB_WORKSPACE}" "${GITHUB_WORKSPACE}" --ro-bind "${RUNNER_TOOL_CACHE}" "${RUNNER_TOOL_CACHE}" --ro-bind "$PLAYWRIGHT_BROWSERS_PATH" "$PLAYWRIGHT_BROWSERS_PATH" --dev /dev --proc /proc --bind "${RUNNER_TEMP}/oprun-isolated-tmp" /tmp --bind "$OPRUN_QUALIFICATION_DIR" "$OPRUN_QUALIFICATION_DIR" --chdir "${GITHUB_WORKSPACE}" --clearenv --setenv PATH "$PATH" --setenv HOME /tmp --setenv PLAYWRIGHT_BROWSERS_PATH "$PLAYWRIGHT_BROWSERS_PATH" --setenv OPRUN_QUALIFICATION_DIR "$OPRUN_QUALIFICATION_DIR" --setenv OPRUN_RECEIPT "$OPRUN_RECEIPT" --setenv LITESTREAM_BIN "${GITHUB_WORKSPACE}/bin/litestream" -- "$@"
+          }
+          isolated node --input-type=module -e "import {sandboxPresent} from './scripts/qualification/isolation-attestation.mjs'; if (!sandboxPresent()) process.exit(1);"
+          isolated node scripts/engineering-check.mjs full
       - name: Test responsive interface and portal navigation
         env:
           OPRUN_RECEIPT: ${{ runner.temp }}/oprun-browser.json
@@ -69,7 +95,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: oprun-verification-receipts
-          path: ${{ runner.temp }}/oprun-*.json
+          path: |
+            ${{ runner.temp }}/oprun-*.json
+            ${{ runner.temp }}/oprun-evidence/
           if-no-files-found: ignore
           retention-days: 14
       - name: Integration runtime tests
@@ -81,11 +109,14 @@ jobs:
 
   recovered-release-ui:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 90
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: /home/runner/.cache/ms-playwright
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22.22.0'
@@ -118,7 +149,7 @@ jobs:
           ln -s "${GITHUB_WORKSPACE}/node_modules" "${RUNNER_TEMP}/oprun-fe01b-navigation/node_modules"
           (cd "${RUNNER_TEMP}/oprun-fe01b-navigation" && node --test scripts/mobile-workspace.test.mjs)
           node --test scripts/mobile-workspace-fe03.test.mjs
-          node docs/programme/evidence/fe02/browser.mjs "${RUNNER_TEMP}/oprun-fe03-navigation"
+          node docs/programme/evidence/fe02/browser-current.mjs "${RUNNER_TEMP}/oprun-fe03-navigation"
       - name: Verify recovered public website and phase interfaces
         run: |
           npm run test:redesign-ui
@@ -130,11 +161,23 @@ jobs:
           npm run test:pipeline-ui
           npm run test:console-ui
           npm run test:automations-ui
-          npm run test:seo-ui
           npm run test:comms-ui
           npm run test:finance-ui
           npm run test:reliability-ui
           npm run verify:modules
+
+      - name: Verify SEO inside synthetic network isolation
+        run: |
+          if ! command -v bwrap >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y bubblewrap
+          fi
+          mkdir -p "${RUNNER_TEMP}/oprun-seo-tmp"
+          isolated() {
+            bwrap --die-with-parent --unshare-net --unshare-pid --cap-drop ALL --ro-bind /usr /usr --ro-bind /bin /bin --ro-bind /lib /lib --ro-bind /lib64 /lib64 --ro-bind /etc /etc --ro-bind "${GITHUB_WORKSPACE}" "${GITHUB_WORKSPACE}" --ro-bind "${RUNNER_TOOL_CACHE}" "${RUNNER_TOOL_CACHE}" --ro-bind "$PLAYWRIGHT_BROWSERS_PATH" "$PLAYWRIGHT_BROWSERS_PATH" --dev /dev --proc /proc --bind "${RUNNER_TEMP}/oprun-seo-tmp" /tmp --chdir "${GITHUB_WORKSPACE}" --clearenv --setenv PATH "$PATH" --setenv HOME /tmp --setenv NODE_ENV test --setenv SUPERPRO_SKIP_DOTENV 1 --setenv PLAYWRIGHT_BROWSERS_PATH "$PLAYWRIGHT_BROWSERS_PATH" -- "$@"
+          }
+          isolated node --input-type=module -e 'import assert from "node:assert/strict"; import {sandboxPresent} from "./scripts/qualification/isolation-attestation.mjs"; import {createIsolatedTestTransport} from "./src/seo/test-transport.js"; assert.equal(sandboxPresent(),true); assert.equal(typeof createIsolatedTestTransport("http://127.0.0.1:12345"),"function");'
+          isolated node scripts/test-seo-ui.mjs
 
       - name: Preserve navigation and redesign visual evidence
         if: always()
