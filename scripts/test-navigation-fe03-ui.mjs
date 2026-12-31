@@ -18,9 +18,24 @@ for (const line of fs.readFileSync(new URL('../docs/navigation/SECTIONS.md', imp
     return m[1] === 'money/reports' && title === 'Section: GST (BAS draft)' ? 'Section: GST summary' : title;
   });
 }
-const s = await startServer();
+// Existing synthetic browser-test budget; production limits unchanged.
+const s = await startServer({API_RATE_LIMIT_TEST:'50000'});
 let browser;
 const coverage = [], errors = [];
+let apiRequests = 0;
+
+function observeApi(response) {
+  const pathname = new URL(response.url()).pathname;
+  if(!pathname.startsWith('/api/'))return;
+
+  apiRequests++;
+
+  if(response.status()>=500 || response.status()===429){
+    const problem=`${response.status()} ${pathname}`;
+    errors.push(problem);
+    console.log('NAVIGATION API ERROR:',problem);
+  }
+}
 const axeSource = fs.readFileSync(new URL('../node_modules/axe-core/axe.min.js', import.meta.url), 'utf8');
 fs.mkdirSync('qa/visual/navigation', { recursive: true });
 const checked = (portal, route, section, width, detail = 'Screen navigation and rendered panel passed; business writes untested') => coverage.push({ portal, route, section, width, result: 'PASS', detail });
@@ -102,7 +117,7 @@ try {
   for (const width of [1440, 390]) {
     const ctx = await ownerContext(browser, s, owner, { viewport: { width, height: 900 }, reducedMotion: 'reduce', ...(width === 390 ? { hasTouch: true, isMobile: true } : {}) });
     const p = await ctx.newPage(); p.setDefaultTimeout(10000); p.on('pageerror', e => errors.push(e.message));
-    p.on('response', r => { if (r.url().includes('/api/') && r.status() >= 500) errors.push(`${r.status()} ${new URL(r.url()).pathname}`); });
+    p.on('response', observeApi);
     await p.goto(s.base + '/saas/workspace.html'); await p.locator('#business-navigation .navigation-page').first().waitFor({ state: 'attached' });
     assert.equal(await p.locator('#business-navigation .navigation-page').count(), 58); // TR-60: 62 pages, 4 merged into AI Receptionist and the Unified Inbox
     assert.equal(await p.locator('#business-navigation [data-nav-group]').count(), 8);
@@ -205,6 +220,7 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' }); const p = await ctx.newPage();
   await p.goto(s.base + '/saas/operator-sign-in.html'); await p.locator('input[name=key]').fill(s.adminKey); await p.locator('#operator-form button[type=submit]').click(); await p.waitForURL(s.base + '/office/');
   p.on('pageerror', e => errors.push(e.message));
+  p.on('response', observeApi);
   for (const width of [1440, 390]) {
     await p.setViewportSize({ width, height: 900 });
     for (const g of mapping.founder) for (const item of g[4]) {
@@ -216,7 +232,13 @@ try {
       await link.locator(':scope[aria-current=page]').waitFor({state:'attached'});
       await p.waitForFunction(hash => location.hash.split('?')[0] === '#' + hash, id); await settle(p);
       await p.locator('#console-content > p.portal-note').filter({hasText:/^Loading/}).waitFor({ state: 'hidden' });
-      assert.equal(await p.locator('#console-content').getByText('Action unavailable', { exact: true }).count(), 0, id);
+      const unavailable = await p.locator('#console-content').getByText('Action unavailable', { exact: true }).count();
+
+      assert.equal(unavailable,0,unavailable
+        ? id + ': ' + (await p.locator('#console-content').innerText()).slice(0,1000)
+        : id);
+
+      console.log('PASS Founder route:',width,id);
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${id} overflows at ${width}`);
       checked('Founder', id, '', width);
       await sections(p, p.locator('#console-content'), 'Founder', id, width);
@@ -249,4 +271,8 @@ try {
   assert.deepEqual(missing, [], 'every reviewed section is checked at both widths');
   assert.deepEqual(errors, []);
   console.log(`PASS navigation: ${coverage.length} route/section checks; 60 business and ${mapping.founder.reduce((n,g)=>n+g[4].length,0)} founder pages at mobile and desktop; restricted-role and state tests`);
-} finally { await browser?.close(); await s.stop(); }
+} finally {
+  console.log('NAVIGATION API REQUESTS OBSERVED:',apiRequests);
+  await browser?.close();
+  await s.stop();
+}

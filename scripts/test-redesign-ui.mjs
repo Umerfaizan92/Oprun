@@ -68,7 +68,85 @@ try {
   });
   assert.equal(geometry.first,true,'greeting is first dashboard content');
   assert.ok(geometry.heading<geometry.ai&&geometry.boardEnd<=geometry.ai,'greeting and live sections precede AI');
-  if(width>=1280)assert.ok(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+40),'desktop Command Centre fits one viewport');
+  // Founder-approved SECURITY-2375 desktop acceptance:
+  // retain the premium scrollable Command Centre.
+  if(width>=1280){
+    await page.evaluate(()=>window.scrollTo(0,0));
+
+    const firstViewport = await page.evaluate(()=>{
+      const inside = e=>{
+        const r=e.getBoundingClientRect();
+        return r.width>0 && r.height>0 &&
+          r.top>=0 && r.bottom<=innerHeight+1 &&
+          r.left>=0 && r.right<=innerWidth+1;
+      };
+
+      const selectors=[
+        '.dashboard-heading',
+        '.cc3-mast',
+        '.cc3-mast-actions [data-lx-proxy="jobs"]',
+        '.cc3-mast-actions [data-lx-proxy="assistant"]'
+      ];
+
+      const elements=selectors.map(s=>document.querySelector(s));
+      const kpis=[...document.querySelectorAll('.cc3-kpis .lx-kpi')];
+
+      return {
+        primary:elements.every(e=>e && inside(e)),
+        kpis:kpis.length===4 && kpis.every(inside),
+        overflow:Math.max(0,document.documentElement.scrollWidth-innerWidth)
+      };
+    });
+
+    assert.equal(firstViewport.primary,true,'Desktop greeting and primary actions fit first viewport');
+    assert.equal(firstViewport.kpis,true,'All four KPI cards fit first viewport');
+    assert.equal(firstViewport.overflow,0,'Desktop has no horizontal overflow');
+
+    const sections=[
+      '.cc3-revenue',
+      '.cc3-summary',
+      '.cc3-ai',
+      '.cc3-jobs',
+      '.cc3-notes',
+      '.cc3-schedule',
+      '.cc3-quick',
+      '#dashboard-view .gx-board',
+      '#sp-askbar',
+      '.app-footer'
+    ];
+
+    for(const selector of sections){
+      const panel=page.locator(selector);
+      await panel.waitFor({state:'visible'});
+      await panel.scrollIntoViewIfNeeded();
+
+      assert.ok(await panel.evaluate(e=>{
+        const r=e.getBoundingClientRect();
+        return r.bottom>0 && r.top<innerHeight &&
+          r.left>=-1 && r.right<=innerWidth+1;
+      }),selector+' remains reachable by scrolling');
+    }
+
+    await page.evaluate(()=>window.scrollTo(0,0));
+    await jobPool.focus();
+
+    assert.equal(await jobPool.evaluate(e=>e===document.activeElement),true);
+    await page.keyboard.press('Tab');
+
+    assert.ok(await page.evaluate(()=>{
+      const e=document.activeElement;
+      if(!e || e===document.body)return false;
+      const r=e.getBoundingClientRect();
+      return r.width>0 && r.height>0;
+    }),'Desktop keyboard navigation retains visible focus');
+
+    await page.evaluate(()=>{
+      document.activeElement?.blur();
+      window.scrollTo(0,0);
+    });
+
+    console.log('PASS Founder-approved scrollable desktop acceptance');
+  }
   if(width<=760){
     const dock=page.locator('#mobile-workspace-dock');await dock.waitFor({state:'visible'});
     assert.equal(await dock.evaluate(e=>e.parentElement===document.body),true,'bar pinned outside transformed ancestors');
@@ -129,13 +207,32 @@ try {
   assert.equal(await page.locator((width<=760?'#business-navigation':'#workspace-workflows .workflow-sublinks')+' a[href="#communications/email"]').getAttribute('aria-current'),'page');
   await page.reload();await page.locator('#mail-view').waitFor({state:'visible'});
   assert.equal(await page.locator('#business-navigation .navigation-more').count(),0,'no More lists (TR-21)');
-  await page.locator(width<=760?'#mobile-workspace-dock [data-dock-key=menu]':'.navigation-business-trigger').click();
+  const permanentRail = await page.locator('body').getAttribute('data-lux-rail') === 'pinned';
+
+  if(permanentRail){
+    await rail.waitFor({state:'visible'});
+    assert.equal(await rail.evaluate(e=>e.inert),false);
+    assert.equal(await page.locator('.app-main').evaluate(e=>e.inert),false);
+    assert.notEqual(await rail.getAttribute('data-drawer'),'true');
+
+    const firstLink=rail.locator('a[href]:visible').first();
+    await firstLink.focus();
+    assert.equal(await firstLink.evaluate(e=>e===document.activeElement),true);
+  }else{
+    await page.locator(width<=760?'#mobile-workspace-dock [data-dock-key=menu]':'.navigation-business-trigger').click();
+  }
   assert.ok(await page.locator('#business-navigation .navigation-subpages[data-nav-parent=unifiedinbox] [data-nav-page=mail]').isVisible(),'Email folder listed under Unified Inbox');
   await page.locator('#business-navigation [data-nav-group="today"]').click();
   await page.locator('#business-navigation [data-nav-group="communications"]').click();
   assert.ok(await page.locator('#business-navigation .navigation-subpages[data-nav-parent=unifiedinbox] [data-nav-page=mail]').isVisible(),'repainting keeps the Email folder under Unified Inbox');
   await page.screenshot({path:`qa/visual/redesign/business-drawer-${width}.png`,fullPage:true});
   await page.keyboard.press('Escape');
+
+  if(permanentRail){
+    assert.equal(await rail.isVisible(),true);
+    assert.equal(await rail.evaluate(e=>e.inert),false);
+    assert.equal(await page.locator('.app-main').evaluate(e=>e.inert),false);
+  }
 
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   for (const theme of ['dark','light']) {

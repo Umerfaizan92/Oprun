@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {checkedMediaDirectory,checkedMediaPath,verifyStudioMedia} from "../src/studio-media-safety.js";
+import {checkedMediaDirectory,checkedMediaPath,verifyStudioMedia,readVerifiedStudioMedia} from "../src/studio-media-safety.js";
 import {inspectUpload} from "../src/file-safety.js";
 
 test("Required malware scanning refuses an unconfigured scanner",async()=>{
@@ -225,4 +225,46 @@ test("Studio mandatory scanner endpoint enforcement",{timeout:60000},async t=>{
   assert.equal(r.status,503,text);
   assert.deepEqual(rows(),before);
   assert.deepEqual(files(),disk);
+});
+
+test("Bounded voice sample reading rejects unsafe files",t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),"voice-security-"));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+
+  const file=path.join(root,"sample.mp3");
+  const bytes=Buffer.from([73,68,51,4,0,0,0,0]);
+
+  fs.writeFileSync(file,bytes);
+
+  assert.deepEqual(
+    readVerifiedStudioMedia(file,"audio/mpeg",1024),
+    bytes
+  );
+
+  assert.throws(()=>readVerifiedStudioMedia(file,"image/png",1024));
+  assert.throws(()=>readVerifiedStudioMedia(file,"audio/mpeg",4));
+
+  const sym=path.join(root,"symbolic.mp3");
+  fs.symlinkSync(file,sym);
+  assert.throws(()=>readVerifiedStudioMedia(sym,"audio/mpeg",1024));
+
+  const hard=path.join(root,"hard.mp3");
+  fs.linkSync(file,hard);
+  assert.throws(()=>readVerifiedStudioMedia(file,"audio/mpeg",1024));
+  fs.unlinkSync(hard);
+
+  const empty=path.join(root,"empty.mp3");
+  fs.writeFileSync(empty,Buffer.alloc(0));
+  assert.throws(()=>readVerifiedStudioMedia(empty,"audio/mpeg",1024));
+
+  assert.throws(()=>readVerifiedStudioMedia(root,"audio/mpeg",1024));
+
+  const originalRead=fs.readSync;
+  t.mock.method(fs,"readSync",(...args)=>{
+    const n=originalRead(...args);
+    fs.appendFileSync(file,Buffer.from([0]));
+    return n;
+  });
+
+  assert.throws(()=>readVerifiedStudioMedia(file,"audio/mpeg",1024));
 });

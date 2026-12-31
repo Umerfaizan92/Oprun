@@ -48,3 +48,34 @@ for(const [name,scenario,pattern] of [["oversize",{chunks:["12345","67890"]},/si
 test("redirect returned without following destination",async t=>{const f=fixture(t,https,{status:302,headers:{location:"http://127.0.0.1/"}});const r=await publicFetch("https://public.example/");assert.equal(r.status,302);assert.equal(r.headers.get("location"),"http://127.0.0.1/");assert.equal(f.request.mock.callCount(),1);});
 test("mixed DNS refused before transport",async t=>{t.mock.method(dns,"lookup",async()=>[{address:"8.8.8.8",family:4},{address:"127.0.0.1",family:4}]);const request=t.mock.method(https,"request",()=>{throw new Error("Unexpected request");});await assert.rejects(publicFetch("https://public.example/"),/Blocked non-public/);assert.equal(request.mock.callCount(),0);});
 test("bracketed public IPv6 accepted and private IPv6 refused",async()=>{const noDns=async()=>{throw new Error("Unexpected DNS");};assert.deepEqual(await resolvePublicAddresses("[2606:4700:4700::1111]",noDns),[{address:"2606:4700:4700::1111",family:6}]);await assert.rejects(resolvePublicAddresses("[::1]",noDns),/Blocked non-public/);});
+
+test("Public HTTP refuses private literal destinations before transport",async t=>{
+  const h=t.mock.method(http,"request",()=>{
+    throw new Error("Unexpected HTTP transport");
+  });
+  const hs=t.mock.method(https,"request",()=>{
+    throw new Error("Unexpected HTTPS transport");
+  });
+
+  for(const url of [
+    "http://127.0.0.1/",
+    "http://2130706433/",
+    "https://10.0.0.1/",
+    "http://169.254.169.254/",
+    "http://[::1]/",
+    "https://[::ffff:127.0.0.1]/"
+  ]){
+    await assert.rejects(
+      publicFetch(url),
+      /Blocked non-public network destination/
+    );
+  }
+
+  await assert.rejects(
+    publicFetch("https://user:password@public.example/"),
+    /Invalid public HTTP destination/
+  );
+
+  assert.equal(h.mock.callCount(),0);
+  assert.equal(hs.mock.callCount(),0);
+});

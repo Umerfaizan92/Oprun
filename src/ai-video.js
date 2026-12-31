@@ -1,4 +1,4 @@
-import {checkedMediaPath,checkedMediaDirectory,verifyStudioMedia} from "./studio-media-safety.js";
+import {checkedMediaPath,checkedMediaDirectory,verifyStudioMedia,readVerifiedStudioMedia} from "./studio-media-safety.js";
 // T-185: AI Video Generator for Media Studio.
 // Each business connects its OWN account with a video-generation provider and pays that provider directly:
 //   - Google (Gemini API key): Gemini Omni video through the Interactions API (up to 4K, 3 to 15 seconds).
@@ -806,12 +806,10 @@ export function installAiVideo(app, { db, env = {}, uploadRoot, requireSaasUser,
       try{
         assertCurrentAuthority(req);
         if(keyOf(o,"elevenlabs")!==key)throw err("Provider credentials changed before voice creation.",409);
-        const sample=fs.statSync(mp3);
-        if(!sample.isFile()||sample.size<=0||sample.size>32*1048576)throw err("Voice sample exceeds the supported limit.",400);
-        verifyStudioMedia(mp3,"audio/mpeg");
+        const sample=readVerifiedStudioMedia(mp3,"audio/mpeg",32*1048576);
         const form=new FormData();
         form.append("name",`Oprun - ${d.name}`);
-        form.append("files",new Blob([fs.readFileSync(mp3)],{type:"audio/mpeg"}),"sample.mp3");
+        form.append("files",new Blob([sample],{type:"audio/mpeg"}),"sample.mp3");
         form.append("description","Created in Oprun by the speaker or with their permission.");
         r=await providerFetch(`${elevenBase()}/v1/voices/add`,{method:"POST",headers:{"xi-api-key":key},body:form});
       }finally{fs.rmSync(mp3,{force:true});}

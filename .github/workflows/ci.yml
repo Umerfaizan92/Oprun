@@ -149,7 +149,7 @@ jobs:
           ln -s "${GITHUB_WORKSPACE}/node_modules" "${RUNNER_TEMP}/oprun-fe01b-navigation/node_modules"
           (cd "${RUNNER_TEMP}/oprun-fe01b-navigation" && node --test scripts/mobile-workspace.test.mjs)
           node --test scripts/mobile-workspace-fe03.test.mjs
-          node docs/programme/evidence/fe02/browser.mjs "${RUNNER_TEMP}/oprun-fe03-navigation"
+          node docs/programme/evidence/fe02/browser-current.mjs "${RUNNER_TEMP}/oprun-fe03-navigation"
       - name: Verify recovered public website and phase interfaces
         run: |
           npm run test:redesign-ui
@@ -161,11 +161,23 @@ jobs:
           npm run test:pipeline-ui
           npm run test:console-ui
           npm run test:automations-ui
-          npm run test:seo-ui
           npm run test:comms-ui
           npm run test:finance-ui
           npm run test:reliability-ui
           npm run verify:modules
+
+      - name: Verify SEO inside synthetic network isolation
+        run: |
+          if ! command -v bwrap >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y bubblewrap
+          fi
+          mkdir -p "${RUNNER_TEMP}/oprun-seo-tmp"
+          isolated() {
+            bwrap --die-with-parent --unshare-net --unshare-pid --cap-drop ALL --ro-bind /usr /usr --ro-bind /bin /bin --ro-bind /lib /lib --ro-bind /lib64 /lib64 --ro-bind /etc /etc --ro-bind "${GITHUB_WORKSPACE}" "${GITHUB_WORKSPACE}" --ro-bind "${RUNNER_TOOL_CACHE}" "${RUNNER_TOOL_CACHE}" --ro-bind "$PLAYWRIGHT_BROWSERS_PATH" "$PLAYWRIGHT_BROWSERS_PATH" --dev /dev --proc /proc --bind "${RUNNER_TEMP}/oprun-seo-tmp" /tmp --chdir "${GITHUB_WORKSPACE}" --clearenv --setenv PATH "$PATH" --setenv HOME /tmp --setenv NODE_ENV test --setenv SUPERPRO_SKIP_DOTENV 1 --setenv PLAYWRIGHT_BROWSERS_PATH "$PLAYWRIGHT_BROWSERS_PATH" -- "$@"
+          }
+          isolated node --input-type=module -e 'import assert from "node:assert/strict"; import {sandboxPresent} from "./scripts/qualification/isolation-attestation.mjs"; import {createIsolatedTestTransport} from "./src/seo/test-transport.js"; assert.equal(sandboxPresent(),true); assert.equal(typeof createIsolatedTestTransport("http://127.0.0.1:12345"),"function");'
+          isolated node scripts/test-seo-ui.mjs
 
       - name: Preserve navigation and redesign visual evidence
         if: always()
