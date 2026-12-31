@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [control, trace]
+        mode: [cancel-drawer, manual-history, delayed-popstate]
     env:
       PLAYWRIGHT_BROWSERS_PATH: /home/runner/.cache/ms-playwright
     steps:
@@ -49,8 +49,36 @@ jobs:
             sudo apt-get install -y bubblewrap
           fi
           mkdir -p "$RUNNER_TEMP/oprun-scroll-tmp" "$RUNNER_TEMP/oprun-scroll-evidence"
-          if [ "$PROBE_MODE" = trace ]; then
-            python3 - <<'PY'
+          python3 - <<'FIX'
+          from pathlib import Path
+          import os
+          mode=os.environ["PROBE_MODE"]
+          def edit(name,old,new):
+              p=Path(name)
+              s=p.read_text()
+              assert s.count(old)==1, old
+              p.write_text(s.replace(old,new))
+              print("DIAGNOSTIC VARIANT",mode,name)
+          if mode=="cancel-drawer":
+              edit("saas/navigation-shell.js",
+                   "      this.drawer = !!value; this.rail.dataset.drawer",
+                   "      if (value && this.rail.id === 'business-navigation' && media.matches) window.scrollTo({left:window.scrollX,top:window.scrollY,behavior:'instant'});\n      this.drawer = !!value; this.rail.dataset.drawer")
+          elif mode=="manual-history":
+              edit("saas/app.js",
+                   "const restoreWorkspaceLocation=()=>",
+                   "if(location.pathname.endsWith('workspace.html')&&'scrollRestoration' in history)history.scrollRestoration='manual';\nconst restoreWorkspaceLocation=()=>")
+          elif mode=="delayed-popstate":
+              edit("saas/app.js",
+                   "window.addEventListener('popstate',restoreWorkspaceLocation);",
+                   "window.addEventListener('popstate',()=>requestAnimationFrame(restoreWorkspaceLocation));")
+          else:
+              raise AssertionError(mode)
+          FIX
+          git diff --check
+          git diff --stat
+          node --check saas/navigation-shell.js
+          node --check saas/app.js
+          python3 - <<'PY'
           from pathlib import Path
           import json
           source=Path("scripts/workspace-section-scroll.test.mjs").read_text()
@@ -60,9 +88,8 @@ jobs:
               source=source.replace(old,new)
           Path("scripts/workspace-section-scroll-diagnostic.test.mjs").write_text(source)
           PY
-            node --check scripts/workspace-section-scroll-diagnostic.test.mjs
-          fi
-      - name: Run exact scroll contract twice
+          node --check scripts/workspace-section-scroll-diagnostic.test.mjs
+      - name: Run original scroll contract twice and trace once
         env:
           PROBE_MODE: ${{ matrix.mode }}
         run: |
@@ -72,9 +99,9 @@ jobs:
           }
           isolated node --input-type=module -e 'import assert from "node:assert/strict"; import {sandboxPresent} from "./scripts/qualification/isolation-attestation.mjs"; assert.equal(sandboxPresent(),true); console.log("ISOLATION_PASS")'
           TEST=scripts/workspace-section-scroll.test.mjs
-          if [ "$PROBE_MODE" = trace ]; then TEST=scripts/workspace-section-scroll-diagnostic.test.mjs; fi
           failed=0
-          for attempt in 1 2; do
+          for attempt in 1 2 3; do
+            if [ "$attempt" = 3 ]; then TEST=scripts/workspace-section-scroll-diagnostic.test.mjs; fi
             echo "=== AUD08 $PROBE_MODE attempt $attempt ==="
             if isolated /usr/bin/timeout 300s node --test --test-concurrency=1 "$TEST" 2>&1 | tee "$RUNNER_TEMP/oprun-scroll-evidence/$PROBE_MODE-$attempt.log"; then
               echo "AUD08 $PROBE_MODE attempt $attempt PASS"
@@ -88,7 +115,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: aud08-${{ matrix.mode }}
+          name: aud08-variant-${{ matrix.mode }}
           path: ${{ runner.temp }}/oprun-scroll-evidence
           if-no-files-found: warn
           retention-days: 7
