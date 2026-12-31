@@ -219,6 +219,7 @@
     setCollapsed(value) { if (this.autoHide) value = false; this.collapsed = !!value; this.rail.dataset.expanded = String(!value); this.rail.dataset.compact = String(value); delete this.rail.dataset.collapsed; this.toggle.setAttribute('aria-expanded', String(!value)); this.toggle.setAttribute('aria-label', this.autoHide ? 'Close navigation' : value ? 'Expand navigation' : 'Collapse navigation'); this.toggle.querySelector('span:last-child')?.replaceChildren(document.createTextNode(this.autoHide ? 'Close navigation' : value ? 'Expand navigation' : 'Collapse navigation')); write(this.key, value ? 'collapsed' : 'expanded'); if (value) this.open = ''; this.paint(); }
     setDrawer(value, restore = true) {
       if (this.drawer === Boolean(value)) return;
+      if (value && this.rail.id === 'business-navigation' && media.matches) window.scrollTo({left:window.scrollX,top:window.scrollY,behavior:'instant'});
       this.drawer = !!value; this.rail.dataset.drawer = String(value); this.trigger.setAttribute('aria-expanded', String(value)); this.scrim.hidden = !value; document.body.classList.toggle('navigation-drawer-open', value);
       this.background.forEach(e => { if (e) { if (value) { e.dataset.navWasInert = String(e.inert); e.inert = true; } else { e.inert = e.dataset.navWasInert === 'true'; delete e.dataset.navWasInert; } } });
       if (value) { this.rail.setAttribute('role', 'dialog'); this.rail.setAttribute('aria-modal', 'true'); } else { this.rail.removeAttribute('role'); this.rail.removeAttribute('aria-modal'); }
